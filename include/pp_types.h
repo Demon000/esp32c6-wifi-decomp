@@ -56,7 +56,9 @@ struct esf_tx_info {
     uint32_t : 3;
     uint32_t txop_duration_rts_threshold : 10;
     uint32_t bit13 : 1;
-    uint32_t : 18;
+    uint32_t : 3;
+    uint32_t is_qosnull : 1;
+    uint32_t : 14;
     uint32_t rts_threshold;
     uint8_t pad56[8];
     uint64_t timeout;
@@ -75,6 +77,9 @@ union esf_buf_head {
     uint32_t word;
 };
 
+/* mac_tx_set_mplen() logs bit 30 of a descriptor's ctrl word as "eof". */
+#define ESF_DMA_DESC_EOF_S 30
+
 struct esf_dma_desc {
     uint32_t ctrl;
     union esf_buf_head *buf;
@@ -85,11 +90,12 @@ struct esf_dma_desc {
 struct esf_buf {
     uint32_t word0;
     struct esf_dma_desc *desc;
-    uint8_t pad8[12];
+    struct esf_dma_desc *last_desc;
+    uint8_t pad12[8];
     uint16_t prefix_len;
     uint16_t payload_len;
     uint8_t pad24[3];
-    uint8_t byte27;
+    uint8_t winsize;
     uint8_t pad28[6];
     uint16_t half34;
     uint16_t seqno : 12;
