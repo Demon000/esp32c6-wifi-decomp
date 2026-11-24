@@ -537,7 +537,7 @@ void hal_enable_sta_beacon_filter(void)
                          WIFI_MAC_BEACON_FILTER_UNICAST_WAKEUP_EN_M;
 
     if (g_pm.byte448) {
-        WIFI_REG_SET_FIELD(WIFI_MAC_BSSID_HI_REG(2), WIFI_MAC_BSSID_BEACON_FILTER, g_pm.byte448);
+        WIFI_REG_SET_FIELD(WIFI_MAC_BSSID_HI_REG(2), WIFI_MAC_BSSID_AID, g_pm.byte448);
         WIFI_MAC_REG_02D0 &= ~WIFI_MAC_BEACON_FILTER_BROADCAST_WAKEUP_EN_M;
     }
 }
@@ -549,12 +549,12 @@ void hal_disable_sta_beacon_filter(void)
     WIFI_MAC_INT_ENA_REG &= ~WIFI_MAC_BEACON_FILTER_INT_M;
 
     if (g_pm.byte448)
-        WIFI_MAC_BSSID_HI_REG(2) &= ~WIFI_MAC_BSSID_BEACON_FILTER_M;
+        WIFI_MAC_BSSID_HI_REG(2) &= ~WIFI_MAC_BSSID_AID_M;
 }
 
 void hal_set_sta_beacon_filter(uint32_t value)
 {
-    WIFI_REG_SET_FIELD(WIFI_MAC_BSSID_HI_REG(0), WIFI_MAC_BSSID_BEACON_FILTER, value);
+    WIFI_REG_SET_FIELD(WIFI_MAC_BSSID_HI_REG(0), WIFI_MAC_BSSID_AID, value);
 }
 
 void hal_enable_sta_dump_beacon(void)

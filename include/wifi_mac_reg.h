@@ -26,14 +26,18 @@
 #define WIFI_REG_GET_FIELD(reg, field) (((reg) >> field##_S) & field##_V)
 
 /* Up to four BSSIDs, each split between a low and a high register 8 bytes
- * apart. hal_set_sta_beacon_filter() writes BEACON_FILTER of BSSID 0. */
+ * apart. hal_he_set_mmss_and_aid() writes the AID and the MMSS of a BSSID;
+ * hal_set_sta_beacon_filter() writes the AID of BSSID 0. */
 #define WIFI_MAC_BSSID_LO_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x000 + (n) * 8)
 #define WIFI_MAC_BSSID_HI_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x004 + (n) * 8)
 #define WIFI_MAC_BSSID_VALID_M 0x80000000
 #define WIFI_MAC_BSSID_BIT30_M 0x40000000
-#define WIFI_MAC_BSSID_BEACON_FILTER_M 0x07ff0000
-#define WIFI_MAC_BSSID_BEACON_FILTER_V 0x7ff
-#define WIFI_MAC_BSSID_BEACON_FILTER_S 16
+#define WIFI_MAC_BSSID_MMSS_M 0x38000000
+#define WIFI_MAC_BSSID_MMSS_V 0x7
+#define WIFI_MAC_BSSID_MMSS_S 27
+#define WIFI_MAC_BSSID_AID_M 0x07ff0000
+#define WIFI_MAC_BSSID_AID_V 0x7ff
+#define WIFI_MAC_BSSID_AID_S 16
 #define WIFI_MAC_BSSID_HI_M 0x0000ffff
 #define WIFI_MAC_BSSID_HI_V 0xffff
 #define WIFI_MAC_BSSID_HI_S 0

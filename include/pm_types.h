@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 /* The power management state in g_pm, 1168 bytes. byte448 is copied into
- * the beacon filter field of BSSID 2 by hal_pwr and hal_mac. */
+ * the AID field of BSSID 2 by hal_pwr and hal_mac. */
 struct pm {
     uint8_t pad0[14];
     uint8_t byte14;
