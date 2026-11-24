@@ -1,0 +1,1089 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "pp_types.h"
+#include "trc_types.h"
+#include "wifi_log.h"
+#include "wifi_mac_reg.h"
+#include "wifi_osi.h"
+#include "wifi_phy_rate.h"
+#include "wifi_pwr_reg.h"
+
+#define TRC_IF_NUM 2
+#define HE_RU_NUM 4
+#define HE_GI_LTF_NUM 3
+#define HE_MCS_NUM 10
+#define TRC_CONN_NUM 19
+#define TRC_DEFAULT_INDEX(ifidx) (17 + (ifidx))
+
+#define HE_MCS(rate) \
+    ((rate) > WIFI_PHY_RATE_MCS9_LGI ? (rate) - WIFI_PHY_RATE_MCS0_SGI : (rate) - WIFI_PHY_RATE_MCS0_LGI)
+
+/* The rate control state shared by all records. */
+struct trc_ctl {
+    uint32_t word0;
+    uint32_t ifx_mask[TRC_IF_NUM];
+    uint32_t word12;
+    uint32_t word16;
+    uint32_t mask;
+    uint8_t byte24;
+    uint8_t byte25;
+};
+
+/* wifi_tx_rate_config_t of ESP-IDF. */
+struct wifi_tx_rate_config {
+    uint32_t phymode;
+    uint32_t rate;
+    bool ersu;
+    bool dcm;
+};
+
+/* The part of lmacConfMib that trc_NeedRTS() reads. */
+struct lmac_conf_mib {
+    uint8_t pad0[22];
+    uint16_t rts_threshold;
+};
+
+extern struct lmac_conf_mib lmacConfMib;
+extern struct trc *g_per_conn_trc[TRC_CONN_NUM];
+extern uint8_t s_ht_ampdu_density_us;
+extern uint16_t s_he_min_len_bytes[3][10];
+extern uint16_t s_he_dcm_min_len_bytes[3][5];
+
+int read_hw_noisefloor(void);
+void hal_he_set_bf_report_rate(uint32_t he, uint32_t rate, uint32_t arg2, uint32_t arg3);
+void hal_he_set_ersu_ack_rate(uint32_t rate);
+uint8_t rssi_margin(uint8_t snr, uint8_t rate);
+
+uint32_t s_fix_rate_mask;
+uint32_t s_fix_rate[TRC_IF_NUM];
+uint32_t g_he_max_apep_length_tab[HE_RU_NUM * HE_GI_LTF_NUM * HE_MCS_NUM];
+static struct wifi_tx_rate_config g_80211_tx_rate_config[TRC_IF_NUM];
+static uint32_t g_80211_tx_rate[TRC_IF_NUM];
+
+struct rc_sched BAROFDMSched = { { { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 2 },
+                                    { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 0 };
+
+struct rc_sched BasicOFDMSched = { { { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 2 },
+                                      { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 0 };
+
+struct rc_sched rc11AXSchedTbl[16] = {
+    { { { WIFI_PHY_RATE_MCS9_SGI, 2 }, { WIFI_PHY_RATE_MCS8_SGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS9_LGI, 2 }, { WIFI_PHY_RATE_MCS7_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS8_LGI, 2 }, { WIFI_PHY_RATE_MCS6_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS7_LGI, 2 }, { WIFI_PHY_RATE_MCS5_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS6_LGI, 2 }, { WIFI_PHY_RATE_MCS4_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS5_LGI, 2 }, { WIFI_PHY_RATE_MCS3_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 96 },
+    { { { WIFI_PHY_RATE_MCS4_LGI, 2 }, { WIFI_PHY_RATE_MCS2_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 85 },
+    { { { WIFI_PHY_RATE_MCS3_LGI, 2 }, { WIFI_PHY_RATE_MCS2_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 75 },
+    { { { WIFI_PHY_RATE_MCS2_LGI, 2 }, { WIFI_PHY_RATE_MCS1_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 64 },
+    { { { WIFI_PHY_RATE_MCS1_LGI, 2 }, { WIFI_PHY_RATE_6M, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 59 },
+    { { { WIFI_PHY_RATE_MCS0_LGI, 2 }, { WIFI_PHY_RATE_6M, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 50 },
+    { { { WIFI_PHY_RATE_5M_S, 2 }, { WIFI_PHY_RATE_5M_S, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_2M_S, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_1M_L, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 30 },
+    { { { WIFI_PHY_RATE_LORA_500K, 8 }, { WIFI_PHY_RATE_LORA_500K, 8 },
+        { WIFI_PHY_RATE_LORA_500K, 2 }, { WIFI_PHY_RATE_LORA_250K, 14 } }, 32, 20 },
+    { { { WIFI_PHY_RATE_LORA_250K, 2 }, { WIFI_PHY_RATE_LORA_250K, 2 },
+        { WIFI_PHY_RATE_LORA_250K, 3 }, { WIFI_PHY_RATE_LORA_250K, 25 } }, 32, 0 },
+};
+
+struct rc_sched rc11BSchedTbl[6] = {
+    { { { WIFI_PHY_RATE_11M_S, 2 }, { WIFI_PHY_RATE_5M_S, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 64 },
+    { { { WIFI_PHY_RATE_5M_S, 2 }, { WIFI_PHY_RATE_5M_S, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_2M_S, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_1M_L, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 30 },
+    { { { WIFI_PHY_RATE_LORA_500K, 8 }, { WIFI_PHY_RATE_LORA_500K, 8 },
+        { WIFI_PHY_RATE_LORA_500K, 2 }, { WIFI_PHY_RATE_LORA_250K, 14 } }, 32, 20 },
+    { { { WIFI_PHY_RATE_LORA_250K, 2 }, { WIFI_PHY_RATE_LORA_250K, 2 },
+        { WIFI_PHY_RATE_LORA_250K, 3 }, { WIFI_PHY_RATE_LORA_250K, 25 } }, 32, 0 },
+};
+
+struct rc_sched rc11GSchedTbl[13] = {
+    { { { WIFI_PHY_RATE_54M, 2 }, { WIFI_PHY_RATE_48M, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_48M, 2 }, { WIFI_PHY_RATE_36M, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 101 },
+    { { { WIFI_PHY_RATE_36M, 2 }, { WIFI_PHY_RATE_24M, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 92 },
+    { { { WIFI_PHY_RATE_24M, 2 }, { WIFI_PHY_RATE_18M, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 88 },
+    { { { WIFI_PHY_RATE_18M, 2 }, { WIFI_PHY_RATE_12M, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 82 },
+    { { { WIFI_PHY_RATE_12M, 2 }, { WIFI_PHY_RATE_6M, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 75 },
+    { { { WIFI_PHY_RATE_9M, 2 }, { WIFI_PHY_RATE_6M, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 56 },
+    { { { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_5M_S, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 64 },
+    { { { WIFI_PHY_RATE_5M_S, 2 }, { WIFI_PHY_RATE_5M_S, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_2M_S, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_1M_L, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 30 },
+    { { { WIFI_PHY_RATE_LORA_500K, 8 }, { WIFI_PHY_RATE_LORA_500K, 8 },
+        { WIFI_PHY_RATE_LORA_500K, 2 }, { WIFI_PHY_RATE_LORA_250K, 14 } }, 32, 20 },
+    { { { WIFI_PHY_RATE_LORA_250K, 2 }, { WIFI_PHY_RATE_LORA_250K, 2 },
+        { WIFI_PHY_RATE_LORA_250K, 3 }, { WIFI_PHY_RATE_LORA_250K, 25 } }, 32, 0 },
+};
+
+struct rc_sched rc11NSchedTbl[14] = {
+    { { { WIFI_PHY_RATE_MCS7_SGI, 2 }, { WIFI_PHY_RATE_MCS6_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS7_LGI, 2 }, { WIFI_PHY_RATE_MCS5_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS6_LGI, 2 }, { WIFI_PHY_RATE_MCS4_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS5_LGI, 2 }, { WIFI_PHY_RATE_MCS3_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 96 },
+    { { { WIFI_PHY_RATE_MCS4_LGI, 2 }, { WIFI_PHY_RATE_MCS2_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 85 },
+    { { { WIFI_PHY_RATE_MCS3_LGI, 2 }, { WIFI_PHY_RATE_MCS2_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 75 },
+    { { { WIFI_PHY_RATE_MCS2_LGI, 2 }, { WIFI_PHY_RATE_MCS1_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 64 },
+    { { { WIFI_PHY_RATE_MCS1_LGI, 2 }, { WIFI_PHY_RATE_6M, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 59 },
+    { { { WIFI_PHY_RATE_MCS0_LGI, 2 }, { WIFI_PHY_RATE_6M, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 50 },
+    { { { WIFI_PHY_RATE_5M_S, 2 }, { WIFI_PHY_RATE_5M_S, 2 },
+        { WIFI_PHY_RATE_5M_S, 3 }, { WIFI_PHY_RATE_5M_S, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_2M_S, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 57 },
+    { { { WIFI_PHY_RATE_1M_L, 2 }, { WIFI_PHY_RATE_1M_L, 2 },
+        { WIFI_PHY_RATE_1M_L, 3 }, { WIFI_PHY_RATE_1M_L, 25 } }, 32, 30 },
+    { { { WIFI_PHY_RATE_LORA_500K, 8 }, { WIFI_PHY_RATE_LORA_500K, 8 },
+        { WIFI_PHY_RATE_LORA_500K, 2 }, { WIFI_PHY_RATE_LORA_250K, 14 } }, 32, 20 },
+    { { { WIFI_PHY_RATE_LORA_250K, 2 }, { WIFI_PHY_RATE_LORA_250K, 2 },
+        { WIFI_PHY_RATE_LORA_250K, 3 }, { WIFI_PHY_RATE_LORA_250K, 25 } }, 32, 0 },
+};
+
+struct rc_sched rcLoRaSchedTbl[2] = {
+    { { { WIFI_PHY_RATE_LORA_500K, 8 }, { WIFI_PHY_RATE_LORA_500K, 8 },
+        { WIFI_PHY_RATE_LORA_500K, 2 }, { WIFI_PHY_RATE_LORA_250K, 14 } }, 32, 20 },
+    { { { WIFI_PHY_RATE_LORA_250K, 2 }, { WIFI_PHY_RATE_LORA_250K, 2 },
+        { WIFI_PHY_RATE_LORA_250K, 3 }, { WIFI_PHY_RATE_LORA_250K, 25 } }, 32, 0 },
+};
+
+struct rc_sched rcP2P11GSchedTbl[8] = {
+    { { { WIFI_PHY_RATE_54M, 2 }, { WIFI_PHY_RATE_48M, 2 },
+        { WIFI_PHY_RATE_36M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_48M, 2 }, { WIFI_PHY_RATE_36M, 2 },
+        { WIFI_PHY_RATE_24M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 101 },
+    { { { WIFI_PHY_RATE_36M, 2 }, { WIFI_PHY_RATE_24M, 2 },
+        { WIFI_PHY_RATE_18M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 92 },
+    { { { WIFI_PHY_RATE_24M, 2 }, { WIFI_PHY_RATE_18M, 2 },
+        { WIFI_PHY_RATE_12M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 88 },
+    { { { WIFI_PHY_RATE_18M, 2 }, { WIFI_PHY_RATE_12M, 2 },
+        { WIFI_PHY_RATE_9M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 82 },
+    { { { WIFI_PHY_RATE_12M, 2 }, { WIFI_PHY_RATE_9M, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 75 },
+    { { { WIFI_PHY_RATE_9M, 2 }, { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 56 },
+    { { { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 64 },
+};
+
+struct rc_sched rcP2P11NSchedTbl[10] = {
+    { { { WIFI_PHY_RATE_MCS7_SGI, 2 }, { WIFI_PHY_RATE_MCS6_LGI, 2 },
+        { WIFI_PHY_RATE_MCS5_LGI, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS7_LGI, 2 }, { WIFI_PHY_RATE_MCS5_LGI, 2 },
+        { WIFI_PHY_RATE_MCS4_LGI, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS6_LGI, 2 }, { WIFI_PHY_RATE_MCS4_LGI, 2 },
+        { WIFI_PHY_RATE_MCS3_LGI, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 114 },
+    { { { WIFI_PHY_RATE_MCS5_LGI, 2 }, { WIFI_PHY_RATE_MCS3_LGI, 2 },
+        { WIFI_PHY_RATE_MCS2_LGI, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 96 },
+    { { { WIFI_PHY_RATE_MCS4_LGI, 2 }, { WIFI_PHY_RATE_MCS2_LGI, 2 },
+        { WIFI_PHY_RATE_MCS1_LGI, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 85 },
+    { { { WIFI_PHY_RATE_MCS3_LGI, 2 }, { WIFI_PHY_RATE_MCS2_LGI, 2 },
+        { WIFI_PHY_RATE_MCS1_LGI, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 75 },
+    { { { WIFI_PHY_RATE_MCS2_LGI, 2 }, { WIFI_PHY_RATE_MCS1_LGI, 2 },
+        { WIFI_PHY_RATE_MCS0_LGI, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 64 },
+    { { { WIFI_PHY_RATE_MCS1_LGI, 2 }, { WIFI_PHY_RATE_MCS0_LGI, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 59 },
+    { { { WIFI_PHY_RATE_MCS0_LGI, 2 }, { WIFI_PHY_RATE_6M, 2 },
+        { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 50 },
+    { { { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 3 }, { WIFI_PHY_RATE_6M, 25 } }, 32, 64 },
+};
+
+struct trc_ctl trc_ctl = {
+    .byte24 = 8,
+    .byte25 = 8,
+};
+
+uint16_t txop_max_list[4] = { 0xffff, 0xffff, 0xffff, 0xffff };
+
+int vht_rates[54] = {
+    65, 130, 195, 260, 390, 520, 585, 650, 780,
+    72, 144, 216, 289, 433, 578, 650, 722, 867,
+    135, 270, 405, 540, 810, 1080, 1215, 1350, 1620,
+    150, 300, 450, 600, 900, 1200, 1350, 1500, 1800,
+    293, 585, 878, 1170, 1755, 2340, 2633, 2925, 3510,
+    325, 650, 975, 1300, 1950, 2600, 2925, 3250, 3900,
+};
+
+static const uint32_t g_espnow_rate[TRC_IF_NUM] = { WIFI_PHY_RATE_1M_L, WIFI_PHY_RATE_1M_L };
+
+const int he_rates_ru_26[3][10] = {
+    { 9, 18, 26, 35, 53, 71, 79, 88, 106, 118 },
+    { 8, 17, 25, 33, 50, 67, 75, 83, 100, 111 },
+    { 8, 15, 23, 30, 45, 60, 68, 75, 90, 100 },
+};
+
+const int he_rates_ru_52[3][10] = {
+    { 18, 35, 53, 71, 106, 141, 159, 176, 212, 235 },
+    { 17, 33, 50, 67, 100, 133, 150, 167, 200, 222 },
+    { 15, 30, 45, 60, 90, 120, 135, 150, 180, 200 },
+};
+
+const int he_rates_ru_106[3][10] = {
+    { 38, 75, 113, 150, 225, 300, 338, 375, 450, 500 },
+    { 35, 71, 106, 142, 213, 283, 319, 354, 425, 472 },
+    { 32, 64, 96, 128, 191, 255, 287, 319, 383, 425 },
+};
+
+const int he_rates_ru_242[3][10] = {
+    { 86, 172, 258, 344, 516, 688, 774, 860, 1032, 1147 },
+    { 81, 163, 244, 325, 488, 650, 731, 813, 975, 1083 },
+    { 73, 146, 219, 293, 439, 585, 658, 731, 878, 975 },
+};
+
+const int he_rates_dcm_ru_26[3][5] = {
+    { 4, 9, 0, 18, 26 },
+    { 4, 8, 0, 17, 25 },
+    { 4, 8, 0, 15, 23 },
+};
+
+const int he_rates_dcm_ru_52[3][5] = {
+    { 9, 18, 0, 35, 53 },
+    { 8, 17, 0, 33, 50 },
+    { 8, 15, 0, 30, 45 },
+};
+
+const int he_rates_dcm_ru_106[3][5] = {
+    { 18, 38, 113, 75, 113 },
+    { 17, 35, 106, 71, 106 },
+    { 16, 32, 96, 64, 96 },
+};
+
+const int he_rates_dcm_ru_242[3][5] = {
+    { 43, 86, 0, 172, 258 },
+    { 40, 81, 0, 163, 244 },
+    { 36, 73, 0, 146, 219 },
+};
+
+uint8_t rcLoRaRate2SchedIdx(uint8_t rate)
+{
+    switch (rate) {
+    case WIFI_PHY_RATE_LORA_500K:
+        return 0;
+    case WIFI_PHY_RATE_LORA_250K:
+        return 1;
+    default:
+        return 0xff;
+    }
+}
+
+void rcAttach(void)
+{
+    trc_ctl.ifx_mask[0] = 0;
+    trc_ctl.ifx_mask[1] = 0;
+    trc_ctl.mask = 0;
+
+    rcBuildIndex(rc11AXSchedTbl, 16);
+    rcBuildIndex(rc11NSchedTbl, 14);
+    rcBuildIndex(rcP2P11NSchedTbl, 10);
+    rcBuildIndex(rc11GSchedTbl, 13);
+    rcBuildIndex(rcP2P11GSchedTbl, 8);
+    rcBuildIndex(rc11BSchedTbl, 6);
+    rcBuildIndex(rcLoRaSchedTbl, 2);
+}
+
+uint32_t trc_calc_duration(uint32_t now, uint32_t start)
+{
+    if (now < start)
+        return 0xffffffff - start + now;
+
+    return now - start;
+}
+
+uint16_t rx11NRate2AMPDULimit(uint8_t rate)
+{
+    switch (rate) {
+    case WIFI_PHY_RATE_MCS0_LGI:
+    case WIFI_PHY_RATE_MCS0_SGI:
+        return 6490;
+    case WIFI_PHY_RATE_MCS1_LGI:
+    case WIFI_PHY_RATE_MCS1_SGI:
+        return 9600;
+    case WIFI_PHY_RATE_MCS2_LGI:
+    case WIFI_PHY_RATE_MCS2_SGI:
+        return 19200;
+    case WIFI_PHY_RATE_MCS3_LGI:
+    case WIFI_PHY_RATE_MCS3_SGI:
+        return 25600;
+    case WIFI_PHY_RATE_MCS4_LGI:
+    case WIFI_PHY_RATE_MCS4_SGI:
+        return 43200;
+    case WIFI_PHY_RATE_MCS5_LGI:
+    case WIFI_PHY_RATE_MCS5_SGI:
+        return 50000;
+    case WIFI_PHY_RATE_MCS6_LGI:
+    case WIFI_PHY_RATE_MCS6_SGI:
+        return 57600;
+    case WIFI_PHY_RATE_MCS7_LGI:
+    case WIFI_PHY_RATE_MCS7_SGI:
+        return 65535;
+    default:
+        return 0;
+    }
+}
+
+WIFI_EXTRA_IRAM_SECTION(3) uint32_t rx11AXRate2AMPDULimit(uint8_t format, uint8_t rate, uint8_t gi_ltf, uint8_t ru)
+{
+    int index = gi_ltf * HE_MCS_NUM + HE_MCS(rate);
+
+    return g_he_max_apep_length_tab[ru * HE_GI_LTF_NUM * HE_MCS_NUM + index];
+}
+
+void trcAmpduSetState(struct trc *trc, uint8_t state)
+{
+    uint32_t bitmap = trc->ampdu_tid_bitmap;
+
+    for (int tid = 0; tid < TRC_TID_NUM; tid++) {
+        if (bitmap >> tid & 1)
+            trc->tid_ampdu_state[tid] = state;
+    }
+}
+
+void rcSetTxAmpduLimit(struct trc *trc, uint16_t limit)
+{
+    trc->half128 = limit < trc->max_ampdu_len ? limit : trc->max_ampdu_len;
+    trc->half126 = trc->max_ampdu_len < limit / 2 ? trc->max_ampdu_len : limit / 2;
+}
+
+int vht_get_min_subframe_len(uint8_t cbw, uint8_t rate)
+{
+    uint8_t mcs;
+
+    if (rate > WIFI_PHY_RATE_MCS9_LGI)
+        mcs = rate - WIFI_PHY_RATE_MCS0_SGI;
+    else
+        mcs = rate - WIFI_PHY_RATE_MCS0_LGI;
+
+    return (s_ht_ampdu_density_us * vht_rates[(cbw << 4) + mcs] >> 3) / 10;
+}
+
+uint16_t he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm)
+{
+    if (dcm)
+        return s_he_dcm_min_len_bytes[gi_ltf][mcs];
+
+    return s_he_min_len_bytes[gi_ltf][mcs];
+}
+
+uint8_t rcGet11AXHighestRateIdx(uint8_t max_rate)
+{
+    switch (max_rate) {
+    case 229:
+        return 0;
+    case 206:
+        return 1;
+    case 172:
+        return 2;
+    case 154:
+        return 3;
+    case 137:
+        return 4;
+    case 104:
+        return 5;
+    case 68:
+        return 6;
+    case 51:
+        return 7;
+    case 34:
+        return 8;
+    case 17:
+        return 9;
+    default:
+        WIFI_LOGE(4, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+                  "rcGet11AXHighestRateIdx: invalid max rate=%d", max_rate);
+        return 0;
+    }
+}
+
+uint8_t rcGet11NHighestRateIdx(uint8_t max_rate)
+{
+    switch (max_rate) {
+    case 144:
+        return 0;
+    case 130:
+        return 1;
+    case 117:
+        return 2;
+    case 104:
+        return 3;
+    case 78:
+        return 4;
+    case 52:
+        return 5;
+    case 39:
+        return 6;
+    case 26:
+        return 7;
+    case 13:
+        return 8;
+    default:
+        WIFI_LOGE(5, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+                  "rcGet11NHighestRateIdx: invalid max rate=%d", max_rate);
+        return 0;
+    }
+}
+
+uint8_t rcGet11GHighestRateIdx(uint8_t max_rate)
+{
+    switch (max_rate) {
+    case 108:
+        return 0;
+    case 96:
+        return 1;
+    case 72:
+        return 2;
+    case 48:
+        return 3;
+    case 36:
+        return 4;
+    case 24:
+        return 5;
+    case 18:
+        return 6;
+    case 12:
+        return 7;
+    default:
+        WIFI_LOGE(6, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+                  "rcGet11GHighestRateIdx: invalid max rate=%d", max_rate);
+        return 0;
+    }
+}
+
+uint8_t rcGet11BHighestRateIdx(uint8_t max_rate)
+{
+    switch (max_rate) {
+    case 22:
+        return 0;
+    case 11:
+        return 1;
+    case 4:
+        return 2;
+    case 2:
+        return 3;
+    default:
+        WIFI_LOGE(7, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+                  "rcGet11BHighestRateIdx: invalid max rate=%d", max_rate);
+        return 0;
+    }
+}
+
+bool rcGetDefaultHigestRateIdx(struct trc *trc)
+{
+    return trc->byte134 == 2 || trc->byte134 == 4;
+}
+
+uint8_t rcGetHighestRateIdx(struct trc *trc, uint8_t max_rate, bool use_max_rate)
+{
+    if (!use_max_rate)
+        return rcGetDefaultHigestRateIdx(trc);
+
+    switch (trc->byte134) {
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+        if (trc->byte142 == 7)
+            return rcGet11AXHighestRateIdx(max_rate);
+
+        return rcGet11NHighestRateIdx(max_rate);
+    case 1:
+        return rcGet11GHighestRateIdx(max_rate);
+    case 0:
+        return rcGet11BHighestRateIdx(max_rate);
+    default:
+        return rcGetDefaultHigestRateIdx(trc);
+    }
+}
+
+void trc_set_bf_report_rate(struct trc *trc, int8_t snr)
+{
+    if (snr <= 13) {
+        hal_he_set_bf_report_rate(0, WIFI_PHY_RATE_6M, 0, 0);
+    } else {
+        hal_he_set_bf_report_rate(1, WIFI_PHY_RATE_MCS0_LGI, 0, 0);
+        hal_he_set_ersu_ack_rate(0);
+    }
+}
+
+void rcClearCurStat(struct trc *trc)
+{
+    trc->tx_count = 0;
+    trc->tx_tries = 0;
+    trc->tx_done_count = 0;
+}
+
+void rcClearCurSched(struct trc *trc)
+{
+    trc->sched->flags = 0;
+    trc->word96 = 500000;
+    rcClearCurStat(trc);
+    trc->byte29 = 0;
+    trc->byte30 = 0;
+    trc->byte7 = 0;
+}
+
+void rcClearCurAMPDUSched(struct trc *trc)
+{
+    trc->sched->flags = 0;
+    trc->word96 = 500000;
+    trc->word72 = 0;
+    trc->word68 = 0;
+    trc->word76 = 0;
+    trc->byte31 = 0;
+    trc->byte32 = 0;
+    trc->byte17 = 0;
+    trc->word92 = 0;
+}
+
+void rcLowerSched(struct trc *trc, uint8_t steps)
+{
+    rcClearCurSched(trc);
+
+    if (trc->sched->index + steps <= trc->lowest_rate_idx)
+        trc->sched += steps;
+    else
+        trc->sched = &trc->sched_tbl[trc->lowest_rate_idx];
+
+    trc->lower_time = WIFI_PWR_NOW_REG;
+    trc_set_bf_report_rate(trc, trc->ack_snr_avg - ((read_hw_noisefloor() + 2) >> 2));
+}
+
+void rcUpSched(struct trc *trc)
+{
+    rcClearCurSched(trc);
+
+    if (trc->sched->index > trc->highest_rate_idx) {
+        trc->sched--;
+        trc->sched->flags |= RC_SCHED_FLAG_BIT0;
+        trc->up_time = WIFI_PWR_NOW_REG;
+    }
+
+    trc_set_bf_report_rate(trc, trc->ack_snr_avg - ((read_hw_noisefloor() + 2) >> 2));
+}
+
+void rcUpdateAckSnr(struct trc *trc, int8_t snr)
+{
+    int8_t avg;
+
+    if (snr == TRC_SNR_UNKNOWN)
+        return;
+
+    if (trc->ack_snr == TRC_SNR_UNKNOWN)
+        avg = 0;
+    else
+        avg = (trc->ack_snr + snr) >> 1;
+
+    trc->ack_snr = snr;
+    if (trc->ack_snr_avg != TRC_SNR_UNKNOWN)
+        trc->ack_snr_avg = (trc->ack_snr_avg * 3 + avg) / 4;
+    else
+        trc->ack_snr_avg = avg;
+}
+
+void trc_set_per_pkt_rate(struct esf_buf *eb)
+{
+    eb->txinfo->flags |= 0x02000000;
+}
+
+void rcSetBarRate(struct esf_tx_info *txinfo, bool ofdm)
+{
+    struct rc_sched *sched;
+
+    if (ofdm)
+        sched = &BAROFDMSched;
+    else
+        sched = &rc11BSchedTbl[3];
+
+    txinfo->sched = sched;
+    txinfo->rate = sched->series[0].rate;
+}
+
+struct rc_sched *rc_get_default_sched(void)
+{
+    return &rc11BSchedTbl[3];
+}
+
+struct rc_sched *rc_get_G6M_sched(void)
+{
+    return &rc11GSchedTbl[7];
+}
+
+bool TRC_PER_IS_GOOD(struct trc *trc, uint32_t per)
+{
+    struct rc_sched *sched = trc->sched;
+    uint8_t margin = rssi_margin(trc->ack_snr_avg, sched->series[0].rate);
+
+    if (!sched->byte9)
+        return 90 - margin < per;
+
+    if (sched->byte9 <= 64)
+        return 100 - margin < per;
+
+    return 100 - margin < per && sched->byte9 + 2 - margin < per;
+}
+
+uint32_t TRC_AMPDU_PER_DOWN_THRESHOLD(struct trc *trc)
+{
+    uint8_t rate = trc->ampdu_rate;
+
+    switch (rate) {
+    case WIFI_PHY_RATE_MCS8_LGI:
+    case WIFI_PHY_RATE_MCS9_LGI:
+    case WIFI_PHY_RATE_MCS7_SGI:
+    case WIFI_PHY_RATE_MCS8_SGI:
+    case WIFI_PHY_RATE_MCS9_SGI:
+        return 114 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS7_LGI:
+        return 115 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS6_LGI:
+        return 114 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS5_LGI:
+        return 115 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS4_LGI:
+        return 109 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS3_LGI:
+        return 108 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS2_LGI:
+        return 107 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS1_LGI:
+        return 106 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS0_LGI:
+        return 105 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS0_SGI:
+    case WIFI_PHY_RATE_MCS1_SGI:
+    case WIFI_PHY_RATE_MCS2_SGI:
+    case WIFI_PHY_RATE_MCS3_SGI:
+    case WIFI_PHY_RATE_MCS4_SGI:
+    case WIFI_PHY_RATE_MCS5_SGI:
+    case WIFI_PHY_RATE_MCS6_SGI:
+        return 114;
+    default:
+        return 114;
+    }
+}
+
+uint32_t TRC_AMPDU_PER_UP_THRESHOLD(struct trc *trc)
+{
+    uint8_t rate = trc->ampdu_rate;
+
+    switch (rate) {
+    case WIFI_PHY_RATE_MCS8_LGI:
+    case WIFI_PHY_RATE_MCS9_LGI:
+    case WIFI_PHY_RATE_MCS7_SGI:
+    case WIFI_PHY_RATE_MCS8_SGI:
+    case WIFI_PHY_RATE_MCS9_SGI:
+        return 121 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS7_LGI:
+        return 121 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS6_LGI:
+        return 121 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS5_LGI:
+        return 121 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS4_LGI:
+        return 121 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS3_LGI:
+        return 116 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS2_LGI:
+        return 111 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS1_LGI:
+        return 111 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS0_LGI:
+        return 111 - rssi_margin(trc->ack_snr_avg, rate);
+    case WIFI_PHY_RATE_MCS0_SGI:
+    case WIFI_PHY_RATE_MCS1_SGI:
+    case WIFI_PHY_RATE_MCS2_SGI:
+    case WIFI_PHY_RATE_MCS3_SGI:
+    case WIFI_PHY_RATE_MCS4_SGI:
+    case WIFI_PHY_RATE_MCS5_SGI:
+    case WIFI_PHY_RATE_MCS6_SGI:
+        return 121;
+    default:
+        return 121;
+    }
+}
+
+bool trc_NeedRTS(struct esf_buf *eb)
+{
+    uint8_t rate = eb->txinfo->rate;
+    int len = eb->prefix_len + eb->payload_len;
+
+    switch (rate) {
+    case WIFI_PHY_RATE_1M_L:
+        return len > 625;
+    case WIFI_PHY_RATE_2M_L:
+    case WIFI_PHY_RATE_2M_S:
+        return len > 1000;
+    case WIFI_PHY_RATE_5M_L:
+    case WIFI_PHY_RATE_5M_S:
+    case WIFI_PHY_RATE_6M:
+    case WIFI_PHY_RATE_MCS0_LGI:
+    case WIFI_PHY_RATE_MCS0_SGI:
+        return len > 700;
+    case WIFI_PHY_RATE_11M_L:
+    case WIFI_PHY_RATE_11M_S:
+    case WIFI_PHY_RATE_12M:
+    case WIFI_PHY_RATE_MCS1_LGI:
+    case WIFI_PHY_RATE_MCS1_SGI:
+        return len > 1120;
+    case WIFI_PHY_RATE_9M:
+        return len > 1050;
+    default:
+        return len > lmacConfMib.rts_threshold;
+    }
+}
+
+void trc_onDisconnect(struct trc *trc)
+{
+}
+
+void trc_onScanStart(struct trc *trc)
+{
+    trc->scan = 1;
+    trc->scan_bit2 = 1;
+}
+
+void trc_onScanDone(struct trc *trc)
+{
+    trc->scan = 0;
+    trc->scan_bit2 = 0;
+}
+
+bool trc_isAmpduOn(struct trc *trc)
+{
+    return trc->state >> 7;
+}
+
+void trc_SetTxAmpduState(struct trc *trc, uint8_t state)
+{
+    trc->ampdu_state = state;
+}
+
+WIFI_IRAM_SECTION(23) bool trc_isTxAmpduOperational(struct trc *trc)
+{
+    return trc->ampdu_state == 2;
+}
+
+WIFI_IRAM_SECTION(24) bool trc_tid_isTxAmpduOperational(struct trc *trc, uint8_t tid)
+{
+    return trc->tid_ampdu_state[tid] == 2;
+}
+
+uint32_t rc_get_mask(void)
+{
+    return trc_ctl.mask;
+}
+
+void rc_disable_trc(uint8_t ifidx, const uint8_t *addr, uint8_t index)
+{
+    uint32_t *ifx_mask = &trc_ctl.ifx_mask[ifidx];
+
+    if ((*ifx_mask >> index & 1) && !memcmp(g_per_conn_trc[index]->addr, addr, 6)) {
+        *ifx_mask &= ~(1 << index);
+        trc_ctl.mask &= ~(1 << index);
+        return;
+    }
+
+    WIFI_LOGW(26, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "rm mis");
+}
+
+void rc_disable_trc_by_interface(uint8_t ifidx)
+{
+    trc_ctl.mask ^= trc_ctl.ifx_mask[ifidx];
+    trc_ctl.ifx_mask[ifidx] = 0;
+}
+
+struct trc *rc_get_sta_trc(uint8_t ifidx)
+{
+    uint32_t mask = trc_ctl.ifx_mask[ifidx];
+
+    if (!mask)
+        return NULL;
+
+    if (mask & (mask - 1))
+        return NULL;
+
+    return g_per_conn_trc[__builtin_ctz(mask)];
+}
+
+WIFI_RX_IRAM_SECTION(27) struct trc *rc_get_trc(uint8_t ifidx, const uint8_t *addr)
+{
+    uint32_t mask = trc_ctl.ifx_mask[ifidx];
+
+    while (mask) {
+        int index = __builtin_ctz(mask);
+        struct trc *trc = g_per_conn_trc[index];
+
+        if (!memcmp(trc->addr, addr, 6))
+            return trc;
+
+        mask &= ~(1 << index);
+    }
+
+    return NULL;
+}
+
+struct trc *rc_get_trc_by_index(uint8_t ifidx, uint8_t index)
+{
+    if (ifidx == 0) {
+        if (trc_ctl.mask >> index & 1)
+            return g_per_conn_trc[index];
+
+        return g_per_conn_trc[TRC_DEFAULT_INDEX(0)];
+    }
+
+    if (ifidx == 1) {
+        if (index && (trc_ctl.mask >> index & 1))
+            return g_per_conn_trc[index];
+
+        return g_per_conn_trc[TRC_DEFAULT_INDEX(1)];
+    }
+
+    return NULL;
+}
+
+struct trc *rc_get_trc_default(uint8_t ifidx)
+{
+    if (ifidx == 0)
+        return g_per_conn_trc[TRC_DEFAULT_INDEX(0)];
+
+    if (ifidx == 1)
+        return g_per_conn_trc[TRC_DEFAULT_INDEX(1)];
+
+    return NULL;
+}
+
+int rc_only_sta_trc(void)
+{
+    uint32_t mask = trc_ctl.mask;
+
+    if ((mask & (mask - 1)) || !mask)
+        return -1;
+
+    return !trc_ctl.ifx_mask[0];
+}
+
+int trc_init(void *config)
+{
+    struct trc *sta;
+    struct trc *ap;
+
+    g_per_conn_trc[TRC_DEFAULT_INDEX(0)] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct trc));
+    g_per_conn_trc[TRC_DEFAULT_INDEX(1)] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct trc));
+    if (!g_per_conn_trc[TRC_DEFAULT_INDEX(0)] || !g_per_conn_trc[TRC_DEFAULT_INDEX(1)]) {
+        WIFI_LOGE(28, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9), "trc init fail, no mem");
+        return 257;
+    }
+
+    sta = g_per_conn_trc[TRC_DEFAULT_INDEX(0)];
+    sta->sched = &rc11BSchedTbl[3];
+    sta->sched_tbl = rc11BSchedTbl;
+    sta->sched104 = &rc11BSchedTbl[3];
+    sta->sched108 = &rc11BSchedTbl[3];
+    sta->sched112 = &rcP2P11GSchedTbl[7];
+    sta->half12 = TRC_FLAG_BIT7;
+    sta->byte40 = 0;
+    sta->byte135 = 0;
+    sta->ifidx = 0;
+
+    ap = g_per_conn_trc[TRC_DEFAULT_INDEX(1)];
+    ap->sched = &rc11BSchedTbl[3];
+    ap->sched_tbl = rc11BSchedTbl;
+    ap->sched104 = &rc11BSchedTbl[3];
+    ap->sched108 = &rc11BSchedTbl[3];
+    ap->sched112 = &rcP2P11GSchedTbl[7];
+    ap->half12 = TRC_FLAG_BIT7;
+    ap->byte40 = 0;
+    ap->byte135 = 0;
+    ap->ifidx = 1;
+
+    return 0;
+}
+
+static inline void trc_set_default_sched(struct trc *trc, bool p2p)
+{
+    if (p2p) {
+        trc->sched = &rcP2P11GSchedTbl[7];
+        trc->sched104 = &rcP2P11GSchedTbl[7];
+        trc->sched108 = &rcP2P11GSchedTbl[7];
+        trc->sched_tbl = rcP2P11GSchedTbl;
+        trc->half12 = TRC_FLAG_BIT6;
+        trc->byte134 = 1;
+    } else {
+        trc->sched = &rc11BSchedTbl[3];
+        trc->sched104 = &rc11BSchedTbl[3];
+        trc->sched108 = &rc11BSchedTbl[3];
+        trc->sched_tbl = rc11BSchedTbl;
+        trc->half12 = TRC_FLAG_BIT7;
+        trc->byte134 = 0;
+    }
+}
+
+void trc_update_def_rate(uint8_t rate, uint8_t ifidx, bool p2p)
+{
+    struct trc *sta = g_per_conn_trc[TRC_DEFAULT_INDEX(0)];
+    struct trc *ap = g_per_conn_trc[TRC_DEFAULT_INDEX(1)];
+
+    if (ifidx == 0)
+        trc_set_default_sched(sta, p2p);
+    else if (ifidx == 1)
+        trc_set_default_sched(ap, p2p);
+    else
+        WIFI_LOGW(29, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9), "invalid interface!");
+}
+
+int trc_deinit(void)
+{
+    for (int i = 0; i < TRC_CONN_NUM; i++) {
+        if (g_per_conn_trc[i]) {
+            g_osi_funcs_p->_free(g_per_conn_trc[i]);
+            g_per_conn_trc[i] = NULL;
+        }
+    }
+
+    return 0;
+}
+
+int rc_set_per_conn_fix_rate(uint8_t index)
+{
+    struct trc *trc;
+    uint8_t ifidx;
+
+    if (index >= TRC_CONN_NUM)
+        return 258;
+
+    trc = g_per_conn_trc[index];
+    if (!trc)
+        return 258;
+
+    ifidx = index != TRC_DEFAULT_INDEX(0) && index != 0;
+    if (s_fix_rate_mask >> ifidx & 1) {
+        trc->byte8 = s_fix_rate[ifidx];
+        trc->byte9 = s_fix_rate[ifidx];
+        trc->half12 |= TRC_FLAG_FIX_RATE;
+    } else {
+        trc->half12 &= ~TRC_FLAG_FIX_RATE;
+    }
+
+    return 0;
+}
+
+struct trc *rc_enable_trc(uint8_t ifidx, const uint8_t *addr, uint8_t index, uint8_t arg3)
+{
+    struct trc *trc = g_per_conn_trc[index];
+
+    if (!trc) {
+        trc = g_per_conn_trc[index] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct trc));
+        if (!trc) {
+            WIFI_LOGE(25, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9), "rc_enable_trc fail, no mem");
+            return NULL;
+        }
+    } else {
+        if (trc_ctl.mask >> index & 1) {
+            if (!(trc_ctl.ifx_mask[ifidx] >> index & 1) || memcmp(trc->addr, addr, 6))
+                return NULL;
+        }
+
+        memset(trc, 0, sizeof(struct trc));
+    }
+
+    trc_ctl.mask |= 1 << index;
+    trc_ctl.ifx_mask[ifidx] |= 1 << index;
+    trc->index = index;
+    trc->ifidx = ifidx;
+    trc->byte39 = arg3;
+    trc->byte40 = 0;
+    memcpy(trc->addr, addr, 6);
+    rc_set_per_conn_fix_rate(index);
+
+    return trc;
+}
+
+int rc_get_fix_rate(uint8_t ifidx, uint8_t *enable, uint32_t *rate)
+{
+    *rate = s_fix_rate[ifidx];
+    *enable = s_fix_rate_mask >> ifidx & 1;
+
+    return 0;
+}
+
+int rc_set_fix_rate(uint32_t ifidx, bool enable, uint32_t rate)
+{
+    if (enable)
+        s_fix_rate_mask |= 1 << ifidx;
+    else
+        s_fix_rate_mask &= ~(1 << ifidx);
+
+    s_fix_rate[ifidx] = rate;
+
+    if (ifidx == 0) {
+        rc_set_per_conn_fix_rate(ifidx);
+        rc_set_per_conn_fix_rate(TRC_DEFAULT_INDEX(0));
+    } else if (ifidx == 1) {
+        for (uint8_t index = 1; index < TRC_DEFAULT_INDEX(0); index++)
+            rc_set_per_conn_fix_rate(index);
+
+        rc_set_per_conn_fix_rate(TRC_DEFAULT_INDEX(1));
+    }
+
+    return 0;
+}
+
+uint32_t trc_get_espnow_rate(uint8_t ifidx)
+{
+    return g_espnow_rate[ifidx];
+}
+
+uint32_t trc_get_80211_tx_rate(uint8_t ifidx)
+{
+    return g_80211_tx_rate[ifidx];
+}
+
+void trc_get_80211_tx_rate_config(uint8_t ifidx, struct wifi_tx_rate_config *config)
+{
+    memcpy(config, &g_80211_tx_rate_config[ifidx], sizeof(*config));
+}
+
+void trc_set_80211_tx_rate(uint8_t ifidx, uint32_t rate)
+{
+    g_80211_tx_rate[ifidx] = rate;
+}
+
+void trc_set_80211_tx_rate_config(uint8_t ifidx, const struct wifi_tx_rate_config *config)
+{
+    memcpy(&g_80211_tx_rate_config[ifidx], config, sizeof(*config));
+}
