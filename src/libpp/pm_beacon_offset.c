@@ -28,6 +28,19 @@ struct pm_beacon_offset {
     uint16_t half72;
 };
 
+struct pm_beacon_offset_params {
+    float expect;
+    float success_rate;
+    float average;
+    uint32_t word12;
+    uint8_t start;
+    uint8_t length;
+    uint16_t count;
+    float float20;
+    float float24;
+    float float28;
+};
+
 void pp_timer_process(uint32_t event, void *arg);
 void pm_on_sample_beacon(void);
 static void pm_beacon_offset_resample_timeout(void *arg);
@@ -41,6 +54,73 @@ void pm_beacon_offset_set_rx_beacon_standard(uint8_t standard);
 struct pm_beacon_offset s_pm_beacon_offset;
 wifi_beacon_offset_config_t s_pm_beacon_offset_config;
 DRAM_SECTION(19) struct pm_beacon_offset_funcs *ptr_beacon_offset_funcs;
+
+WIFI_SLP_IRAM_SECTION(2) void pm_beacon_offset_get_average(uint8_t start, uint8_t end, uint16_t *count,
+                                                        float *average)
+{
+    float duration = (float)g_pm.beacon_duration / 1000.0f;
+    float interval = (float)(g_pm.beacon_interval >> 10) * 1.024;
+    float sum = 0;
+    uint16_t *samples = s_pm_beacon_offset.samples;
+
+    for (uint8_t i = start; i < end; i++) {
+        int n = samples[i];
+
+        if (n) {
+            float offset;
+
+            *count += n;
+            offset = (i + 0.5) * 1.024 + duration;
+            if (interval < offset)
+                offset = interval;
+            sum += n * offset;
+        }
+    }
+
+    if (*count)
+        *average = sum / *count - start * 1.024;
+}
+
+WIFI_SLP_IRAM_SECTION(3) void pm_beacon_offset_get_expect(uint8_t start, uint8_t end, float arg2, float ratio,
+                                                      void *arg)
+{
+    struct pm_beacon_offset_params *params = arg;
+    float interval = params->float20;
+    uint16_t count = 0;
+    float average = 0;
+    float result = 0;
+
+    pm_beacon_offset_get_average(start, end, &count, &average);
+    if (count) {
+        uint32_t sample_period = s_pm_beacon_offset_config.sample_period;
+        float success_rate = (float)count / sample_period * ratio;
+        uint8_t length = end - start;
+        float expect = average;
+
+        if (success_rate < 1.0f) {
+            float duration = (float)g_pm.beacon_duration / 1000.0f + (float)(uint32_t)length * 1.024;
+            float remaining = (interval - start) * 1.024;
+            float miss = 1.0f;
+
+            if (duration > remaining)
+                duration = remaining;
+            for (int i = 0; i < g_pm_cfg.beacon_loss_threshold; i++)
+                miss *= 1.0f - success_rate;
+            expect = (params->float24 - average) * miss + (average - duration) +
+                     (1.0f - (1.0f - success_rate) * miss) * duration / success_rate;
+        }
+
+        params->expect = expect;
+        params->success_rate = success_rate;
+        params->average = average;
+        params->start = start;
+        params->length = length;
+        params->count = count;
+        result = expect / success_rate;
+    }
+
+    params->float28 = result;
+}
 
 WIFI_SLP_IRAM_SECTION(11) bool pm_beacon_offset_is_sampling(void)
 {
@@ -130,6 +210,13 @@ WIFI_SLP_IRAM_SECTION(9) void pm_beacon_offset_sample(uint32_t offset)
         g_osi_funcs_p->_free(s_pm_beacon_offset.samples);
         s_pm_beacon_offset.samples = NULL;
     }
+}
+
+void pm_beacon_offset_set_rx_beacon_standard(uint8_t standard)
+{
+    WIFI_LOGI(14, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "std change: %.2f -> %.2f",
+              (float)(uint32_t)s_pm_beacon_offset_config.standard / 100.0f, (float)(uint32_t)standard / 100.0f);
+    s_pm_beacon_offset_config.standard = standard;
 }
 
 WIFI_SLP_RX_IRAM_SECTION(10) void pm_beacon_offset_reset(void)
