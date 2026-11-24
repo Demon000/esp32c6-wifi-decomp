@@ -71,6 +71,15 @@ which must reproduce the existing ELF, and once with copies in which every
 completely matched object replaces the vendor member in place. Every
 allocated section and every symbol of the two images must be equal.
 
+    python3 tools/accessors.py <library>/<object> --block NAME=0xBASE [--write]
+
+`accessors.py` writes the branch-free register accessors of one object. It
+evaluates each function bit by bit, recognises bit sets and clears, field
+writes and field reads, and names each field after the function that
+touches it. It keeps only the functions that match and writes
+`src/<library>/<object>.c` and `include/<object>_reg.h` for hand editing.
+`--help` lists the options for register names and interrupt registers.
+
     python3 tools/draft.py <library>/<object>
     python3 tools/try.py [--diff] <source.c> <function> <variant.c>...
 

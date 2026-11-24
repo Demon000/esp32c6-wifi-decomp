@@ -8,7 +8,16 @@
 
 #define WIFI_SLP_RX_IRAM_SECTION(n) __attribute__((section(".wifislprxiram." #n)))
 
+#define WIFI_EXTRA_IRAM_SECTION(n) __attribute__((section(".wifiextrairam." #n)))
+
+#define IRAM_SECTION(n) __attribute__((section(".iram1." #n)))
+
 #define WIFI_MAC_REG(addr) (*(volatile uint32_t *)(addr))
+
+/* Field helpers in the style of ESP-IDF's REG_SET_FIELD(), for a field
+ * described by its _M mask, _V width mask and _S shift. */
+#define WIFI_REG_SET_FIELD(reg, field, value) ((reg) = ((reg) & ~field##_M) | (((value) & field##_V) << field##_S))
+#define WIFI_REG_GET_FIELD(reg, field) (((reg) >> field##_S) & field##_V)
 
 /* Receive descriptor ring. The last descriptor's address is split: its low
  * 20 bits in RX_LAST_DSCR, its high 12 bits in RX_LAST_DSCR_HI. */
