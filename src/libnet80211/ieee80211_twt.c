@@ -15,35 +15,75 @@
 
 #define TWT_FILE "ieee80211_twt.c"
 
-/* The setup state of the individual TWT flows. Only the byte that
- * is_twt_fid_setup_full() reads is known. */
+struct itwt_element {
+    uint8_t eid;
+    uint8_t len;
+    uint8_t control;
+    uint8_t req_type[2];
+    uint64_t target_wake_time;
+    uint8_t min_wake_dura;
+    uint16_t wake_invl_mant;
+    uint8_t channel;
+} __attribute__((packed));
+
+struct itwt_information {
+    union {
+        uint8_t info;
+        struct {
+            uint8_t flow_id : 3;
+            uint8_t : 4;
+            uint8_t all : 1;
+        };
+    };
+    uint64_t next_twt;
+} __attribute__((packed));
+
 struct itwt_setup_timer_param {
-    uint8_t pad0[136];
-    uint8_t byte136[8];
-    uint8_t pad144[224];
+    struct itwt_element setup[8];
+    uint8_t dialog_token[8];
+    ETSTimer timer[8];
+    uint16_t timeout_ms[8];
+    int16_t twt_id[8];
+    uint32_t state[8];
     uint8_t byte368;
     uint8_t pad369[3];
 };
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
-int pm_start_twt(int arg0, void *arg1, uint64_t arg2, uint64_t arg3, int arg4, uint8_t arg5, int arg6);
 int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
+void he_twt_information_resume(struct ieee80211_node *ni, uint32_t flow_id, int all, uint64_t next_twt);
+void pm_wake_done(void);
 
 ETSTimer itwt_information_timer[FLOW_ID_ALL];
-static uint32_t s_itwt_dialog_tokens;
-static uint8_t s_itwt_flow_id_bitmap;
-static uint8_t s_itwt_resume_flow_id_bitmap;
-static uint8_t s_itwt_suspend_flow_id_bitmap;
-int s_itwt_id[4] = { -1, -1, -1, -1 };
-int s_tmp_itwt_id[4] = { -1, -1, -1, -1 };
+uint32_t s_itwt_dialog_tokens;
+uint8_t s_itwt_flow_id_bitmap;
+uint8_t s_itwt_resume_flow_id_bitmap;
+uint8_t s_itwt_suspend_flow_id_bitmap;
+int16_t s_itwt_id[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+int16_t s_tmp_itwt_id[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
 struct itwt_setup_timer_param setup_timer_param = {
-    .byte136 = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
+    .dialog_token = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff },
 };
+int itwt_setup_timeout_fn(void *arg)
+{
+    return ieee80211_timer_process(7, 26, arg);
+}
+
+int itwt_setup_dwell_timeout_fn(void *arg)
+{
+    return ieee80211_timer_process(7, 27, arg);
+}
+
 int itwt_information_timeout_fn(void *arg)
 {
     return ieee80211_timer_process(7, 29, arg);
+}
+
+int itwt_probe_timeout_fn(void *arg)
+{
+    return ieee80211_timer_process(7, 28, arg);
 }
 
 const char *twtsetupcmd_str(wifi_twt_setup_cmds_t cmd)
@@ -125,6 +165,72 @@ bool is_fid_resumed(int flow_id)
     uint32_t bitmap = s_itwt_resume_flow_id_bitmap;
 
     return (bitmap >> flow_id) & 1;
+}
+
+void he_twt_information_event_post(esp_err_t status, uint32_t flow_id_bitmap, const uint32_t *suspend_time_ms)
+{
+    wifi_event_sta_itwt_suspend_t evt = { 0 };
+
+    evt.status = status;
+    evt.flow_id_bitmap = flow_id_bitmap;
+    if (suspend_time_ms) {
+        for (int i = 0; i < FLOW_ID_ALL; i++) {
+            if ((flow_id_bitmap >> i) & 1)
+                evt.actual_suspend_time_ms[i] = suspend_time_ms[i];
+        }
+    } else {
+        memset(evt.actual_suspend_time_ms, 0, sizeof(evt.actual_suspend_time_ms));
+    }
+    wifi_event_post(WIFI_EVENT_ITWT_SUSPEND, &evt, sizeof(evt));
+}
+
+void itwt_stop_process(void)
+{
+    WIFI_LOGD(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)itwt_stop_process!");
+    if (itwt_probe_timer.timer_arg) {
+        WIFI_LOGD(49, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)itwt_stop_process! stop probe_timer");
+        g_osi_funcs_p->_timer_disarm(&itwt_probe_timer);
+        g_osi_funcs_p->_timer_done(&itwt_probe_timer);
+        pm_wake_done();
+    }
+
+    for (int i = 0; i < FLOW_ID_ALL; i++) {
+        if (itwt_information_timer[i].timer_arg) {
+            WIFI_LOGD(50, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
+                      "(itwt)itwt_stop_process! stop information_timer");
+            g_osi_funcs_p->_timer_disarm(&itwt_information_timer[i]);
+            g_osi_funcs_p->_timer_done(&itwt_information_timer[i]);
+        }
+        if (setup_timer_param.timer[i].timer_arg) {
+            WIFI_LOGD(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)itwt_stop_process! stop setup_timer");
+            g_osi_funcs_p->_timer_disarm(&setup_timer_param.timer[i]);
+            g_osi_funcs_p->_timer_done(&setup_timer_param.timer[i]);
+        }
+    }
+    setup_timer_param.byte368 = 0;
+}
+
+void itwt_information_timeout_fn_process(struct itwt_information *arg)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+
+    if (!ni) {
+        WIFI_LOGW(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)failed to find bss, disconnect");
+    } else {
+        uint8_t flow_id = arg->flow_id;
+        uint32_t bitmap = s_itwt_resume_flow_id_bitmap;
+
+        if (arg->all) {
+            if (bitmap)
+                he_twt_information_resume(ni, flow_id, 1, arg->next_twt);
+        } else if ((bitmap >> flow_id) & 1) {
+            he_twt_information_resume(ni, flow_id, 0, arg->next_twt);
+        }
+    }
+
+    g_osi_funcs_p->_timer_disarm(&itwt_information_timer[arg->info & 7]);
+    g_osi_funcs_p->_timer_done(&itwt_information_timer[arg->info & 7]);
+    g_osi_funcs_p->_free(arg);
 }
 
 void ieee80211_twt_teardown_all(void)
