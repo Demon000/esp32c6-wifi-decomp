@@ -1,5 +1,18 @@
-#include "phy_api.h"
+#include "phy_types.h"
+#include "wifi_phy_reg.h"
 
+void chip_v7_set_chan_ana(uint8_t channel);
+void set_rx_gain_cal_iq_new(uint8_t bt, uint16_t gain, uint16_t *output, uint8_t print);
+void mac_enable_bb(void);
+void pbus_debugmode(void);
+void pbus_workmode(void);
+void phy_reg_init(void);
+void enable_agc(void);
+void force_txrx_off(uint8_t enable);
+int abs_temp(int value);
+int phy_printf(const char *format, ...);
+void set_rx_gain_table(uint16_t frequency, uint8_t print);
+void chip_v7_set_chan(uint16_t channel, int8_t bandwidth);
 void write_gain_mem_new(uint32_t data0, uint32_t data1, uint32_t data2, uint8_t index);
 
 uint16_t phy_get_interp_data(const uint16_t *values, const uint16_t *positions, uint16_t position)
@@ -12,6 +25,46 @@ uint16_t phy_get_interp_data(const uint16_t *values, const uint16_t *positions, 
            (positions[1] - positions[0]);
 }
 
+void rxiq_cal_init(uint8_t mode, uint8_t arg1, uint8_t keep)
+{
+    if (!(phy_param.word164 & 0x400)) {
+        chip_v7_set_chan_ana(6);
+        g_phyFuns->callback100(phy_param.data220, 6);
+        WIFI_PHY_REG_0910 |= 0x4000;
+        WIFI_PHY_REG_0910 |= 0x8000;
+        pbus_debugmode();
+        g_phyFuns->pbus_xpd_rx_on(0);
+        g_phyFuns->callback12(1);
+        if (mode) {
+            void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
+            uint16_t value = g_phyFuns->callback120(1, 1);
+
+            write(1, 1, value | 2);
+        }
+        WIFI_PHY_REG_0450 |= 0x20000000;
+        WIFI_PHY_REG_0450 |= 0x2000;
+        WIFI_PHY_REG_0450 &= ~0x40000000u;
+        WIFI_PHY_REG_0450 &= ~0x4000u;
+        set_rx_gain_cal_iq_new(0, 128, phy_param.data212, 0);
+        uint16_t *value = phy_param.data212;
+
+        do {
+            *value = ((*value >> 1) & 0x1f80) | (*value & 0x7f);
+            value++;
+        } while (value != phy_param.data212 + 4);
+        if (!keep) {
+            WIFI_PHY_REG_0450 |= 0x40000000;
+            WIFI_PHY_REG_0450 |= 0x4000;
+            WIFI_PHY_REG_0450 &= ~0x20000000u;
+            WIFI_PHY_REG_0910 &= ~0x8000u;
+            g_phyFuns->callback12(0);
+            g_phyFuns->callback136();
+            pbus_workmode();
+        }
+        phy_param.word164 |= 0x400;
+    }
+}
+
 void phy_rx_table_init(void)
 {
     phy_param.half288 = 0x4f4f;
@@ -19,4 +72,23 @@ void phy_rx_table_init(void)
         write_gain_mem_new(0x40200000, 0x10080, 0, i);
     phy_reg_init();
     enable_agc();
+}
+
+void rx_table_track(uint8_t print)
+{
+    if (abs_temp(phy_param.half408 - phy_param.half0) < 41)
+        return;
+    force_txrx_off(1);
+    uint16_t channel = phy_param.half284;
+    int8_t bandwidth = phy_param.byte287;
+
+    if (print)
+        phy_printf("rx:%d,%d\n", phy_param.half408, phy_param.half0);
+    WIFI_PHY_WIFI_ENABLE_REG &= ~2u;
+    phy_param.word164 &= ~0x200u;
+    set_rx_gain_table(2437, 0);
+    mac_enable_bb();
+    phy_param.half408 = phy_param.half0;
+    chip_v7_set_chan(channel & 0xff, bandwidth);
+    force_txrx_off(0);
 }
