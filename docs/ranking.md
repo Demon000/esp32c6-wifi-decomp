@@ -7,10 +7,10 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1034 | 607 |
-| 2 | small with branches | 20 to 60 | 699 | 45750 | 629 | 487 |
-| 3 | medium | 60 to 150 | 727 | 103596 | 522 | 491 |
-| 4 | large | 150 to 400 | 430 | 156630 | 138 | 334 |
+| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1039 | 607 |
+| 2 | small with branches | 20 to 60 | 699 | 45750 | 633 | 487 |
+| 3 | medium | 60 to 150 | 727 | 103596 | 526 | 491 |
+| 4 | large | 150 to 400 | 430 | 156630 | 140 | 334 |
 | 5 | state machine | 400 and over | 120 | 129350 | 5 | 94 |
 
 0 functions (0 bytes) come from objects whose compiler is not set up, and are ranked last.
@@ -91,14 +91,14 @@ orders whole objects by total score. Work with a specific reference
 | 70 | libpp/pp_debug | 19 | 2182 | 845 | 19 |  |
 | 71 | libcoexist/coexist_api | 34 | 1196 | 847 | 34 |  |
 | 72 | libpp/test_hal_rx_statis | 12 | 1300 | 977 | 12 |  |
-| 73 | libphy/phy_rfpll | 12 | 1756 | 1056 | 5 |  |
-| 74 | libphy/phy_track | 12 | 1958 | 1065 | 1 |  |
-| 75 | libphy/phy_tx_gain | 12 | 1968 | 1223 | 2 |  |
+| 73 | libphy/phy_rfpll | 12 | 1756 | 1056 | 6 |  |
+| 74 | libphy/phy_track | 12 | 1958 | 1065 | 9 |  |
+| 75 | libphy/phy_tx_gain | 12 | 1968 | 1223 | 4 |  |
 | 76 | libnet80211/ieee80211_action_vendor | 13 | 2118 | 1363 | 9 |  |
 | 77 | libnet80211/wl_chm | 25 | 2358 | 1376 | 22 |  |
-| 78 | libphy/phy_rx_gain | 8 | 2530 | 1417 | 2 |  |
+| 78 | libphy/phy_rx_gain | 8 | 2530 | 1417 | 4 |  |
 | 79 | libpp/esf_buf | 12 | 2466 | 1480 | 9 |  |
-| 80 | libphy/phy_hw_freq | 19 | 2582 | 1506 | 12 |  |
+| 80 | libphy/phy_hw_freq | 19 | 2582 | 1506 | 14 |  |
 | 81 | libnet80211/ieee80211_btwt | 13 | 2916 | 1636 | 6 |  |
 | 82 | libpp/test_hal_tx_statis | 16 | 2422 | 1695 | 11 |  |
 | 83 | libnet80211/ieee80211_timer | 37 | 2474 | 1875 | 36 |  |
