@@ -44,5 +44,24 @@ void wifi_log(uint32_t module, uint32_t submodule, enum wifi_log_level level, co
 #define WIFI_LOGI(n, module, submodule, format, ...) \
     WIFI_LOG_AT(n, WIFI_LOG_INFO, "info", module, submodule, format, ##__VA_ARGS__)
 
+/* A failed internal check in libpp logs the function and the vendor's source
+ * line. */
+#define WIFI_IPENCIL(n, line) \
+    WIFI_LOGW(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
+
 #define WIFI_LOGD(n, module, submodule, format, ...) \
     WIFI_LOG_AT(n, WIFI_LOG_DEBUG, "debug", module, submodule, format, ##__VA_ARGS__)
+
+#define WIFI_LOGV(n, module, submodule, format, ...) \
+    WIFI_LOG_AT(n, WIFI_LOG_VERBOSE, "verbose", module, submodule, format, ##__VA_ARGS__)
+
+/* A failed check in libnet80211 logs the source file and the vendor's line,
+ * then hangs. */
+#define NET80211_ASSERT(n, cond, file, line)                                                          \
+    do {                                                                                              \
+        if (!(cond)) {                                                                                \
+            WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), "%s %d\n", file, line);       \
+            while (1) {                                                                               \
+            }                                                                                         \
+        }                                                                                             \
+    } while (0)

@@ -14,4 +14,98 @@ struct ieee80211_frame {
 
 #define IEEE80211_FC1_ORDER 0x80
 
+#define IEEE80211_FC0_TYPE_MASK 0x0c
+#define IEEE80211_FC0_TYPE_MGT 0x00
+#define IEEE80211_FC0_TYPE_CTL 0x04
+#define IEEE80211_FC0_TYPE_DATA 0x08
+
+#define IEEE80211_FC0_SUBTYPE_MASK 0xf0
+#define IEEE80211_FC0_SUBTYPE_ASSOC_REQ 0x00
+#define IEEE80211_FC0_SUBTYPE_REASSOC_REQ 0x20
+#define IEEE80211_FC0_SUBTYPE_PROBE_REQ 0x40
+#define IEEE80211_FC0_SUBTYPE_PROBE_RESP 0x50
+#define IEEE80211_FC0_SUBTYPE_BEACON 0x80
+#define IEEE80211_FC0_SUBTYPE_DISASSOC 0xa0
+#define IEEE80211_FC0_SUBTYPE_AUTH 0xb0
+#define IEEE80211_FC0_SUBTYPE_DEAUTH 0xc0
+#define IEEE80211_FC0_SUBTYPE_ACTION 0xd0
+#define IEEE80211_FC0_SUBTYPE_NODATA 0x40
+#define IEEE80211_FC0_SUBTYPE_QOS 0x80
+
+#define IEEE80211_FC1_DIR_MASK 0x03
+#define IEEE80211_FC1_DIR_NODS 0x00
+#define IEEE80211_FC1_DIR_TODS 0x01
+#define IEEE80211_FC1_DIR_FROMDS 0x02
+#define IEEE80211_FC1_DIR_DSTODS 0x03
+#define IEEE80211_FC1_MORE_FRAG 0x04
+#define IEEE80211_FC1_MORE_DATA 0x20
+#define IEEE80211_FC1_RETRY 0x08
+#define IEEE80211_FC1_PROTECTED 0x40
+
+struct ieee80211_frame_addr4 {
+    uint8_t i_fc[2];
+    uint16_t i_dur;
+    uint8_t i_addr1[6];
+    uint8_t i_addr2[6];
+    uint8_t i_addr3[6];
+    uint16_t i_seq;
+    uint8_t i_addr4[6];
+};
+
+/* The QoS Control field follows the header, after a fourth address in a
+ * frame between two distribution systems. */
+struct ieee80211_qosframe {
+    uint8_t i_fc[2];
+    uint16_t i_dur;
+    uint8_t i_addr1[6];
+    uint8_t i_addr2[6];
+    uint8_t i_addr3[6];
+    uint16_t i_seq;
+    uint8_t i_qos[2];
+};
+
+struct ieee80211_qosframe_addr4 {
+    uint8_t i_fc[2];
+    uint16_t i_dur;
+    uint8_t i_addr1[6];
+    uint8_t i_addr2[6];
+    uint8_t i_addr3[6];
+    uint16_t i_seq;
+    uint8_t i_addr4[6];
+    uint8_t i_qos[2];
+};
+
+#define IEEE80211_QOS_TID 0x0f
+
+#define IEEE80211_SEQ_FRAG_MASK 0x000f
+
 #define IEEE80211_ADDR_LEN 6
+
+#define IEEE80211_AID(b) ((b) & ~0xc000)
+
+/* The station states, as in BSD net80211 and in the order of state_desc in
+ * ieee80211_sta.o. */
+enum ieee80211_state {
+    IEEE80211_S_INIT = 0,
+    IEEE80211_S_SCAN = 1,
+    IEEE80211_S_AUTH = 2,
+    IEEE80211_S_ASSOC = 3,
+    IEEE80211_S_CAC = 4,
+    IEEE80211_S_RUN = 5,
+    IEEE80211_S_CSA = 6,
+    IEEE80211_S_SLEEP = 7,
+};
+
+#define IEEE80211_ELEMID_COUNTRY 7
+
+/* The Country element, as in BSD net80211. */
+struct ieee80211_country_ie {
+    uint8_t ie;
+    uint8_t len;
+    uint8_t cc[3];
+    struct {
+        uint8_t schan;
+        uint8_t nchan;
+        uint8_t maxtxpwr;
+    } band[];
+};

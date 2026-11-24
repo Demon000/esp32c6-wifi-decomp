@@ -8,17 +8,99 @@
 /* The wdev state in wDevCtrl. Only the fields the decompiled code uses. */
 struct wdev_ctrl {
     struct esf_dma_desc *rx_base;
-    uint8_t pad4[42];
+    struct esf_dma_desc *rx_last;
+    struct esf_dma_desc *rx_desc_space;
+    uint8_t pad12[16];
+    uint32_t key_bitmap[4];
+    uint8_t channel;
+    uint8_t second_channel;
     uint8_t byte46;
-    uint8_t pad47[2];
+    int8_t noise_floor;
+    uint8_t sniffer_mode;
     uint8_t enabled_ifs;
+    uint8_t pad50[2];
+    uint32_t promis_filter;
+    uint32_t word56;
+    uint32_t rx_suc_count;
 };
 
 extern struct wdev_ctrl wDevCtrl;
 
+/* The receive control header the MAC writes in front of each frame, the
+ * esp_wifi_rxctrl_t of ESP-IDF for MAC versions other than 3. The MAC
+ * places the channel estimate (CSI) of rx_channel_estimate_len bytes after
+ * the first WDEV_RX_CTRL_HEAD_LEN bytes, then the last 8 bytes from sig_len
+ * on, then the 802.11 frame. sig_mode is named after the (Discard) log. */
+struct wdev_rx_ctrl {
+    signed rssi : 8;
+    unsigned rate : 5;
+    unsigned : 1;
+    unsigned sig_mode : 2;
+    unsigned : 12;
+    unsigned rxmatch0 : 1;
+    unsigned rxmatch1 : 1;
+    unsigned rxmatch2 : 1;
+    unsigned rxmatch3 : 1;
+    uint32_t he_siga1;
+    unsigned rxend_state : 8;
+    uint16_t he_siga2;
+    unsigned bits88 : 7;
+    unsigned is_group : 1;
+    unsigned timestamp : 32;
+    unsigned : 15;
+    unsigned : 15;
+    unsigned : 2;
+    signed noise_floor : 8;
+    unsigned channel : 4;
+    unsigned second : 4;
+    unsigned : 8;
+    unsigned : 8;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 2;
+    unsigned : 4;
+    unsigned : 2;
+    unsigned rx_channel_estimate_len : 10;
+    unsigned rx_channel_estimate_info_vld : 1;
+    unsigned : 1;
+    unsigned bits276 : 11;
+    unsigned : 1;
+    unsigned : 24;
+    unsigned cur_bb_format : 4;
+    unsigned cur_single_mpdu : 1;
+    unsigned : 3;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 32;
+    unsigned : 8;
+    unsigned he_sigb_len : 6;
+    unsigned : 2;
+    unsigned : 8;
+    unsigned : 8;
+    unsigned : 32;
+    unsigned : 7;
+    unsigned : 1;
+    unsigned : 8;
+    unsigned : 16;
+    unsigned sig_len : 14;
+    unsigned : 2;
+    unsigned dump_len : 14;
+    unsigned : 2;
+    unsigned rx_state : 8;
+    unsigned : 24;
+} __attribute__((packed));
+
+#define WDEV_RX_CTRL_HEAD_LEN 84
+#define WDEV_RX_CTRL_LEN 92
+
 /* The internal Wi-Fi configuration in g_wifi_menuconfig. It holds fields of
  * wifi_init_config_t of ESP-IDF in another order: nvs_enable comes before
- * nano_enable, an unknown word precedes rx_ba_win, and amsdu_tx_enable
+ * nano_enable, tx_ba_win precedes rx_ba_win, and amsdu_tx_enable
  * follows sta_disconnected_pm. The offsets agree with the functions that
  * read them, such as wifi_nvs_init() at 36, ht_recv_action_ba_addba_request()
  * at 48 and ieee80211_encap_amsdu() at 76. */
@@ -34,7 +116,7 @@ struct wifi_menuconfig {
     int ampdu_tx_enable;
     int nvs_enable;
     int nano_enable;
-    int word44;
+    int tx_ba_win;
     int rx_ba_win;
     int wifi_task_core_id;
     int beacon_max_len;
@@ -42,6 +124,13 @@ struct wifi_menuconfig {
     uint64_t feature_caps;
     bool sta_disconnected_pm;
     int amsdu_tx_enable;
+    int espnow_max_encrypt_num;
+    int rx_mgmt_buf_type;
+    int rx_mgmt_buf_num;
+    int tx_hetb_queue_num;
+    bool dump_hesigb_enable;
+    bool privacy_enhancements;
+    uint8_t rmac_auto_reset_int;
 };
 
 extern struct wifi_menuconfig g_wifi_menuconfig;

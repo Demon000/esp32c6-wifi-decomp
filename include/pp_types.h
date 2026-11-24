@@ -1,6 +1,9 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
+
+#include "trc_types.h"
 
 /* Layouts recovered from the offsets libpp uses. Field names follow vendor
  * log strings and the esp32c6-open-mac decoding; unknown fields keep their
@@ -25,6 +28,7 @@
 #define PP_TXINFO_FLAG_PROTECTION 0x00000100
 #define PP_TXINFO_FLAG_BIT10 0x00000400
 #define PP_TXINFO_FLAG_BIT14 0x00004000
+#define PP_TXINFO_FLAG_DISCARD 0x00020000
 #define PP_TXINFO_FLAG_BIT18 0x00040000
 #define PP_TXINFO_FLAG_BIT19_S 19
 #define PP_TXINFO_FLAG_BIT19 0x00080000
@@ -39,10 +43,14 @@
 struct esf_tx_info {
     uint32_t flags;
     uint32_t tid : 4;
-    uint32_t : 28;
+    uint32_t lmac_ac : 4;
+    uint32_t tries : 8;
+    uint32_t byte6 : 8;
+    uint32_t byte7 : 8;
     uint32_t word8;
     uint8_t rate;
-    uint8_t pad13[3];
+    uint8_t ack_rssi;
+    uint8_t pad14[2];
     uint32_t keyslot : 8;
     uint32_t key_type : 4;
     uint32_t bits12 : 4;
@@ -50,8 +58,10 @@ struct esf_tx_info {
     uint32_t bit18 : 1;
     uint32_t ifidx : 1;
     uint32_t ac : 4;
-    uint32_t : 8;
-    uint8_t pad20[12];
+    uint32_t byte19 : 8;
+    uint32_t tx_cb_bitmap;
+    uint32_t timestamp;
+    struct rc_sched *sched;
     uint8_t pti;
     uint8_t pad33;
     uint16_t half34;
@@ -70,14 +80,15 @@ struct esf_tx_info {
         };
         uint8_t byte47;
     };
-    uint32_t : 3;
+    uint32_t bits0 : 2;
+    uint32_t : 1;
     uint32_t txop_duration_rts_threshold : 10;
     uint32_t bit13 : 1;
     uint32_t : 1;
     uint32_t dcm : 1;
     uint32_t bit16 : 1;
     uint32_t is_qosnull : 1;
-    uint32_t : 1;
+    uint32_t he_smpdu : 1;
     uint32_t bit19 : 1;
     uint32_t : 12;
     uint32_t rts_threshold;
@@ -101,13 +112,36 @@ union esf_buf_head {
     uint32_t word;
 };
 
+/* The head of a frame to transmit. ppEmptyDelimiterLength() counts four
+ * bytes for each delimiter. */
+struct esf_tx_head {
+    union esf_buf_head head;
+    uint8_t delimiters;
+};
+
 /* mac_tx_set_mplen() logs bit 30 of a descriptor's ctrl word as "eof". */
 #define ESF_DMA_DESC_EOF_S 30
 
 struct esf_dma_desc {
-    uint32_t ctrl;
-    union esf_buf_head *buf;
-    struct esf_dma_desc *next;
+    union {
+        struct {
+            volatile uint32_t size : 14;
+            volatile uint32_t length : 14;
+            volatile uint32_t bit28 : 1;
+            volatile uint32_t sosf : 1;
+            volatile uint32_t eof : 1;
+            volatile uint32_t owner : 1;
+        };
+        uint32_t ctrl;
+    };
+    union {
+        union esf_buf_head *buf;
+        struct wdev_rx_ctrl *rx_ctrl;
+    };
+    union {
+        struct esf_dma_desc *next;
+        volatile uint32_t empty;
+    };
 };
 
 /* The esf_buf (eb) the pp and lmac schedulers pass around. */
@@ -115,40 +149,55 @@ struct esf_buf {
     uint32_t word0;
     struct esf_dma_desc *desc;
     struct esf_dma_desc *last_desc;
-    uint8_t pad12[8];
+    uint8_t pad12[4];
+    void *buf;
     uint16_t prefix_len;
     uint16_t payload_len;
-    uint8_t pad24[3];
+    uint8_t pad24[2];
+    uint8_t type;
     uint8_t winsize;
     uint8_t pad28[6];
     uint16_t msdu_len;
-    uint16_t seqno : 12;
-    uint16_t bit12 : 1;
-    uint16_t bit13 : 1;
-    uint16_t : 2;
-    uint8_t ampdu_count;
-    uint8_t byte39;
-    uint8_t pad40[4];
+    union {
+        struct {
+            uint16_t seqno : 12;
+            uint16_t bit12 : 1;
+            uint16_t bit13 : 1;
+            uint16_t bit14 : 1;
+            uint16_t : 1;
+            uint8_t ampdu_count;
+            uint8_t byte39;
+        };
+        uint32_t word36;
+    };
+    uint8_t byte40;
+    uint8_t pad41[3];
     struct trc *trc;
     struct esf_buf *next;
-    struct esf_tx_info *txinfo;
+    union {
+        struct esf_tx_info *txinfo;
+        struct esf_rx_info *rxinfo;
+    };
+    uint16_t half56;
+    uint8_t byte58;
+    uint8_t pad59;
 };
 
-/* The rate control context of a frame (esf_buf.trc). Only the fields
- * hal_mac_tx reads are recovered. */
-struct trc {
-    uint8_t pad0[3];
-    uint8_t rssi;
-    uint8_t pad4[126];
-    uint16_t half130;
-    uint8_t pad132[2];
-    uint8_t byte134;
-    uint8_t pad135[4];
-    uint8_t byte139;
-    uint8_t pad140;
-    uint8_t byte141;
-    uint8_t byte142;
+/* The per-frame receive information of a received esf_buf. wDev hands a
+ * frame to lmacRxDone() with the receive time and the channel. */
+struct esf_rx_info {
+    uint32_t flags : 12;
+    uint32_t : 20;
+    uint32_t timestamp;
+    uint8_t channel;
+    uint8_t second_channel;
 };
+
+/* Bits of esf_rx_info.flags. wDev sets the block bits after the number of
+ * descriptors a frame took. */
+#define ESF_RX_INFO_AMPDU 0x010
+#define ESF_RX_INFO_MULTI_BLOCK 0x080
+#define ESF_RX_INFO_SINGLE_BLOCK 0x100
 
 /* One entry of our_instances, as returned by GetAccess(). */
 struct lmac_txq {
@@ -156,15 +205,31 @@ struct lmac_txq {
     uint8_t queue;
     uint8_t aifs;
     uint16_t backoff;
-    uint8_t pad8[20];
+    uint8_t cw;
+    uint8_t cwmin;
+    uint8_t cwmax;
+    uint8_t short_retry;
+    uint8_t long_retry;
+    uint8_t pad13[5];
+    uint8_t state;
+    uint8_t byte19;
+    uint8_t pad20[4];
+    uint16_t txop_limit;
+    uint8_t pad26[2];
     uint8_t txop_count;
     uint8_t txop_index;
-    uint8_t pad30[10];
+    uint8_t pad30[2];
+    uint32_t word32;
+    uint32_t word36;
     uint8_t : 1;
     uint8_t muedca : 1;
     uint8_t bit2 : 1;
     uint8_t : 5;
-    uint8_t pad41[9];
+    uint8_t mu_aifsn;
+    uint8_t mu_ecw_min;
+    uint8_t mu_ecw_max;
+    uint8_t mu_timer;
+    uint8_t pad45[5];
     uint16_t tb_final;
 };
 
@@ -173,8 +238,20 @@ struct lmac_txq {
  * names come from the (he)unexpected log of mac_tx_set_hesig(). */
 struct tx_rx_ac {
     struct esf_buf *pending_head;
-    struct esf_buf *pending_tail;
-    uint8_t pad8[24];
+    struct esf_buf **pending_tail;
+    uint8_t bar_rrc;
+    bool ampdu_paused;
+    uint16_t half10;
+    uint8_t tid;
+    uint8_t byte13;
+    uint8_t ifidx;
+    uint8_t pad15;
+    uint8_t blocked;
+    uint8_t byte17;
+    uint8_t pad18[2];
+    struct esf_buf *ampdu;
+    uint32_t word24;
+    uint32_t word28;
     uint8_t ht20_eof_num;
     uint8_t ht40_eof_num;
     uint8_t pad34[2];
@@ -182,11 +259,37 @@ struct tx_rx_ac {
     uint8_t pad40[12];
 };
 
-/* The context pTxRx points to. pp.o uses fields past 1 KB, which are not
- * recovered yet. */
+#define PP_TXQ_NUM 16
+#define PP_TX_CB_NUM 21
+
+/* The context pTxRx points to, TxRxCxt of pp.o. ppEnableQueue() sets the
+ * bit of a queue in enabled_queues and in one word of queue_bitmaps. The
+ * three lists link esf_buf.next like a BSD STAILQ. */
 struct tx_rx_cxt {
-    uint8_t head[32];
-    struct tx_rx_ac ac[];
+    uint32_t enabled_queues;
+    uint32_t queue_bitmaps[5];
+    uint8_t cur_queue[5];
+    uint8_t pad29[2];
+    uint8_t byte31;
+    struct tx_rx_ac ac[PP_TXQ_NUM];
+    struct esf_buf *bar_eb[4];
+    uint32_t word880;
+    struct {
+        struct esf_buf *head;
+        struct esf_buf **tail;
+    } wait_txq[2];
+    struct esf_buf *txdone_head;
+    struct esf_buf **txdone_tail;
+    struct esf_buf *rxq_head;
+    struct esf_buf **rxq_tail;
+    uint32_t tx_cb_bitmap;
+    uint32_t word920;
+    void (*tx_cb[PP_TX_CB_NUM])(struct esf_buf *eb);
+    int (*rx_cb[2])(void *buf, uint16_t len, void *eb);
+    void (*promis_rx_cb)(void *buf, uint32_t type);
+    uint32_t sig_count;
+    uint32_t word1024;
+    uint32_t tx_cb_bitmap2;
 };
 
 /* The block ack state hal_mac_tx_get_blockack() reads for one queue. */

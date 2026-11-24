@@ -16,6 +16,11 @@
 #define WIFI_PWR_STA_TSF_ACTIVE_V 1
 #define WIFI_PWR_STA_TSF_ACTIVE_S 0
 
+/* pm_clear_wakeup_signal() and pm_update_next_tbtt() set BIT0 after
+ * hal_tsf_clear_soc_wakeup_request(). */
+#define WIFI_PWR_REG_010 WIFI_MAC_REG(WIFI_PWR_BASE + 0x010)
+#define WIFI_PWR_REG_010_BIT0_M 0x00000001
+
 /* Setting TSF_READ latches TSF n into TSF_LO and TSF_HI, setting TSF_LOAD
  * loads TSF_LOAD_LO and TSF_LOAD_HI into TSF n, and setting TBTT_START_LOAD
  * loads TBTT_START for TSF n. */
@@ -167,6 +172,27 @@
 #define WIFI_PWR_MAC_MODEM_BEACON_MISS_TIMEOUT_M 0x0000ffff
 #define WIFI_PWR_MAC_MODEM_BEACON_MISS_TIMEOUT_V 0xffff
 #define WIFI_PWR_MAC_MODEM_BEACON_MISS_TIMEOUT_S 0
+
+/* Coexistence priorities (PTI) of the power block, set by hal_coex. PTI_CLR
+ * holds one bit per timer, bit 0 for the beacon receive. */
+#define WIFI_PWR_PTI_CLR_REG WIFI_MAC_REG(WIFI_PWR_BASE + 0x094)
+#define WIFI_PWR_RX_BEACON_PTI_CLR_M 0x00000001
+#define WIFI_PWR_REG_098 WIFI_MAC_REG(WIFI_PWR_BASE + 0x098)
+#define WIFI_PWR_RX_BEACON_TIME_M 0x000000ff
+#define WIFI_PWR_RX_BEACON_TIME_V 0xff
+#define WIFI_PWR_RX_BEACON_TIME_S 0
+#define WIFI_PWR_REG_09C WIFI_MAC_REG(WIFI_PWR_BASE + 0x09c)
+#define WIFI_PWR_ITWT_BITS0_M 0x000000ff
+#define WIFI_PWR_ITWT_BITS0_V 0xff
+#define WIFI_PWR_ITWT_BITS0_S 0
+#define WIFI_PWR_REG_0A0 WIFI_MAC_REG(WIFI_PWR_BASE + 0x0a0)
+#define WIFI_PWR_TIMER_PTI_M 0x0000000f
+#define WIFI_PWR_TIMER_PTI_V 0xf
+#define WIFI_PWR_TIMER_PTI_S 0
+#define WIFI_PWR_REG_0A4 WIFI_MAC_REG(WIFI_PWR_BASE + 0x0a4)
+#define WIFI_PWR_RX_BEACON_PTI_M 0x0000f000
+#define WIFI_PWR_RX_BEACON_PTI_V 0xf
+#define WIFI_PWR_RX_BEACON_PTI_S 12
 
 #define WIFI_PWR_REG_070 WIFI_MAC_REG(WIFI_PWR_BASE + 0x070)
 #define WIFI_PWR_LPCLK_CYCLE_TIME_M 0x0003ffff

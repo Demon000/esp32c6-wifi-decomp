@@ -41,14 +41,6 @@ struct he_rts_threshold_bytes {
     uint16_t ersu_dcm[3][2];
 };
 
-/* The pm configuration in g_pm_cfg. */
-struct pm_cfg {
-    uint8_t pad0[16];
-    uint32_t light_sleep_wake_ahead_time;
-    uint8_t pad20[24];
-    uint32_t word44;
-};
-
 /* Callbacks of the beacon offset module, see pm_beacon_offset. */
 struct beacon_offset_funcs {
     uint8_t pad0[20];
@@ -57,7 +49,6 @@ struct beacon_offset_funcs {
     void (*set_rx_beacon_standard)(void);
 };
 
-extern struct pm_cfg g_pm_cfg;
 extern struct beacon_offset_funcs *ptr_beacon_offset_funcs;
 extern uint8_t g_mesh_is_started;
 extern uint8_t g_mesh_is_root;
@@ -138,9 +129,9 @@ int ic_get_key(uint8_t *alg, uint32_t *byte1, uint32_t *byte2, uint8_t *addr, ui
     return 0;
 }
 
-int8_t ic_get_rssi(void *addr)
+int8_t ic_get_rssi(uint8_t ifidx, const uint8_t *addr)
 {
-    struct trc *trc = rc_get_trc(addr);
+    struct trc *trc = rc_get_trc(ifidx, addr);
 
     if (!trc)
         return 31;
@@ -163,9 +154,9 @@ int ic_clear_data_ifx_tx_queue(uint8_t ifidx)
     return ppClearAlldataTxq_ifx(ifidx);
 }
 
-void ic_ebuf_recycle_tx(struct esf_buf *eb, uint32_t type)
+void ic_ebuf_recycle_tx(struct esf_buf *eb)
 {
-    esf_buf_recycle(eb, type);
+    esf_buf_recycle(eb);
 }
 
 void ic_ebuf_recycle_rx(void *pkt)
@@ -178,9 +169,9 @@ void esp_wifi_internal_free_rx_buffer(void *buffer)
     ppRecycleRxPkt(buffer);
 }
 
-void ic_register_tx_cb(void *cb, uint32_t id)
+int ic_register_tx_cb(void *cb, uint32_t id, bool bitmap2)
 {
-    ppRegisterTxCallback(cb, id);
+    return ppRegisterTxCallback(cb, id, bitmap2);
 }
 
 void ic_register_rx_cb(void *cb, uint32_t ifidx)
@@ -348,7 +339,6 @@ void ic_set_vif(uint8_t ifidx, int op, const uint8_t *addr, uint8_t byte6, bool 
     }
 }
 
-
 uint32_t ic_get_next_tbtt(void)
 {
     return wDev_Get_Next_TBTT();
@@ -400,16 +390,15 @@ void ic_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint3
     hal_he_set_ac_muedca_param(ac, aifsn, ecw_min, ecw_max, timer);
 }
 
-void ic_ampdu_op(uint32_t index, uint32_t arg1, uint32_t tid, int op)
+void ic_ampdu_op(uint8_t ifidx, uint8_t index, uint8_t tid, int op)
 {
-    struct trc *trc = rc_get_trc_by_index(index);
+    struct trc *trc = rc_get_trc_by_index(ifidx, index);
 
     if (op == 1)
         trc_onAmpduOp(trc, 2, tid);
     else
         trc_onAmpduOp(trc, 1, tid);
 }
-
 
 int esp_mesh_set_6m_rate(bool is_6m)
 {
@@ -457,7 +446,6 @@ int ic_init(void *rxbuf_config, void *pp_config, void *trc_config)
 
     return ret;
 }
-
 
 void ic_set_interrupt_handler(void)
 {
@@ -520,9 +508,9 @@ uint32_t ic_get_random(void)
     return hal_random();
 }
 
-struct trc *ic_get_trc(uint32_t index)
+struct trc *ic_get_trc(uint8_t ifidx, uint8_t index)
 {
-    return rc_get_trc_by_index(index);
+    return rc_get_trc_by_index(ifidx, index);
 }
 
 bool ic_tx_is_idle(uint8_t ac)
@@ -557,14 +545,14 @@ void ic_set_interface(uint8_t ifidx, bool enable)
     ppSetInterface(ifidx, enable);
 }
 
-void ic_trc_set_per_pkt_rate(uint32_t ifidx, uint32_t rate)
+void ic_trc_set_per_pkt_rate(struct esf_buf *eb)
 {
-    trc_set_per_pkt_rate(ifidx, rate);
+    trc_set_per_pkt_rate(eb);
 }
 
-void ic_trc_update_ifx_phy_mode(uint8_t ifidx)
+int ic_trc_update_ifx_phy_mode(uint8_t ifidx, uint8_t phymode)
 {
-    trc_update_ifx_phy_mode(ifidx);
+    return trc_update_ifx_phy_mode(ifidx, phymode);
 }
 
 void ic_stop_hw_txq(uint8_t ac)
@@ -585,14 +573,14 @@ int ic_txq_empty(uint8_t ifidx)
     return ppTxqEmpty(ifidx);
 }
 
-void ic_set_fix_rate(uint32_t rate)
+int ic_set_fix_rate(uint32_t ifidx, bool enable, uint32_t rate)
 {
-    rc_set_fix_rate(rate);
+    return rc_set_fix_rate(ifidx, enable, rate);
 }
 
-uint32_t ic_get_fix_rate(void)
+int ic_get_fix_rate(uint8_t ifidx, uint8_t *enable, uint32_t *rate)
 {
-    return rc_get_fix_rate();
+    return rc_get_fix_rate(ifidx, enable, rate);
 }
 
 int ic_create_wifi_task(void)
@@ -664,7 +652,6 @@ WIFI_SLP_IRAM_SECTION(13) void ic_update_light_sleep_wake_ahead_time(uint32_t ti
     else
         hal_set_sta_light_sleep_wake_ahead_time(g_pm.word44 + g_pm.word48);
 }
-
 
 void ic_update_tsf_tick_interval(uint32_t interval)
 {
@@ -755,9 +742,9 @@ void ic_set_bar_rate(uint8_t rate)
     ppSetBarRate(rate);
 }
 
-void ic_trc_update_def_rate(uint32_t ifidx, uint32_t rate, uint32_t arg2)
+void ic_trc_update_def_rate(uint8_t rate, uint8_t ifidx, bool p2p)
 {
-    trc_update_def_rate(ifidx, rate, arg2);
+    trc_update_def_rate(rate, ifidx, p2p);
 }
 
 uint32_t ic_get_espnow_rate(uint8_t ifidx)
