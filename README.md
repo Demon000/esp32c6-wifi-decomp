@@ -161,6 +161,11 @@ Untriaged functions have unknown history. Parked functions require new
 evidence before another attempt. `--baseline` can reuse a validated report
 when its source and header hashes still agree with the tree.
 
+With explicit approval, use `record --additional-trials` for functions
+whose historical count remains unknown. The ledger counts new trials
+separately and preserves the unknown prior total. Known exhausted functions
+remain blocked. See `record --help` for authorization rules.
+
     python3 tools/draft.py --inventory build/batch/inventory.json --types libphy=include/phy_api.h
 
 This exports drafts for every remaining object in one Ghidra session.
