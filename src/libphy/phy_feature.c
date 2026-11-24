@@ -7,6 +7,22 @@ void phy_set_most_tpw(int8_t power)
     wifi_set_tx_gain(phy_param.half284, 0);
 }
 
+int8_t phy_get_most_tpw(void)
+{
+    int8_t maximum = -100;
+    int8_t powers[18];
+
+    for (uint16_t channel = 1; channel < 15; channel++) {
+        get_chan_target_power_new(channel, phy_param.byte6, powers, phy_param.data82,
+                                 phy_param.byte102, phy_param.data112, phy_param.data103);
+        for (uint32_t rate = 0; rate < 18; rate++) {
+            if (powers[rate] > maximum)
+                maximum = powers[rate];
+        }
+    }
+    return maximum;
+}
+
 uint32_t phy_ftm_comp(void)
 {
     uint32_t compensation;
