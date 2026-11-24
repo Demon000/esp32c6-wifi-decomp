@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_wifi.h"
 #include "esp_mesh_quick.h"
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
@@ -70,6 +71,11 @@ enum pm_disconnected_state {
 
 typedef void (*pm_offchan_ready_cb_t)(void *ctx, uint8_t status);
 
+struct pm_connectionless_window {
+    uint16_t *window;
+    struct pm_connectionless_window *next;
+};
+
 extern struct pm_cnt g_pm_cnt;
 extern bool g_mesh_is_started;
 extern bool g_mesh_is_root;
@@ -96,7 +102,6 @@ void pwr_hal_set_mac_modem_tbtt_auto_period_interval(uint32_t value);
 void wifi_rf_phy_enable(int arg);
 void pm_dream(void);
 void pm_mac_try_enable_modem_state(struct pm *pm);
-void pm_sleep(void);
 void pm_disconnected_sleep(void);
 void hal_disable_sta_beacon_filter(void);
 void hal_set_sta_tbtt_interval(uint32_t interval);
@@ -119,7 +124,7 @@ void pm_on_coex_schm_status_config(int arg);
 void pm_update_by_connectionless_status(void);
 void pm_rx_data_process(bool multicast, bool more_data);
 void pm_tx_data_process(void *arg0, void *arg1, void *arg2);
-void pm_tx_data_done_process(void *arg0, void *arg1, void *arg2);
+void pm_tx_data_done_process(int acked, int multicast, int data);
 void hal_tsf_clear_soc_wakeup_request(void);
 void pwr_hal_clear_mac_modem_state_wakeup_protect_signal(void);
 void pm_tbtt_process(int arg);
@@ -160,6 +165,10 @@ void pwr_hal_set_mac_modem_state_sleep_limit(uint32_t value);
 void pwr_hal_set_mac_modem_state_wakeup_protect_disable(void);
 void pwr_hal_set_mac_modem_state_wakeup_protect_early_time(uint32_t value);
 void pwr_hal_set_mac_modem_state_wakeup_protect_enable(void);
+void pm_clear_wakeup_signal(void);
+void pm_coex_separate_connectionless_window(void);
+void pm_coex_schm_process_restart(void);
+void pm_beacon_add_loss_counter(void);
 
 struct pm g_pm;
 static pm_tx_null_cb_t g_pm_tx_null_func;
@@ -193,6 +202,12 @@ struct pm_cfg g_pm_cfg = {
     .beacon_drop = WIFI_BEACON_DROP_AUTO,
 };
 
+static void pm_incr_coex_active_cnt(void)
+{
+    if (++g_pm.coex_active_cnt == 0)
+        g_pm.coex_active_cnt = 1;
+}
+
 static void pm_disable_active_timer(void)
 {
     g_osi_funcs_p->_timer_disarm(&g_pm.active_timer);
@@ -211,6 +226,56 @@ static void pm_set_state(uint8_t state)
 static void pm_beacon_monitor_tbtt_timeout(void *arg)
 {
     pp_timer_process(PM_TIMER_BEACON_MONITOR_TBTT, arg);
+}
+
+static void pm_coex_restart_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_COEX_RESTART, NULL);
+}
+
+static void pm_keep_alive_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_KEEP_ALIVE, NULL);
+}
+
+static void pm_beacon_monitor_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_BEACON_MONITOR, arg);
+}
+
+static void pm_connectionless_wake_window_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_CONNECTIONLESS_WAKE_WINDOW, NULL);
+}
+
+static void pm_connectionless_wake_interval_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_CONNECTIONLESS_WAKE_INTERVAL, NULL);
+}
+
+static void pm_disconnected_sleep_delay_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_DISCONNECTED_SLEEP_DELAY, NULL);
+}
+
+static void pm_coex_slice_wifi_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_COEX_SLICE_WIFI, NULL);
+}
+
+static void pm_sleep_delay_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_SLEEP_DELAY, NULL);
+}
+
+static void pm_active_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_ACTIVE, NULL);
+}
+
+static void pm_dream_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_DREAM, NULL);
 }
 
 __attribute__((weak)) void wifi_pm_sleep_lock_acquire(void)
@@ -541,12 +606,46 @@ WIFI_SLP_RX_IRAM_SECTION(25) bool pm_beacon_monitor_tbtt_allowed(struct pm *pm)
     return ret;
 }
 
+static WIFI_SLP_RX_IRAM_SECTION(53) bool pm_mac_modem_tsf_tbtt_auto_period_enable_update(struct pm *pm)
+{
+    bool enable = pm->tbtt_auto_period_enable;
+    uint32_t n;
+    uint16_t period;
+
+    if (pm->sleep_type == 1)
+        n = pm->dtim_period;
+    else if (pm->sleep_type == 2)
+        n = pm->listen_interval;
+    else
+        n = 1;
+
+    if (n == 1) {
+        pm->tbtt_auto_period_enable = false;
+        period = 20;
+    } else if (n == 2) {
+        pm->tbtt_auto_period_enable = false;
+        period = 10;
+    } else {
+        int max;
+
+        pm->tbtt_auto_period_enable = true;
+        max = sta_get_beacon_timeout() * 500000 / (n * pm->beacon_interval) - 1;
+        if (g_pm_cfg.modem_state_consecutive < max)
+            max = g_pm_cfg.modem_state_consecutive;
+        period = max;
+    }
+
+    pm->sleep_limit = period;
+    if (!pm_beacon_monitor_tbtt_allowed(pm))
+        pm->tbtt_auto_period_enable = false;
+
+    return enable ^ pm->tbtt_auto_period_enable;
+}
+
 WIFI_SLP_RX_IRAM_SECTION(27) void pm_beacon_monitor_tbtt_stop(struct pm *pm)
 {
     g_osi_funcs_p->_timer_disarm(pm->beacon_monitor.tbtt_timer);
 }
-
-static bool pm_mac_modem_tsf_tbtt_auto_period_enable_update(struct pm *pm);
 
 WIFI_SLP_RX_IRAM_SECTION(28) bool pm_enable_beacon_monitor_timer(struct pm *pm)
 {
@@ -593,6 +692,40 @@ void pm_beacon_monitor_init(void)
     g_osi_funcs_p->_timer_setfn(&beacon_monitor_data, pm_beacon_monitor_tbtt_timeout, &g_pm);
 }
 
+WIFI_SLP_RX_IRAM_SECTION(30) void pm_dream(void)
+{
+    if (g_pm.state == PM_STATE_SLEEP) {
+        uint64_t elapsed;
+
+        wifi_rf_phy_enable(0);
+        if (g_mesh_is_started && !g_mesh_is_root && g_mesh_init_ps_type) {
+            wifi_mode_t mode = WIFI_MODE_NULL;
+
+            if (!esp_wifi_get_mode(&mode) && mode == WIFI_MODE_APSTA)
+                wifi_rf_phy_enable(1);
+        }
+        g_pm.time136 = g_osi_funcs_p->_esp_timer_get_time();
+        g_pm_cnt.wake++;
+        elapsed = g_pm.time136 - g_pm.sleep_start_time;
+        g_pm_cnt.sleept += elapsed;
+        g_pm_cnt.totalt += elapsed;
+        g_pm.time152 += elapsed;
+    }
+
+    if (g_pm.coex_pwr && g_osi_funcs_p->_coex_status_get()) {
+        uint64_t now = g_osi_funcs_p->_esp_timer_get_time();
+
+        if (now < g_pm.wifi_slice_sleep_time) {
+            g_osi_funcs_p->_timer_disarm(&g_pm.wifi_slice_timer);
+            g_osi_funcs_p->_timer_arm_us(&g_pm.wifi_slice_timer, g_pm.wifi_slice_sleep_time - now, false);
+        } else {
+            g_pm.in_wifi_slice = false;
+        }
+    }
+
+    pm_set_state(PM_STATE_DREAM);
+}
+
 void pm_disconnected_wake(void)
 {
     if (g_pm.disconnected_state != PM_DISCONNECTED_SLEEP || g_mesh_is_started)
@@ -604,6 +737,20 @@ void pm_disconnected_wake(void)
     wifi_gpio_debug(3, 1);
     wifi_gpio_debug(4, 1);
     wifi_gpio_debug(5, 0);
+}
+
+void pm_disconnected_sleep(void)
+{
+    if ((!ppCheckTxIdle(1) || (g_osi_funcs_p->_coex_status_get() && !g_pm.in_wifi_slice)) &&
+        !g_pm.wake_cnt && !g_mesh_is_started) {
+        g_osi_funcs_p->_coex_wifi_release(1);
+        g_osi_funcs_p->_coex_wifi_release(38);
+        wifi_rf_phy_disable(0);
+        g_pm.disconnected_state = PM_DISCONNECTED_SLEEP;
+        wifi_gpio_debug(3, 0);
+        wifi_gpio_debug(4, 1);
+        wifi_gpio_debug(5, 1);
+    }
 }
 
 bool is_off_channel(void)
@@ -1045,6 +1192,27 @@ WIFI_SLP_RX_IRAM_SECTION(52) void pm_mac_disable_tsf_tbtt_modem_wakeup(struct pm
     pwr_hal_clear_mac_modem_state_wakeup_protect_signal();
 }
 
+WIFI_SLP_RX_IRAM_SECTION(54) bool pm_mac_modem_params_rt_update(struct pm *pm)
+{
+    uint16_t sleep_limit = pm->sleep_limit;
+    bool auto_period_changed = pm_mac_modem_tsf_tbtt_auto_period_enable_update(pm);
+    uint32_t rf_ctrl_wait_cycles = pm->rf_ctrl_wait_cycles;
+    bool beacon_filter_allowed;
+    int ret;
+
+    if (rf_ctrl_wait_cycles != g_pm_cfg.rf_ctrl_wait_cycle)
+        pm->rf_ctrl_wait_cycles = g_pm_cfg.rf_ctrl_wait_cycle;
+
+    beacon_filter_allowed = pm->beacon_filter_allowed;
+    pm->beacon_filter_allowed = pm_allow_to_enable_bcn_filter();
+
+    ret = 1;
+    if (pm->sleep_limit == sleep_limit && !auto_period_changed && pm->rf_ctrl_wait_cycles == rf_ctrl_wait_cycles)
+        ret = pm->beacon_filter_allowed ^ beacon_filter_allowed;
+
+    return ret;
+}
+
 void pm_modem_state_configure(bool enable)
 {
     g_pm_cfg.modem_state_enable = enable;
@@ -1078,13 +1246,132 @@ void pm_force_soc_wakeup(void)
         pm_mac_try_enable_modem_state(&g_pm);
 }
 
+WIFI_SLP_IRAM_SECTION(43) void pm_connectionless_wake_window_timeout_process(void)
+{
+    if (g_pm.disconnected_state <= 1 && !g_pm.byte14)
+        return;
+
+    if (g_osi_funcs_p->_coex_status_get()) {
+        pm_coex_separate_connectionless_window();
+    } else if (g_pm.byte396 && pm_get_connectionless_status() > 0) {
+        g_pm.byte396 = 0;
+        wifi_gpio_debug(17, 1);
+        pm_wake_done();
+    }
+}
+
 void pm_coex_slice_timeout_process(void)
 {
     pm_coex_go_to_sleep(true);
 }
 
+WIFI_SLP_IRAM_SECTION(42) void pm_connectionless_wake_interval_timeout_process(void)
+{
+    g_pm.byte400 = 0;
+    if (g_pm.byte14 && hal_get_time_to_sta_next_tbtt() < (uint64_t)g_pm.connectionless_wake_interval * 1000) {
+        if (g_pm.modem_state == PM_MODEM_STATE_MODEM)
+            pm_force_soc_wakeup();
+    } else {
+        pm_update_by_connectionless_status();
+    }
+}
+
+WIFI_RX_IRAM_SECTION(61) void pm_rx_data_process(bool multicast, bool more_data)
+{
+    if (!pm_check_state())
+        return;
+
+    pm_incr_coex_active_cnt();
+    pm_incr_twt_active_cnt();
+    if (g_pm.state == PM_STATE_DREAM) {
+        if (!g_pm.in_wifi_slice)
+            return;
+        if (multicast) {
+            if (more_data) {
+                g_pm.byte20 = 1;
+                pm_enable_dream_timer();
+            } else {
+                g_pm.byte20 = 0;
+                pm_disable_dream_timer();
+                pm_enable_sleep_delay_timer();
+            }
+        } else if (more_data) {
+            g_pm.byte20 = 1;
+        } else {
+            g_pm.byte20 = 0;
+        }
+        if (pm_is_twt_start())
+            g_pm.byte20 = 0;
+    } else if (g_pm.state == PM_STATE_WAKED) {
+        pm_enable_active_timer();
+    }
+}
+
 WIFI_RX_IRAM_SECTION(62) void pm_hmac_rx_data_process(void)
 {
+}
+
+void pm_tx_data_done_process(int acked, int multicast, int data)
+{
+    if (acked) {
+        if (!g_mesh_is_started || !multicast) {
+            pm_incr_twt_active_cnt();
+            sta_reset_beacon_timeout();
+        }
+        if (data && g_osi_funcs_p->_esp_timer_get_time() - g_pm.time1088 > 100000) {
+            pm_enable_keep_alive_timer();
+            g_pm.time1088 = g_osi_funcs_p->_esp_timer_get_time();
+        }
+    }
+
+    if (!ppCheckTxIdle(1)) {
+        if (g_pm.byte14) {
+            if (g_pm.state == PM_STATE_DREAM)
+                pm_enable_sleep_delay_timer();
+        } else {
+            pm_enable_disconnected_sleep_delay_timer();
+        }
+    }
+
+    if (!pm_check_state() || !data)
+        return;
+
+    pm_incr_coex_active_cnt();
+    if (pm_is_twt_start()) {
+        if (g_pm.state != PM_STATE_SLEEP && !pm_is_twt_awake())
+            pm_sleep();
+    } else {
+        if (!g_pm.in_wifi_slice)
+            g_pm.byte27 = true;
+        if (g_pm.state == PM_STATE_WAKED)
+            pm_enable_active_timer();
+    }
+}
+
+uint8_t pm_tx_null_data_done_quick_wake_process(bool success)
+{
+    uint8_t pending;
+
+    if (!g_pm.tbtt_quick_wake)
+        return 1;
+    if (success)
+        sta_reset_beacon_timeout();
+
+    pending = g_pm.byte19;
+    if (pending) {
+        g_pm.byte19 = 0;
+        g_osi_funcs_p->_coex_wifi_release(0);
+        hal_clear_rx_beacon_pti();
+        return pending;
+    }
+
+    if (!g_pm.byte20 && !ppCheckTxIdle(1)) {
+        if (!g_pm.sending_sleep_null)
+            pm_send_nullfunc(true);
+        return 0;
+    }
+
+    return 1;
 }
 
 void pm_send_probe_stop(void)
@@ -1140,6 +1427,24 @@ void pm_on_coex_schm_process_restart(void)
     pm_coex_schm_process_restart();
 }
 
+void pm_on_coex_schm_status_config(int status)
+{
+    if (!status)
+        status = pm_get_connectionless_status() ? 64 : 0;
+
+    g_osi_funcs_p->_coex_schm_status_bit_clear(0, 0xffff);
+    g_osi_funcs_p->_coex_schm_status_bit_set(0, status);
+    g_pm.word404 = status;
+    if (!status || status == 64)
+        g_osi_funcs_p->_coex_schm_interval_set(1000);
+    else if (status == 1)
+        g_osi_funcs_p->_coex_schm_interval_set(100);
+    else if (status == 2)
+        g_osi_funcs_p->_coex_schm_interval_set(g_pm.byte1069 ? 100 : 240);
+    else if (status == 4)
+        g_osi_funcs_p->_coex_schm_interval_set(g_pm.beacon_interval / 100);
+}
+
 void pm_on_coex_start(void)
 {
     if (!g_pm.word404)
@@ -1165,9 +1470,9 @@ WIFI_EXTRA_IRAM_SECTION(70) void pm_on_data_tx(void *arg0, void *arg1, void *arg
     pm_tx_data_process(arg0, arg1, arg2);
 }
 
-void pm_on_data_tx_done(void *arg0, void *arg1, void *arg2)
+void pm_on_data_tx_done(int acked, int multicast, int data)
 {
-    pm_tx_data_done_process(arg0, arg1, arg2);
+    pm_tx_data_done_process(acked, multicast, data);
 }
 
 void pm_on_sample_beacon(void)
@@ -1181,11 +1486,66 @@ void pm_on_sample_beacon(void)
         pm_update_at_next_beacon();
 }
 
+void pm_disconnected_start(void)
+{
+    g_pm.wake_cnt = 0;
+    pm_on_coex_schm_status_config(0);
+    if (g_osi_funcs_p->_coex_status_get())
+        pm_coex_schm_process_restart();
+    g_pm.wake_cnt++;
+    if (!g_pm.disconnected_state)
+        return;
+
+    pm_disable_disconnected_sleep_delay_timer();
+    g_pm.on_channel = true;
+    g_pm.disconnected_state = PM_DISCONNECTED_WAKE;
+    g_pm.sending_probe = false;
+    g_pm.byte396 = 0;
+    wifi_gpio_debug(3, 1);
+    wifi_gpio_debug(4, 1);
+    wifi_gpio_debug(5, 0);
+    pm_update_by_connectionless_status();
+}
+
+void pm_disconnected_stop(void)
+{
+    g_pm.wake_cnt = 0;
+    g_osi_funcs_p->_timer_disarm(&g_pm.wifi_slice_timer);
+    if (!g_pm.disconnected_state)
+        return;
+
+    pm_disable_disconnected_sleep_delay_timer();
+    g_pm.disconnected_state = 1;
+    wifi_gpio_debug(3, 0);
+    wifi_gpio_debug(4, 1);
+    wifi_gpio_debug(5, 1);
+    pm_update_by_connectionless_status();
+}
+
 void pm_tbtt_quick_wake_configure(bool enable)
 {
     g_pm.tbtt_quick_wake = enable;
     if (enable && ptr_beacon_offset_funcs->reset)
         ptr_beacon_offset_funcs->reset();
+}
+
+void pm_deattach(void)
+{
+    if (g_pm.byte0 == 1) {
+        g_osi_funcs_p->_timer_done(&g_pm.dream_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.active_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.sleep_delay_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.wifi_slice_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.disconnected_sleep_delay_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.connectionless_wake_window_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.connectionless_wake_interval_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.beacon_monitor.timer);
+        g_osi_funcs_p->_timer_done(&g_pm.keep_alive_timer);
+        g_osi_funcs_p->_timer_done(&g_pm.timer1096);
+        g_osi_funcs_p->_timer_done(&g_pm.twt_keep_alive_timer);
+        hal_set_sta_tsf_wakeup(true);
+        g_pm.byte0 = 0;
+    }
 }
 
 int pm_get_sleep_type(void)
@@ -1287,6 +1647,70 @@ bool pm_enable_sta_disconnected_power_management(bool enable)
     return true;
 }
 
+void pm_register_connectionless_wake_window(uint16_t *window)
+{
+    struct pm_connectionless_window *node, *prev;
+    struct pm_connectionless_window head;
+
+    if (!window)
+        return;
+    if (!*window)
+        return;
+
+    node = g_osi_funcs_p->_wifi_malloc(sizeof(*node));
+    if (!node)
+        return;
+
+    node->window = window;
+    node->next = NULL;
+    head.next = g_pm.connectionless_wake_window;
+    prev = &head;
+    while (prev->next) {
+        if (*prev->next->window < *window) {
+            node->next = prev->next;
+            break;
+        }
+        prev = prev->next;
+    }
+    prev->next = node;
+    g_pm.connectionless_wake_window = head.next;
+    pm_update_by_connectionless_status();
+    if (!g_pm.byte14) {
+        pm_on_coex_schm_status_config(0);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_coex_schm_process_restart();
+    }
+}
+
+void pm_unregister_connectionless_wake_window(uint16_t *window)
+{
+    struct pm_connectionless_window *prev;
+    struct pm_connectionless_window head;
+
+    if (!window)
+        return;
+
+    head.next = g_pm.connectionless_wake_window;
+    prev = &head;
+    while (prev->next) {
+        struct pm_connectionless_window *node = prev->next;
+
+        if (node->window == window) {
+            prev->next = node->next;
+            g_osi_funcs_p->_free(node);
+            break;
+        }
+        prev = node;
+    }
+    g_pm.connectionless_wake_window = head.next;
+    pm_update_by_connectionless_status();
+    if (!g_pm.byte14) {
+        pm_on_coex_schm_status_config(0);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_coex_schm_process_restart();
+    }
+}
+
 void pm_connectionless_module_set_wake_interval(uint16_t interval)
 {
     g_pm.connectionless_wake_interval = interval;
@@ -1306,6 +1730,60 @@ IRAM_SECTION(78) void pm_clear_wakeup_signal(void)
     hal_tsf_clear_soc_wakeup_request();
     pwr_hal_clear_mac_modem_state_wakeup_protect_signal();
     WIFI_PWR_REG_010 |= WIFI_PWR_REG_010_BIT0_M;
+}
+
+void pm_attach(void)
+{
+    memset(&g_pm, 0, sizeof(g_pm));
+    g_pm.sleep_type = 1;
+    pm_set_state(PM_STATE_WAKED);
+    g_pm.word44 = g_pm_cfg.word8;
+    g_pm.word48 = g_pm_cfg.light_sleep_wake_ahead_time;
+    g_pm.word60 = g_pm_cfg.word20;
+    g_pm.dtim_period = 1;
+    g_pm.listen_interval = 1;
+    g_pm.beacon_interval = 100 * 1024;
+    g_pm.active_time = g_pm_cfg.sleep_min_active_time;
+    g_pm.coex_period = 1;
+    g_pm.in_wifi_slice = true;
+    g_pm.byte27 = false;
+    g_pm.dream_time = g_pm_cfg.wait_broadcast_data_time;
+    g_pm.sleep_delay_time = g_pm_cfg.word36;
+    g_pm.on_channel = true;
+    g_pm.beacon_monitor.loss_count = 0;
+    g_pm.beacon_monitor.loss_threshold = 3;
+    g_pm.word72 = 0;
+    g_pm.noise_check_enable = false;
+    g_pm.beacon_monitor.byte25 = 0;
+    g_pm.beacon_monitor.delta_intr_early = 0;
+    g_pm.beacon_monitor.delta_loss_timeout = 0;
+    g_pm.tbtt_quick_wake = false;
+
+    ppRegisterTxCallback(pm_send_sleep_null_cb, 5, false);
+    ppRegisterTxCallback(pm_send_wake_null_cb, 6, false);
+    g_osi_funcs_p->_timer_setfn(&g_pm.dream_timer, pm_dream_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.active_timer, pm_active_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.sleep_delay_timer, pm_sleep_delay_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.wifi_slice_timer, pm_coex_slice_wifi_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.disconnected_sleep_delay_timer, pm_disconnected_sleep_delay_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.connectionless_wake_window_timer, pm_connectionless_wake_interval_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.connectionless_wake_interval_timer, pm_connectionless_wake_window_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.beacon_monitor.timer, pm_beacon_monitor_timeout, &g_pm);
+    g_osi_funcs_p->_timer_setfn(&g_pm.keep_alive_timer, pm_keep_alive_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.timer1096, pm_coex_restart_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_pm.twt_keep_alive_timer, pm_twt_keep_alive_timeout, NULL);
+    g_pm.time424 = 0;
+    g_pm.disconnected_state = 0;
+    g_pm.connectionless_wake_interval = 0;
+
+    g_osi_funcs_p->_wifi_clock_enable();
+    g_pm.modem_state = 3;
+    pm_mac_try_enable_modem_state(&g_pm);
+    hal_set_sta_tsf_wakeup(false);
+    pm_clear_wakeup_signal();
+    g_osi_funcs_p->_wifi_clock_disable();
+    g_pm.byte1069 = true;
+    g_pm.byte0 = 1;
 }
 
 WIFI_SLP_RX_IRAM_SECTION(79) void pm_set_beacon_duration(uint32_t duration)
@@ -1360,6 +1838,22 @@ void pm_beacon_add_loss_counter(void)
     g_pm.beacon_loss_count++;
     if (ptr_beacon_offset_funcs->add_loss_counter)
         ptr_beacon_offset_funcs->add_loss_counter();
+}
+
+WIFI_SLP_RX_IRAM_SECTION(40) void pm_beacon_monitor_timeout_process(struct pm *pm)
+{
+    if (!g_pm_cfg.beacon_monitor_enable || pm->tbtt_quick_wake || !pm->byte14)
+        return;
+
+    pm_beacon_add_loss_counter();
+    if (pm->state == PM_STATE_DREAM && pm->beacon_monitor.loss_count++ < pm->beacon_monitor.loss_threshold) {
+        pm->byte19 = 0;
+        pm->beacon_monitor.byte25 = pm->beacon_monitor.delta_loss_timeout * pm->beacon_monitor.loss_count;
+        g_osi_funcs_p->_coex_wifi_release(0);
+        hal_clear_rx_beacon_pti();
+        pm_sleep();
+    }
+    wifi_gpio_debug(2, 2);
 }
 
 __attribute__((weak)) WIFI_SLP_RX_IRAM_SECTION(47) void pm_on_mac_modem_beacon_miss(void)
