@@ -1,9 +1,34 @@
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
 
+void set_chanfreq(uint32_t frequency, uint32_t bandwidth);
+void phy_wakeup_init_(void);
+void phy_close_rf_(void);
+void tx_pwctrl_background_(void);
+uint32_t phy_dig_reg_backup_new(uint32_t backup, uint32_t *registers);
+void set_rx_sense_rom(int8_t threshold);
+bool phy_wait_freq_set_busy(void);
+void phy_chan_dump_cfg_rom(uint32_t arg0, uint32_t arg1, uint32_t arg2,
+                           uint32_t arg3, uint32_t arg4);
+
+void RFChannelSel(uint16_t channel, uint8_t bandwidth)
+{
+    chip_v7_set_chan(channel, bandwidth);
+}
+
+int phy_change_channel(uint32_t frequency, uint32_t arg1, uint32_t arg2, uint32_t bandwidth)
+{
+    set_chanfreq(frequency, bandwidth);
+    return 0;
+}
+
 void phy_current_level_set(uint8_t level)
 {
     phy_param.current_level = level;
+}
+
+void phy_bbpll_en_usb(void)
+{
 }
 
 void phy_bt_power_track(uint8_t value)
@@ -38,6 +63,25 @@ uint32_t phy_get_rf_cal_version(void)
     return 345;
 }
 
+void noise_check_loop(void)
+{
+}
+
+void phy_wakeup_init(void)
+{
+    phy_wakeup_init_();
+}
+
+void phy_close_rf(void)
+{
+    phy_close_rf_();
+}
+
+void tx_pwctrl_background(void)
+{
+    tx_pwctrl_background_();
+}
+
 void ant_dft_cfg(bool ant1)
 {
     ant_dft_cfg_rom(ant1);
@@ -53,6 +97,16 @@ void ant_wifirx_cfg(bool enable_auto, uint8_t ant0, uint8_t ant1)
     ant_wifirx_cfg_rom(enable_auto, ant0, ant1);
 }
 
+void ant_bttx_cfg(uint8_t antenna)
+{
+    ant_bttx_cfg_rom(antenna);
+}
+
+void ant_btrx_cfg(bool enable_auto, uint8_t ant0, uint8_t ant1)
+{
+    ant_btrx_cfg_rom(enable_auto, ant0, ant1);
+}
+
 void ant_tx_cfg(uint8_t antenna)
 {
     ant_wifitx_cfg_rom(antenna, antenna);
@@ -63,6 +117,29 @@ void ant_rx_cfg(bool enable_auto, uint8_t ant0, uint8_t ant1)
 {
     ant_wifirx_cfg_rom(enable_auto, ant0, ant1);
     ant_btrx_cfg_rom(enable_auto, ant0, ant1);
+}
+
+void phy_chan_dump_cfg(uint32_t arg0)
+{
+    phy_chan_dump_cfg_rom(1, arg0, 1, 1, 1);
+}
+
+uint32_t phy_dig_reg_backup(uint32_t backup, uint32_t *registers)
+{
+    return phy_dig_reg_backup_new(backup, registers);
+}
+
+void set_rx_sense(int8_t threshold)
+{
+    set_rx_sense_rom(threshold);
+}
+
+__attribute__((weak)) void phy_i2c_enter_critical(void)
+{
+}
+
+__attribute__((weak)) void phy_i2c_exit_critical(void)
+{
 }
 
 void phy_ble_set_chan_base(uint8_t base)
@@ -103,4 +180,9 @@ void phy_track_temp_debug(uint8_t arg0, uint8_t arg1)
 void phy_set_step_01k(uint8_t value)
 {
     phy_param.byte423 = value;
+}
+
+bool phy_wait_freq_hw_hop_done(void)
+{
+    return phy_wait_freq_set_busy();
 }
