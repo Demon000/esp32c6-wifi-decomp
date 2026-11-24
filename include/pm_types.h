@@ -32,8 +32,13 @@ struct pm_twt_flow {
     uint32_t wake_duration;
     uint32_t wake_interval;
     uint8_t pad12[4];
-    uint64_t target_wake_time;
-    uint64_t wake_end;
+    union {
+        struct {
+            uint64_t target_wake_time;
+            uint64_t wake_end;
+        };
+        uint64_t time[2];
+    };
 };
 
 /* The TWT state of one TSF timer, up to 32 flows. pm_on_isr_twt_wake()
@@ -45,7 +50,13 @@ struct pm_twt {
     uint32_t awake_bitmap;
     uint32_t word12;
     struct pm_twt_flow *flows[32];
-    uint32_t word144;
+    union {
+        uint32_t word144;
+        struct {
+            uint8_t byte144;
+            uint8_t pad145[3];
+        };
+    };
 };
 
 /* The power management state in g_pm, 1168 bytes. byte448 is copied into
@@ -127,8 +138,13 @@ struct pm {
     uint32_t word412;
     uint32_t word416;
     uint32_t word420;
-    uint32_t word424;
-    uint32_t word428;
+    union {
+        uint64_t time424;
+        struct {
+            uint32_t word424;
+            uint32_t word428;
+        };
+    };
     uint64_t non_wifi_slice_time;
     bool sleep_delay_timer_armed;
     uint8_t addr441[6];
@@ -165,9 +181,9 @@ struct pm {
     uint16_t wakeup_protect_early_time;
     uint16_t tbtt_auto_period_interval;
     uint16_t tsf_time_deviation;
-    uint8_t byte692;
-    uint8_t byte693;
-    uint8_t byte694;
+    bool byte692;
+    bool byte693;
+    bool byte694;
     uint8_t byte695;
     uint8_t byte696;
     uint8_t pad697[3];
@@ -196,8 +212,13 @@ struct pm {
     uint8_t tbtt_count;
     uint8_t tbtt_period;
     uint8_t pad1084[4];
-    uint32_t word1088;
-    uint32_t word1092;
+    union {
+        uint64_t time1088;
+        struct {
+            uint32_t word1088;
+            uint32_t word1092;
+        };
+    };
     ETSTimer timer1096;
     bool force_soc_wakeup;
     bool beacon_filter_allowed;

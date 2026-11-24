@@ -44,7 +44,7 @@ bool connect_scan_flag;
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 bool ppCheckTxIdle(int arg);
-int scan_start(void *arg, int type, int arg2, int arg3);
+
 
 void ieee80211_scan_deattach(void)
 {
@@ -171,13 +171,13 @@ void cannel_scan_connect_state(void)
         g_ic.ic_flags &= ~IC_FLAGS_BIT14;
 }
 
-void scan_connect_state(void **arg)
+void scan_connect_state(const uint32_t *arg)
 {
-    void *vap = *arg;
+    uint32_t flags = *arg;
 
     if (!ppCheckTxIdle(1)) {
         g_ic.ic_flags &= ~IC_FLAGS_BIT14;
-        scan_start(vap, 3, 0, 0);
+        scan_start(flags, 3, 0, 0);
     } else {
         g_ic.ic_flags |= IC_FLAGS_BIT14;
     }

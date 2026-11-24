@@ -8,6 +8,7 @@
 #include "pm_types.h"
 #include "pp_types.h"
 #include "wdev_types.h"
+#include "wifi_phy_rate.h"
 
 /* Functions of libpp that the decompiled objects call across object
  * boundaries. Where no header or log names the parameters, their number
@@ -15,6 +16,41 @@
 
 struct trc;
 struct esf_buf;
+
+extern bool g_bss_color_collision_detection_enabled[2];
+
+void hal_set_sta_tsf_wakeup(bool enable);
+void pm_incr_twt_active_cnt(void);
+void sta_reset_beacon_timeout(void);
+void hal_clear_rx_beacon_pti(void);
+void wifi_rf_phy_disable(uint8_t ifx);
+bool config_is_cache_tx_buf_enabled(void);
+void pm_twt_keep_alive_timeout(void *arg);
+
+bool wl_is_ap_no_lr(void);
+const char *phytype2str(int type);
+const char *rate2str(int rate);
+const char *trig2str(int type);
+const char *giltf2str(int giltf);
+const char *ru2str(int ru);
+int phy_get_max_pwr(uint8_t rate, struct phy_max_pwr *pwr);
+int8_t hal_get_tx_pwr(uint32_t rate, uint32_t arg1);
+void hal_init_tx_pwr(void);
+void hal_set_tx_min_pwr(uint32_t pwr);
+void hal_init_bf(void);
+void hal_he_clr_multi_bssid(void);
+void hal_he_set_co_hosted_bss(bool enable, uint8_t max_indicator);
+void hal_init_tb_power(void);
+void hal_init_imrsp_power(void);
+void hal_he_init(void);
+extern const uint8_t mu_mimo_special_cfg_user_num_2[][8];
+extern const uint8_t mu_mimo_special_cfg_user_num_3[][8];
+extern const uint8_t mu_mimo_special_cfg_user_num_4[][8];
+extern const uint8_t mu_mimo_special_cfg_user_num_5[][8];
+extern const uint8_t mu_mimo_special_cfg_user_num_6[][8];
+extern const uint8_t mu_mimo_special_cfg_user_num_7[][8];
+extern const uint8_t mu_mimo_special_cfg_user_num_8[][8];
+const char *ampduTidState2str(int state);
 
 struct esf_buf *esf_buf_alloc(void *data, uint32_t type, uint32_t len);
 void esf_buf_recycle(struct esf_buf *eb);
@@ -36,7 +72,8 @@ int ppTxqEmpty(void);
 void *ppGetTaskHdl(void);
 void ppSetInterface(uint8_t ifidx, void *vap);
 void ppSetBarRate(uint8_t rate);
-int pp_attach(void *config);
+int pp_attach(uint32_t static_tx_num);
+int esf_buf_setup(uint32_t static_tx_num);
 void pp_deattach(void);
 int pp_create_task(void);
 int pp_delete_task(void);
@@ -90,10 +127,13 @@ void hal_he_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, u
 
 void lmacInit(void);
 bool lmacIsIdle(uint8_t ac);
+bool lmacIsLongFrame(struct esf_buf *eb);
+uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length);
 void lmacSetAcParam(uint32_t ac, uint32_t aifs, uint32_t cwmin, uint32_t cwmax, uint32_t txop);
 void lmacSetMuEDCAParam(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer);
 int lmac_stop_hw_txq(void);
 
+void rcGetSched(struct trc *trc, struct esf_tx_info *txinfo);
 struct trc *rc_get_trc(uint8_t ifidx, const uint8_t *addr);
 struct trc *rc_get_trc_by_index(uint8_t ifidx, uint8_t index);
 struct trc *rc_enable_trc(uint8_t ifidx, const uint8_t *addr, uint8_t index, uint8_t arg3);
@@ -105,7 +145,7 @@ struct rc_sched *rc_get_default_sched(void);
 struct rc_sched *rc_get_G6M_sched(void);
 void rcUpdateAMPDUParam(struct trc *trc, uint8_t phy_type, uint8_t factor, uint8_t density);
 void rcUpdatePhyMode(struct trc *trc, int8_t rssi, uint8_t p2p, uint8_t arg3, uint8_t arg4);
-int trc_init(void *config);
+int trc_init(uint32_t arg0);
 int trc_deinit(void);
 void trc_onAmpduOp(struct trc *trc, uint8_t op, uint8_t tid);
 void trc_set_per_pkt_rate(struct esf_buf *eb);
@@ -119,8 +159,15 @@ void trc_set_80211_tx_rate_config(uint8_t ifidx, const wifi_tx_rate_config_t *co
 
 void pm_attach(void);
 void pm_deattach(void);
+void pm_sleep(void);
+void pm_enable_keep_alive_timer(void);
+uint64_t hal_get_time_to_sta_next_tbtt(void);
+void sta_twt_null_data_max_retry_times_reached(void);
 bool pm_is_open(void);
 bool pm_is_twt_start(void);
+bool pm_is_twt_awake(void);
+bool pm_is_twt_active_cnt_zero(void);
+void pm_reset_twt_active_cnt(void);
 void pm_force_scan_unlock(void);
 void pm_scale_listen_interval(void);
 bool pm_enable_sta_disconnected_power_management(bool enable);
@@ -138,4 +185,6 @@ void pm_light_sleep_configure(bool enable);
 void wifi_set_rx_policy(uint8_t policy);
 void wifi_nvs_set_sta_listen_interval(uint16_t interval);
 void he_get_min_subframe_len(uint8_t format, uint8_t gi_ltf, uint8_t rate, uint8_t dcm);
+int he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm);
+int ht_get_min_subframe_len(void);
 uint32_t get_estimated_batime(uint8_t mcs);

@@ -86,14 +86,14 @@ struct trc {
     uint32_t tx_count;
     uint32_t lower_time;
     uint32_t up_time;
-    uint8_t pad60[4];
+    uint32_t word60;
     uint32_t tx_done_count;
     uint32_t word68;
     uint32_t word72;
     uint32_t word76;
-    uint8_t pad80[4];
+    uint32_t word80;
     uint32_t ampdu_lower_time;
-    uint8_t pad88[4];
+    uint32_t word88;
     uint32_t word92;
     uint32_t word96;
     struct rc_sched *sched;
@@ -117,4 +117,3 @@ struct trc {
     uint8_t byte142;
     uint8_t pad143;
 };
-

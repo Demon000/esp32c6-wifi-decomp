@@ -115,7 +115,7 @@ extern uint32_t g_log_mod[6];
 extern void *g_wifi_global_lock;
 extern uint16_t scannum;
 extern uint8_t *g_wdev_last_desc_reset_ptr;
-extern uint8_t g_bss_color_collision_detection_enabled[];
+
 extern uint32_t esp_wifi_cert_tx_mcs;
 extern uint32_t esp_wifi_cert_tx_bcc;
 extern uint32_t esp_wifi_cert_tx_ltf;
@@ -165,7 +165,7 @@ int esp_test_clr_tx_tb_statistics(uint8_t aci);
 int esp_test_get_tx_statistics(uint8_t aci, void *stats, void *arg2);
 int esp_test_clr_tx_statistics(uint8_t aci);
 int ftm_start_initiator_local(void *config);
-int offchan_roc_req(void *req, uint8_t arg1);
+
 int offchan_action_tx_req(void *req, uint8_t arg1);
 void pm_register_connectionless_wake_window(void *config);
 void pm_unregister_connectionless_wake_window(void *config);
@@ -203,7 +203,7 @@ void ieee80211_cnx_attach(void);
 bool ieee80211_pm_tx_null_process(bool sleep, bool mcs, uint32_t arg2);
 void ieee80211_timer_do_process(void *arg);
 void ieee80211_public_action_send_mesh_awake(void *arg0, uint8_t arg1, int arg2);
-void wifi_station_stop(void);
+
 int hostap_ht_operation_update(struct ieee80211vap *vap);
 void ieee80211_empty_txq(int ifx);
 void scan_flush_all_tx_buf(int arg);
@@ -222,7 +222,7 @@ static int _do_wifi_disconnect(void);
 int wifi_hw_start(uint8_t mode);
 int wifi_hw_stop(uint8_t mode);
 int esp_wifi_get_mode(wifi_mode_t *mode);
-uint64_t hal_get_tsf_time(int ifx);
+
 void reset_cs_thres(void);
 void wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss);
 void free_bss_info(struct scan_bss *bss);
@@ -245,7 +245,7 @@ void ieee80211_he_deattach(struct ieee80211vap *vap);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int arg2);
 int wifi_station_start(const uint8_t *mac);
 bool ieee80211_sta_is_connected(void);
-void ieee80211_set_hmac_stop(void);
+
 int wifi_mode_set(uint8_t mode);
 void ieee80211_update_phy_country(void);
 int scan_cancel(void);

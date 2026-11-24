@@ -54,7 +54,8 @@ struct esf_tx_info {
     uint32_t keyslot : 8;
     uint32_t key_type : 4;
     uint32_t bits12 : 4;
-    uint32_t : 2;
+    uint32_t word16_bit16 : 1;
+    uint32_t word16_bit17 : 1;
     uint32_t bit18 : 1;
     uint32_t ifidx : 1;
     uint32_t ac : 4;
@@ -68,7 +69,8 @@ struct esf_tx_info {
     uint8_t pad36[4];
     uint16_t half40;
     uint8_t byte42;
-    uint8_t pad43[3];
+    uint8_t pad43;
+    uint16_t half44;
     uint8_t byte46;
     union {
         struct {
@@ -149,7 +151,8 @@ struct esf_buf {
     uint32_t word0;
     struct esf_dma_desc *desc;
     struct esf_dma_desc *last_desc;
-    uint8_t pad12[4];
+    uint16_t desc_count;
+    uint8_t pad14[2];
     void *buf;
     uint16_t prefix_len;
     uint16_t payload_len;
@@ -169,6 +172,7 @@ struct esf_buf {
             uint8_t byte39;
         };
         uint32_t word36;
+        uint16_t half36;
     };
     uint8_t byte40;
     uint8_t pad41[3];
@@ -245,7 +249,7 @@ struct tx_rx_ac {
     uint8_t tid;
     uint8_t byte13;
     uint8_t ifidx;
-    uint8_t pad15;
+    uint8_t winsize;
     uint8_t blocked;
     uint8_t byte17;
     uint8_t pad18[2];
@@ -256,7 +260,9 @@ struct tx_rx_ac {
     uint8_t ht40_eof_num;
     uint8_t pad34[2];
     uint32_t ht20_len;
-    uint8_t pad40[12];
+    uint8_t pad40[4];
+    bool ampdu_limit_reached;
+    uint8_t pad45[7];
 };
 
 #define PP_TXQ_NUM 16
@@ -283,7 +289,8 @@ struct tx_rx_cxt {
     struct esf_buf *rxq_head;
     struct esf_buf **rxq_tail;
     uint32_t tx_cb_bitmap;
-    uint32_t word920;
+    uint16_t half920;
+    uint8_t pad922[2];
     void (*tx_cb[PP_TX_CB_NUM])(struct esf_buf *eb);
     int (*rx_cb[2])(void *buf, uint16_t len, void *eb);
     void (*promis_rx_cb)(void *buf, uint32_t type);

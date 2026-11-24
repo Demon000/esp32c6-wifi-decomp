@@ -58,10 +58,7 @@ struct cnx_rc {
 
 bool cnx_auth_done(void);
 int cnx_do_handoff_internal(void);
-int wifi_nvs_set(uint32_t id, void *value, uint32_t arg2);
-int wifi_nvs_commit(void);
 struct cnx_rc *cnx_rc_search(const uint8_t *bssid);
-struct ieee80211_node *cnx_node_search(const uint8_t *mac);
 int wifi_ap_sta_sae_auth_done_process(struct ieee80211_ioctl_req *req);
 int wifi_ap_remove_sta_node_process(struct ieee80211_ioctl_req *req);
 int wifi_set_appie_process(struct ieee80211_ioctl_req *req);
@@ -136,7 +133,7 @@ uint8_t *esp_wifi_sta_get_prof_pmk_internal(void)
 
 int esp_wifi_sta_update_ap_info_internal(void)
 {
-    wifi_nvs_set(13, g_wifi_nvs->sta_apinfo, !g_ic.ic_storage);
+    wifi_nvs_set(13, (uintptr_t)g_wifi_nvs->sta_apinfo, !g_ic.ic_storage);
     wifi_nvs_commit();
 
     return 0;

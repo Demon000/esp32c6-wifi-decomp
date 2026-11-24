@@ -9,12 +9,76 @@
 #include "pm_types.h"
 #include "pp_types.h"
 #include "wdev_types.h"
+#include "wifi_phy_rate.h"
 
 /* Functions that libnet80211 objects call across object boundaries, and the
  * if_hwctrl interface of libpp they use. Where no header or log names the
  * parameters, their number comes from the call sites (tools/callsig.py). */
 
 uint32_t roundup2(uint32_t x, uint32_t y);
+uint32_t hal_now(void);
+int phy_get_max_pwr(uint8_t rate, struct phy_max_pwr *pwr);
+int8_t hal_get_tx_pwr(uint32_t rate, uint32_t arg1);
+void chm_cancel_op(void);
+void reset_cs_thres(void);
+void wifi_rf_phy_disable(uint8_t ifx);
+int wifi_station_stop(void);
+void ieee80211_set_hmac_stop(bool stop);
+void wifi_destroy_sta(void);
+void scan_set_scan_id(uint32_t id);
+uint8_t scan_get_scan_id(void);
+int scan_cancel(void);
+int scan_start(uint32_t flags, uint32_t priority, void (*callback)(void *, int), void *arg);
+void scan_remove_probe_ssid(uint32_t idx);
+void scan_add_probe_ssid(uint32_t idx, const uint8_t *ssid, uint32_t len, uint8_t type);
+void scan_remove_bssid(void);
+void scan_set_act_duration(uint32_t min, uint32_t max);
+void scan_set_pas_duration(uint32_t passive);
+void scan_set_home_chan_dwell_time(uint8_t time);
+uint8_t ieee80211_regdomain_chan_num(uint8_t band);
+wifi_country_policy_t ieee80211_regdomain_policy(void);
+struct ieee80211_node;
+struct wifi_nvs;
+int wifi_softap_max_support_num(void);
+void ieee80211_pwrsave_txcb(struct ieee80211_node *ni, struct esf_buf *eb);
+uint16_t ieee80211w_get_active_igtk_key_id(uint8_t ifx);
+int ieee80211_crypto_bip_encrypt(uint8_t ifx, struct esf_buf *eb, uint16_t cipher);
+int ieee80211_crypto_gmac_decrypt(uint8_t ifx, struct esf_buf *eb);
+int ieee80211_crypto_aes_128_cmac_decrypt(uint8_t ifx, struct esf_buf *eb);
+void pm_on_coex_schm_status_config(int status);
+void pm_on_coex_schm_process_restart(void);
+struct wifi_nvs *wifi_nvs_get(void);
+int wifi_nvs_set(int id, uint32_t value, bool commit);
+int wifi_nvs_commit(void);
+uint64_t hal_get_tsf_time(uint32_t tsf);
+const char *twtsetupcmd_str(wifi_twt_setup_cmds_t cmd);
+extern ETSTimer itwt_probe_timer;
+uint64_t hal_mac_color_get_bitmap(void);
+void hal_mac_color_clr_bitmap(void);
+void cnx_sta_pm(int enable, struct ieee80211_node *ni);
+int offchan_roc_req(wifi_roc_req_t *req, uint8_t type);
+struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pktlen, struct ieee80211_node *ni);
+int ht_action_output(struct ieee80211_node *ni, struct esf_buf *eb);
+bool ieee80211_sta_is_connected(void);
+bool ieee80211_regdomain_chan_in_range(uint8_t chan);
+extern wpa_crypto_funcs_t wpa_crypto_funcs;
+void wifi_nvs_deinit(void);
+int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, int arg);
+bool is_fid_setup(int flow_id);
+bool is_fid_suspended(int flow_id);
+bool is_fid_resumed(int flow_id);
+void he_twt_information_event_post(esp_err_t status, uint32_t flow_id_bitmap, const uint32_t *suspend_time_ms);
+int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8_t next_twt_size,
+                               bool all, uint32_t suspend_time_ms);
+struct ieee80211_node *cnx_node_search(const uint8_t *mac);
+void cnx_node_leave(struct ieee80211_node *ni);
+struct scan_bss;
+void free_bss_info(struct scan_bss *bss);
+struct ieee80211_ioctl_req;
+int wifi_stop_process(struct ieee80211_ioctl_req *req);
+bool config_is_cache_tx_buf_enabled(void);
+bool pm_is_sending_keep_alive(void);
+int pm_offchan_ready_or_defer(void (*cb)(void *, uint8_t), void *arg);
 
 /* Two declarations differ from the definitions in if_hwctrl, as the
  * vendor's code of each library shows. ic_update_listen_interval() is void
@@ -69,11 +133,11 @@ void ic_del_key_all(uint32_t ifidx, uint32_t keep);
 void ic_del_key(uint32_t keyslot);
 void ic_set_ac_param(uint8_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop);
 void ic_set_ac_muedca_param(uint8_t ac, uint8_t aifsn, uint8_t ecw_min, uint8_t ecw_max, uint8_t timer);
-void ic_ampdu_op(uint8_t ifidx, uint8_t index, uint8_t tid, int op);
+void ic_ampdu_op(uint8_t ifidx, uint8_t index, uint8_t tid, int op, const uint8_t *macaddr);
 int esp_mesh_set_6m_rate(bool is_6m);
 void ic_bb_check_noise_init(void);
 int ic_deinit(void);
-int ic_init(uint32_t rx_buf_num, void *pp_config, void *trc_config);
+int ic_init(uint32_t rx_buf_num, uint32_t tx_buf_num, uint32_t trc_arg);
 void ic_set_interrupt_handler(void);
 void ic_clear_interrupt_handler(void);
 void ic_enable_rx(void);

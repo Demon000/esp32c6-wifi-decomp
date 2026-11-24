@@ -381,7 +381,7 @@ int vht_get_min_subframe_len(uint8_t cbw, uint8_t rate)
     return (s_ht_ampdu_density_us * vht_rates[(cbw << 4) + mcs] >> 3) / 10;
 }
 
-uint16_t he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm)
+int he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm)
 {
     if (dcm)
         return s_he_dcm_min_len_bytes[gi_ltf][mcs];
@@ -886,7 +886,7 @@ int rc_only_sta_trc(void)
     return !trc_ctl.ifx_mask[0];
 }
 
-int trc_init(void *config)
+int trc_init(uint32_t arg0)
 {
     struct trc *sta;
     struct trc *ap;

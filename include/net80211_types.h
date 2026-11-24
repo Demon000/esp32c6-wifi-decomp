@@ -130,6 +130,7 @@ struct ieee80211_key {
 };
 
 struct ieee80211vap;
+struct ieee80211_rx_ampdu;
 
 /* A power save queue, as in BSD net80211 with a count of frames in flight.
  * Only psq_head[0] is used. */
@@ -175,7 +176,10 @@ struct ieee80211_node {
     uint8_t pad51[64];
     /* The rate set that cnx_update_bss() takes from the beacon. */
     uint8_t ni_rates[16];
-    uint8_t pad131[35];
+    uint8_t ni_lr_only;
+    uint8_t ni_lr_nrates;
+    uint8_t ni_lr_rates[2];
+    uint8_t pad135[31];
     int8_t ni_rssi;
     uint8_t pad167[2];
     /* The age of this node as a roaming candidate, cnx_rc_update_age(). */
@@ -198,9 +202,15 @@ struct ieee80211_node {
     uint8_t pad315[21];
     /* hal_now() when ieee80211_pwrsave_txcb() saw a frame of this node sent. */
     uint32_t word336;
-    uint8_t pad340[240];
-    struct ieee80211_tx_ampdu *ni_tx_ampdu[16];
-    uint8_t pad644[6];
+    uint8_t pad340[8];
+    uint16_t ni_htcap;
+    uint8_t ni_htparam;
+    uint8_t pad351[229];
+    struct ieee80211_tx_ampdu *ni_tx_ampdu[8];
+    uint8_t ni_tx_ampdu_bitmap;
+    uint8_t pad613[3];
+    struct ieee80211_rx_ampdu *ni_rx_ampdu[8];
+    uint16_t ni_rx_ampdu_bitmap;
     /* Set when the peer supports the Espressif long range mode, which
      * ieee80211_phy_mode_show() prints as "lr". */
     bool ni_lr;
@@ -271,13 +281,15 @@ struct ieee80211_node {
     /* From the BSS Max Idle Period element, in units of 1000 TU. */
     uint16_t ni_bss_max_idle_period;
     uint8_t ni_bss_max_idle_protected;
-    uint8_t pad1139[105];
+    uint8_t pad1139[73];
+    uint8_t ni_ssid[32];
     /* hal_now() when the SA Query of ni_sa_query_pending started. */
     uint32_t ni_sa_query_start;
     uint8_t pad1248[10];
     /* A wifi_cipher_type_t, set when the softAP installs the pairwise key. */
     uint8_t ni_pairwise_cipher;
-    uint8_t pad1259[3];
+    uint8_t pad1259;
+    uint16_t half1260;
     /* The authentication algorithm of the last Authentication frame sent. */
     uint16_t ni_auth_alg;
     uint8_t pad1264[32];
@@ -313,7 +325,13 @@ enum {
 struct scan_bss {
     struct scan_bss *next;
     uint8_t bssid[6];
-    uint8_t pad10[42];
+    uint8_t ssid[32];
+    uint8_t ssid_len;
+    uint8_t primary;
+    uint8_t second;
+    int8_t rssi;
+    uint8_t authmode;
+    uint8_t pad47[5];
     /* Buffers that free_bss_info() frees with the entry. */
     void *buf52;
     void *buf56;
@@ -346,22 +364,36 @@ struct ieee80211vap {
     void *iv_hostap_private;
     uint8_t byte320;
     uint8_t byte321;
-    uint8_t pad322[1];
+    uint8_t byte322;
     uint8_t byte323;
-    uint32_t word324;
-    uint8_t pad328[4];
+    union {
+        uint32_t word324;
+        uint32_t iv_flags_ht;
+    };
+    uint16_t iv_ampdu_params;
+    uint8_t pad330[2];
     /* HT capabilities, bit 8 is RX STBC as in BSD IEEE80211_HTCAP_RXSTBC_1STREAM. */
     uint32_t iv_htcaps;
-    uint8_t pad336[4];
+    uint16_t iv_htextcaps;
+    uint8_t iv_rxstream;
+    uint8_t iv_txstream;
     uint8_t iv_phymode;
     /* The supported rates that ieee80211_setup_ratetable() picks. */
     uint8_t iv_nrates;
     uint8_t iv_rates[15];
     uint8_t pad357[48];
     uint8_t byte405;
-    uint8_t byte406;
-    uint8_t byte407;
-    uint8_t byte408;
+    union {
+        uint8_t byte406;
+        uint8_t iv_lr_nrates;
+    };
+    union {
+        struct {
+            uint8_t byte407;
+            uint8_t byte408;
+        };
+        uint8_t iv_lr_rates[2];
+    };
     uint8_t pad409[7];
     /* The rate bitmap of ieee80211_set_user_sup_rate(), 0 for all rates. */
     uint32_t iv_user_rates;
@@ -381,10 +413,15 @@ struct ieee80211vap {
     /* hal_now() when esp_wifi_sta_itwt_send_probe_req() was called. */
     uint32_t iv_itwt_probe_time;
     uint8_t pad568[4];
-    uint8_t byte572;
-    uint8_t byte573;
-    uint8_t byte574;
-    uint8_t pad575;
+    union {
+        uint32_t word572;
+        struct {
+            uint8_t byte572;
+            uint8_t byte573;
+            uint8_t byte574;
+            uint8_t pad575;
+        };
+    };
     /* The beacon timeout that sta_get_beacon_timeout() uses while TWT runs. */
     uint16_t half576;
     uint8_t pad578[2];
@@ -491,7 +528,7 @@ struct ieee80211com {
     uint8_t pad576[4];
     uint32_t word580;
     uint32_t wpa2_ent_state;
-    uint8_t byte588;
+    bool ic_hmac_stop;
     uint8_t byte589;
     /* One bit per interface whose RF and PHY wifi_rf_phy_enable() turned on. */
     uint8_t rf_phy_mask;
@@ -519,7 +556,7 @@ struct ieee80211com {
     uint8_t sta_sae_pk;
     uint8_t sta_sae_pk_only;
     uint8_t sta_wpa2_authmode_disabled;
-    uint8_t pad668[4];
+    struct ieee80211vap *vap668;
     /* Set while the dynamic carrier sense algorithm runs. */
     uint8_t dynamic_cs;
     uint8_t sta_owe_trans_disabled;
@@ -544,13 +581,13 @@ struct ieee80211com {
     void *vnd_ie_cb_with_ret_ctx;
     /* The ETSTimer that resets the random station MAC. */
     uint32_t rmac_timer[5];
-    uint8_t pad728[30];
+    uint8_t rmac_macaddr[5][6];
     /* The per-SSID random MAC slots, cleared together when the rmac timer
      * fires. */
     bool rmac_valid[5];
     bool rmac_timer_pending;
     uint8_t sta_dpp_configured;
-    uint8_t sta_wpa3_disabled;
+    bool sta_wpa3_disabled;
     uint8_t pad766[2];
     struct wifi_appie *ic_appie_beacon_probe_head;
     struct wifi_appie *ic_appie_beacon_probe_tail;

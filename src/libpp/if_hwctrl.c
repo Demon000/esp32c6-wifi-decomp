@@ -374,7 +374,7 @@ void ic_set_ac_muedca_param(uint8_t ac, uint8_t aifsn, uint8_t ecw_min, uint8_t 
     hal_he_set_ac_muedca_param(ac, aifsn, ecw_min, ecw_max, timer);
 }
 
-void ic_ampdu_op(uint8_t ifidx, uint8_t index, uint8_t tid, int op)
+void ic_ampdu_op(uint8_t ifidx, uint8_t index, uint8_t tid, int op, const uint8_t *macaddr)
 {
     struct trc *trc = rc_get_trc_by_index(ifidx, index);
 
@@ -408,12 +408,12 @@ int ic_deinit(void)
     return 0;
 }
 
-int ic_init(uint32_t rx_buf_num, void *pp_config, void *trc_config)
+int ic_init(uint32_t rx_buf_num, uint32_t tx_buf_num, uint32_t trc_arg)
 {
-    trc_init(trc_config);
+    trc_init(trc_arg);
     lmacInit();
 
-    int ret = pp_attach(pp_config);
+    int ret = pp_attach(tx_buf_num);
 
     if (ret == 0)
         ret = wDev_Rxbuf_Init(rx_buf_num);

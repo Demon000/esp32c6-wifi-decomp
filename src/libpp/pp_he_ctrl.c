@@ -3,12 +3,6 @@
 
 #include "pp_api.h"
 
-/* wifi_process_bsscolor_collision() reads both bytes. */
-struct bss_color_collision_detection {
-    bool enabled;
-    uint8_t byte1;
-};
-
 /* The BSS color collisions counted since the detection period began. */
 struct bss_color_collision_report {
     uint8_t count;
@@ -20,14 +14,14 @@ uint8_t hal_he_get_bss_color(uint32_t ifidx);
 void hal_mac_color_clr_bitmap(void);
 
 uint64_t g_bss_color_buffered_bitmap;
-struct bss_color_collision_detection g_bss_color_collision_detection_enabled;
+bool g_bss_color_collision_detection_enabled[2];
 struct bss_color_collision_report g_color_collision_report;
 uint8_t g_bss_color_collision_detection_duration_secs = 60;
 uint8_t g_bss_color_collision_detection_threshold = 3;
 
 void bss_color_check_collision_status(uint64_t elapsed_us)
 {
-    if (!g_bss_color_collision_detection_enabled.enabled)
+    if (!g_bss_color_collision_detection_enabled[0])
         return;
 
     g_color_collision_report.elapsed_us += elapsed_us;

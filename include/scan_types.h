@@ -16,9 +16,12 @@ struct scan_ctx {
     uint32_t act_max;
     uint32_t act_min;
     uint32_t passive;
-    uint8_t pad60[10];
+    void (*done_cb)(void *, int);
+    void *done_arg;
+    uint8_t byte68;
+    uint8_t byte69;
     uint8_t byte70;
-    uint8_t pad71;
+    uint8_t byte71;
     uint8_t chan_num;
     uint8_t pad73[3];
     uint8_t *chan_list;

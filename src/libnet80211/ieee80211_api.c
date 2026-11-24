@@ -344,7 +344,7 @@ uint32_t hal_now(void);
 int wifi_set_protocol_process(struct ieee80211_ioctl_req *req);
 uint8_t *ieee80211_add_ie_vendor_esp_head(uint8_t *frm, uint32_t type, uint32_t version, uint32_t len);
 void sta_sae_send_auth(struct ieee80211_node *ni, uint8_t seq);
-int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, uint32_t arg);
+
 int esp_wifi_sta_get_negotiated_phymode_local(wifi_phy_mode_t *phymode);
 int wifi_sta_btwt_setup_process(struct ieee80211_ioctl_req *req);
 int wifi_sta_btwt_teardown_process(struct ieee80211_ioctl_req *req);
@@ -369,7 +369,7 @@ int ieee80211_regdomain_get_country_info(const char *country, wifi_country_t *in
 bool ftm_is_initiator_supported(void);
 esp_err_t ftm_validate_initiator_config(wifi_ftm_initiator_cfg_t *cfg);
 void cnx_node_is_existing(void);
-void cnx_node_search(void);
+
 void chm_is_at_home_channel(void);
 void ieee80211_copy_eb_header(void);
 void ieee80211_output_process(void);
@@ -404,7 +404,7 @@ void ampdu_dispatch_upto(void);
 void ieee80211_ampdu_start_age_timer(void);
 void ieee80211_set_tx_pti(void);
 void wifi_rf_phy_enable(void);
-void wifi_rf_phy_disable(void);
+
 void wifi_softap_cur_max_ap_bss_num(void);
 void ieee80211_gettid(void);
 void ieee80211_encap_esfbuf_htc(void);

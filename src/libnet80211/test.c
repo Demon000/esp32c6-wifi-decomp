@@ -8,7 +8,6 @@
     WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), format, ##__VA_ARGS__)
 
 int ieee80211_ampdu_request(struct ieee80211_node *ni, uint8_t tid);
-struct ieee80211_node *cnx_node_search(const uint8_t *mac);
 
 int esp_test_sta_create_addba(int tid)
 {

@@ -34,7 +34,6 @@
 /* Retry, Power Management and More Data, which the BIP AAD masks. */
 #define IEEE80211_FC1_BIP_MASK 0x38
 
-uint16_t ieee80211w_get_active_igtk_key_id(uint8_t ifx);
 wifi_wpa_igtk_t *ieee80211w_get_igtk_from_keyidx(uint8_t ifx, uint16_t keyidx);
 
 /* The value of ni->byte651 for which the first IV byte holds the key index. */
@@ -282,4 +281,3 @@ uint8_t ieee80211_get_cipher_mic_len(uint8_t cipher)
         return 0;
     }
 }
-

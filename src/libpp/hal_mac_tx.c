@@ -12,14 +12,6 @@
 #define HAL_IPENCIL(n, line) \
     WIFI_LOGW(n, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
 
-struct phy_max_pwr {
-    int8_t pwr0;
-    int8_t pwr1;
-};
-
-extern int phy_get_max_pwr(uint8_t rate, struct phy_max_pwr *pwr);
-extern void hal_init_tb_power(void);
-extern void hal_init_imrsp_power(void);
 extern void test_disable_edca_tx(uint32_t queue);
 extern void esp_test_tx_process_txq_state(enum hal_txq_state_kind kind, uint32_t *state);
 extern int hal_he_get_mplen_addr_start(uint32_t queue);
@@ -71,7 +63,7 @@ void hal_set_tx_pwr(uint32_t rate, int8_t pwr)
     s_phy_get_max_pwr[rate].pwr0 = pwr;
 }
 
-int8_t hal_get_tx_pwr(uint32_t rate)
+int8_t hal_get_tx_pwr(uint32_t rate, uint32_t arg1)
 {
     if (rate > 25)
         return s_phy_get_max_pwr[rate - 10].pwr0;

@@ -199,7 +199,7 @@ uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band)
     return schan;
 }
 
-uint8_t ieee80211_regdomain_chan_num(void)
+uint8_t ieee80211_regdomain_chan_num(uint8_t band)
 {
     if (g_wifi_nvs->country.policy == WIFI_COUNTRY_POLICY_AUTO)
         return 14;

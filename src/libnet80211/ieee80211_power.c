@@ -16,7 +16,6 @@
 #define IEEE80211_PS_MAX_QUEUE 10
 
 bool chm_is_at_home_channel(void);
-uint32_t hal_now(void);
 bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
 void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age);
 

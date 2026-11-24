@@ -68,7 +68,6 @@ extern void *g_tx_done_cb_func;
 extern void *s_pp_task_del_sem;
 extern void *g_wifi_global_lock;
 
-int config_is_cache_tx_buf_enabled(void);
 void ppProcessWaitingQueue(void);
 void ppHEAMPDU2Normal(struct esf_buf *eb);
 void ppDirectRecycleAmpdu(struct esf_buf *eb);

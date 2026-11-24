@@ -97,10 +97,10 @@ void ieee80211_reg_netstack_buf_cb(void *ref, void (*free)(void *netstack_buf))
     s_netstack_free = free;
 }
 
-void ieee80211_set_hmac_stop(uint8_t stop)
+void ieee80211_set_hmac_stop(bool stop)
 {
     g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
-    g_ic.byte588 = stop;
+    g_ic.ic_hmac_stop = stop;
     g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
 }
 

@@ -16,7 +16,7 @@ extern esp_test_rx_mu_statistics_t *esp_test_rx_mu_statistics;
 
 uint32_t hal_he_get_aid(void);
 uint8_t mumimo_spatial_cfg_get_nsts(uint8_t user_num, uint8_t spatial_config, uint8_t user_idx);
-int test_mimo_update_user_info(uint16_t aid, uint8_t mcs, uint8_t ss);
+void test_mimo_update_user_info(uint16_t aid, uint8_t mcs, uint8_t ss);
 int test_nonmimo_update_user_info(uint32_t position, uint32_t multiplexed, uint16_t aid, uint8_t nsts, uint8_t mcs,
                                   uint8_t txbf, uint8_t dcm);
 int test_rx_parse_mumimo(const struct wdev_rx_ctrl *rx_ctrl);
@@ -41,14 +41,14 @@ uint8_t test_mumimo_get_heltf_num(uint8_t user_num, uint8_t spatial_config)
     return heltf_num[mumimo_spatial_cfg_get_nsts_tot(user_num, spatial_config) - 1];
 }
 
-int test_parse_rx_mu_mimo(uint8_t user_num, uint8_t user_idx, const esp_wifi_mu_sigb_user_mimo_t *user)
+void test_parse_rx_mu_mimo(uint8_t user_num, uint8_t user_idx, const esp_wifi_mu_sigb_user_mimo_t *user)
 {
     uint8_t ss = 0;
 
     for (uint8_t i = 0; i < user_idx; i++)
         ss += mumimo_spatial_cfg_get_nsts(user_num, user->spatial_config, i);
 
-    return test_mimo_update_user_info(user->sta_id, user->he_mcs, ss);
+    test_mimo_update_user_info(user->sta_id, user->he_mcs, ss);
 }
 
 int test_parse_rx_mu_nonmimo(uint32_t position, uint32_t multiplexed, esp_wifi_mu_sigb_user_non_mimo_t user)
