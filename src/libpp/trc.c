@@ -946,7 +946,7 @@ static inline void trc_set_default_sched(struct trc *trc, bool p2p)
     }
 }
 
-void trc_update_def_rate(uint8_t rate, uint8_t ifidx, bool p2p)
+void trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p)
 {
     struct trc *sta = g_per_conn_trc[TRC_DEFAULT_INDEX(0)];
     struct trc *ap = g_per_conn_trc[TRC_DEFAULT_INDEX(1)];
@@ -1026,7 +1026,7 @@ struct trc *rc_enable_trc(uint8_t ifidx, const uint8_t *addr, uint8_t index, uin
     return trc;
 }
 
-int rc_get_fix_rate(uint8_t ifidx, uint8_t *enable, uint32_t *rate)
+int rc_get_fix_rate(wifi_interface_t ifidx, uint8_t *enable, uint32_t *rate)
 {
     *rate = s_fix_rate[ifidx];
     *enable = s_fix_rate_mask >> ifidx & 1;

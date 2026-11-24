@@ -195,7 +195,7 @@ WIFI_SLP_IRAM_SECTION(11) uint64_t hal_get_time_to_sta_next_tbtt(void)
     return (tbtt - lo + interval * 1024) & WIFI_PWR_TBTT_START_M;
 }
 
-WIFI_SLP_IRAM_SECTION(12) uint32_t hal_is_sta_tsf_active(void)
+WIFI_SLP_IRAM_SECTION(12) bool hal_is_sta_tsf_active(void)
 {
     return WIFI_REG_GET_FIELD(WIFI_PWR_REG_00C, WIFI_PWR_STA_TSF_ACTIVE);
 }

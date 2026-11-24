@@ -7,6 +7,7 @@
 #include "esp_wifi_api.h"
 #include "esp_wifi_twt_types.h"
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"

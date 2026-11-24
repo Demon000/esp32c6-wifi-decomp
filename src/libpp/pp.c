@@ -414,7 +414,7 @@ WIFI_EXTRA_IRAM_SECTION(15) void pp_coex_tx_release(struct esf_buf *eb)
     }
 }
 
-void ppSetInterface(uint8_t ifidx, bool enable)
+void ppSetInterface(uint8_t ifidx, void *vap)
 {
 }
 
@@ -763,7 +763,7 @@ void ppEnableQueue(uint8_t q, uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_
     cxt->enabled_queues |= bit;
 }
 
-int ppTxqEmpty(uint8_t ifidx)
+int ppTxqEmpty(void)
 {
     struct tx_rx_cxt *cxt;
     int empty = is_lmac_idle();

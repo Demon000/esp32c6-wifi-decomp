@@ -116,7 +116,6 @@ void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb, int typ
                           const uint8_t *da, const uint8_t *bssid);
 void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
 bool chm_is_at_home_channel(void);
-void ic_tx_pkt(struct esf_buf *eb);
 
 int ieee80211_public_action_recv_mesh_awake(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                             const uint8_t *frm, const uint8_t *efrm);

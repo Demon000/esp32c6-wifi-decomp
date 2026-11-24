@@ -3,13 +3,130 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_wifi_api.h"
+#include "pm_beacon_offset.h"
+#include "pm_types.h"
 #include "pp_types.h"
+#include "wdev_types.h"
 
 /* Functions that libnet80211 objects call across object boundaries, and the
  * if_hwctrl interface of libpp they use. Where no header or log names the
  * parameters, their number comes from the call sites (tools/callsig.py). */
 
 uint32_t roundup2(uint32_t x, uint32_t y);
+
+/* Two declarations differ from the definitions in if_hwctrl, as the
+ * vendor's code of each library shows. ic_update_listen_interval() is void
+ * there, but wifi_update_listen_interval_process() returns its result.
+ * ic_beacon_offset_set_rx_beacon_standard() takes a uint8_t there, but
+ * libnet80211 passes a word without masking it. */
+void bb_intr_handl(void);
+struct if_ctrl *ic_get_addr(uint32_t ifidx);
+bool ic_interface_enabled(uint32_t ifidx);
+bool ic_is_pure_sta(uint32_t ifidx);
+uint8_t ic_get_ptk_alg(uint32_t ifidx);
+void ic_disable_crypto(uint32_t ifidx, bool keep);
+void ic_del_ptk_and_gtk_alg(uint8_t ifidx);
+void ic_set_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr, uint8_t keyslot, const uint8_t *key,
+                uint8_t keylen, uint32_t pmf_disabled, uint8_t spp);
+int ic_get_key(uint8_t *ifidx, int *alg, int *keyidx, uint8_t *addr, uint8_t keyslot, uint8_t *key, uint8_t keylen);
+int8_t ic_get_rssi(uint8_t ifidx, const uint8_t *addr);
+void ic_tx_pkt(void *pkt);
 struct esf_buf *ic_ebuf_alloc(void *data, uint32_t type, uint32_t len);
-void ic_ebuf_recycle_tx(struct esf_buf *eb, uint32_t type);
+int ic_clear_data_ifx_tx_queue(uint8_t ifidx);
+void ic_ebuf_recycle_tx(struct esf_buf *eb);
 void ic_ebuf_recycle_rx(void *pkt);
+void esp_wifi_internal_free_rx_buffer(void *buffer);
+int ic_register_tx_cb(void *cb, uint32_t id, bool bitmap2);
+void ic_register_rx_cb(void *cb, uint32_t ifidx);
+void ic_register_timer_post_cb(void *cb);
+void ic_register_michael_mic_failure_cb(void *cb);
+int ic_register_pp_tx_done_cb(void *cb);
+void ic_set_promis_filter(const wifi_promiscuous_filter_t *filter);
+void ic_get_promis_filter(wifi_promiscuous_filter_t *filter);
+void ic_set_promis_ctrl_filter(const wifi_promiscuous_filter_t *filter);
+void ic_get_promis_ctrl_filter(wifi_promiscuous_filter_t *filter);
+bool ic_register_promis_rx_cb(wifi_promiscuous_cb_t cb);
+void ic_register_csi_rx_cb(wifi_csi_cb_t cb, void *ctx);
+bool ic_register_config_cb(void *cb);
+bool ic_is_mgmt_hwdecr_enabled(uint8_t ifidx);
+bool ic_register_pm_tx_null_cb(pm_tx_null_cb_t cb);
+void ic_register_net80211_tx_cb(void *cb);
+void ic_register_timer_cb(void *cb);
+void ic_register_ftm_callbacks(wdev_ftm_t1t4_cb_t t1t4, wdev_ftm_t2t3_cb_t t2t3, wdev_ftm_set_t1t4_cb_t set_t1t4);
+int ic_pp_post(uint32_t sig, uint32_t par);
+void ic_enable_sniffer(void);
+void ic_disable_sniffer(void);
+void ic_set_vif(uint8_t ifidx, int op, const uint8_t *addr, uint8_t byte6, bool byte7, bool crypto);
+uint32_t ic_get_next_tbtt(void);
+uint32_t ic_get_next_bcnoffset(void);
+void ic_del_rx_ba(uint32_t idx);
+void ic_reset_rx_ba(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
+void ic_add_rx_ba(uint8_t ifidx, uint32_t idx, const uint8_t *ta, uint32_t tid, uint32_t ssn, uint32_t win);
+void ic_reset_tbtt(void);
+void ic_del_key_all(uint32_t ifidx, uint32_t keep);
+void ic_del_key(uint32_t keyslot);
+void ic_set_ac_param(uint8_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop);
+void ic_set_ac_muedca_param(uint8_t ac, uint8_t aifsn, uint8_t ecw_min, uint8_t ecw_max, uint8_t timer);
+void ic_ampdu_op(uint8_t ifidx, uint8_t index, uint8_t tid, int op);
+int esp_mesh_set_6m_rate(bool is_6m);
+void ic_bb_check_noise_init(void);
+int ic_deinit(void);
+int ic_init(uint32_t rx_buf_num, void *pp_config, void *trc_config);
+void ic_set_interrupt_handler(void);
+void ic_clear_interrupt_handler(void);
+void ic_enable_rx(void);
+void ic_disable_rx(void);
+void ic_set_beacon_int(uint32_t interval);
+void ic_set_mac(uint8_t ifidx, const uint8_t *addr);
+void ic_set_bssid(uint32_t n, const uint8_t *bssid);
+void ic_set_current_channel(const uint8_t *channel);
+uint32_t ic_get_random(void);
+struct trc *ic_get_trc(uint8_t ifidx, uint8_t index);
+bool ic_tx_is_idle(uint8_t ac);
+void *ic_get_pp_hdl(void);
+bool ic_set_rx_policy_ubssid_check(uint32_t ifidx, bool enable);
+bool ic_set_rx_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int bit16);
+void ic_set_interface(uint8_t ifidx, void *vap);
+void ic_trc_set_per_pkt_rate(struct esf_buf *eb);
+int ic_trc_update_ifx_phy_mode(uint8_t ifidx, uint8_t phymode);
+int ic_stop_hw_txq(void);
+int ic_stop_sw_txq(void);
+int ic_txq_empty(void);
+int ic_set_fix_rate(uint32_t ifidx, bool enable, uint32_t rate);
+int ic_get_fix_rate(wifi_interface_t ifidx, uint8_t *enable, uint32_t *rate);
+int ic_create_wifi_task(void);
+void ic_delete_wifi_task(void);
+int ic_set_csi(bool enable);
+int ic_mac_init(void);
+int ic_mac_deinit(void);
+int ic_csi_set_config(const wifi_csi_acquire_config_t *config);
+bool ic_is_sta_tsf_active(void);
+void ic_update_sta_tsf(uint32_t now, uint64_t tsf);
+void ic_update_light_sleep_wake_ahead_time(uint32_t time);
+void ic_update_tsf_tick_interval(void);
+void ic_update_modem_sleep_default_params(void);
+void ic_update_light_sleep_default_params(int min_freq_mhz, int max_freq_mhz);
+void ic_set_sleep_min_active_time(uint32_t time);
+void ic_set_keep_alive_time(uint32_t time);
+uint32_t ic_get_keep_alive_time(void);
+void ic_set_sleep_wait_broadcast_data_time(uint32_t time);
+void ic_beacon_monitor_configure(const wifi_beacon_monitor_config_t *config);
+void ic_beacon_offset_configure(const wifi_beacon_offset_config_t *config);
+void ic_beacon_offset_set_rx_beacon_standard(uint32_t standard);
+void ic_modem_state_configure(bool enable);
+void ic_light_sleep_configure(bool enable);
+const void *ic_mac_retention_context_get(int *count);
+int ic_update_listen_interval(uint16_t interval);
+void ic_rx_disable_bssid_check(uint32_t ifidx);
+void ic_rx_enable_bssid_check(uint32_t ifidx);
+void ic_set_bar_rate(uint8_t rate);
+void ic_trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p);
+uint32_t ic_get_espnow_rate(uint8_t ifidx);
+uint32_t ic_get_80211_tx_rate(uint8_t ifidx);
+void ic_get_80211_tx_rate_config(uint8_t ifidx, struct wifi_tx_rate_config *config);
+void ic_set_80211_tx_rate(uint8_t ifidx, uint32_t rate);
+void ic_set_80211_tx_rate_config(uint8_t ifidx, const struct wifi_tx_rate_config *config);
+void *ic_get_default_sched(void);
+void *ic_get_G6M_sched(void);
+uint16_t ic_get_he_rts_threshold_bytes(bool su, uint8_t gi_ltf, uint8_t mcs, bool dcm);

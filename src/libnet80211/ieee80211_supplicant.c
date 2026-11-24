@@ -6,6 +6,7 @@
 
 #include "esp_wifi_api.h"
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wifi_log.h"
@@ -169,16 +170,10 @@ void wifi_sta_reg_eapol_txdone_cb(void *fn);
 int wifi_set_wps_start_flag(bool start);
 uint8_t cipher_type_map_public_to_internal(wifi_cipher_type_t cipher);
 bool wifi_init_completed(void);
-void ic_del_key(uint32_t keyslot);
-void ic_set_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr, uint8_t keyslot, const uint8_t *key,
-                uint8_t keylen, uint32_t pmf_disabled, uint32_t spp);
-int ic_get_key(uint8_t *ifx, int *alg, int *key_idx, uint8_t *addr, uint8_t hw_key_idx, uint8_t *key, uint8_t key_len);
-void ic_register_tx_cb(void *cb, uint32_t id, uint32_t arg2);
 int ppInstallKey(int alg, uint8_t *addr, int key_idx, int set_tx, uint8_t *seq, size_t seq_len, uint8_t *key,
                  size_t key_len, int hw_key_idx);
 uint8_t ieee80211_get_spp(uint8_t ifx, const uint8_t *mac);
 void ppClearRxFragment(void);
-void ic_del_ptk_and_gtk_alg(uint8_t ifx);
 
 int wifi_sta_connect_internal_process(void *arg);
 
@@ -755,12 +750,12 @@ uint8_t esp_wifi_get_user_init_flag_internal(void)
     return g_ic.ic_wifi_state > 1;
 }
 
-uint8_t ieee80211_espnow_get_init_flag(void)
+bool ieee80211_espnow_get_init_flag(void)
 {
     return g_ic.espnow_init_flag;
 }
 
-void ieee80211_espnow_set_init_flag(uint8_t flag)
+void ieee80211_espnow_set_init_flag(bool flag)
 {
     g_ic.espnow_init_flag = flag;
 }

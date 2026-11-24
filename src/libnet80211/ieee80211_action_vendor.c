@@ -23,7 +23,6 @@
 typedef struct ieee80211_key *(*action_vendor_get_key_cb_t)(const uint8_t *addr);
 typedef int (*action_vendor_spec_cb_t)(void *arg0, const uint8_t *frm, uint32_t len, void *arg3);
 
-uint32_t ic_get_random(void);
 struct esf_buf *ieee80211_alloc_tx_buf(void *arg0, uint32_t len, uint32_t arg2);
 uint8_t *ieee80211_add_ie_vendor_esp_now(uint8_t *frm, const uint8_t *data, uint16_t len);
 int ieee80211_recv_action_vendor_esp_now(void *arg0, struct ieee80211_frame *wh, const uint8_t *frm, uint32_t len);

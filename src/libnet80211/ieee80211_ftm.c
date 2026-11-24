@@ -6,6 +6,7 @@
 #include "coex_internal.h"
 #include "esp_wifi_api.h"
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -105,7 +106,6 @@ struct ftm_resp_ctx {
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
-uint32_t ic_get_random(void);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 void ftm_free_resp_session(struct ftm_resp_session *sess);
 struct ftm_resp_session *ftm_get_resp_session_by_cookie(uint32_t cookie);

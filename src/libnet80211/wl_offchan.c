@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "net80211_api.h"
 #include "net80211_types.h"
 
 #define WIFI_EVENT_ACTION_TX_STATUS 19

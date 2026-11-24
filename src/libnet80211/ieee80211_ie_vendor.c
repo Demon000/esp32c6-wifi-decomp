@@ -1,6 +1,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "net80211_api.h"
+
 #define IEEE80211_ELEMID_VENDOR 221
 
 #define ESP_IE_HDR_LEN 7

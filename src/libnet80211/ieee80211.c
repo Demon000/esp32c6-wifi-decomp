@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wifi_log.h"
@@ -55,20 +56,16 @@ void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int ar
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 void ieee80211_get_tx_info_from_eb(struct esf_buf *eb, void *info);
-void ic_register_tx_cb(void *cb, uint32_t id, uint32_t arg2);
 void pp_unregister_tx_cb(uint32_t id);
 void ieee80211_recv_action_register(int category, int action, void *func);
 void ieee80211_send_action_register(int category, int action, void *func);
 void ieee80211_ht_deattach(struct ieee80211vap *vap);
-void ic_register_rx_cb(void *cb, uint32_t ifidx);
-void ic_set_interface(uint8_t ifidx, void *vap);
 void ieee80211_free_beacon_eb(void);
 int chm_get_current_band(void);
 int ieee80211_phy_init(struct ieee80211vap *vap, uint8_t band, uint8_t phymode);
 void ieee80211_ht_attach(struct ieee80211vap *vap);
 void ieee80211_he_attach(struct ieee80211vap *vap);
 void ieee80211_he_deattach(struct ieee80211vap *vap);
-void ic_register_michael_mic_failure_cb(void *cb);
 void ieee80211_crypto_attach(struct ieee80211com *ic);
 void ieee80211_proto_attach(struct ieee80211com *ic);
 void ieee80211_scan_attach(struct ieee80211com *ic);
@@ -81,7 +78,6 @@ void sta_michael_mic_failure(void);
 void cnx_clear_blacklist(void);
 void cnx_remove_all_rc(void);
 int ieee80211_recv_sa_query_resp(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm);
-void ic_ebuf_recycle_rx(void *pkt);
 void ieee80211_ftm_detach(void);
 void ieee80211_scan_deattach(void);
 int ieee80211_phy_deinit(void);

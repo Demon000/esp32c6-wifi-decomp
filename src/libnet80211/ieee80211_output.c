@@ -6,6 +6,7 @@
 #include "esp_wifi_api.h"
 #include "esp_wifi_driver.h"
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wifi_log.h"
@@ -67,8 +68,6 @@ struct ieee80211_channel {
     uint32_t ic_flags;
 };
 
-uint32_t roundup2(uint32_t x, uint32_t y);
-void ic_ebuf_recycle_tx(struct esf_buf *eb);
 struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
 int chm_get_current_band(void);
 bool chm_is_at_home_channel(void);
@@ -78,7 +77,6 @@ uint32_t hal_now(void);
 int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf);
 void wifi_gpio_debug(int gpio, int level);
 int pp_post(uint32_t sig, uint32_t par);
-void ic_register_net80211_tx_cb(void *cb);
 int ieee80211_output_process(void);
 int ieee80211_encap_amsdu(void);
 

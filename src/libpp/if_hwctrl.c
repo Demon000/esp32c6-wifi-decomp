@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "pm_beacon_offset.h"
 #include "pm_types.h"
 #include "pp_api.h"
 #include "pp_types.h"
@@ -33,15 +34,7 @@ struct he_rts_threshold_bytes {
     uint16_t ersu_dcm[3][2];
 };
 
-/* Callbacks of the beacon offset module, see pm_beacon_offset. */
-struct beacon_offset_funcs {
-    uint8_t pad0[20];
-    void (*configure)(void);
-    uint8_t pad24[4];
-    void (*set_rx_beacon_standard)(void);
-};
-
-extern struct beacon_offset_funcs *ptr_beacon_offset_funcs;
+extern struct pm_beacon_offset_funcs *ptr_beacon_offset_funcs;
 extern uint8_t g_mesh_is_started;
 extern uint8_t g_mesh_is_root;
 extern int esp_wifi_internal_on_coex_start(void);
@@ -86,14 +79,14 @@ void ic_disable_crypto(uint32_t ifidx, bool keep)
     wDev_Crypto_Disable(ifidx);
 }
 
-void ic_del_ptk_and_gtk_alg(uint32_t ifidx)
+void ic_del_ptk_and_gtk_alg(uint8_t ifidx)
 {
     if_ctrl[ifidx].ptk_alg = 0;
     if_ctrl[ifidx].gtk_alg = 0;
 }
 
-void ic_set_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr, uint32_t keyslot,
-                const uint8_t *key, uint8_t keylen, uint32_t arg7, uint8_t arg8)
+void ic_set_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr, uint8_t keyslot, const uint8_t *key,
+                uint8_t keylen, uint32_t pmf_disabled, uint8_t spp)
 {
     if (keyslot >= 4) {
         if_ctrl[ifidx].ptk_alg = alg;
@@ -104,11 +97,10 @@ void ic_set_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr,
         if_ctrl[ifidx].gtk_alg = alg;
     }
 
-    wDev_Insert_KeyEntry(alg, ifidx, keyidx, addr, keyslot, key, keylen, arg7, arg8);
+    wDev_Insert_KeyEntry(alg, ifidx, keyidx, addr, keyslot, key, keylen, pmf_disabled, spp);
 }
 
-int ic_get_key(uint8_t *ifidx, uint32_t *alg, uint32_t *keyidx, uint8_t *addr, uint8_t keyslot, void *key,
-               uint8_t keylen)
+int ic_get_key(uint8_t *ifidx, int *alg, int *keyidx, uint8_t *addr, uint8_t keyslot, uint8_t *key, uint8_t keylen)
 {
     struct hal_crypto_key_entry entry = { 0 };
 
@@ -181,37 +173,37 @@ void ic_register_michael_mic_failure_cb(void *cb)
     pp_register_michael_mic_failure_cb(cb);
 }
 
-void ic_register_pp_tx_done_cb(void *cb)
+int ic_register_pp_tx_done_cb(void *cb)
 {
-    ppRegisterTxDoneUserActionCallback(cb);
+    return ppRegisterTxDoneUserActionCallback(cb);
 }
 
-void ic_set_promis_filter(const void *filter)
+void ic_set_promis_filter(const wifi_promiscuous_filter_t *filter)
 {
     wdev_set_promis_filter(filter);
 }
 
-void ic_get_promis_filter(void *filter)
+void ic_get_promis_filter(wifi_promiscuous_filter_t *filter)
 {
     wdev_get_promis_filter(filter);
 }
 
-void ic_set_promis_ctrl_filter(const void *filter)
+void ic_set_promis_ctrl_filter(const wifi_promiscuous_filter_t *filter)
 {
     wdev_set_promis_ctrl_filter(filter);
 }
 
-void ic_get_promis_ctrl_filter(void *filter)
+void ic_get_promis_ctrl_filter(wifi_promiscuous_filter_t *filter)
 {
     wdev_get_promis_ctrl_filter(filter);
 }
 
-bool ic_register_promis_rx_cb(void *cb)
+bool ic_register_promis_rx_cb(wifi_promiscuous_cb_t cb)
 {
     return ppRegisterPromisRxCallback(cb) != 0;
 }
 
-void ic_register_csi_rx_cb(wdev_csi_rx_cb_t cb, void *ctx)
+void ic_register_csi_rx_cb(wifi_csi_cb_t cb, void *ctx)
 {
     wdev_set_csi_rx_cb(cb, ctx);
 }
@@ -371,12 +363,12 @@ void ic_del_key(uint32_t keyslot)
     wDev_remove_KeyEntry(keyslot);
 }
 
-void ic_set_ac_param(uint32_t ac, uint32_t aifs, uint32_t cwmin, uint32_t cwmax, uint32_t txop)
+void ic_set_ac_param(uint8_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop)
 {
     lmacSetAcParam(ac, aifs, cwmin, cwmax, txop);
 }
 
-void ic_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint8_t timer)
+void ic_set_ac_muedca_param(uint8_t ac, uint8_t aifsn, uint8_t ecw_min, uint8_t ecw_max, uint8_t timer)
 {
     lmacSetMuEDCAParam(ac, aifsn, ecw_min, ecw_max, timer);
     hal_he_set_ac_muedca_param(ac, aifsn, ecw_min, ecw_max, timer);
@@ -472,7 +464,7 @@ void ic_set_beacon_int(uint32_t interval)
     wDev_Set_Beacon_Int(interval);
 }
 
-void ic_set_mac(uint32_t ifidx, const uint8_t *addr)
+void ic_set_mac(uint8_t ifidx, const uint8_t *addr)
 {
     if (ifidx >= IC_IF_NUM) {
         WIFI_LOGE(9, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "ic_set_mac: invalid interface index %d (max %d)",
@@ -532,9 +524,9 @@ bool ic_set_rx_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int bit16
     return true;
 }
 
-void ic_set_interface(uint8_t ifidx, bool enable)
+void ic_set_interface(uint8_t ifidx, void *vap)
 {
-    ppSetInterface(ifidx, enable);
+    ppSetInterface(ifidx, vap);
 }
 
 void ic_trc_set_per_pkt_rate(struct esf_buf *eb)
@@ -560,9 +552,9 @@ int ic_stop_sw_txq(void)
     return 0;
 }
 
-int ic_txq_empty(uint8_t ifidx)
+int ic_txq_empty(void)
 {
-    return ppTxqEmpty(ifidx);
+    return ppTxqEmpty();
 }
 
 int ic_set_fix_rate(uint32_t ifidx, bool enable, uint32_t rate)
@@ -570,7 +562,7 @@ int ic_set_fix_rate(uint32_t ifidx, bool enable, uint32_t rate)
     return rc_set_fix_rate(ifidx, enable, rate);
 }
 
-int ic_get_fix_rate(uint8_t ifidx, uint8_t *enable, uint32_t *rate)
+int ic_get_fix_rate(wifi_interface_t ifidx, uint8_t *enable, uint32_t *rate)
 {
     return rc_get_fix_rate(ifidx, enable, rate);
 }
@@ -619,7 +611,7 @@ int ic_csi_set_config(const wifi_csi_acquire_config_t *config)
     return 0;
 }
 
-uint32_t ic_is_sta_tsf_active(void)
+bool ic_is_sta_tsf_active(void)
 {
     return hal_is_sta_tsf_active();
 }
@@ -685,16 +677,16 @@ void ic_beacon_monitor_configure(const wifi_beacon_monitor_config_t *config)
     pm_beacon_monitor_configure(config);
 }
 
-void ic_beacon_offset_configure(void)
+void ic_beacon_offset_configure(const wifi_beacon_offset_config_t *config)
 {
     if (ptr_beacon_offset_funcs->configure)
-        ptr_beacon_offset_funcs->configure();
+        ptr_beacon_offset_funcs->configure(config);
 }
 
-void ic_beacon_offset_set_rx_beacon_standard(void)
+void ic_beacon_offset_set_rx_beacon_standard(uint8_t standard)
 {
     if (ptr_beacon_offset_funcs->set_rx_beacon_standard)
-        ptr_beacon_offset_funcs->set_rx_beacon_standard();
+        ptr_beacon_offset_funcs->set_rx_beacon_standard(standard);
 }
 
 void ic_modem_state_configure(bool enable)
@@ -712,7 +704,7 @@ const void *ic_mac_retention_context_get(int *count)
     return wdev_mac_retention_context_get(count);
 }
 
-void ic_update_listen_interval(uint32_t interval)
+void ic_update_listen_interval(uint16_t interval)
 {
     wifi_nvs_set_sta_listen_interval(interval);
     if (pm_is_open())
@@ -734,7 +726,7 @@ void ic_set_bar_rate(uint8_t rate)
     ppSetBarRate(rate);
 }
 
-void ic_trc_update_def_rate(uint8_t rate, uint8_t ifidx, bool p2p)
+void ic_trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p)
 {
     trc_update_def_rate(rate, ifidx, p2p);
 }

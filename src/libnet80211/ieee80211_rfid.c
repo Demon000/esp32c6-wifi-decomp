@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "net80211_api.h"
 #include "net80211_types.h"
 
 #define ESP_OK 0

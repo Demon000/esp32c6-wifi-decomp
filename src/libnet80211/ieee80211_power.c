@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -14,8 +15,6 @@
 
 #define IEEE80211_PS_MAX_QUEUE 10
 
-void ic_ebuf_recycle_tx(struct esf_buf *eb);
-void ic_tx_pkt(struct esf_buf *eb);
 bool chm_is_at_home_channel(void);
 uint32_t hal_now(void);
 bool ieee80211_set_tim(struct ieee80211_node *ni, int set);

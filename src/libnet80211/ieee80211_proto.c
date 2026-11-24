@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "wifi_log.h"
 
@@ -69,9 +70,6 @@ struct he_muedca_param_ie {
 };
 
 void ieee80211_tx_mgt_cb(void *arg);
-void ic_register_tx_cb(void *cb, uint32_t id, uint32_t arg2);
-void ic_set_ac_param(uint8_t ac, uint8_t aifsn, uint8_t logcwmin, uint8_t logcwmax, uint32_t txop);
-void ic_set_ac_muedca_param(uint8_t ac, uint8_t aifsn, uint8_t ecw_min, uint8_t ecw_max, uint8_t timer);
 void ieee80211_sta_new_state(struct ieee80211com *ic, int nstate, int arg);
 
 uint8_t g_wifi_improve_contention_ability;

@@ -7,6 +7,7 @@
 #include "esp_wifi_api.h"
 #include "esp_wifi_driver.h"
 #include "ieee80211.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -47,7 +48,6 @@ struct dynamic_cs {
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int sta_input(struct ieee80211vap *vap, struct esf_buf *eb, void *rx_ctrl, void *arg);
 void sta_eapol_txdone_cb(struct esf_buf *eb);
-void ic_register_tx_cb(void *cb, uint32_t id, uint32_t arg2);
 bool is_off_channel(void);
 void pm_enable_send_wake_null_on_channel(void);
 void pm_send_nullfunc(void);

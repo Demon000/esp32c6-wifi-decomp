@@ -6,6 +6,7 @@
 #include "esp_wifi_api.h"
 #include "coex_internal.h"
 #include "esp_wifi_twt_types.h"
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"

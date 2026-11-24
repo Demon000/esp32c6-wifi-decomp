@@ -234,7 +234,7 @@ void wDev_ProcessRxSucData(struct esf_dma_desc *last, uint16_t nblocks);
 static uint32_t s_promis_ctrl_filter WIFI_DRAM_SECTION(2);
 
 uint32_t BcnSendTick;
-wdev_csi_rx_cb_t g_wdev_csi_rx;
+wifi_csi_cb_t g_wdev_csi_rx;
 void *g_wdev_csi_rx_ctx;
 uint32_t g_wdev_dbg_rx[4];
 wdev_ftm_t1t4_cb_t g_wdev_record_t1t4_cb;
@@ -1248,7 +1248,7 @@ void wDev_Crypto_Disable(uint32_t ifidx)
     hal_crypto_disable(ifidx, keys);
 }
 
-int wdev_set_csi_rx_cb(wdev_csi_rx_cb_t cb, void *ctx)
+int wdev_set_csi_rx_cb(wifi_csi_cb_t cb, void *ctx)
 {
     g_wdev_csi_rx = cb;
     g_wdev_csi_rx_ctx = ctx;

@@ -1,6 +1,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
+#include "net80211_api.h"
 #include "net80211_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"

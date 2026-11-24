@@ -431,7 +431,7 @@ struct ieee80211com {
     void (*rfid_locp_recv_cb)(void *frame, uint32_t arg1, uint32_t arg2);
     /* Bit n of word i, as ieee80211_mt_key_is_mask() tests it. */
     uint32_t ic_mt_key_mask[2];
-    uint8_t espnow_init_flag;
+    bool espnow_init_flag;
     uint8_t byte473;
     uint8_t byte474;
     uint8_t pad475;
