@@ -94,6 +94,9 @@ union wifi_txq_mplen {
 #define WIFI_TB_QUEUES_REG WIFI_MAC_REG(0x600a4db4)
 #define WIFI_TB_REG_4DB8(n) WIFI_MAC_REG(0x600a4db8 + (n) * 4)
 #define WIFI_TB_REG_4DB8_BIT8_M 0x00000100
+#define WIFI_TB_REG_4DB8_RESET_S 9
+#define WIFI_TB_REG_4DB8_REACH_S 18
+#define WIFI_TXQ_REG_4D70(q) WIFI_MAC_REG(0x600a4d70 + (q) * 8)
 
 /* A-MPDU length table, one word per entry, linked by the next index. */
 #define WIFI_MPLEN_ENTRY_REG(i) WIFI_MAC_REG(0x600a55f0 + (i) * 4)
@@ -112,7 +115,7 @@ union wifi_txq_plcp0 {
         uint32_t bit21 : 1;
         uint32_t bit22 : 1;
         uint32_t bit23 : 1;
-        uint32_t format : 3;
+        uint32_t ack_type : 3;
         uint32_t bits27 : 3;
         uint32_t start : 2;
     };
@@ -215,6 +218,55 @@ struct wifi_hesig_a2 {
 #define WIFI_TXQ_REG_54A8_BITS0_M 0x0000007f
 #define WIFI_TXQ_REG_54A8_BITS0_S 0
 #define WIFI_TXQ_PLCP2_REG(q) WIFI_TXQ_SLOT_REG(0x600a54bc, q)
+
+#define WIFI_TXQ_SLOT(type, base, q) (*(volatile type *)((base) + (q) * -116))
+
+/* Completion registers of a queue, read by hal_mac_get_txq_complete(). */
+union wifi_txq_tb_status {
+    struct {
+        uint32_t : 13;
+        uint32_t tb_sent : 7;
+        uint32_t last_tb : 1;
+        uint32_t : 4;
+        uint32_t tb_times : 7;
+    };
+    uint32_t val;
+};
+#define WIFI_TXQ_TB_STATUS(q) WIFI_TXQ_SLOT(union wifi_txq_tb_status, 0x600a54d0, q)
+
+union wifi_txq_tb_ack {
+    struct {
+        uint32_t : 16;
+        uint32_t bits16 : 4;
+        uint32_t ack : 1;
+        uint32_t ba : 1;
+        uint32_t : 10;
+    };
+    uint32_t val;
+};
+#define WIFI_TXQ_TB_ACK(q) WIFI_TXQ_SLOT(union wifi_txq_tb_ack, 0x600a54e0, q)
+
+/* Completion state of a queue: error in bits 0 to 7, match in 8 to 11, state
+ * from bit 12, with the PMD word holding the same layout for non-TB frames. */
+#define WIFI_TXQ_RESULT_REG(q) WIFI_TXQ_SLOT_REG(0x600a54ec, q)
+#define WIFI_TXQ_RESULT_MATCH_S 8
+#define WIFI_TXQ_RESULT_STATE_S 12
+#define WIFI_TXQ_RESULT_BITS16_S 16
+#define WIFI_TXQ_RESULT_BITS24_S 24
+#define WIFI_TXQ_RESULT_BITS24_M 0x7f
+#define WIFI_TXQ_PMD_BITS16_S 16
+#define WIFI_TXQ_PLCP1(q) WIFI_TXQ_SLOT(union wifi_txq_plcp1, 0x600a5488, q)
+#define WIFI_TXQ_PLCP0(q) (*(volatile union wifi_txq_plcp0 *)(0x600a4d6c - (q) * 16))
+
+union wifi_txq_tb_last {
+    struct {
+        uint32_t : 7;
+        uint32_t tb_sent_last : 7;
+        uint32_t : 18;
+    };
+    uint32_t val;
+};
+#define WIFI_TXQ_TB_LAST(q) WIFI_TXQ_SLOT(union wifi_txq_tb_last, 0x600a54f4, q)
 #define WIFI_TXQ_PLCP2_BIT1_S 1
 #define WIFI_TXQ_PLCP2_BIT2_M 0x00000004
 #define WIFI_TXQ_PLCP2_RTS_RATE_S 6

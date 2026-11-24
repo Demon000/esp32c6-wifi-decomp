@@ -7,6 +7,7 @@
 #include "wifi_mac_reg.h"
 #include "wifi_phy_rate.h"
 
+
 /* A failed internal check logs the function and the vendor's source line. */
 #define HAL_IPENCIL(n, line) \
     WIFI_LOGW(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
@@ -99,7 +100,7 @@ WIFI_IRAM_SECTION(2) int mac_tx_set_plcp0(struct lmac_txq *txq)
     plcp0.bit21 = 1;
     plcp0.bit22 = 1;
     plcp0.bit23 = 0;
-    plcp0.format = 0;
+    plcp0.ack_type = 0;
     plcp0.bits27 = 0;
     plcp0.start = 0;
 
@@ -108,16 +109,16 @@ WIFI_IRAM_SECTION(2) int mac_tx_set_plcp0(struct lmac_txq *txq)
     if (!(flags & (PP_TXINFO_FLAG_BIT10 | PP_TXINFO_FLAG_BIT1)) &&
         (flags & (PP_TXINFO_FLAG_BIT30 | PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19)) != PP_TXINFO_FLAG_AMPDU) {
         if (flags & PP_TXINFO_FLAG_BIT20) {
-            plcp0.format = 3;
+            plcp0.ack_type = 3;
         } else {
-            plcp0.format = ((flags >> PP_TXINFO_FLAG_BIT19_S) & 1) + 1;
+            plcp0.ack_type = ((flags >> PP_TXINFO_FLAG_BIT19_S) & 1) + 1;
             if (flags & PP_TXINFO_FLAG_HE) {
                 if (flags & PP_TXINFO_FLAG_BIT30) {
                     if (eb->ampdu_count != 1)
                         HAL_IPENCIL(3, 210);
-                    plcp0.format = eb->bit12 ? 5 : 1;
+                    plcp0.ack_type = eb->bit12 ? 5 : 1;
                 } else {
-                    plcp0.format = 2;
+                    plcp0.ack_type = 2;
                 }
             }
         }
@@ -304,14 +305,14 @@ WIFI_IRAM_SECTION(20) int mac_tx_set_tb(struct lmac_txq *txq, struct tx_rx_cxt *
     *mplen_reg = mplen.val;
     txq->tb_final = seqno;
 
-    uint32_t len = eb->half34;
+    uint32_t len = eb->msdu_len;
     int count = 1;
 
     for (struct esf_buf *cur = eb, *next; (next = cur->next); cur = next) {
         next->ampdu_count = cur->ampdu_count;
         count++;
         mac_tx_set_mplen(next, txq->queue, 0);
-        len += eb->half34;
+        len += eb->msdu_len;
         txq->tb_final = next->seqno;
     }
 

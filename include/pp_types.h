@@ -117,10 +117,11 @@ struct esf_buf {
     uint8_t pad24[3];
     uint8_t winsize;
     uint8_t pad28[6];
-    uint16_t half34;
+    uint16_t msdu_len;
     uint16_t seqno : 12;
     uint16_t bit12 : 1;
-    uint16_t : 3;
+    uint16_t bit13 : 1;
+    uint16_t : 2;
     uint8_t ampdu_count;
     uint8_t byte39;
     uint8_t pad40[4];
@@ -150,7 +151,8 @@ struct lmac_txq {
     uint8_t pad30[10];
     uint8_t : 1;
     uint8_t muedca : 1;
-    uint8_t : 6;
+    uint8_t bit2 : 1;
+    uint8_t : 5;
     uint8_t pad41[9];
     uint16_t tb_final;
 };
@@ -191,6 +193,31 @@ struct hal_txq_pmd {
     uint32_t cbw : 2;
     uint32_t bit27 : 1;
     uint32_t bits28 : 4;
+};
+
+/* What hal_mac_get_txq_complete() reports for a queue, named after its
+ * logs. byte4 is a signed 7-bit value. */
+struct hal_txq_complete {
+    uint8_t error;
+    uint8_t match : 4;
+    uint8_t state : 4;
+    uint8_t byte2;
+    uint8_t cbw;
+    int8_t byte4;
+    uint8_t byte5;
+};
+
+/* The trigger-based part of a completion, which the vendor log calls end. */
+struct hal_txq_end {
+    uint32_t : 13;
+    uint32_t tb_sent : 7;
+    uint32_t last_tb : 1;
+    uint32_t tb_times : 7;
+    uint32_t bits28 : 4;
+    uint32_t ack : 1;
+    uint32_t ba : 1;
+    uint32_t tb_sent_last : 8;
+    uint32_t : 22;
 };
 
 /* Kinds of queue state that hal_mac_get_txq_state() and
