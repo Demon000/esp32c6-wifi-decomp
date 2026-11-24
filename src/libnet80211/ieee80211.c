@@ -51,7 +51,6 @@ struct ieee80211_sa_query {
     uint16_t transaction_id;
 } __attribute__((packed));
 
-struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pktlen, struct ieee80211_node *ni);
 void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
@@ -165,6 +164,32 @@ void ieee80211_rate_ref_init(void)
     g_ic.byte473 = 1;
     g_ic.byte474 = 0;
     g_ic.byte476 = 0;
+}
+
+void ieee80211_get_tx_info_from_eb(struct esf_buf *eb, wifi_tx_info_t *info)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    struct esf_dma_desc *desc;
+    struct ieee80211_frame *wh;
+
+    info->ifidx = txinfo->ifidx;
+    desc = eb->desc;
+    if (eb->bit13) {
+        desc->buf = (union esf_buf_head *)((uint8_t *)desc->buf + 8);
+        eb->prefix_len -= 8;
+        eb->bit13 = 0;
+        desc->length -= 8;
+    }
+
+    info->data_len = eb->payload_len - 4;
+    info->data = (uint8_t *)desc->buf;
+    info->tx_status = txinfo->byte19 != 1;
+    info->rate = txinfo->rate;
+    wh = (struct ieee80211_frame *)desc->buf;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+    info->des_addr = wh->i_addr1;
+    info->src_addr = wh->i_addr2;
 }
 
 void ieee80211_freedom_inside_cb(struct esf_buf *eb)
