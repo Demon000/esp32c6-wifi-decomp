@@ -27,13 +27,19 @@ WEIGHTS = {'instructions': 1, 'branches': 4, 'loops': 12, 'calls': 3, 'jump_tabl
 
 
 def matched_functions():
+    """Compile every decompiled source and return the functions that match the vendor's."""
+    import sys
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import match
+
     done = set()
-    for source in (ROOT / 'build').glob('*/*.o'):
-        if source.parent.name != 'orig':
-            with source.open('rb') as handle:
-                symtab = ELFFile(handle).get_section_by_name('.symtab')
-                done |= {s.name for s in symtab.iter_symbols() if s['st_info']['type'] == 'STT_FUNC'
-                         and isinstance(s['st_shndx'], int)}
+    for source in sorted((ROOT / 'src').glob('*/*.c')):
+        original = ROOT / 'build' / 'orig' / source.parent.name / (source.stem + '.o')
+        if not original.exists():
+            continue
+        theirs = match.functions(original)
+        ours = match.functions(match.compile_source(source))
+        done |= {name for name, function in ours.items() if theirs.get(name) == function}
     return done
 
 
