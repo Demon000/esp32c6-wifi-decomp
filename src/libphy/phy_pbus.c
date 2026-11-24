@@ -1,5 +1,55 @@
+#include "rom/ets_sys.h"
+
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
+
+PHY_IRAM void pbus_clear_reg(void)
+{
+    pbus_debugmode();
+    g_phyFuns->callback116(4, 1, 0);
+    g_phyFuns->callback116(4, 2, 0);
+    g_phyFuns->callback116(5, 1, 0);
+    g_phyFuns->callback116(5, 2, 0);
+    g_phyFuns->callback116(0, 1, 0);
+    g_phyFuns->callback116(0, 2, 0);
+    g_phyFuns->callback116(1, 1, 0);
+    g_phyFuns->callback116(1, 2, 0);
+    g_phyFuns->callback116(2, 1, 256);
+    g_phyFuns->callback116(3, 1, 256);
+    g_phyFuns->callback116(2, 2, 256);
+    g_phyFuns->callback116(3, 2, 256);
+    pbus_workmode();
+}
+
+void ram_pbus_force_mode(uint32_t force)
+{
+    if (force) {
+        WIFI_PHY_PBUS_CTRL_REG &= ~0x08000000;
+        WIFI_PHY_PBUS_FORCE_REG |= 1;
+    } else {
+        WIFI_PHY_PBUS_FORCE_REG &= ~1;
+        WIFI_PHY_PBUS_CTRL_REG |= 0x08000000;
+        if (WIFI_PHY_WIFI_ENABLE_REG & WIFI_PHY_WIFI_ENABLE_M) {
+            ets_delay_us(1);
+            WIFI_PHY_RX_GAIN_CTRL_REG = (WIFI_PHY_RX_GAIN_CTRL_REG & ~WIFI_PHY_RX_GAIN_M) | 0x32000000;
+            WIFI_PHY_RX_GAIN_CTRL_REG |= WIFI_PHY_RX_GAIN_FORCE_M;
+            ets_delay_us(2);
+            WIFI_PHY_RX_GAIN_CTRL_REG &= ~WIFI_PHY_RX_GAIN_FORCE_M;
+        }
+    }
+}
+
+uint32_t ram_pbus_rd_addr(uint8_t block, uint8_t reg)
+{
+    switch (block) {
+    case 0: return WIFI_PHY_PBUS_READ_ADDR(3);
+    case 1: return WIFI_PHY_PBUS_READ_ADDR(0);
+    case 2: return reg == 1 ? WIFI_PHY_PBUS_READ_ADDR(1) : WIFI_PHY_PBUS_READ_ADDR(2);
+    case 3: return WIFI_PHY_PBUS_READ_ADDR(2);
+    case 4: return reg == 1 ? WIFI_PHY_PBUS_READ_ADDR(3) : WIFI_PHY_PBUS_READ_ADDR(4);
+    default: return WIFI_PHY_PBUS_READ_ADDR(4);
+    }
+}
 
 uint32_t ram_pbus_rd_shift(uint8_t block, uint8_t reg)
 {
@@ -14,6 +64,28 @@ uint32_t ram_pbus_rd_shift(uint8_t block, uint8_t reg)
     }
 }
 
+void ram_pbus_xpd_rx_on(uint16_t gain)
+{
+    g_phyFuns->callback116(4, 1, 0);
+    g_phyFuns->callback116(4, 2, 1);
+    g_phyFuns->callback116(5, 1, 0);
+    g_phyFuns->callback116(0, 1, 64);
+    g_phyFuns->callback116(0, 2, phy_param.byte2);
+    g_phyFuns->callback116(1, 1, 393);
+    g_phyFuns->callback116(1, 2, gain);
+}
+
+void ram_set_loopback_gain(uint16_t tx_gain, uint16_t arg1, uint16_t rx_gain)
+{
+    g_phyFuns->callback116(4, 2, 1);
+    g_phyFuns->callback116(4, 1, 131);
+    g_phyFuns->callback116(5, 1, tx_gain + 448);
+    g_phyFuns->callback116(0, 1, arg1);
+    g_phyFuns->callback116(0, 2, phy_param.byte2);
+    g_phyFuns->callback116(1, 1, 505);
+    g_phyFuns->callback116(1, 2, rx_gain);
+}
+
 void save_pbus_reg(void)
 {
     phy_param.pbus_regs[0] = WIFI_PHY_PBUS_REG(0);
@@ -22,4 +94,11 @@ void save_pbus_reg(void)
     phy_param.pbus_regs[3] = WIFI_PHY_PBUS_REG(3);
     phy_param.pbus_regs[4] = WIFI_PHY_PBUS_REG(4);
     phy_param.pbus_regs[5] = WIFI_PHY_PBUS_REG(5);
+}
+
+void rx_pbus_reset(uint32_t enable)
+{
+    g_phyFuns->callback116(1, 1, 0);
+    g_phyFuns->callback116(1, 1, enable ? 459 : 457);
+    g_phyFuns->callback116(1, 1, enable ? 395 : 393);
 }
