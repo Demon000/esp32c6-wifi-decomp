@@ -1,0 +1,222 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "esp_wifi_api.h"
+#include "esp_wifi_he_types.h"
+#include "wifi_log.h"
+#include "wifi_mac_reg.h"
+#include "wifi_osi.h"
+
+/* The completion state of a transmit queue, as WIFI_TXQ_RESULT_REG holds
+ * it: the error code, the wait result (esp_test_tx_fail_match_t) and the
+ * failed step (esp_test_tx_fail_state_t). */
+struct test_txq_result {
+    uint8_t error;
+    uint8_t match : 4;
+    uint8_t state : 4;
+};
+
+/* The failure statistics of one AC, one block per failed step. */
+struct esp_test_tx_fail_statistics_ac {
+    esp_test_tx_fail_statistics_t *state[TEST_TX_FAIL_MAX];
+};
+
+extern uint8_t esp_test_tx_statistics_aci_bitmap;
+extern esp_test_tx_statistics_t *esp_test_tx_statistics[ESP_WIFI_ACI_MAX];
+extern esp_test_tx_tb_statistics_t *esp_test_tx_tb_statistics[ESP_WIFI_ACI_MAX];
+extern struct esp_test_tx_fail_statistics_ac esp_test_tx_fail_statistics[ESP_WIFI_ACI_MAX];
+
+static inline bool test_tx_statistics_enabled(esp_wifi_aci_t aci)
+{
+    uint32_t bitmap = esp_test_tx_statistics_aci_bitmap;
+
+    return (bitmap >> aci) & 1;
+}
+
+void esp_test_disable_tx_statistics(esp_wifi_aci_t aci)
+{
+    if (!test_tx_statistics_enabled(aci))
+        return;
+
+    if (esp_test_tx_statistics[aci]) {
+        g_osi_funcs_p->_free(esp_test_tx_statistics[aci]);
+        esp_test_tx_statistics[aci] = NULL;
+    }
+
+    if (esp_test_tx_tb_statistics[aci]) {
+        g_osi_funcs_p->_free(esp_test_tx_tb_statistics[aci]);
+        esp_test_tx_tb_statistics[aci] = NULL;
+    }
+
+    if (esp_test_tx_fail_statistics[aci].state[0]) {
+        g_osi_funcs_p->_free(esp_test_tx_fail_statistics[aci].state[0]);
+        esp_test_tx_fail_statistics[aci].state[0] = NULL;
+    }
+
+    esp_test_tx_statistics_aci_bitmap &= ~BIT(aci);
+}
+
+esp_err_t esp_test_enable_tx_statistics(esp_wifi_aci_t aci)
+{
+    if (aci > ESP_WIFI_ACI_BK) {
+        WIFI_LOGW(2, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(10), "(statis)invalid aci:%d", aci);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (test_tx_statistics_enabled(aci))
+        return ESP_OK;
+
+    esp_test_tx_statistics[aci] = g_osi_funcs_p->_wifi_zalloc(sizeof(esp_test_tx_statistics_t));
+    if (!esp_test_tx_statistics[aci])
+        return ESP_ERR_NO_MEM;
+
+    esp_test_tx_tb_statistics[aci] = g_osi_funcs_p->_wifi_zalloc(sizeof(esp_test_tx_tb_statistics_t));
+    if (!esp_test_tx_tb_statistics[aci]) {
+        esp_test_disable_tx_statistics(aci);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_test_tx_fail_statistics[aci].state[0] =
+        g_osi_funcs_p->_wifi_zalloc(TEST_TX_FAIL_MAX * sizeof(esp_test_tx_fail_statistics_t));
+    if (!esp_test_tx_fail_statistics[aci].state[0]) {
+        esp_test_disable_tx_statistics(aci);
+        return ESP_ERR_NO_MEM;
+    }
+
+    for (int i = 1; i < TEST_TX_FAIL_MAX; i++)
+        esp_test_tx_fail_statistics[aci].state[i] = esp_test_tx_fail_statistics[aci].state[0] + i;
+
+    esp_test_tx_statistics_aci_bitmap |= BIT(aci);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_test_clr_tx_statistics(esp_wifi_aci_t aci)
+{
+    if (!test_tx_statistics_enabled(aci))
+        return ESP_FAIL;
+
+    memset(esp_test_tx_statistics[aci], 0, sizeof(esp_test_tx_statistics_t));
+    memset(esp_test_tx_fail_statistics[aci].state[0], 0, TEST_TX_FAIL_MAX * sizeof(esp_test_tx_fail_statistics_t));
+
+    return ESP_OK;
+}
+
+esp_err_t esp_test_get_tx_statistics(esp_wifi_aci_t aci, esp_test_tx_statistics_t *tx_stats,
+                                     esp_test_tx_fail_statistics_t *tx_fail)
+{
+    if (!test_tx_statistics_enabled(aci))
+        return ESP_FAIL;
+
+    if (tx_stats)
+        memcpy(tx_stats, esp_test_tx_statistics[aci], sizeof(*tx_stats));
+
+    if (tx_fail)
+        memcpy(tx_fail, esp_test_tx_fail_statistics[aci].state[0],
+               TEST_TX_FAIL_MAX * sizeof(esp_test_tx_fail_statistics_t));
+
+    return ESP_OK;
+}
+
+esp_err_t esp_test_clr_tx_tb_statistics(esp_wifi_aci_t aci)
+{
+    if (!test_tx_statistics_enabled(aci))
+        return ESP_FAIL;
+
+    memset(esp_test_tx_tb_statistics[aci], 0, sizeof(esp_test_tx_tb_statistics_t));
+
+    return ESP_OK;
+}
+
+esp_err_t esp_test_get_tx_tb_statistics(esp_wifi_aci_t aci, esp_test_tx_tb_statistics_t *tb_stats)
+{
+    if (!test_tx_statistics_enabled(aci))
+        return ESP_FAIL;
+
+    if (tb_stats)
+        memcpy(tb_stats, esp_test_tx_tb_statistics[aci], sizeof(*tb_stats));
+
+    return ESP_OK;
+}
+
+int test_tx_fail_statistics(const struct test_txq_result *result, esp_test_tx_fail_statistics_t *fail)
+{
+    uint32_t match = result->match;
+
+    switch (result->error) {
+    case 0x00:
+        fail->match[match][TEST_TX_FAIL_ERROR_H00]++;
+        break;
+    case 0x53:
+        fail->match[match][TEST_TX_FAIL_ERROR_H53]++;
+        break;
+    case 0x63:
+        fail->match[match][TEST_TX_FAIL_ERROR_H63]++;
+        break;
+    case 0x75:
+        fail->match[match][TEST_TX_FAIL_ERROR_H75]++;
+        break;
+    case 0x41:
+        fail->match[match][TEST_TX_FAIL_ERROR_H41]++;
+        break;
+    case 0x42:
+        fail->match[match][TEST_TX_FAIL_ERROR_H42]++;
+        break;
+    case 0x47:
+        fail->match[match][TEST_TX_FAIL_ERROR_H47]++;
+        break;
+    case 0x80:
+        fail->match[match][TEST_TX_FAIL_ERROR_H80]++;
+        break;
+    case 0x5a:
+        fail->match[match][TEST_TX_FAIL_ERROR_H5A]++;
+        break;
+    default:
+        fail->match[match][TEST_TX_FAIL_ERROR_HXX]++;
+        break;
+    }
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(7) void esp_test_tx_count_retry(esp_wifi_aci_t aci, bool tb, uint32_t count)
+{
+    esp_test_tx_statistics_t *stats = esp_test_tx_statistics[aci];
+
+    if (!stats)
+        return;
+
+    if (tb)
+        stats->retry_tb += count;
+    else
+        stats->retry_edca += count;
+}
+
+WIFI_IRAM_SECTION(8) void esp_test_tx_count_collision(esp_wifi_aci_t aci)
+{
+    if (esp_test_tx_statistics[aci])
+        esp_test_tx_statistics[aci]->collision++;
+}
+
+WIFI_IRAM_SECTION(9) void esp_test_tx_count_timeout(esp_wifi_aci_t aci)
+{
+    if (esp_test_tx_statistics[aci])
+        esp_test_tx_statistics[aci]->timeout++;
+}
+
+esp_err_t hal_enable_tx_statistics(esp_wifi_aci_t aci, bool enable)
+{
+    esp_err_t ret;
+
+    if (enable) {
+        ret = esp_test_enable_tx_statistics(aci);
+        if (ret)
+            esp_test_disable_tx_statistics(aci);
+    } else {
+        esp_test_disable_tx_statistics(aci);
+        ret = ESP_OK;
+    }
+
+    return ret;
+}
