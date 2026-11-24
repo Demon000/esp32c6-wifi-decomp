@@ -25,12 +25,16 @@ struct phy_params {
             int8_t byte36;
             uint8_t pad37;
             uint8_t byte38;
-            uint8_t pad39[5];
+            uint8_t pad39;
+            uint8_t byte40;
+            uint8_t byte41;
+            uint8_t pad42[2];
             uint8_t current_level;
             uint8_t pad45[3];
             uint32_t pbus_regs[6];
             int16_t half72;
-            uint8_t pad74[4];
+            uint8_t byte74;
+            uint8_t pad75[3];
             uint8_t byte78;
             uint8_t pad79;
             uint8_t byte80;
@@ -55,7 +59,10 @@ struct phy_params {
             uint8_t pad291[11];
             int16_t half302;
             int16_t half304;
-            uint8_t pad306[105];
+            uint8_t pad306[100];
+            uint8_t byte406;
+            uint8_t pad407[3];
+            uint8_t byte410;
             uint8_t ble_chan_base;
             uint8_t pad412;
             uint8_t byte413;
@@ -74,11 +81,17 @@ struct phy_params {
 struct phy_functions {
     uint8_t pad0[80];
     uint8_t (*i2c_read_reg)(uint8_t block, uint8_t host, uint8_t reg);
-    uint8_t pad84[12];
+    uint8_t pad84[4];
+    void (*callback88)(uint8_t block, uint8_t host, uint8_t reg, uint8_t value);
+    uint8_t pad92[4];
     void (*i2c_write_reg_mask)(uint8_t block, uint8_t host, uint8_t reg,
                              uint8_t msb, uint8_t lsb, uint8_t value);
-    uint8_t pad100[16];
+    uint8_t pad100[8];
+    uint32_t (*callback108)(uint8_t block, uint8_t reg);
+    uint32_t (*callback112)(uint8_t block, uint8_t reg);
     void (*callback116)(uint8_t block, uint8_t reg, uint16_t value);
+    uint8_t pad120[8];
+    void (*callback128)(void);
 };
 
 struct phy_cal_data {
@@ -102,3 +115,13 @@ _Static_assert(offsetof(struct phy_functions, i2c_write_reg_mask) == 96, "PHY I2
 _Static_assert(offsetof(struct phy_functions, callback116) == 116, "PHY callback 116");
 _Static_assert(sizeof(struct phy_cal_data) == 440, "PHY calibration data");
 _Static_assert(offsetof(struct phy_cal_data, data176) == 176, "PHY calibration payload");
+
+_Static_assert(offsetof(struct phy_params, byte40) == 40, "PHY byte40");
+_Static_assert(offsetof(struct phy_params, byte41) == 41, "PHY byte41");
+_Static_assert(offsetof(struct phy_params, byte74) == 74, "PHY byte74");
+_Static_assert(offsetof(struct phy_params, byte406) == 406, "PHY byte406");
+_Static_assert(offsetof(struct phy_params, byte410) == 410, "PHY byte410");
+_Static_assert(offsetof(struct phy_functions, callback88) == 88, "PHY callback88");
+_Static_assert(offsetof(struct phy_functions, callback108) == 108, "PHY callback108");
+_Static_assert(offsetof(struct phy_functions, callback112) == 112, "PHY callback112");
+_Static_assert(offsetof(struct phy_functions, callback128) == 128, "PHY callback128");
