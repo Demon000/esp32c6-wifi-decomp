@@ -1,9 +1,26 @@
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "pp_types.h"
+#include "wifi_log.h"
 #include "wifi_mac_reg.h"
+#include "wifi_phy_rate.h"
 
+/* A failed internal check logs the function and the vendor's source line. */
+#define HAL_IPENCIL(n, line) \
+    WIFI_LOGW(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
+
+struct phy_max_pwr {
+    int8_t pwr0;
+    int8_t pwr1;
+};
+
+extern int phy_get_max_pwr(uint8_t rate, struct phy_max_pwr *pwr);
+extern void hal_init_tb_power(void);
+extern void hal_init_imrsp_power(void);
+extern void test_disable_edca_tx(uint32_t queue);
+extern void esp_test_tx_process_txq_state(enum hal_txq_state_kind kind, uint32_t *state);
 extern struct lmac_txq *GetAccess(uint32_t queue);
 extern uint32_t wifi_he_get_hetb_tid_bitmap(void);
 extern int is_use_muedca(uint32_t queue);
@@ -12,25 +29,33 @@ extern void esp_test_tx_enab_statistics(uint32_t queue);
 extern uint32_t complete_ena_tb_seqno;
 extern uint32_t complete_ena_tb_final;
 extern uint32_t complete_ena_tb_count;
+extern uint8_t esp_test_is_disable_edca[8];
+extern uint8_t esp_test_tx_statistics_aci_bitmap;
 
-struct phy_max_pwr {
-    int8_t pwr;
-    int8_t reserved;
-};
+int mac_tx_set_len(struct lmac_txq *txq, void *ctx);
 
-static struct phy_max_pwr s_phy_get_max_pwr[43];
+static struct phy_max_pwr s_phy_get_max_pwr[WIFI_PHY_RATE_MAX];
+
+void hal_init_tx_pwr(void)
+{
+    for (int rate = 0; rate < WIFI_PHY_RATE_MAX; rate++)
+        phy_get_max_pwr(rate, &s_phy_get_max_pwr[rate]);
+
+    hal_init_tb_power();
+    hal_init_imrsp_power();
+}
 
 void hal_set_tx_pwr(uint32_t rate, int8_t pwr)
 {
-    s_phy_get_max_pwr[rate].pwr = pwr;
+    s_phy_get_max_pwr[rate].pwr0 = pwr;
 }
 
 int8_t hal_get_tx_pwr(uint32_t rate)
 {
     if (rate > 25)
-        return s_phy_get_max_pwr[rate - 10].pwr;
+        return s_phy_get_max_pwr[rate - 10].pwr0;
 
-    return s_phy_get_max_pwr[rate].pwr;
+    return s_phy_get_max_pwr[rate].pwr0;
 }
 
 void hal_set_tx_min_pwr(uint32_t pwr)
@@ -41,6 +66,34 @@ void hal_set_tx_min_pwr(uint32_t pwr)
 int8_t hal_get_tx_min_pwr(void)
 {
     return (WIFI_TX_MIN_PWR_REG >> WIFI_TX_MIN_PWR_S) | WIFI_TX_MIN_PWR_SIGN;
+}
+
+WIFI_IRAM_SECTION(6) int mac_tx_set_plcp1(struct lmac_txq *txq)
+{
+    struct esf_buf *eb = txq->eb;
+    uint32_t *frame = eb->desc->buf;
+    union wifi_txq_plcp1 plcp1 = { .val = 0 };
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t rate = txinfo->rate;
+    uint32_t flags = txinfo->flags;
+    uint8_t mcs_rate = rate - WIFI_PHY_RATE_MCS0_LGI;
+
+    if (mcs_rate < WIFI_PHY_RATE_MCS_COUNT) {
+        if (flags & PP_TXINFO_FLAG_HE)
+            plcp1.sig_mode = WIFI_TXQ_PLCP1_SIG_MODE_HE;
+        else
+            plcp1.sig_mode = WIFI_TXQ_PLCP1_SIG_MODE_HT;
+    }
+    plcp1.keyslot = txinfo->keyslot;
+    plcp1.rate = rate >= WIFI_PHY_RATE_LORA_250K ? mcs_rate : rate;
+    if (mcs_rate >= WIFI_PHY_RATE_MCS_COUNT)
+        plcp1.fc = *frame;
+    if ((flags & PP_TXINFO_FLAG_BIT14) && txinfo->bit18 && !(flags & PP_TXINFO_FLAG_HE))
+        plcp1.bit29 = 1;
+
+    WIFI_TXQ_PLCP1_REG(txq->queue) = plcp1.val;
+
+    return 0;
 }
 
 int mac_tx_set_plcp2(struct lmac_txq *txq)
@@ -55,8 +108,34 @@ int mac_tx_set_plcp2(struct lmac_txq *txq)
     return 0;
 }
 
+int mac_tx_set_legacysig(struct lmac_txq *txq, void *ctx)
+{
+    mac_tx_set_len(txq, ctx);
+
+    return 0;
+}
+
 int mac_tx_set_duration2(struct lmac_txq *txq)
 {
+    return 0;
+}
+
+WIFI_IRAM_SECTION(32) int hal_mac_tx_config_timeout(struct lmac_txq *txq, int timeout)
+{
+    if (esp_test_is_disable_edca[txq->queue]) {
+        test_disable_edca_tx(txq->queue);
+        return 0;
+    }
+
+    volatile uint32_t *conf = &WIFI_TXQ_CONF_REG(txq->queue);
+    uint64_t value = txq->eb->txinfo->timeout >> 10;
+
+    if (value > WIFI_TXQ_CONF_TIMEOUT_M)
+        value = WIFI_TXQ_CONF_TIMEOUT_M;
+    if (value < timeout)
+        value = timeout;
+    WIFI_SET_FIELD(*conf, WIFI_TXQ_CONF_TIMEOUT, value);
+
     return 0;
 }
 
@@ -115,6 +194,44 @@ WIFI_IRAM_SECTION(36) void hal_mac_fill_hwtxop(struct esf_buf *eb, int txop, int
 WIFI_IRAM_SECTION(38) bool hal_mac_tx_is_cbw40(uint32_t queue)
 {
     return ((WIFI_TXQ_PMD_REG(queue) >> WIFI_TXQ_PMD_CBW_S) & 3) != 0;
+}
+
+int hal_mac_get_txq_pmd(uint32_t queue, struct hal_txq_pmd *pmd)
+{
+    uint32_t value = WIFI_TXQ_PMD_REG(queue);
+
+    memcpy(pmd, &value, sizeof(value));
+    pmd->bits16 = (value >> 16) & 0xff;
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(39) uint32_t hal_mac_get_txq_state(enum hal_txq_state_kind kind)
+{
+    uint32_t state = 0;
+
+    switch (kind) {
+    case HAL_TXQ_STATE_ERROR:
+        state = WIFI_TXQ_ERROR_REG & WIFI_TXQ_STATE_M;
+        break;
+
+    case HAL_TXQ_STATE_ERROR_HIGH:
+        state = (WIFI_TXQ_ERROR_REG & WIFI_TXQ_ERROR_HIGH_M) >> WIFI_TXQ_ERROR_HIGH_S;
+        break;
+
+    case HAL_TXQ_STATE_COMPLETE:
+        state = WIFI_TXQ_COMPLETE_REG & WIFI_TXQ_STATE_M;
+        break;
+    }
+
+    if (esp_test_tx_statistics_aci_bitmap) {
+        if (kind == HAL_TXQ_STATE_COMPLETE)
+            esp_test_tx_process_txq_state(kind, &state);
+        if (state & 0xf0)
+            HAL_IPENCIL(40, 1344);
+    }
+
+    return state & 0xf;
 }
 
 WIFI_IRAM_SECTION(41) int hal_mac_clr_txq_state(enum hal_txq_state_kind kind, uint32_t queue)

@@ -7,8 +7,8 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 14 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 5 | 857 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 15 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 10 | 857 |
 | 3 | medium | 60 to 150 | 354 | 176802 | 1 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 0 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
@@ -37,7 +37,7 @@ orders whole objects by total score. Work with a specific reference
 | 16 | libnet80211/ieee80211_input | 25 | 7476 | 702 | 0 | freebsd-net80211 |
 | 17 | libnet80211/ieee80211 | 28 | 3144 | 904 | 0 | freebsd-net80211 openbsd-net80211 |
 | 18 | libpp/hal_mac | 55 | 3192 | 991 | 0 | esp32-open-mac esp32c6-open-mac esp32sim-c6 |
-| 19 | libpp/hal_mac_tx | 32 | 7082 | 1226 | 15 | esp32c6-open-mac esp32sim-c6 |
+| 19 | libpp/hal_mac_tx | 32 | 7082 | 1226 | 21 | esp32c6-open-mac esp32sim-c6 |
 | 20 | libpp/hal_tsf | 83 | 3648 | 1330 | 0 | esp32sim-c6 |
 | 21 | libnet80211/ieee80211_sta | 42 | 15448 | 1679 | 0 | freebsd-net80211 open-esplibs |
 | 22 | libnet80211/ieee80211_hostap | 35 | 14692 | 1772 | 0 | freebsd-net80211 open-esplibs |

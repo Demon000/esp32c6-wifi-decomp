@@ -1,0 +1,38 @@
+#pragma once
+
+#include <stdint.h>
+
+/* wifi_log() levels, from ESP-IDF esp_private/wifi.h. */
+enum wifi_log_level {
+    WIFI_LOG_NONE = 0,
+    WIFI_LOG_ERROR,
+    WIFI_LOG_WARNING,
+    WIFI_LOG_INFO,
+    WIFI_LOG_DEBUG,
+    WIFI_LOG_VERBOSE,
+};
+
+/* Module 1 is ESP-IDF's WIFI_LOG_MODULE_WIFI and the one libnet80211 passes.
+ * libpp passes 6, which ESP-IDF does not define. */
+#define WIFI_LOG_MODULE_WIFI 1
+#define WIFI_LOG_MODULE_PP 6
+
+/* Submodules are bit masks. ESP-IDF names only the low four bits. */
+#define WIFI_LOG_SUBMODULE(bit) (1u << (bit))
+
+void wifi_log(uint32_t module, uint32_t submodule, enum wifi_log_level level, const char *format, ...);
+
+/* The vendor places each format string in its own section, named after the
+ * level and suffixed with the __COUNTER__ value, like the IRAM sections.
+ * ESP-IDF's linker.lf collects the ".rodata_wlog_<level>" sections. */
+#define WIFI_LOG_STRINGIFY(x) #x
+#define WIFI_LOG_SECTION(level, n) __attribute__((section(".rodata_wlog_" level "." WIFI_LOG_STRINGIFY(n))))
+
+#define WIFI_LOG_AT(n, level, name, module, submodule, format, ...)                        \
+    do {                                                                                  \
+        static const char wlog_format[] WIFI_LOG_SECTION(name, n) = format;              \
+        wifi_log(module, submodule, level, wlog_format, ##__VA_ARGS__);                   \
+    } while (0)
+
+#define WIFI_LOGW(n, module, submodule, format, ...) \
+    WIFI_LOG_AT(n, WIFI_LOG_WARNING, "warning", module, submodule, format, ##__VA_ARGS__)

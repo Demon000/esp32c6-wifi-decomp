@@ -10,17 +10,24 @@
  * trigger-based state. */
 #define PP_TXINFO_FORMAT_HE_TB 3
 
+/* Bits of esf_tx_info.flags. mac_tx_set_plcp1() selects the HE signal mode
+ * from bit 31. */
+#define PP_TXINFO_FLAG_BIT14 0x00004000
+#define PP_TXINFO_FLAG_HE 0x80000000
+
 /* The per-frame transmit descriptor the vendor calls txinfo, 0x48 bytes. */
 struct esf_tx_info {
     uint32_t flags;
     uint32_t tid : 4;
     uint32_t : 28;
     uint32_t word8;
-    uint32_t word12;
+    uint8_t rate;
+    uint8_t pad13[3];
     uint32_t keyslot : 8;
     uint32_t key_type : 4;
     uint32_t bits12 : 4;
-    uint32_t : 3;
+    uint32_t : 2;
+    uint32_t bit18 : 1;
     uint32_t ifidx : 1;
     uint32_t ac : 4;
     uint32_t : 8;
@@ -28,6 +35,8 @@ struct esf_tx_info {
     uint8_t : 4;
     uint8_t format : 3;
     uint8_t : 1;
+    uint8_t pad48[16];
+    uint64_t timeout;
 };
 
 struct esf_dma_desc {
@@ -71,6 +80,15 @@ struct hal_mac_tx_blockack {
     uint16_t ssn;
     uint32_t bitmap1;
     uint32_t bitmap0;
+};
+
+/* The PMD word of one transmit queue, as hal_mac_get_txq_pmd() returns it. */
+struct hal_txq_pmd {
+    uint32_t bits0 : 16;
+    uint32_t bits16 : 9;
+    uint32_t cbw : 2;
+    uint32_t bit27 : 1;
+    uint32_t bits28 : 4;
 };
 
 /* Kinds of queue state that hal_mac_get_txq_state() and

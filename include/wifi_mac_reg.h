@@ -41,12 +41,30 @@
 #define WIFI_TXQ_CONF_IFIDX_S 22
 #define WIFI_TXQ_CONF_BACKOFF_M 0x003ff000
 #define WIFI_TXQ_CONF_BACKOFF_S 12
+#define WIFI_TXQ_CONF_TIMEOUT_M 0x00000fff
+#define WIFI_TXQ_CONF_TIMEOUT_S 0
 
 #define WIFI_TXQ_PLCP0_REG(q) WIFI_MAC_REG(0x600a4d6c - (q) * 16)
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
 
 /* Per transmit queue registers, 116 bytes apart, queue 0 highest. */
 #define WIFI_TXQ_SLOT_REG(base, q) WIFI_MAC_REG((base) + (q) * -116)
+#define WIFI_TXQ_PLCP1_REG(q) WIFI_TXQ_SLOT_REG(0x600a5488, q)
+#define WIFI_TXQ_PLCP1_SIG_MODE_HT 1
+#define WIFI_TXQ_PLCP1_SIG_MODE_HE 2
+
+union wifi_txq_plcp1 {
+    struct {
+        uint32_t fc : 12;
+        uint32_t rate : 5;
+        uint32_t keyslot : 8;
+        uint32_t sig_mode : 2;
+        uint32_t : 2;
+        uint32_t bit29 : 1;
+        uint32_t : 2;
+    };
+    uint32_t val;
+};
 #define WIFI_TXQ_PLCP2_REG(q) WIFI_TXQ_SLOT_REG(0x600a54bc, q)
 #define WIFI_TXQ_PLCP2_ANT_M 0x00000007
 #define WIFI_TXQ_PLCP2_BIT3_M 0x00000008
@@ -75,6 +93,8 @@
 #define WIFI_TXQ_COMPLETE_REG WIFI_MAC_REG(0x600a4cb8)
 #define WIFI_TXQ_ERROR_CLR_REG WIFI_MAC_REG(0x600a4cac)
 #define WIFI_TXQ_COMPLETE_CLR_REG WIFI_MAC_REG(0x600a4cb4)
+#define WIFI_TXQ_STATE_M 0x000007ff
+#define WIFI_TXQ_ERROR_HIGH_M 0x00ff0000
 #define WIFI_TXQ_ERROR_HIGH_S 16
 
 /* Minimum transmit power, a 6-bit field the hardware treats as negative. */
