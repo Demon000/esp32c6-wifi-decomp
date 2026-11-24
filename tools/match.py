@@ -159,12 +159,19 @@ def compare_objects(original, candidate):
     return problems
 
 
+def cflags():
+    idf = TARGETS['esp-idf']
+    root = pathlib.Path(idf['directory'])
+    return ([*TARGETS['cflags'], *(f'-I{root / path}' for path in idf['include'])]
+            + [flag for path in idf['include_after'] for flag in ('-idirafter', str(root / path))])
+
+
 def compile_source(source):
     library = source.parent.name
     output = ROOT / 'build' / library / (source.stem + '.o')
     output.parent.mkdir(parents=True, exist_ok=True)
     extra = os.environ.get('MATCH_EXTRA_CFLAGS', '').split()
-    subprocess.run([tool(library, 'gcc'), *TARGETS['cflags'], *extra, '-c', str(source), '-o', str(output)],
+    subprocess.run([tool(library, 'gcc'), *cflags(), *extra, '-c', str(source), '-o', str(output)],
                    cwd=ROOT, check=True)
     postprocess = TARGETS['postprocess'] + TARGETS['libraries'].get(library, {}).get('postprocess', [])
     subprocess.run([tool(library, 'objcopy'), *postprocess, str(output)], check=True)

@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cosmin Tanislav <demonsingur@gmail.com>
+Date: Tue, 24 Nov 2026 17:16:42 +0200
+Subject: [PATCH] esp_wifi: return esp_err_t from the sleep configure functions
+
+esp_wifi_internal_modem_state_configure() and
+esp_wifi_internal_light_sleep_configure() are documented to return
+ESP_OK, and libnet80211 of the ESP32-C6 returns 0 from both. Declare
+them to return esp_err_t.
+---
+ components/esp_wifi/include/esp_private/wifi.h | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/components/esp_wifi/include/esp_private/wifi.h b/components/esp_wifi/include/esp_private/wifi.h
+index 6047ad6..912a1d1 100644
+--- a/components/esp_wifi/include/esp_private/wifi.h
++++ b/components/esp_wifi/include/esp_private/wifi.h
+@@ -1029,7 +1029,7 @@ void esp_wifi_beacon_monitor_configure(wifi_beacon_monitor_config_t *config);
+  * @return
+  *    - ESP_OK: succeed
+  */
+-void esp_wifi_internal_modem_state_configure(bool require_modem_state);
++esp_err_t esp_wifi_internal_modem_state_configure(bool require_modem_state);
+ 
+ /**
+  * @brief   Set light sleep mode to require WiFi to enable or disable Advanced DTIM sleep function
+@@ -1038,7 +1038,7 @@ void esp_wifi_internal_modem_state_configure(bool require_modem_state);
+  * @return
+  *    - ESP_OK: succeed
+  */
+-void esp_wifi_internal_light_sleep_configure(bool light_sleep_enable);
++esp_err_t esp_wifi_internal_light_sleep_configure(bool light_sleep_enable);
+ 
+ /**
+   * @brief      Start Publishing a service in the NAN cluster

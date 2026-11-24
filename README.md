@@ -44,8 +44,35 @@ flags.
     python3 tools/setup.py
 
 It downloads the toolchain and the archives with curl, verifies them, and
-extracts the vendor objects to `build/orig/<library>/`. Python needs
+extracts the vendor objects to `build/orig/<library>/`. It also fetches the
+include directories of ESP-IDF that `targets.json` lists into
+`vendor/esp-idf/`, by commit, and applies `patches/esp-idf/`. Python needs
 pyelftools.
+
+## ESP-IDF headers
+
+The sources include the ESP-IDF headers the libraries were built against.
+esp-hosted-linux 477d5e5a records ESP-IDF fff9895c for its libraries in
+`esp/esp_driver/.env`, and the esp_coex submodule of that ESP-IDF commit is
+the esp-coex-lib commit of libcoexist. Where an ESP-IDF declaration
+disagrees with the vendor code, a patch in `patches/esp-idf/` changes it.
+
+`config/sdkconfig.h` is the configuration ESP-IDF generates for the
+network_adapter project of esp-hosted-linux 477d5e5a, with
+`config/sdkconfig.defaults` added. That file enables external coexistence
+and coexistence GPIO debugging, whose declarations libcoexist implements.
+To generate it again with the ESP-IDF tools installed:
+
+    git -C <esp-idf> worktree add /tmp/idf fff9895c82d744c7237be8847347bdd1b07c6643
+    git -C <esp-hosted-linux> archive 477d5e5a esp/esp_driver/network_adapter | tar -x -C /tmp
+    cd /tmp/esp/esp_driver/network_adapter
+    IDF_PATH=/tmp/idf ESP_IDF_VERSION=6.1 IDF_COMPONENT_MANAGER=0 python /tmp/idf/tools/idf.py \
+        -B /tmp/build -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;<repo>/config/sdkconfig.defaults" \
+        set-target esp32c6
+    cp /tmp/build/config/sdkconfig.h <repo>/config/
+
+The configuration step stops afterwards because the project's archives are
+missing, which does not affect `sdkconfig.h`.
 
 ## Working on a function
 

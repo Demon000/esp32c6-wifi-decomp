@@ -9,6 +9,44 @@
       "prefix": "riscv32-esp-elf/bin/riscv32-esp-elf-"
     }
   },
+  "esp-idf": {
+    "url": "https://github.com/espressif/esp-idf.git",
+    "commit": "fff9895c82d744c7237be8847347bdd1b07c6643",
+    "commit_source": "https://raw.githubusercontent.com/espressif/esp-hosted-linux/477d5e5a3931b6a549a8a82c5cb3ce934018badc/esp/esp_driver/.env",
+    "directory": "vendor/esp-idf",
+    "include": [
+      "components/esp_common/include",
+      "components/esp_wifi/include",
+      "components/esp_wifi/include/local",
+      "components/esp_event/include",
+      "components/freertos/FreeRTOS-Kernel/include",
+      "components/freertos/config/include/freertos",
+      "components/freertos/config/riscv/include",
+      "components/freertos/FreeRTOS-Kernel/portable/riscv/include/freertos",
+      "components/freertos/config/include",
+      "components/esp_hw_support/include",
+      "components/soc/esp32c6/include",
+      "components/riscv/include",
+      "components/soc/esp32c6/register",
+      "components/esp_rom/include",
+      "components/heap/include",
+      "components/esp_system/include",
+      "components/esp_netif/include",
+      "components/wpa_supplicant/esp_supplicant/src",
+      "components/soc/include",
+      "components/esp_hal_pmu/include",
+      "components/freertos/esp_additions/include",
+      "components/esp_coex/include",
+      "components/esp_rom/esp32c6/include",
+      "components/esp_rom/esp32c6/include/esp32c6",
+      "components/esp_hal_gpio/include",
+      "components/esp_hal_gpio/esp32c6/include"
+    ],
+    "include_after": [
+      "components/esp_libc/platform_include"
+    ],
+    "patches": "patches/esp-idf"
+  },
   "cflags": [
     "-Os",
     "-march=rv32imc",
@@ -26,7 +64,9 @@
     "-fno-ipa-reference-addressable",
     "-fno-ipa-stack-alignment",
     "-fno-ipa-modref",
-    "-Iinclude"
+    "-DESP_PLATFORM",
+    "-Iinclude",
+    "-Iconfig"
   ],
   "libraries": {
     "libpp": {
