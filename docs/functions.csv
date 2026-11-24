@@ -12,16 +12,16 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 11,1,libpp,hal_tsf,tsf_hal_set_rx_control_timestamp_use_tsf_enable,0,1.0,2,1,0,0,0,0,0,0,0,.text.tsf_hal_set_rx_control_timestamp_use_tsf_enable,STB_GLOBAL,esp-2022r1,False,esp32sim-c6,True
 12,1,libpp,hal_tsf,tsf_hal_set_rx_control_timestamp_use_tsf_disable,0,1.0,2,1,0,0,0,0,0,0,0,.text.tsf_hal_set_rx_control_timestamp_use_tsf_disable,STB_GLOBAL,esp-2022r1,False,esp32sim-c6,True
 13,1,libpp,hal_tsf,tsf_hal_select_rx_start_default_tsf,0,1.0,2,1,0,0,0,0,0,0,0,.text.tsf_hal_select_rx_start_default_tsf,STB_GLOBAL,esp-2022r1,False,esp32sim-c6,True
-14,1,libpp,lmac,lmac_update_tx_statistic,0,1.0,2,1,0,0,0,0,0,0,0,.text.lmac_update_tx_statistic,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,True
+14,1,libpp,lmac,lmac_update_tx_statistic,0,1.0,2,1,0,0,0,0,0,0,0,.text.lmac_update_tx_statistic,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
 15,1,libpp,pp,ppSetInterface,0,1.0,2,1,0,0,0,0,0,0,0,.text.ppSetInterface,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32c6-open-mac freebsd-net80211,False
 16,1,libpp,pp,emul_timeout,0,1.0,2,1,0,0,0,0,0,0,0,.text.emul_timeout,STB_GLOBAL,esp-2022r1,False,esp-wifi-drv esp32c6-open-mac freebsd-net80211,False
 17,1,libpp,pp,ppCalFrameTimes,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.67,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32c6-open-mac freebsd-net80211,False
 18,1,libpp,trc,rcBuildIndex,0,1.0,20,1,0,0,0,0,0,0,0,.text.rcBuildIndex,STB_LOCAL,esp-2022r1,True,esp-wifi-drv,False
 19,1,libpp,trc,trc_onDisconnect,0,1.0,2,1,0,0,0,0,0,0,0,.text.trc_onDisconnect,STB_GLOBAL,esp-2022r1,False,esp-wifi-drv,False
-20,1,libpp,wdev,wdev_bank_store,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.3,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-21,1,libpp,wdev,wdev_bank_load,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.4,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-22,1,libpp,wdev,wdev_mac_reg_load,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.5,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-23,1,libpp,wdev,wdev_mac_reg_store,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.6,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
+20,1,libpp,wdev,wdev_bank_store,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.3,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
+21,1,libpp,wdev,wdev_bank_load,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.4,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
+22,1,libpp,wdev,wdev_mac_reg_load,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.5,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
+23,1,libpp,wdev,wdev_mac_reg_store,0,1.0,2,1,0,0,0,0,0,0,0,.wifi0iram.6,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
 24,1,libnet80211,ieee80211_crypto,ieee80211_crypto_attach,0,1.0,2,1,0,0,0,0,0,0,0,.text.ieee80211_crypto_attach,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 25,1,libnet80211,ieee80211_input,ieee80211_deliver_data,0,1.0,2,1,0,0,0,0,0,0,0,.text.ieee80211_deliver_data,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
 26,1,libnet80211,ieee80211_power,ieee80211_psq_cleanup,0,1.0,2,1,0,0,0,0,0,0,0,.text.ieee80211_psq_cleanup,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
@@ -34,9 +34,9 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 33,1,libpp,pp,ppCheckTxQIdle,0,2.0,4,2,0,0,0,0,0,0,0,.text.ppCheckTxQIdle,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32c6-open-mac freebsd-net80211,False
 34,1,libpp,rate_control,RC_SetBasicRate,0,2.0,4,2,0,0,0,0,0,0,0,.text.RC_SetBasicRate,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,False
 35,1,libpp,trc,trc_SetTxAmpduState,0,2.0,6,2,0,0,0,0,0,0,0,.text.trc_SetTxAmpduState,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,False
-36,1,libpp,wdev,wdev_csi_hw_bug_check,0,2.0,4,2,0,0,0,0,0,0,0,.text.wdev_csi_hw_bug_check,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-37,1,libpp,wdev,wdev_set_promis_misc_buf,0,2.0,4,2,0,0,0,0,0,0,0,.text.wdev_set_promis_misc_buf,STB_GLOBAL,esp-2022r1,False,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-38,1,libpp,wdev,wDev_FetchFirstDesc,0,2.0,4,2,0,0,0,0,0,0,0,.text.wDev_FetchFirstDesc,STB_GLOBAL,esp-2022r1,False,esp-wifi-drv esp32-open-mac esp32sim-c6,True
+36,1,libpp,wdev,wdev_csi_hw_bug_check,0,2.0,4,2,0,0,0,0,0,0,0,.text.wdev_csi_hw_bug_check,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
+37,1,libpp,wdev,wdev_set_promis_misc_buf,0,2.0,4,2,0,0,0,0,0,0,0,.text.wdev_set_promis_misc_buf,STB_GLOBAL,esp-2022r1,False,esp-wifi-drv esp32-open-mac esp32sim-c6,False
+38,1,libpp,wdev,wDev_FetchFirstDesc,0,2.0,4,2,0,0,0,0,0,0,0,.text.wDev_FetchFirstDesc,STB_GLOBAL,esp-2022r1,False,esp-wifi-drv esp32-open-mac esp32sim-c6,False
 39,1,libnet80211,ieee80211_action,send_inval,0,2.0,4,2,0,0,0,0,0,0,0,.text.send_inval,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
 40,1,libnet80211,ieee80211_action,recv_inval,0,2.0,4,2,0,0,0,0,0,0,0,.text.recv_inval,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
 41,1,libnet80211,ieee80211_crypto,ieee80211_crypto_available,0,2.0,4,2,0,0,0,0,0,0,0,.text.ieee80211_crypto_available,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
@@ -1416,25 +1416,25 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1415,3,libnet80211,ieee80211_hostap,hostap_input,36,141.0,1990,49,2,0,20,18,0,0,96,.text.hostap_input,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
 1416,1,libpp,hal_debug,dbg_read_nav_misc,0,1.0,2,1,0,0,0,0,0,0,0,.text.dbg_read_nav_misc,STB_GLOBAL,esp-2022r1,False,,False
 1417,1,libpp,hal_mac_ctl,hal_he_set_ersu_ack_rate,0,1.0,2,1,0,0,0,0,0,0,0,.text.hal_he_set_ersu_ack_rate,STB_GLOBAL,esp-2022r1,True,,True
-1418,1,libpp,pm,wifi_pm_sleep_lock_acquire,0,1.0,2,1,0,0,0,0,0,0,0,.text.wifi_pm_sleep_lock_acquire,STB_WEAK,esp-2022r1,False,,True
-1419,1,libpp,pm,wifi_pm_sleep_lock_release,0,1.0,2,1,0,0,0,0,0,0,0,.text.wifi_pm_sleep_lock_release,STB_WEAK,esp-2022r1,False,,True
-1420,1,libpp,pm,pm_parse_beacon_trace,0,1.0,2,1,0,0,0,0,0,0,0,.iram1.7,STB_WEAK,esp-2022r1,False,,True
-1421,1,libpp,pm,pm_pend_noise_check,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_pend_noise_check,STB_GLOBAL,esp-2022r1,True,,True
-1422,1,libpp,pm,pm_noise_check_process,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_noise_check_process,STB_GLOBAL,esp-2022r1,True,,True
-1423,1,libpp,pm,pm_disable_beacon_monitor_timer,0,1.0,2,1,0,0,0,0,0,0,0,.wifislprxiram.29,STB_GLOBAL,esp-2022r1,True,,True
-1424,1,libpp,pm,pm_hmac_rx_data_process,0,1.0,2,1,0,0,0,0,0,0,0,.wifirxiram.62,STB_GLOBAL,esp-2022r1,True,,True
-1425,1,libpp,pm,pm_scan_lock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_scan_lock,STB_GLOBAL,esp-2022r1,False,,True
-1426,1,libpp,pm,pm_scan_unlock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_scan_unlock,STB_GLOBAL,esp-2022r1,False,,True
-1427,1,libpp,pm,pm_try_scan_unlock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_try_scan_unlock,STB_GLOBAL,esp-2022r1,False,,True
-1428,1,libpp,pm,pm_force_scan_unlock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_force_scan_unlock,STB_GLOBAL,esp-2022r1,True,,True
-1429,1,libpp,pm_beacon_offset,empty_func_p_void_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_void_r_void,STB_GLOBAL,esp-2022r1,True,,True
-1430,1,libpp,pm_beacon_offset,empty_func_p_u32_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u32_r_void,STB_GLOBAL,esp-2022r1,True,,True
-1431,1,libpp,pm_beacon_offset,empty_func_p_pconfg_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_pconfg_r_void,STB_GLOBAL,esp-2022r1,True,,True
-1432,1,libpp,pm_beacon_offset,empty_func_p_u8_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u8_r_void,STB_GLOBAL,esp-2022r1,True,,True
-1433,1,libpp,pm_beacon_offset,empty_func_p_ptsf_u32_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_ptsf_u32_r_void,STB_GLOBAL,esp-2022r1,True,,True
-1434,1,libpp,pm_beacon_offset,empty_func_p_u8_u8_pu16_pfloat_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u8_u8_pu16_pfloat_r_void,STB_GLOBAL,esp-2022r1,True,,True
-1435,1,libpp,pm_beacon_offset,empty_func_p_u8_u8_float_float_pparams_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u8_u8_float_float_pparams_r_void,STB_GLOBAL,esp-2022r1,True,,True
-1436,1,libpp,pm_beacon_offset,empty_func_p_pvoid_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_pvoid_r_void,STB_GLOBAL,esp-2022r1,True,,True
+1418,1,libpp,pm,wifi_pm_sleep_lock_acquire,0,1.0,2,1,0,0,0,0,0,0,0,.text.wifi_pm_sleep_lock_acquire,STB_WEAK,esp-2022r1,False,,False
+1419,1,libpp,pm,wifi_pm_sleep_lock_release,0,1.0,2,1,0,0,0,0,0,0,0,.text.wifi_pm_sleep_lock_release,STB_WEAK,esp-2022r1,False,,False
+1420,1,libpp,pm,pm_parse_beacon_trace,0,1.0,2,1,0,0,0,0,0,0,0,.iram1.7,STB_WEAK,esp-2022r1,False,,False
+1421,1,libpp,pm,pm_pend_noise_check,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_pend_noise_check,STB_GLOBAL,esp-2022r1,True,,False
+1422,1,libpp,pm,pm_noise_check_process,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_noise_check_process,STB_GLOBAL,esp-2022r1,True,,False
+1423,1,libpp,pm,pm_disable_beacon_monitor_timer,0,1.0,2,1,0,0,0,0,0,0,0,.wifislprxiram.29,STB_GLOBAL,esp-2022r1,True,,False
+1424,1,libpp,pm,pm_hmac_rx_data_process,0,1.0,2,1,0,0,0,0,0,0,0,.wifirxiram.62,STB_GLOBAL,esp-2022r1,True,,False
+1425,1,libpp,pm,pm_scan_lock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_scan_lock,STB_GLOBAL,esp-2022r1,False,,False
+1426,1,libpp,pm,pm_scan_unlock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_scan_unlock,STB_GLOBAL,esp-2022r1,False,,False
+1427,1,libpp,pm,pm_try_scan_unlock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_try_scan_unlock,STB_GLOBAL,esp-2022r1,False,,False
+1428,1,libpp,pm,pm_force_scan_unlock,0,1.0,2,1,0,0,0,0,0,0,0,.text.pm_force_scan_unlock,STB_GLOBAL,esp-2022r1,True,,False
+1429,1,libpp,pm_beacon_offset,empty_func_p_void_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_void_r_void,STB_GLOBAL,esp-2022r1,True,,False
+1430,1,libpp,pm_beacon_offset,empty_func_p_u32_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u32_r_void,STB_GLOBAL,esp-2022r1,True,,False
+1431,1,libpp,pm_beacon_offset,empty_func_p_pconfg_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_pconfg_r_void,STB_GLOBAL,esp-2022r1,True,,False
+1432,1,libpp,pm_beacon_offset,empty_func_p_u8_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u8_r_void,STB_GLOBAL,esp-2022r1,True,,False
+1433,1,libpp,pm_beacon_offset,empty_func_p_ptsf_u32_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_ptsf_u32_r_void,STB_GLOBAL,esp-2022r1,True,,False
+1434,1,libpp,pm_beacon_offset,empty_func_p_u8_u8_pu16_pfloat_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u8_u8_pu16_pfloat_r_void,STB_GLOBAL,esp-2022r1,True,,False
+1435,1,libpp,pm_beacon_offset,empty_func_p_u8_u8_float_float_pparams_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_u8_u8_float_float_pparams_r_void,STB_GLOBAL,esp-2022r1,True,,False
+1436,1,libpp,pm_beacon_offset,empty_func_p_pvoid_r_void,0,1.0,2,1,0,0,0,0,0,0,0,.text.empty_func_p_pvoid_r_void,STB_GLOBAL,esp-2022r1,True,,False
 1437,1,libpp,pp_debug,dbg_his_lmac_eb_show,0,1.0,2,1,0,0,0,0,0,0,0,.text.dbg_his_lmac_eb_show,STB_GLOBAL,esp-2022r1,False,,True
 1438,1,libpp,pp_debug,dbg_his_lmac_event_show,0,1.0,2,1,0,0,0,0,0,0,0,.text.dbg_his_lmac_event_show,STB_GLOBAL,esp-2022r1,False,,True
 1439,1,libpp,pp_debug,dbg_his_lmac_int_show,0,1.0,2,1,0,0,0,0,0,0,0,.text.dbg_his_lmac_int_show,STB_GLOBAL,esp-2022r1,False,,True
@@ -1449,9 +1449,9 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1448,1,libnet80211,ieee80211_he,ieee80211_softap_add_uora_parameter,0,1.0,2,1,0,0,0,0,0,0,0,.text.ieee80211_softap_add_uora_parameter,STB_GLOBAL,esp-2022r1,False,,False
 1449,1,libnet80211,ieee80211_he,ieee80211_setup_he_rates,0,1.0,2,1,0,0,0,0,0,0,0,.text.ieee80211_setup_he_rates,STB_GLOBAL,esp-2022r1,False,,False
 1450,1,libnet80211,ieee80211_rfid,ieee80211_rfid_locp_recv_close,0,1.0,2,1,0,0,0,0,0,0,0,.text.ieee80211_rfid_locp_recv_close,STB_GLOBAL,esp-2022r1,False,,False
-1451,1,libpp,pm,pm_get_idle_wait_time,0,2.0,4,2,0,0,0,0,0,0,0,.text.pm_get_idle_wait_time,STB_GLOBAL,esp-2022r1,False,,True
-1452,1,libpp,pm_beacon_offset,empty_func_p_void_r_bool,0,2.0,4,2,0,0,0,0,0,0,0,.text.empty_func_p_void_r_bool,STB_GLOBAL,esp-2022r1,True,,True
-1453,1,libpp,pm_beacon_offset,empty_func_p_void_r_float,0,2.0,6,2,0,0,0,0,0,0,0,.text.empty_func_p_void_r_float,STB_GLOBAL,esp-2022r1,True,,True
+1451,1,libpp,pm,pm_get_idle_wait_time,0,2.0,4,2,0,0,0,0,0,0,0,.text.pm_get_idle_wait_time,STB_GLOBAL,esp-2022r1,False,,False
+1452,1,libpp,pm_beacon_offset,empty_func_p_void_r_bool,0,2.0,4,2,0,0,0,0,0,0,0,.text.empty_func_p_void_r_bool,STB_GLOBAL,esp-2022r1,True,,False
+1453,1,libpp,pm_beacon_offset,empty_func_p_void_r_float,0,2.0,6,2,0,0,0,0,0,0,0,.text.empty_func_p_void_r_float,STB_GLOBAL,esp-2022r1,True,,False
 1454,1,libpp,pp_debug,wifi_gpio_debug_max_event_get,0,2.0,4,2,0,0,0,0,0,0,0,.text.wifi_gpio_debug_max_event_get,STB_GLOBAL,esp-2022r1,False,,True
 1455,1,libnet80211,ieee80211_api,wifi_ant_update_empty_func,0,2.0,4,2,0,0,0,0,0,0,0,.text.wifi_ant_update_empty_func,STB_GLOBAL,esp-2022r1,False,,False
 1456,1,libnet80211,ieee80211_ftm,ieee80211_ftm_detach,0,2.0,4,2,0,0,0,0,0,0,0,.text.ieee80211_ftm_detach,STB_GLOBAL,esp-2022r1,True,,False

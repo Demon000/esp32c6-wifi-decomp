@@ -7,7 +7,7 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 344 | 704 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 314 | 704 |
 | 2 | small with branches | 20 to 60 | 1227 | 180400 | 86 | 857 |
 | 3 | medium | 60 to 150 | 354 | 176802 | 11 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 3 | 10 |
@@ -44,8 +44,8 @@ orders whole objects by total score. Work with a specific reference
 | 23 | libnet80211/ieee80211_he | 56 | 10322 | 2036 | 0 | freebsd-net80211 |
 | 24 | libnet80211/ieee80211_ht | 54 | 12658 | 2043 | 0 | freebsd-net80211 |
 | 25 | libpp/trc | 84 | 10154 | 2103 | 0 | esp-wifi-drv |
-| 26 | libpp/lmac | 63 | 10170 | 2158 | 1 | esp32c6-open-mac |
-| 27 | libpp/wdev | 77 | 12644 | 2204 | 7 | esp-wifi-drv esp32-open-mac esp32sim-c6 |
+| 26 | libpp/lmac | 63 | 10170 | 2158 | 0 | esp32c6-open-mac |
+| 27 | libpp/wdev | 77 | 12644 | 2204 | 0 | esp-wifi-drv esp32-open-mac esp32sim-c6 |
 | 28 | libnet80211/ieee80211_scan | 57 | 16620 | 2269 | 0 | freebsd-net80211 |
 | 29 | libnet80211/ieee80211_supplicant | 121 | 7542 | 2435 | 0 | openbsd-net80211 |
 | 30 | libpp/pp | 110 | 18944 | 2952 | 0 | esp-wifi-drv esp32c6-open-mac freebsd-net80211 |
@@ -93,13 +93,13 @@ orders whole objects by total score. Work with a specific reference
 | 72 | libnet80211/ieee80211_timer | 37 | 2474 | 954 | 0 |  |
 | 73 | libnet80211/ieee80211_nvs | 29 | 7060 | 981 | 0 |  |
 | 74 | libpp/pm_twt | 30 | 4600 | 997 | 0 |  |
-| 75 | libpp/pm_beacon_offset | 32 | 3830 | 1096 | 10 |  |
+| 75 | libpp/pm_beacon_offset | 32 | 3830 | 1096 | 0 |  |
 | 76 | libpp/hal_mac_ctl | 52 | 5332 | 1415 | 27 |  |
 | 77 | libpp/if_hwctrl | 114 | 4060 | 1476 | 109 |  |
 | 78 | libnet80211/ieee80211_ftm | 49 | 10468 | 1825 | 0 |  |
 | 79 | libnet80211/ieee80211_twt | 44 | 11412 | 1963 | 0 |  |
 | 80 | libpp/hal_debug | 63 | 18796 | 3985 | 0 |  |
-| 81 | libpp/pm | 183 | 21600 | 5619 | 12 |  |
+| 81 | libpp/pm | 183 | 21600 | 5619 | 0 |  |
 | 82 | libnet80211/ieee80211_api | 276 | 32684 | 11205 | 0 |  |
 | 83 | libphy/phy_pbus | 12 | 2010 | 642 | 0 | esp32-reverse |
 | 84 | libphy/phy_reg | 24 | 2522 | 680 | 0 | esp32-reverse |
