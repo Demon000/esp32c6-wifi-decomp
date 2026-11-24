@@ -14,8 +14,8 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 13,libpp,hal_pwr,55,988,386,22.0,6.0,55,esp-2022r1,esp32sim-c6
 14,libnet80211,ieee80211_power,16,1620,508,53.0,37.5,13,esp-2022r1,freebsd-net80211
 15,libnet80211,ieee80211_regdomain,21,1610,572,52.0,24.0,19,esp-2022r1,freebsd-net80211
-16,libphy,phy_pbus,12,2010,642,135.0,54.5,2,esp-gcc8.2-reconstructed,esp32-reverse
-17,libphy,phy_reg,24,2522,680,99.0,18.0,12,esp-gcc8.2-reconstructed,esp32-reverse
+16,libphy,phy_pbus,12,2010,642,135.0,54.5,8,esp-gcc8.2-reconstructed,esp32-reverse
+17,libphy,phy_reg,24,2522,680,99.0,18.0,14,esp-gcc8.2-reconstructed,esp32-reverse
 18,libnet80211,ieee80211_input,25,7476,702,79.0,27.0,14,esp-2022r1,freebsd-net80211
 19,libnet80211,ieee80211,28,3144,904,91.0,32.5,26,esp-2022r1,freebsd-net80211 openbsd-net80211
 20,libphy,phy_i2c,24,2674,941,142.0,27.5,8,esp-gcc8.2-reconstructed,esp32-reverse
@@ -43,7 +43,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 42,libnet80211,ieee80211_crypto_sms4,2,396,71,36.0,35.5,2,esp-2022r1,
 43,libpp,test_hal,4,880,76,51.0,12.0,3,esp-2022r1,
 44,libpp,pm_mbssid,1,440,84,84.0,84.0,1,esp-2022r1,
-45,libphy,phy_basic,4,342,86,37.0,17.5,2,esp-gcc8.2-reconstructed,
+45,libphy,phy_basic,4,342,86,37.0,17.5,4,esp-gcc8.2-reconstructed,
 46,libpp,pp_he_ctrl,3,276,92,76.0,11.0,3,esp-2022r1,
 47,libnet80211,test,2,310,95,55.0,47.5,2,esp-2022r1,
 48,libpp,hal_sniffer,5,334,98,26.0,24.0,5,esp-2022r1,
@@ -52,7 +52,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 51,libcore,misc_nvs,4,346,117,40.0,36.0,4,esp-2022r1,
 52,libphy,phy_11ax,4,330,128,52.0,27.5,3,esp-gcc8.2-reconstructed,
 53,libcoexist,external_coex,8,264,141,46.0,8.0,8,esp-2022r1,
-54,libphy,phy_pwdet,5,516,160,79.0,34.0,0,esp-gcc8.2-reconstructed,
+54,libphy,phy_pwdet,5,516,160,79.0,34.0,4,esp-gcc8.2-reconstructed,
 55,libpp,hal_crypto,9,1088,198,64.0,8.0,8,esp-2022r1,
 56,libpp,hal_utilities,13,746,207,31.0,16.0,13,esp-2022r1,
 57,libpp,hal_he_common,4,1186,214,100.0,43.0,4,esp-2022r1,
@@ -68,23 +68,23 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 67,libnet80211,ieee80211_ie_vendor,8,910,368,62.0,45.5,7,esp-2022r1,
 68,libnet80211,ieee80211_mesh_quick,7,1244,372,149.0,53.0,5,esp-2022r1,
 69,libnet80211,ieee80211_action_vendor,13,2118,388,127.0,18.0,9,esp-2022r1,
-70,libphy,phy_feature,15,1560,389,150.0,16.0,6,esp-gcc8.2-reconstructed,
+70,libphy,phy_feature,15,1560,389,150.0,16.0,7,esp-gcc8.2-reconstructed,
 71,libphy,phy_track,12,1958,408,67.0,35.0,1,esp-gcc8.2-reconstructed,
 72,libcoexist,coexist_core,15,1012,417,59.0,28.0,15,esp-2022r1,
 73,libpp,esf_buf,12,2466,419,64.0,33.5,9,esp-2022r1,
 74,libcoexist,coexist_api,34,1196,463,45.0,7.0,34,esp-2022r1,
-75,libphy,phy_rfpll,12,1756,507,77.0,46.5,0,esp-gcc8.2-reconstructed,
-76,libphy,phy_debug,12,4230,525,119.0,30.0,0,esp-gcc8.2-reconstructed,
+75,libphy,phy_rfpll,12,1756,507,77.0,46.5,5,esp-gcc8.2-reconstructed,
+76,libphy,phy_debug,12,4230,525,119.0,30.0,4,esp-gcc8.2-reconstructed,
 77,libpp,test_hal_rx_mu,15,4106,546,80.0,27.0,10,esp-2022r1,
 78,libpp,test_hal_tx_statis,16,2422,585,64.0,36.5,11,esp-2022r1,
-79,libphy,phy_rx_gain,8,2530,592,244.0,66.0,1,esp-gcc8.2-reconstructed,
+79,libphy,phy_rx_gain,8,2530,592,244.0,66.0,2,esp-gcc8.2-reconstructed,
 80,libpp,pp_he,15,3236,601,107.0,34.0,7,esp-2022r1,
 81,libnet80211,wl_chm,25,2358,626,66.0,24.0,22,esp-2022r1,
 82,libpp,pp_debug,19,2182,673,198.0,2.0,19,esp-2022r1,
 83,libnet80211,ieee80211_btwt,13,2916,677,186.0,44.0,6,esp-2022r1,
 84,libphy,phy_tx_gain,12,1968,684,108.0,62.0,2,esp-gcc8.2-reconstructed,
 85,libnet80211,wl_offchan,13,3506,688,100.0,61.0,5,esp-2022r1,
-86,libphy,phy_hw_freq,19,2582,736,138.0,25.0,7,esp-gcc8.2-reconstructed,
+86,libphy,phy_hw_freq,19,2582,736,138.0,25.0,12,esp-gcc8.2-reconstructed,
 87,libcoexist,coexist_scheme,26,3988,762,77.0,28.0,23,esp-2022r1,
 88,libnet80211,ieee80211_timer,37,2474,954,50.0,30.0,36,esp-2022r1,
 89,libnet80211,ieee80211_nvs,29,7060,981,90.0,33.0,20,esp-2022r1,
@@ -92,7 +92,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 91,libphy,phy_rx_cal,20,5606,1084,120.0,41.5,0,esp-gcc8.2-reconstructed,
 92,libpp,pm_beacon_offset,32,3830,1096,177.0,13.5,29,esp-2022r1,
 93,libphy,phy_tx_cal,14,5722,1155,177.0,69.5,0,esp-gcc8.2-reconstructed,
-94,libphy,phy_init,21,4060,1220,203.0,30.0,1,esp-gcc8.2-reconstructed,
+94,libphy,phy_init,21,4060,1220,203.0,30.0,6,esp-gcc8.2-reconstructed,
 95,libpp,hal_mac_ctl,52,5332,1415,240.0,14.0,42,esp-2022r1,
 96,libpp,if_hwctrl,114,4060,1476,93.0,5.0,109,esp-2022r1,
 97,libnet80211,ieee80211_ftm,49,10468,1825,93.0,36.0,28,esp-2022r1,

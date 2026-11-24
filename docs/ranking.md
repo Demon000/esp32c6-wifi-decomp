@@ -7,9 +7,9 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1281 | 35968 | 1168 | 758 |
-| 2 | small with branches | 20 to 60 | 1326 | 194834 | 939 | 933 |
-| 3 | medium | 60 to 150 | 410 | 198114 | 122 | 308 |
+| 1 | straight-line leaf | 0 to 20 | 1281 | 35968 | 1185 | 758 |
+| 2 | small with branches | 20 to 60 | 1326 | 194834 | 955 | 933 |
+| 3 | medium | 60 to 150 | 410 | 198114 | 124 | 308 |
 | 4 | large | 150 to 400 | 24 | 24250 | 12 | 14 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
 
@@ -34,8 +34,8 @@ orders whole objects by total score. Work with a specific reference
 | 13 | libpp/hal_pwr | 55 | 988 | 386 | 55 | esp32sim-c6 |
 | 14 | libnet80211/ieee80211_power | 16 | 1620 | 508 | 13 | freebsd-net80211 |
 | 15 | libnet80211/ieee80211_regdomain | 21 | 1610 | 572 | 19 | freebsd-net80211 |
-| 16 | libphy/phy_pbus | 12 | 2010 | 642 | 2 | esp32-reverse |
-| 17 | libphy/phy_reg | 24 | 2522 | 680 | 12 | esp32-reverse |
+| 16 | libphy/phy_pbus | 12 | 2010 | 642 | 8 | esp32-reverse |
+| 17 | libphy/phy_reg | 24 | 2522 | 680 | 14 | esp32-reverse |
 | 18 | libnet80211/ieee80211_input | 25 | 7476 | 702 | 14 | freebsd-net80211 |
 | 19 | libnet80211/ieee80211 | 28 | 3144 | 904 | 26 | freebsd-net80211 openbsd-net80211 |
 | 20 | libphy/phy_i2c | 24 | 2674 | 941 | 8 | esp32-reverse |
@@ -63,7 +63,7 @@ orders whole objects by total score. Work with a specific reference
 | 42 | libnet80211/ieee80211_crypto_sms4 | 2 | 396 | 71 | 2 |  |
 | 43 | libpp/test_hal | 4 | 880 | 76 | 3 |  |
 | 44 | libpp/pm_mbssid | 1 | 440 | 84 | 1 |  |
-| 45 | libphy/phy_basic | 4 | 342 | 86 | 2 |  |
+| 45 | libphy/phy_basic | 4 | 342 | 86 | 4 |  |
 | 46 | libpp/pp_he_ctrl | 3 | 276 | 92 | 3 |  |
 | 47 | libnet80211/test | 2 | 310 | 95 | 2 |  |
 | 48 | libpp/hal_sniffer | 5 | 334 | 98 | 5 |  |
@@ -72,7 +72,7 @@ orders whole objects by total score. Work with a specific reference
 | 51 | libcore/misc_nvs | 4 | 346 | 117 | 4 |  |
 | 52 | libphy/phy_11ax | 4 | 330 | 128 | 3 |  |
 | 53 | libcoexist/external_coex | 8 | 264 | 141 | 8 |  |
-| 54 | libphy/phy_pwdet | 5 | 516 | 160 | 0 |  |
+| 54 | libphy/phy_pwdet | 5 | 516 | 160 | 4 |  |
 | 55 | libpp/hal_crypto | 9 | 1088 | 198 | 8 |  |
 | 56 | libpp/hal_utilities | 13 | 746 | 207 | 13 |  |
 | 57 | libpp/hal_he_common | 4 | 1186 | 214 | 4 |  |
@@ -88,23 +88,23 @@ orders whole objects by total score. Work with a specific reference
 | 67 | libnet80211/ieee80211_ie_vendor | 8 | 910 | 368 | 7 |  |
 | 68 | libnet80211/ieee80211_mesh_quick | 7 | 1244 | 372 | 5 |  |
 | 69 | libnet80211/ieee80211_action_vendor | 13 | 2118 | 388 | 9 |  |
-| 70 | libphy/phy_feature | 15 | 1560 | 389 | 6 |  |
+| 70 | libphy/phy_feature | 15 | 1560 | 389 | 7 |  |
 | 71 | libphy/phy_track | 12 | 1958 | 408 | 1 |  |
 | 72 | libcoexist/coexist_core | 15 | 1012 | 417 | 15 |  |
 | 73 | libpp/esf_buf | 12 | 2466 | 419 | 9 |  |
 | 74 | libcoexist/coexist_api | 34 | 1196 | 463 | 34 |  |
-| 75 | libphy/phy_rfpll | 12 | 1756 | 507 | 0 |  |
-| 76 | libphy/phy_debug | 12 | 4230 | 525 | 0 |  |
+| 75 | libphy/phy_rfpll | 12 | 1756 | 507 | 5 |  |
+| 76 | libphy/phy_debug | 12 | 4230 | 525 | 4 |  |
 | 77 | libpp/test_hal_rx_mu | 15 | 4106 | 546 | 10 |  |
 | 78 | libpp/test_hal_tx_statis | 16 | 2422 | 585 | 11 |  |
-| 79 | libphy/phy_rx_gain | 8 | 2530 | 592 | 1 |  |
+| 79 | libphy/phy_rx_gain | 8 | 2530 | 592 | 2 |  |
 | 80 | libpp/pp_he | 15 | 3236 | 601 | 7 |  |
 | 81 | libnet80211/wl_chm | 25 | 2358 | 626 | 22 |  |
 | 82 | libpp/pp_debug | 19 | 2182 | 673 | 19 |  |
 | 83 | libnet80211/ieee80211_btwt | 13 | 2916 | 677 | 6 |  |
 | 84 | libphy/phy_tx_gain | 12 | 1968 | 684 | 2 |  |
 | 85 | libnet80211/wl_offchan | 13 | 3506 | 688 | 5 |  |
-| 86 | libphy/phy_hw_freq | 19 | 2582 | 736 | 7 |  |
+| 86 | libphy/phy_hw_freq | 19 | 2582 | 736 | 12 |  |
 | 87 | libcoexist/coexist_scheme | 26 | 3988 | 762 | 23 |  |
 | 88 | libnet80211/ieee80211_timer | 37 | 2474 | 954 | 36 |  |
 | 89 | libnet80211/ieee80211_nvs | 29 | 7060 | 981 | 20 |  |
@@ -112,7 +112,7 @@ orders whole objects by total score. Work with a specific reference
 | 91 | libphy/phy_rx_cal | 20 | 5606 | 1084 | 0 |  |
 | 92 | libpp/pm_beacon_offset | 32 | 3830 | 1096 | 29 |  |
 | 93 | libphy/phy_tx_cal | 14 | 5722 | 1155 | 0 |  |
-| 94 | libphy/phy_init | 21 | 4060 | 1220 | 1 |  |
+| 94 | libphy/phy_init | 21 | 4060 | 1220 | 6 |  |
 | 95 | libpp/hal_mac_ctl | 52 | 5332 | 1415 | 42 |  |
 | 96 | libpp/if_hwctrl | 114 | 4060 | 1476 | 109 |  |
 | 97 | libnet80211/ieee80211_ftm | 49 | 10468 | 1825 | 28 |  |
