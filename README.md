@@ -67,6 +67,8 @@ default /opt/ghidra). Drafts are a starting point, not matching code.
 `try.py` compiles the source once per variant file, each holding a
 replacement definition of the function, and says which variants match.
 `--diff` adds the instruction diff of each variant that differs.
+Both tools add the flags in `MATCH_EXTRA_CFLAGS` to the vendor's, for
+experiments with compiler options.
 
 ## Conventions
 

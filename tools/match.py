@@ -11,6 +11,7 @@ is compared without that number; the whole-object comparison checks it.
 import argparse
 import difflib
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -136,7 +137,8 @@ def compile_source(source):
     library = source.parent.name
     output = ROOT / 'build' / library / (source.stem + '.o')
     output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([tool(library, 'gcc'), *TARGETS['cflags'], '-c', str(source), '-o', str(output)],
+    extra = os.environ.get('MATCH_EXTRA_CFLAGS', '').split()
+    subprocess.run([tool(library, 'gcc'), *TARGETS['cflags'], *extra, '-c', str(source), '-o', str(output)],
                    cwd=ROOT, check=True)
     subprocess.run([tool(library, 'objcopy'), *TARGETS['postprocess'], str(output)], check=True)
     return output
