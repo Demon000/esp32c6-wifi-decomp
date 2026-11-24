@@ -7,8 +7,8 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 346 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 111 | 857 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 351 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 129 | 857 |
 | 3 | medium | 60 to 150 | 354 | 176802 | 12 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 3 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
@@ -89,7 +89,7 @@ orders whole objects by total score. Work with a specific reference
 | 68 | libpp/pp_debug | 19 | 2182 | 673 | 19 |  |
 | 69 | libnet80211/ieee80211_btwt | 13 | 2916 | 677 | 0 |  |
 | 70 | libnet80211/wl_offchan | 13 | 3506 | 688 | 0 |  |
-| 71 | libcoexist/coexist_scheme | 26 | 3988 | 762 | 0 |  |
+| 71 | libcoexist/coexist_scheme | 26 | 3988 | 762 | 23 |  |
 | 72 | libnet80211/ieee80211_timer | 37 | 2474 | 954 | 0 |  |
 | 73 | libnet80211/ieee80211_nvs | 29 | 7060 | 981 | 0 |  |
 | 74 | libpp/pm_twt | 30 | 4600 | 997 | 0 |  |

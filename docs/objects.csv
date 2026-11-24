@@ -69,7 +69,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 68,libpp,pp_debug,19,2182,673,198.0,2.0,19,esp-2022r1,
 69,libnet80211,ieee80211_btwt,13,2916,677,186.0,44.0,0,esp-2022r1,
 70,libnet80211,wl_offchan,13,3506,688,100.0,61.0,0,esp-2022r1,
-71,libcoexist,coexist_scheme,26,3988,762,77.0,28.0,0,esp-2022r1,
+71,libcoexist,coexist_scheme,26,3988,762,77.0,28.0,23,esp-2022r1,
 72,libnet80211,ieee80211_timer,37,2474,954,50.0,30.0,0,esp-2022r1,
 73,libnet80211,ieee80211_nvs,29,7060,981,90.0,33.0,0,esp-2022r1,
 74,libpp,pm_twt,30,4600,997,138.0,30.0,0,esp-2022r1,
