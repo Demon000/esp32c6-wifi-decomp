@@ -200,7 +200,7 @@ int wifi_check_chan_param(uint8_t primary, uint8_t second);
 int ieee80211_ifattach(void);
 void ieee80211_output_init(void);
 void ieee80211_cnx_attach(void);
-bool ieee80211_pm_tx_null_process(bool enable, int arg1, int arg2);
+bool ieee80211_pm_tx_null_process(bool sleep, bool mcs, uint32_t arg2);
 void ieee80211_timer_do_process(void *arg);
 void ieee80211_public_action_send_mesh_awake(void *arg0, uint8_t arg1, int arg2);
 void wifi_station_stop(void);
@@ -1275,7 +1275,7 @@ int wifi_set_csi(struct ieee80211_ioctl_req *req)
 
 int wifi_csi_set_config(struct ieee80211_ioctl_req *req)
 {
-    return ic_csi_set_config(req->extra.data);
+    return ic_csi_set_config(&req->extra.csi_config);
 }
 
 int wifi_ant_config_check(const wifi_ant_config_t *config)

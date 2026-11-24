@@ -90,7 +90,7 @@ esp_err_t esp_test_enable_tx_statistics(esp_wifi_aci_t aci)
     for (int i = 1; i < TEST_TX_FAIL_MAX; i++)
         esp_test_tx_fail_statistics[aci].state[i] = esp_test_tx_fail_statistics[aci].state[0] + i;
 
-    esp_test_tx_statistics_aci_bitmap |= BIT(aci);
+    esp_test_tx_statistics_aci_bitmap |= 1u << aci;
 
     return ESP_OK;
 }

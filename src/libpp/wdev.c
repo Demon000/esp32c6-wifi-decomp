@@ -81,22 +81,6 @@ struct wdev_key_entry {
     uint8_t addr[6];
 };
 
-/* The wifi_csi_info_t of ESP-IDF that the CSI callback receives. */
-struct wdev_csi_info {
-    struct wdev_rx_ctrl rx_ctrl;
-    uint8_t mac[6];
-    uint8_t dmac[6];
-    bool first_word_invalid;
-    int8_t *buf;
-    uint16_t len;
-    uint8_t *hdr;
-    uint8_t *payload;
-    uint16_t payload_len;
-    uint16_t rx_seq;
-};
-
-_Static_assert(sizeof(struct wdev_csi_info) == sizeof(wifi_csi_info_t), "wdev_csi_info");
-
 /* What a PP_SIG_PROMIS_RX signal points to. */
 struct wdev_promis_pkt {
     uint32_t type;
@@ -345,7 +329,7 @@ void wdev_csi_rx_process(int8_t *csi, uint16_t csi_len, struct wdev_rx_ctrl *rx_
                          uint16_t payload_len, int type)
 {
     struct ieee80211_frame *wh = (struct ieee80211_frame *)hdr;
-    struct wdev_csi_info *info;
+    wifi_csi_info_t *info;
 
     if (type == 3 || !g_wdev_csi_rx)
         return;

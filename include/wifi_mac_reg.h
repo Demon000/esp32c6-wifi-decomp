@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "esp_bit_defs.h"
+
 /* ESP-IDF places IRAM functions in ".<name>.<__COUNTER__>" sections, so the
  * suffix is the counter value in the vendor's translation unit. */
 #define WIFI_IRAM_SECTION(n) __attribute__((section(".wifi0iram." #n)))
@@ -19,8 +21,6 @@
 #define DRAM_SECTION(n) __attribute__((section(".dram1." #n)))
 
 #define WIFI_MAC_REG(addr) (*(volatile uint32_t *)(addr))
-
-#define BIT(n) (1u << (n))
 
 #define WIFI_MAC_BASE 0x600a4000
 

@@ -2958,7 +2958,7 @@ esp_err_t esp_wifi_internal_light_sleep_configure(bool light_sleep_enable)
 
 void *esp_wifi_internal_mac_retention_context_get(int *config_size)
 {
-    return ic_mac_retention_context_get(config_size);
+    return (void *)ic_mac_retention_context_get(config_size);
 }
 
 esp_err_t esp_wifi_internal_set_log_level(wifi_log_level_t level)

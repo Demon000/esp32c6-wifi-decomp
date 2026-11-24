@@ -55,7 +55,7 @@ struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pk
 void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
-void ieee80211_get_tx_info_from_eb(struct esf_buf *eb, void *info);
+void ieee80211_get_tx_info_from_eb(struct esf_buf *eb, wifi_tx_info_t *info);
 void pp_unregister_tx_cb(uint32_t id);
 void ieee80211_recv_action_register(int category, int action, void *func);
 void ieee80211_send_action_register(int category, int action, void *func);
@@ -169,14 +169,14 @@ void ieee80211_rate_ref_init(void)
 
 void ieee80211_freedom_inside_cb(struct esf_buf *eb)
 {
-    uint8_t info[28];
-    void (*cb)(const void *tx_info);
+    wifi_tx_info_t info;
+    esp_wifi_80211_tx_done_cb_t cb;
 
-    memset(info, 0, sizeof(info));
+    memset(&info, 0, sizeof(info));
     cb = g_ic.ic_80211_tx_cb;
     if (cb) {
-        ieee80211_get_tx_info_from_eb(eb, info);
-        cb(info);
+        ieee80211_get_tx_info_from_eb(eb, &info);
+        cb(&info);
     }
 }
 

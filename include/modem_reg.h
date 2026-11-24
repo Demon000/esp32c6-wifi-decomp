@@ -1,14 +1,15 @@
 #pragma once
 
+#include "modem/reg_base.h"
+#include "soc/reg_base.h"
+
 #include "wifi_mac_reg.h"
 
 /* Registers of other modem blocks, with the names of ESP-IDF v6.1
  * components/soc/esp32c6. */
 
-#define DR_REG_IO_MUX_BASE 0x60090000
 #define IO_MUX_MODEM_DIAG_EN_REG WIFI_MAC_REG(DR_REG_IO_MUX_BASE + 0xbc)
 
-#define IEEE802154_REG_BASE 0x600a3000
 #define IEEE802154_COMMAND_REG WIFI_MAC_REG(IEEE802154_REG_BASE + 0x00)
 #define IEEE802154_CTRL_CFG_REG WIFI_MAC_REG(IEEE802154_REG_BASE + 0x04)
 #define IEEE802154_FORCE_RX_ENB_M 0x04000000
@@ -30,7 +31,6 @@
 #define IEEE802154_CMD_TX_START 0x41
 #define IEEE802154_CMD_STOP 0x45
 
-#define DR_REG_MODEM_LPCON_BASE 0x600af000
 #define MODEM_LPCON_COEX_LP_CLK_CONF_REG WIFI_MAC_REG(DR_REG_MODEM_LPCON_BASE + 0x08)
 #define MODEM_LPCON_CLK_COEX_LP_SEL_M 0x0000000f
 #define MODEM_LPCON_CLK_COEX_LP_SEL_V 0xf

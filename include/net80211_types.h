@@ -440,7 +440,7 @@ struct ieee80211com {
     struct wpa2_funcs *wpa2_cb;
     struct wps_funcs *wps_cb;
     /* The callback of esp_wifi_register_80211_tx_cb(). */
-    void (*ic_80211_tx_cb)(const void *tx_info);
+    esp_wifi_80211_tx_done_cb_t ic_80211_tx_cb;
     void (*rfid_locp_recv_cb)(void *frame, uint32_t arg1, uint32_t arg2);
     /* Bit n of word i, as ieee80211_mt_key_is_mask() tests it. */
     uint32_t ic_mt_key_mask[2];
@@ -948,6 +948,7 @@ struct ieee80211_ioctl_req {
         void *ptr;
         uint32_t value;
         uint8_t data[4];
+        wifi_csi_acquire_config_t csi_config;
     } extra;
 };
 
