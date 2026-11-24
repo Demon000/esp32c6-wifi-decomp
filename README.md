@@ -45,7 +45,18 @@ links.
 the vendor object. A function matches when its section name, bytes and
 relocations are equal. Relocations against local labels are compared by
 target offset, so label numbering does not matter. `--diff` prints a
-normalised instruction diff.
+normalised instruction diff. Once a source defines every function of its
+object, `match.py` also compares the whole object: sections in order with
+their flags and contents, relocations and symbols. Like the vendor's, the
+compiled object is run through `objcopy --strip-unneeded`.
+
+    python3 tools/relink.py --build <esp-idf build dir> --target <app>.elf
+
+`relink.py` proves a finished object in a real firmware. It takes the link
+command from the build, links once with the vendor archives as a control,
+which must reproduce the existing ELF, and once with copies in which every
+completely matched object replaces the vendor member in place. Every
+allocated section and every symbol of the two images must be equal.
 
 ## Conventions
 
