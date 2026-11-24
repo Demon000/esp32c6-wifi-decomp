@@ -19,6 +19,9 @@
 #define LE_READ_2(p) ((uint16_t)((p)[0] | ((p)[1] << 8)))
 
 #define WIFI_EVENT_STA_DISCONNECTED 5
+#define IEEE80211_STATUS_ALG 13
+
+int wifi_nvs_compare_cfg_diff(unsigned index, const void *value);
 
 /* Action categories, IEEE 802.11-2020 table 9-51. */
 #define IEEE80211_ACTION_CAT_PUBLIC 4
@@ -68,6 +71,7 @@ struct dynamic_cs g_dynamic_cs = {
     .byte8 = -99,
 };
 uint8_t send_deauth = 1;
+
 bool ieee80211_is_action_category_robust(int category)
 {
     switch (category) {
@@ -142,6 +146,26 @@ int sta_michael_mic_failure(uint16_t is_unicast)
     return -1;
 }
 
+void sta_sae_send_auth(struct ieee80211_node *ni, int sequence, int status)
+{
+    if (!ni)
+        return;
+
+    switch (sequence) {
+    case 1:
+        g_ic.byte527 = 0;
+        ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, (status << 16) | 1);
+        break;
+    case 2:
+        g_ic.byte527 = 1;
+        ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, (status << 16) | 2);
+        pm_on_coex_schm_status_config(2);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+        break;
+    }
+}
+
 uint32_t ieee80211_wme_standard_ac_to_esp_ac(uint32_t ac)
 {
     const uint8_t esp_ac[4] = { 2, 3, 1, 0 };
@@ -169,6 +193,40 @@ void ieee80211_parse_obss_scan_param(struct ieee80211_node *ni, const uint8_t *p
         memcpy(ni->ni_obss_scan_param, param, sizeof(ni->ni_obss_scan_param));
 }
 
+int sta_bip_check(struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+    int subtype;
+
+    if (eb->bit13)
+        frame += 8;
+
+    subtype = frame[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    switch (subtype) {
+    case IEEE80211_FC0_SUBTYPE_ACTION:
+        if (!ieee80211_is_action_category_robust(frame[24]))
+            break;
+    case IEEE80211_FC0_SUBTYPE_DEAUTH:
+    case IEEE80211_FC0_SUBTYPE_DISASSOC:
+        if (ieee80211w_get_active_igtk_key_id(WIFI_IF_STA) == 0xffff)
+            break;
+
+        if (g_ic.sta_mgmt_group_cipher == 13 || g_ic.sta_mgmt_group_cipher == 14)
+            return ieee80211_crypto_gmac_decrypt(WIFI_IF_STA, eb);
+
+        if (g_ic.sta_mgmt_group_cipher == 9)
+            return ieee80211_crypto_aes_128_cmac_decrypt(WIFI_IF_STA, eb);
+        break;
+    }
+
+    return 0;
+}
+
+bool sta_is_wpa3_enabled(void)
+{
+    return (g_wifi_menuconfig.feature_caps & CONFIG_FEATURE_WPA3_SAE_BIT) && !g_ic.sta_wpa3_disabled;
+}
+
 bool sta_is_11r_enabled(void)
 {
     return (g_wifi_menuconfig.feature_caps & CONFIG_FEATURE_11R_BIT) != 0;
@@ -192,6 +250,87 @@ bool sta_support_auto_mode_connect_passive_channel_hidden_ap(void)
 uint8_t *sta_get_owe_data(void)
 {
     return g_wifi_nvs->sta_owe_data;
+}
+
+int sta_update_power_off_reset_flag(int state)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+    uint8_t reset;
+    int ret = 0;
+
+    if (state == IEEE80211_S_AUTH || state == IEEE80211_S_ASSOC || state == IEEE80211_S_RUN) {
+        reset = 1;
+    } else if (state == IEEE80211_S_INIT) {
+        reset = 0;
+    } else {
+        return 0;
+    }
+
+    if (wifi_nvs_compare_cfg_diff(61, &reset)) {
+        nvs->sta_pwr_reset = reset;
+        ret = wifi_nvs_set(61, reset, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (!ret)
+            ret = wifi_nvs_commit();
+    }
+
+    return ret;
+}
+
+void sta_auth_ft(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t *end,
+                 int algorithm, int sequence, int status)
+{
+    if (!ni || !ni->ni_vap || sequence == 2)
+        return;
+
+    WIFI_LOGD(64, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "invaild seq=%d or status %d", sequence, status);
+    ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT,
+                           (WIFI_REASON_AUTH_FAIL << 8) | IEEE80211_FC0_SUBTYPE_AUTH);
+}
+
+void sta_auth_open(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t *end,
+                   int algorithm, int sequence, int status)
+{
+    struct ieee80211vap *vap;
+
+    if (!ni)
+        return;
+
+    vap = ni->ni_vap;
+    if (!vap)
+        return;
+
+    if (sequence != 2) {
+        WIFI_LOGD(65, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "invaild seq=%d", sequence);
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT,
+                               (WIFI_REASON_AUTH_FAIL << 8) | IEEE80211_FC0_SUBTYPE_AUTH);
+    } else if (status == IEEE80211_STATUS_ALG) {
+        g_ic.byte516 = 2;
+        WIFI_LOGD(66, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "invaild status %d in auth response, retry auth request", status);
+        ieee80211_send_mgmt(vap->iv_bss, IEEE80211_FC0_SUBTYPE_AUTH, 1);
+    } else if (status) {
+        WIFI_LOGD(67, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "invaild status %d in auth response", status);
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, status << 8);
+    }
+}
+
+void sta_sa_query_process_timeout(void)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+
+    if (!ni) {
+        WIFI_LOGW(105, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(16),
+                  "BSS already removed, simply leave...");
+        return;
+    }
+
+    g_osi_funcs_p->_timer_disarm(ni->timer776);
+    g_osi_funcs_p->_timer_done(ni->timer776);
+    WIFI_LOGI(106, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+              "No response to %d SA Queries, reset connection sending disassoc", ni->ni_sa_query_count);
+    ni->ni_sa_query_count = 0;
+    ni->ni_sa_query_pending = false;
+    ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, WIFI_REASON_SA_QUERY_TIMEOUT << 8);
 }
 
 WIFI_RX_IRAM_SECTION(62) int sta_rx_cb(struct esf_buf *eb, void *rx_ctrl, void *arg)
