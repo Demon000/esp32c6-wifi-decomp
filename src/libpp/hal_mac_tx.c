@@ -354,6 +354,42 @@ WIFI_IRAM_SECTION(36) void hal_mac_fill_hwtxop(struct esf_buf *eb, int txop, int
     *entry = (*entry & WIFI_TXOP_ENTRY_DESC_M) | (*eb->desc->buf << WIFI_TXOP_ENTRY_LEN_S);
 }
 
+WIFI_IRAM_SECTION(37) int mac_tx_set_txop_q(struct lmac_txq *txq)
+{
+    struct esf_buf *eb = txq->eb;
+    struct esf_tx_info *txinfo = eb->txinfo;
+    volatile uint32_t *plcp2 = &WIFI_TXQ_PLCP2_REG(txq->queue);
+
+    if (txq->txop_index <= 2) {
+        int count = txq->txop_count;
+
+        WIFI_SET_FIELD(*plcp2, WIFI_TXQ_PLCP2_TXOP_COUNT, count);
+        WIFI_SET_FIELD(*plcp2, WIFI_TXQ_PLCP2_TXOP_INDEX, txq->txop_index);
+
+        if (!(txinfo->flags & PP_TXINFO_FLAG_PROTECTION))
+            WIFI_TXQ_CONF0_REG(txq->queue) &= ~WIFI_TXQ_CONF0_PROTECTION_M;
+        else
+            WIFI_TXQ_CONF0_REG(txq->queue) |= WIFI_TXQ_CONF0_PROTECTION_M;
+
+        if ((txinfo->flags & PP_TXINFO_FLAG_BITS6_M) == PP_TXINFO_FLAG_BIT7)
+            WIFI_TXQ_PLCP0_REG(txq->queue) |= WIFI_TXQ_PLCP0_BIT22_M;
+        else
+            WIFI_TXQ_PLCP0_REG(txq->queue) &= ~WIFI_TXQ_PLCP0_BIT22_M;
+
+        struct esf_buf *cur = eb->next;
+
+        for (uint8_t index = 1; cur; index++, cur = cur->next) {
+            hal_mac_fill_hwtxop(cur, txq->txop_index, index);
+            if (index == count)
+                break;
+        }
+    } else {
+        *plcp2 &= ~WIFI_TXQ_PLCP2_TXOP_COUNT_M;
+    }
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(38) bool hal_mac_tx_is_cbw40(uint32_t queue)
 {
     return ((WIFI_TXQ_PMD_REG(queue) >> WIFI_TXQ_PMD_CBW_S) & 3) != 0;

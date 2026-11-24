@@ -12,7 +12,11 @@
 
 /* Bits of esf_tx_info.flags. mac_tx_set_plcp1() selects the HE signal mode
  * from bit 31, and mac_tx_set_htsig() copies bit 22 to the HT-SIG
- * aggregation bit. */
+ * aggregation bit. mac_tx_set_txop_q() copies bit 8 to the queue's
+ * protection enable, which hal_he_set_tx_protection() also sets. */
+#define PP_TXINFO_FLAG_BITS6_M 0x000000c0
+#define PP_TXINFO_FLAG_BIT7 0x00000080
+#define PP_TXINFO_FLAG_PROTECTION 0x00000100
 #define PP_TXINFO_FLAG_BIT14 0x00004000
 #define PP_TXINFO_FLAG_AMPDU_S 22
 #define PP_TXINFO_FLAG_AMPDU 0x00400000
@@ -87,7 +91,10 @@ struct lmac_txq {
     uint8_t queue;
     uint8_t aifs;
     uint16_t backoff;
-    uint8_t pad8[32];
+    uint8_t pad8[20];
+    uint8_t txop_count;
+    uint8_t txop_index;
+    uint8_t pad30[10];
     uint8_t : 1;
     uint8_t muedca : 1;
     uint8_t : 6;

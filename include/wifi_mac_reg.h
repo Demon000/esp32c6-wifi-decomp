@@ -51,6 +51,7 @@
 #define WIFI_TXQ_CONF0_BITS10_S 10
 #define WIFI_TXQ_CONF0_BITS20_M 0x3ff00000
 #define WIFI_TXQ_CONF0_BITS20_S 20
+#define WIFI_TXQ_CONF0_PROTECTION_M 0x80000000
 
 /* A-MPDU length entries of one queue. hal_mac_tx_clr_mplen() checks the
  * start index against hal_he_get_mplen_addr_start() and clears bit 3. */
@@ -89,6 +90,7 @@ union wifi_txq_mplen {
 
 #define WIFI_TXQ_PLCP0_REG(q) WIFI_MAC_REG(0x600a4d6c - (q) * 16)
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
+#define WIFI_TXQ_PLCP0_BIT22_M 0x00400000
 
 /* Per transmit queue registers, 116 bytes apart, queue 0 highest. */
 #define WIFI_TXQ_SLOT_REG(base, q) WIFI_MAC_REG((base) + (q) * -116)
@@ -140,6 +142,10 @@ union wifi_txq_htsig {
 #define WIFI_TXQ_PLCP2_BIT2_M 0x00000004
 #define WIFI_TXQ_PLCP2_RTS_RATE_S 6
 #define WIFI_TXQ_PLCP2_BITS22_S 22
+#define WIFI_TXQ_PLCP2_TXOP_COUNT_M 0x0f000000
+#define WIFI_TXQ_PLCP2_TXOP_COUNT_S 24
+#define WIFI_TXQ_PLCP2_TXOP_INDEX_M 0x30000000
+#define WIFI_TXQ_PLCP2_TXOP_INDEX_S 28
 #define WIFI_TXQ_TXLEN_REG(q) WIFI_TXQ_SLOT_REG(0x600a54b8, q)
 #define WIFI_TXQ_TXLEN_LEN_M 0x00003fff
 #define WIFI_TXQ_TXLEN_BITS22_S 22
