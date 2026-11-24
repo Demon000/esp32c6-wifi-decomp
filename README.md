@@ -136,14 +136,70 @@ the vendor order, replacing an existing definition of the same name.
     python3 tools/draft.py <library>/<object>
     python3 tools/try.py [--diff] <source.c> <function> <variant.c>...
 
-`draft.py` writes a Ghidra pseudo-C draft of every function of one vendor
-object to `build/drafts/`, using Ghidra's headless analyser (`GHIDRA_HOME`,
-default /opt/ghidra). Drafts are a starting point, not matching code.
+`draft.py` writes Ghidra pseudo-C and function metadata for selected vendor
+objects into a new directory under `build/drafts/`. It uses Ghidra's
+headless analyser (`GHIDRA_HOME`, default /opt/ghidra). Drafts are starting
+points for readable C and still need matching checks.
 `try.py` compiles the source once per variant file, each holding a
 replacement definition of the function, and says which variants match.
 `--diff` adds the instruction diff of each variant that differs.
-Both tools add the flags in `MATCH_EXTRA_CFLAGS` to the vendor's, for
-experiments with compiler options.
+`try.py` adds the flags in `MATCH_EXTRA_CFLAGS` for compiler experiments.
+
+## Broader passes
+
+    python3 tools/batch.py inventory --state "$HOME/.local/state/esp32c6-wifi-decomp/batch.json"
+
+The inventory checks accepted sources in an isolated snapshot and indexes
+every vendor function. It groups remaining functions by object and records
+callers, callees, direct data relocations, and related objects. Groups with
+more unmatched bytes come first. Shared-data weights decrease as more
+objects reference the same symbol. Indirect calls remain unresolved.
+
+Keep the state file outside the source repository. Record previous attempt
+counts and evidence with `batch.py record` before trying candidates.
+Untriaged functions have unknown history. Parked functions require new
+evidence before another attempt. `--baseline` can reuse a validated report
+when its source and header hashes still agree with the tree.
+
+    python3 tools/draft.py --inventory build/batch/inventory.json --types libphy=include/phy_api.h
+
+This exports drafts for every remaining object in one Ghidra session.
+`--types` supplies verified headers for a library. The target compiler
+preprocesses them and evaluates alignment and offset expressions. Ghidra
+imports the declarations and records applied types and parsed structure
+sizes alongside each draft. It saves the original preprocessed headers
+and a parser profile that omits inline bodies and annotations unrelated
+to the ABI. Keep caller-specific declarations in separate
+profiles when vendor evidence requires different signatures.
+
+`batch.py check` takes an inventory, state file, and candidate manifest.
+Each manifest entry identifies an object, a complete proposed source, and
+the functions being attempted. Candidate paths are relative to the
+manifest. A manifest can contain several objects in a dependency group.
+
+```json
+{
+  "objects": [
+    {
+      "object": "libphy/phy_debug",
+      "source": "candidates/phy_debug.c",
+      "functions": ["phy_reg_check"]
+    }
+  ]
+}
+```
+
+The checker saves candidates, headers, logs, and results in isolated
+directories under `build/batch/`. It rejects differing definitions, lost
+matches, undeclared additions, differing data, and lost whole-object
+matches. Each function permits three distinct candidates. Replaying the
+same source with the same header context does not consume another attempt.
+Checks never edit accepted sources. Review matching definitions before
+integrating them and repeat full validation after shared header changes.
+
+Use each tool's `--help` for its arguments. Run the tool tests after setup
+with `python3 -m unittest discover -s tests -v`. The Ghidra test runs when
+Ghidra is installed.
 
 ## Conventions
 
