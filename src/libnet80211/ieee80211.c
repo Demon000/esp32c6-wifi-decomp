@@ -1,0 +1,492 @@
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "ieee80211.h"
+#include "net80211_types.h"
+#include "pp_types.h"
+#include "wifi_log.h"
+#include "wifi_osi.h"
+
+#define SA_QUERY_LOGE(n, format, ...) \
+    WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), format, ##__VA_ARGS__)
+
+#define SA_QUERY_LOGI(n, format, ...) \
+    WIFI_LOGI(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), format, ##__VA_ARGS__)
+
+#define BAND_LOGW(n, format, ...) \
+    WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
+
+/* ni_flags bits, as in BSD net80211. */
+#define IEEE80211_NODE_AUTH 0x0001
+
+/* Action categories, from IEEE 802.11. */
+#define IEEE80211_ACTION_CAT_PUBLIC 4
+#define IEEE80211_ACTION_CAT_HT 7
+#define IEEE80211_ACTION_CAT_SA_QUERY 8
+#define IEEE80211_ACTION_CAT_UNPROT_WNM 11
+#define IEEE80211_ACTION_CAT_SELF_PROT 15
+#define IEEE80211_ACTION_CAT_UNPROT_DMG 20
+#define IEEE80211_ACTION_CAT_VHT 21
+#define IEEE80211_ACTION_CAT_UNPROT_S1G 22
+#define IEEE80211_ACTION_CAT_VENDOR 127
+
+#define IEEE80211_ACTION_SA_QUERY_REQ 0
+#define IEEE80211_ACTION_SA_QUERY_RESP 1
+
+#define PP_TX_CB_FREEDOM 8
+
+/* An information element, as in Linux cfg80211. */
+struct element {
+    uint8_t id;
+    uint8_t datalen;
+    uint8_t data[];
+};
+
+struct ieee80211_sa_query {
+    uint8_t category;
+    uint8_t action;
+    uint16_t transaction_id;
+} __attribute__((packed));
+
+struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pktlen, struct ieee80211_node *ni);
+void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
+int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
+int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
+void ieee80211_get_tx_info_from_eb(struct esf_buf *eb, void *info);
+void ic_register_tx_cb(void *cb, uint32_t id, uint32_t arg2);
+void pp_unregister_tx_cb(uint32_t id);
+void ieee80211_recv_action_register(int category, int action, void *func);
+void ieee80211_send_action_register(int category, int action, void *func);
+void ieee80211_ht_deattach(struct ieee80211vap *vap);
+void ic_register_rx_cb(void *cb, uint32_t ifidx);
+void ic_set_interface(uint8_t ifidx, void *vap);
+void ieee80211_free_beacon_eb(void);
+int chm_get_current_band(void);
+int ieee80211_phy_init(struct ieee80211vap *vap, uint8_t band, uint8_t phymode);
+void ieee80211_ht_attach(struct ieee80211vap *vap);
+void ieee80211_he_attach(struct ieee80211vap *vap);
+void ieee80211_he_deattach(struct ieee80211vap *vap);
+void ic_register_michael_mic_failure_cb(void *cb);
+void ieee80211_crypto_attach(struct ieee80211com *ic);
+void ieee80211_proto_attach(struct ieee80211com *ic);
+void ieee80211_scan_attach(struct ieee80211com *ic);
+void ieee80211_action_vendor_spec_attach(void);
+__attribute__((weak)) void ieee80211_ftm_attach(void);
+void ieee80211_rfid_locp_recv_reset(void);
+void ap_rx_cb(void);
+void sta_rx_cb(void);
+void sta_michael_mic_failure(void);
+void cnx_clear_blacklist(void);
+void cnx_remove_all_rc(void);
+int ieee80211_recv_sa_query_resp(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm);
+void ic_ebuf_recycle_rx(void *pkt);
+void ieee80211_ftm_detach(void);
+void ieee80211_scan_deattach(void);
+int ieee80211_phy_deinit(void);
+
+extern void *g_wifi_global_lock;
+
+const char *libnet80211_reversion_remote = "0c344e0-remote";
+
+const char *libnet80211_reversion_git = "0c344e0";
+
+struct ieee80211com g_ic;
+
+const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+
+const uint8_t ieee80211_opcap[8] = { 1, 0, 0, 0, 0, 4, 0, 0 };
+
+static int ieee80211_send_sa_query(struct ieee80211_node *ni, int action, uint16_t transaction_id)
+{
+    struct ieee80211_sa_query *sa;
+    struct esf_buf *eb;
+    int ret;
+
+    eb = ieee80211_get_robustmgtframe((uint8_t **)&sa, sizeof(struct ieee80211_frame), sizeof(*sa), ni);
+    if (!eb) {
+        SA_QUERY_LOGE(7, "Mem alloc fail for SA Query");
+        return 1;
+    }
+
+    eb->txinfo->flags |= 1;
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    sa->category = IEEE80211_ACTION_CAT_SA_QUERY;
+    sa->action = action;
+    sa->transaction_id = transaction_id;
+    eb->payload_len = sizeof(*sa);
+    ieee80211_set_tx_desc(ni, eb, 7, 0, 0);
+
+    ret = ieee80211_mgmt_output(ni, eb, IEEE80211_FC0_SUBTYPE_ACTION);
+    if (!ret)
+        SA_QUERY_LOGI(8, "Send SA Query %s with transaction id %x", action == IEEE80211_ACTION_SA_QUERY_REQ ? "req" : "resp", sa->transaction_id);
+
+    return ret;
+}
+
+static int ieee80211_send_sa_query_resp(struct ieee80211_node *ni, int category, int action, void *arg)
+{
+    if (!ni->byte764 || !(ni->ni_flags & IEEE80211_NODE_AUTH))
+        return -1;
+
+    return ieee80211_send_sa_query(ni, IEEE80211_ACTION_SA_QUERY_RESP, *(uint16_t *)arg);
+}
+
+static int ieee80211_send_sa_query_req(struct ieee80211_node *ni, int category, int action, void *arg)
+{
+    if (!ni->byte764 || !(ni->ni_flags & IEEE80211_NODE_AUTH))
+        return -1;
+
+    return ieee80211_send_sa_query(ni, IEEE80211_ACTION_SA_QUERY_REQ, *(uint16_t *)arg);
+}
+
+static int ieee80211_recv_sa_query_req(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                       const uint8_t *frm)
+{
+    if (!ni->byte764 || !(ni->ni_flags & IEEE80211_NODE_AUTH))
+        return -1;
+
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_SA_QUERY, IEEE80211_ACTION_SA_QUERY_RESP,
+                                 (void *)(frm + 2));
+}
+
+const char *band2str(int band)
+{
+    if (band == WIFI_BAND_2G)
+        return "2G";
+
+    if (band == WIFI_BAND_5G)
+        return "5G";
+
+    BAND_LOGW(2, "unknown band:%d", band);
+
+    return "unknown";
+}
+
+void ieee80211_rate_ref_init(void)
+{
+    g_ic.byte473 = 1;
+    g_ic.byte474 = 0;
+    g_ic.byte476 = 0;
+}
+
+void ieee80211_freedom_inside_cb(struct esf_buf *eb)
+{
+    uint8_t info[28];
+    void (*cb)(const void *tx_info);
+
+    memset(info, 0, sizeof(info));
+    cb = g_ic.ic_80211_tx_cb;
+    if (cb) {
+        ieee80211_get_tx_info_from_eb(eb, info);
+        cb(info);
+    }
+}
+
+void ieee80211_freedom_init(void)
+{
+    g_ic.ic_80211_tx_cb = NULL;
+    ic_register_tx_cb(ieee80211_freedom_inside_cb, PP_TX_CB_FREEDOM, 0);
+}
+
+void ieee80211_freedom_deinit(void)
+{
+    g_ic.ic_80211_tx_cb = NULL;
+    pp_unregister_tx_cb(PP_TX_CB_FREEDOM);
+}
+
+void ieee80211_user_ie_init(void)
+{
+    for (int i = 0; i < 5; i++)
+        g_ic.ic_user_ie[i] = NULL;
+    g_ic.ic_user_ie_manufacturer_recv_cb = NULL;
+    memset(g_ic.data160, 0, sizeof(g_ic.data160));
+    g_ic.vnd_ie_cb = NULL;
+    g_ic.vnd_ie_cb_ctx = NULL;
+    g_ic.vnd_ie_cb_with_ret = NULL;
+    g_ic.vnd_ie_cb_with_ret_ctx = NULL;
+}
+
+int ieee80211_ifattach(void)
+{
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    int ret;
+
+    if (sta) {
+        sta->word324 = 0;
+        sta->word552 = 0;
+        ret = ieee80211_phy_init(sta, WIFI_BAND_2G, g_ic.sta_phymode);
+        if (ret)
+            return ret;
+    }
+
+    if (ap) {
+        ap->word324 = 0;
+        /* The vendor clears this field in the station's interface. */
+        sta->word552 = 0;
+        ret = ieee80211_phy_init(ap, WIFI_BAND_2G, g_ic.byte682);
+        if (ret)
+            return ret;
+    }
+
+    g_ic.half32 = 100;
+    ieee80211_crypto_attach(&g_ic);
+    ieee80211_proto_attach(&g_ic);
+    if (sta && g_ic.sta_phymode == IEEE80211_PHYMODE_11BGN)
+        ieee80211_ht_attach(sta);
+    if (ap && g_ic.byte682 == IEEE80211_PHYMODE_11BGN)
+        ieee80211_ht_attach(ap);
+    if (sta && g_ic.sta_phymode == IEEE80211_PHYMODE_11AX) {
+        ieee80211_ht_attach(sta);
+        ieee80211_he_attach(sta);
+    }
+    if (ap && g_ic.byte682 == IEEE80211_PHYMODE_11AX) {
+        ieee80211_ht_attach(ap);
+        ieee80211_he_attach(ap);
+    }
+
+    ieee80211_rate_ref_init();
+    ieee80211_scan_attach(&g_ic);
+    ieee80211_action_vendor_spec_attach();
+    ieee80211_ftm_attach();
+    g_ic.ic_mesh = NULL;
+    g_ic.ic_lora_ie[0] = NULL;
+    g_ic.ic_lora_ie[1] = NULL;
+    ieee80211_user_ie_init();
+    ieee80211_freedom_init();
+    ieee80211_rfid_locp_recv_reset();
+
+    return 0;
+}
+
+int ieee80211_ifdetach(void)
+{
+    ieee80211_freedom_deinit();
+    ieee80211_ftm_detach();
+    ieee80211_scan_deattach();
+    ieee80211_phy_deinit();
+
+    return 0;
+}
+
+void wifi_destroy_softap(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+
+    if (vap) {
+        if (vap->iv_phymode == IEEE80211_PHYMODE_11BGN || vap->iv_phymode == IEEE80211_PHYMODE_11AX)
+            ieee80211_ht_deattach(vap);
+
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        g_ic.ic_vap[NET80211_IF_AP] = NULL;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+        g_osi_funcs_p->_free(vap->iv_aid_node[0]);
+        g_osi_funcs_p->_free(vap);
+        ic_register_rx_cb(NULL, NET80211_IF_AP);
+    }
+
+    ic_set_interface(NET80211_IF_AP, g_ic.ic_vap[NET80211_IF_AP]);
+    ieee80211_free_beacon_eb();
+}
+
+void wifi_destroy_sta(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (vap) {
+        if (vap->iv_phymode == IEEE80211_PHYMODE_11BGN || vap->iv_phymode == IEEE80211_PHYMODE_11AX)
+            ieee80211_ht_deattach(vap);
+
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        g_ic.ic_vap[NET80211_IF_STA] = NULL;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+        g_osi_funcs_p->_free(vap->node232);
+        g_osi_funcs_p->_free(vap);
+        cnx_clear_blacklist();
+        cnx_remove_all_rc();
+        ic_register_rx_cb(NULL, NET80211_IF_STA);
+    }
+
+    ic_set_interface(NET80211_IF_STA, g_ic.ic_vap[NET80211_IF_STA]);
+}
+
+void wifi_recycle_rx_pkt(void *pkt)
+{
+    ic_ebuf_recycle_rx(pkt);
+}
+
+const struct element *ieee80211_find_elem_match(uint8_t eid, const uint8_t *ies, int len, const uint8_t *match,
+                                                int match_len, int match_offset)
+{
+    const struct element *elem;
+
+    for (elem = (const struct element *)ies;
+         ies + len - (const uint8_t *)elem >= (int)sizeof(*elem) &&
+         ies + len - (const uint8_t *)elem >= (int)sizeof(*elem) + elem->datalen;
+         elem = (const struct element *)(elem->data + elem->datalen)) {
+        if (elem->id == eid && elem->datalen >= match_offset + match_len &&
+            !memcmp(elem->data + match_offset, match, match_len))
+            return elem;
+    }
+
+    return NULL;
+}
+
+const uint8_t *ieee80211_find_ie_match(uint8_t eid, const uint8_t *ies, int len, const uint8_t *match, int match_len,
+                                       int match_offset)
+{
+    return (const uint8_t *)ieee80211_find_elem_match(eid, ies, len, match, match_len,
+                                                      match_offset ? match_offset - 2 : 0);
+}
+
+const struct element *ieee80211_find_elem(uint8_t eid, const uint8_t *ies, int len)
+{
+    return ieee80211_find_elem_match(eid, ies, len, NULL, 0, 0);
+}
+
+const struct element *ieee80211_find_ext_elem(uint8_t ext_eid, const uint8_t *ies, int len)
+{
+    return ieee80211_find_elem_match(255, ies, len, &ext_eid, 1, 0);
+}
+
+const uint8_t *ieee80211_find_ie(uint8_t eid, const uint8_t *ies, int len)
+{
+    return (const uint8_t *)ieee80211_find_elem(eid, ies, len);
+}
+
+const uint8_t *ieee80211_find_ext_ie(uint8_t ext_eid, const uint8_t *ies, int len)
+{
+    return (const uint8_t *)ieee80211_find_ext_elem(ext_eid, ies, len);
+}
+
+void ieee80211_setup_pmf(void)
+{
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_SA_QUERY, IEEE80211_ACTION_SA_QUERY_REQ,
+                                   ieee80211_recv_sa_query_req);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_SA_QUERY, IEEE80211_ACTION_SA_QUERY_RESP,
+                                   ieee80211_recv_sa_query_resp);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_SA_QUERY, IEEE80211_ACTION_SA_QUERY_REQ,
+                                   ieee80211_send_sa_query_req);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_SA_QUERY, IEEE80211_ACTION_SA_QUERY_RESP,
+                                   ieee80211_send_sa_query_resp);
+}
+
+int wifi_create_softap(void)
+{
+    struct ieee80211vap *vap;
+    uint8_t phymode;
+    int band;
+
+    if (!g_ic.ic_vap[NET80211_IF_AP]) {
+        vap = g_osi_funcs_p->_wifi_zalloc(sizeof(*vap));
+        if (!vap)
+            return ESP_ERR_NO_MEM;
+
+        vap->iv_ifidx = NET80211_IF_AP;
+        g_ic.byte682 = g_wifi_nvs->ap_phymode;
+        g_ic.ic_vap[NET80211_IF_AP] = vap;
+        vap->iv_phymode = g_ic.byte682;
+        vap->iv_inactive_time = g_wifi_nvs->ap_inactive_time;
+        vap->iv_aid_node[0] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct ieee80211_node));
+        band = chm_get_current_band();
+        g_ic.byte674 = g_wifi_nvs->ap_bandwidth;
+        phymode = band == WIFI_BAND_2G ? g_ic.byte682 : g_ic.ap_phymode_5g;
+        if (vap->iv_aid_node[0]) {
+            memcpy(vap->iv_aid_node[0]->ni_macaddr, "\xff\xff\xff\xff\xff\xff", IEEE80211_ADDR_LEN);
+            vap->iv_aid_node[0]->ni_vap = vap;
+            ieee80211_phy_init(vap, band, phymode);
+            if (phymode == IEEE80211_PHYMODE_11BGN) {
+                ieee80211_ht_attach(vap);
+                ieee80211_he_deattach(vap);
+            } else if (phymode == IEEE80211_PHYMODE_11AX) {
+                ieee80211_ht_attach(vap);
+                ieee80211_he_attach(vap);
+            }
+
+            ic_register_rx_cb(ap_rx_cb, NET80211_IF_AP);
+            ieee80211_setup_pmf();
+        } else {
+            g_osi_funcs_p->_free(vap);
+            g_ic.ic_vap[NET80211_IF_AP] = NULL;
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    ic_set_interface(NET80211_IF_AP, g_ic.ic_vap[NET80211_IF_AP]);
+
+    return ESP_OK;
+}
+
+int wifi_create_sta(void)
+{
+    struct ieee80211vap *vap;
+    uint8_t phymode;
+    int band;
+
+    if (!g_ic.ic_vap[NET80211_IF_STA]) {
+        vap = g_osi_funcs_p->_wifi_zalloc(sizeof(*vap));
+        if (!vap)
+            return ESP_ERR_NO_MEM;
+
+        vap->iv_ifidx = NET80211_IF_STA;
+        vap->iv_state = IEEE80211_S_INIT;
+        g_ic.sta_phymode = g_wifi_nvs->sta_phymode;
+        g_ic.ic_vap[NET80211_IF_STA] = vap;
+        vap->iv_phymode = g_ic.sta_phymode;
+        vap->iv_inactive_time = g_wifi_nvs->sta_inactive_time;
+        vap->node232 = g_osi_funcs_p->_wifi_zalloc(sizeof(struct ieee80211_node));
+        band = chm_get_current_band();
+        g_ic.sta_bandwidth = g_wifi_nvs->sta_bandwidth;
+        phymode = band == WIFI_BAND_2G ? g_ic.sta_phymode : g_ic.sta_phymode_5g;
+        if (vap->node232) {
+            memcpy(vap->node232->ni_macaddr, "\xff\xff\xff\xff\xff\xff", IEEE80211_ADDR_LEN);
+            ieee80211_phy_init(vap, band, phymode);
+            vap->node232->ni_vap = vap;
+            if (phymode == IEEE80211_PHYMODE_11BGN) {
+                ieee80211_ht_attach(vap);
+            } else if (phymode == IEEE80211_PHYMODE_11AX) {
+                ieee80211_ht_attach(vap);
+                ieee80211_he_attach(vap);
+            }
+
+            ic_register_rx_cb(sta_rx_cb, NET80211_IF_STA);
+            ic_register_michael_mic_failure_cb(sta_michael_mic_failure);
+            ieee80211_setup_pmf();
+        } else {
+            g_osi_funcs_p->_free(vap);
+            g_ic.ic_vap[NET80211_IF_STA] = NULL;
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    ic_set_interface(NET80211_IF_STA, g_ic.ic_vap[NET80211_IF_STA]);
+
+    return ESP_OK;
+}
+
+bool ieee80211_is_robust_mgmt_frm(int subtype, int category)
+{
+    if (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH)
+        return true;
+
+    if (subtype != IEEE80211_FC0_SUBTYPE_ACTION)
+        return false;
+
+    switch (category) {
+    case IEEE80211_ACTION_CAT_PUBLIC:
+    case IEEE80211_ACTION_CAT_HT:
+    case IEEE80211_ACTION_CAT_UNPROT_WNM:
+    case IEEE80211_ACTION_CAT_SELF_PROT:
+    case IEEE80211_ACTION_CAT_UNPROT_DMG:
+    case IEEE80211_ACTION_CAT_VHT:
+    case IEEE80211_ACTION_CAT_UNPROT_S1G:
+    case IEEE80211_ACTION_CAT_VENDOR:
+        return false;
+    default:
+        return true;
+    }
+}
