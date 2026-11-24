@@ -23,6 +23,63 @@ int test_rx_parse_mumimo(const struct wdev_rx_ctrl *rx_ctrl);
 int test_rx_parse_nonmumimo(const struct wdev_rx_ctrl *rx_ctrl);
 void esp_test_disable_rx_mu_statistics(void);
 
+uint8_t mumimo_spatial_cfg_get_nsts(uint8_t user_num, uint8_t spatial_config, uint8_t user_idx)
+{
+    switch (user_num) {
+    case 2:
+        if (spatial_config <= 9) {
+            return mu_mimo_special_cfg_user_num_2[spatial_config][user_idx];
+        } else {
+            WIFI_LOGW(4, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "error spatial_config:%d, max:9", spatial_config);
+            return 0;
+        }
+    case 3:
+        if (spatial_config <= 12) {
+            return mu_mimo_special_cfg_user_num_3[spatial_config][user_idx];
+        } else {
+            WIFI_LOGW(5, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "error spatial_config:%d, max:12", spatial_config);
+            return 0;
+        }
+    case 4:
+        if (spatial_config <= 10) {
+            return mu_mimo_special_cfg_user_num_4[spatial_config][user_idx];
+        } else {
+            WIFI_LOGW(6, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "error spatial_config:%d, max:10", spatial_config);
+            return 0;
+        }
+    case 5:
+        if (spatial_config <= 6) {
+            return mu_mimo_special_cfg_user_num_5[spatial_config][user_idx];
+        } else {
+            WIFI_LOGW(7, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "error spatial_config:%d, max:6", spatial_config);
+            return 0;
+        }
+    case 6:
+        if (spatial_config <= 3) {
+            return mu_mimo_special_cfg_user_num_6[spatial_config][user_idx];
+        } else {
+            WIFI_LOGW(8, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "error spatial_config:%d, max:3", spatial_config);
+            return 0;
+        }
+    case 7:
+        if (spatial_config <= 1) {
+            return mu_mimo_special_cfg_user_num_7[spatial_config][user_idx];
+        } else {
+            WIFI_LOGW(9, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "error spatial_config:%d, max:1", spatial_config);
+            return 0;
+        }
+    case 8:
+        if (spatial_config == 0) {
+            return mu_mimo_special_cfg_user_num_8[0][user_idx];
+        } else {
+            WIFI_LOGW(10, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "error spatial_config:%d, max:0", spatial_config);
+            return 0;
+        }
+    default:
+        return 0;
+    }
+}
+
 uint8_t mumimo_spatial_cfg_get_nsts_tot(uint8_t user_num, uint8_t spatial_config)
 {
     uint8_t i;
