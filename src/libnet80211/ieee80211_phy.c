@@ -49,6 +49,24 @@ int ieee80211_phy_deinit(void)
     return 0;
 }
 
+int ieee80211_phy_type_get(struct ieee80211_node *ni)
+{
+    switch (ni->ni_phymode) {
+    case IEEE80211_PHYMODE_LR:
+        return 6;
+    case IEEE80211_PHYMODE_11B:
+        return 0;
+    case IEEE80211_PHYMODE_11BGN:
+    case IEEE80211_PHYMODE_11AX:
+        if ((ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE && ni->ni_chan >= 1 && ni->ni_chan <= 9) ||
+            (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW && ni->ni_chan >= 5 && ni->ni_chan <= 13))
+            return ((ni->ni_flags >> 15) & 1) + 4;
+        return ((ni->ni_flags >> 15) & 1) + 2;
+    default:
+        return 1;
+    }
+}
+
 void ieee80211_phy_mode_show(struct ieee80211_node *ni, char *buf)
 {
     switch (ni->ni_phymode) {
