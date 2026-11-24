@@ -13,25 +13,8 @@
 #define pdTRUE 1
 #define COEX_ADAPTER_FUNCS_TIME_BLOCKING 0xffffffff
 
-#define COEX_EVENT_NUM 48
 #define COEX_PTI_MAX 15
 #define COEX_TIMER_NONE 0xff
-
-/* The coexistence state of the core: the lock, whether the scheduler runs,
- * and the callback that coex_core_enable() calls when it starts. */
-struct coex_env {
-    void *semphr;
-    uint32_t status;
-    uint8_t byte8;
-    uint8_t byte9;
-    int (*start_cb)(void);
-};
-
-/* Default durations in microseconds of the events that coex_core_event_duration_get()
- * reports: events 4, 7, 9, 45 and 46. */
-struct coex_param {
-    uint32_t event_duration[5];
-};
 
 struct coex_param g_coex_param = {
     .event_duration = { 25000, 20000, 5000, 25000, 50000 },
