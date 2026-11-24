@@ -14,12 +14,19 @@
 #include "wifi_log.h"
 #include "wifi_osi.h"
 
+void pm_wake_done(void);
+
 #define WIFI_BW_HT20 1
 #define WIFI_BW_HT40 2
 
 #define IEEE80211_FC0_TYPE_MASK 0x0c
 #define IEEE80211_FC0_SUBTYPE_MASK 0xf0
 #define IEEE80211_FC0_SUBTYPE_ACTION 0xd0
+#define IEEE80211_ACTION_CAT_PUBLIC 4
+#define IEEE80211_ACTION_PUBLIC_FTM_REQUEST 32
+#define IEEE80211_ACTION_PUBLIC_FTM_RESPONSE 33
+
+#define FTM_REQUEST_STOP 2
 
 #define FTM_RESP_SESSION_MAX 3
 
@@ -44,10 +51,16 @@ struct ftm_initiator {
     uint8_t pad20[12];
     uint32_t word32;
     uint8_t byte36;
-    uint8_t pad37[15];
+    uint8_t pad37;
+    uint8_t first_dialog_token;
+    uint8_t pad39[9];
+    uint32_t report_capacity;
     uint32_t rtt_raw;
-    uint8_t pad56[20];
+    uint8_t pad56[18];
+    uint16_t phy_comp;
     uint8_t report_num_entries;
+    uint8_t pad77[3];
+    wifi_ftm_report_entry_t *report_data;
 };
 
 /* A session of the FTM responder, kept by the peer address. */
@@ -55,7 +68,13 @@ struct ftm_resp_session {
     uint8_t peer[6];
     uint8_t pad6[2];
     uint32_t cookie;
-    uint8_t pad12[33];
+    struct ieee80211_node *ni;
+    uint32_t measurement_interval;
+    int measurements_remaining;
+    int bursts_remaining;
+    uint8_t pad28[4];
+    int measurements_per_burst;
+    uint8_t pad36[9];
     uint8_t burst_slot;
     uint8_t pad46[21];
     uint8_t byte67;
@@ -68,6 +87,16 @@ struct ftm_resp_ctx {
     struct ftm_resp_session *sess[FTM_RESP_SESSION_MAX];
 };
 
+struct ftm_resp_action_arg {
+    struct ftm_resp_session *session;
+    uint8_t peer[6];
+    uint8_t include_params;
+    uint8_t include_tsf;
+    uint8_t status;
+    uint8_t retry_after;
+    uint8_t pad14[2];
+};
+
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
@@ -78,6 +107,8 @@ int ftm_initiator_negotiate_session(struct ftm_initiator *ini);
 int ftm_initiator_start_session(struct ftm_initiator *ini);
 void ftm_initiator_session_abort(int status);
 void ftm_initiator_session_end(struct ftm_initiator *ini);
+void ftm_initiator_post_event(wifi_ftm_status_t status);
+wifi_ftm_status_t ftm_parse_data(void);
 
 static ETSTimer ftm_req_expiry_timer;
 struct ftm_resp_ctx ftm_resp_ctx;
@@ -109,6 +140,37 @@ int ftm_request_timeout(void *arg)
 int ftm_send_request(void *arg)
 {
     return ieee80211_timer_process(7, 19, arg);
+}
+
+void ftm_record_t2t3_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t2, uint64_t t3, int8_t rssi,
+                       uint32_t arg7)
+{
+    struct ftm_initiator *ini = s_ftm_initiator;
+    uint8_t index;
+
+    if (!ini || !dialog_token || !ini->report_data || (!ini->byte0 && ini->state != FTM_INITIATOR_MEASURE))
+        return;
+
+    if (!ini->first_dialog_token) {
+        ini->first_dialog_token = dialog_token;
+        index = 0;
+    } else {
+        index = dialog_token - ini->first_dialog_token;
+    }
+
+    if (index >= ini->report_capacity) {
+        WIFI_LOGW(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                  "FTM measurement index %d exceeds total count %d", index, ini->report_capacity);
+        return;
+    }
+
+    t3 += ini->phy_comp;
+    wifi_ftm_report_entry_t *entry = &ini->report_data[index];
+
+    entry->t2 = t2 * 1562 + (t2 >> 1);
+    entry->t3 = t3 * 1562 + (t3 >> 1);
+    if (rssi != 127)
+        entry->rssi = rssi;
 }
 
 bool ftm_is_supported(void)
@@ -156,6 +218,27 @@ struct ftm_resp_session *ftm_get_resp_session_by_cookie(uint32_t cookie)
     return NULL;
 }
 
+void ftm_free_resp_session(struct ftm_resp_session *sess)
+{
+    int i;
+
+    g_osi_funcs_p->_timer_disarm(&sess->timer76);
+    g_osi_funcs_p->_timer_done(&sess->timer76);
+    g_osi_funcs_p->_timer_disarm(&sess->timer96);
+    g_osi_funcs_p->_timer_done(&sess->timer96);
+    sess->cookie = 0;
+
+    for (i = 0; i < FTM_RESP_SESSION_MAX; i++) {
+        if (ftm_resp_ctx.sess[i] == sess)
+            break;
+    }
+    if (i == FTM_RESP_SESSION_MAX)
+        return;
+
+    ftm_resp_ctx.sess[i] = NULL;
+    g_osi_funcs_p->_free(sess);
+}
+
 void ftm_responder_cleanup(void)
 {
     for (int i = 0; i < FTM_RESP_SESSION_MAX; i++) {
@@ -197,6 +280,30 @@ void ieee80211_ftm_sess_timeout_process(void *arg)
         ftm_free_resp_session(sess);
 }
 
+void ieee80211_tx_ftm_msmt_process(void *arg)
+{
+    struct ftm_resp_session *sess = ftm_get_resp_session_by_cookie((uint32_t)arg);
+    struct ftm_resp_action_arg action;
+
+    memset(action.peer, 0, sizeof(action) - offsetof(struct ftm_resp_action_arg, peer));
+
+    if (sess && sess->ni) {
+        if (sess->measurements_remaining == sess->measurements_per_burst)
+            action.include_tsf = 1;
+        action.session = sess;
+        ieee80211_send_action(sess->ni, IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_RESPONSE, &action);
+        sess->measurements_remaining--;
+        if (sess->measurements_remaining > 0) {
+            g_osi_funcs_p->_timer_disarm(&sess->timer76);
+            g_osi_funcs_p->_timer_done(&sess->timer76);
+            g_osi_funcs_p->_timer_setfn(&sess->timer76, (void (*)(void *))ftm_send_msmt_pkt, arg);
+            g_osi_funcs_p->_timer_arm_us(&sess->timer76, sess->measurement_interval, false);
+        } else if (sess->bursts_remaining) {
+            sess->bursts_remaining--;
+        }
+    }
+}
+
 esp_err_t ftm_responder_set_offset(int offset_cm)
 {
     g_t1_offset_psec = offset_cm * 1000 / 15;
@@ -212,6 +319,34 @@ bool ftm_is_initiator_supported(void)
 int ftm_get_estimated_dist(int rtt)
 {
     return rtt * 15;
+}
+
+void ftm_initiator_session_end(struct ftm_initiator *ini)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    wifi_roc_req_t req;
+
+    if (!s_ftm_initiator)
+        return;
+
+    if (s_ftm_initiator->byte1) {
+        memset(&req, 0, sizeof(req));
+        offchan_roc_req(&req, 2);
+    } else {
+        pm_wake_done();
+        if (vap && vap->iv_bss) {
+            cnx_sta_pm(1, vap->iv_bss);
+            ic_rx_enable_bssid_check(0);
+        }
+    }
+
+    g_osi_funcs_p->_timer_disarm(&ftmr_timer);
+    g_osi_funcs_p->_timer_done(&ftmr_timer);
+    g_osi_funcs_p->_timer_disarm(&ftm_req_expiry_timer);
+    g_osi_funcs_p->_timer_done(&ftm_req_expiry_timer);
+    ftm_initiator_post_event(ftm_parse_data());
+    g_osi_funcs_p->_free(s_ftm_initiator);
+    s_ftm_initiator = NULL;
 }
 
 void ieee80211_ftm_request_txcb(struct esf_buf *eb)
@@ -265,6 +400,38 @@ void ieee80211_ftm_req_timeout_process(void *arg)
     }
 }
 
+int ftm_initiator_end_session_local(void)
+{
+    if (!s_ftm_initiator || !s_ftm_initiator->state)
+        return 0;
+
+    if (s_ftm_initiator->state == FTM_INITIATOR_MEASURE)
+        ieee80211_send_action(s_ftm_initiator->ni, IEEE80211_ACTION_CAT_PUBLIC,
+                              IEEE80211_ACTION_PUBLIC_FTM_REQUEST, (void *)FTM_REQUEST_STOP);
+    else
+        ftm_initiator_session_abort(FTM_STATUS_USER_TERM);
+
+    return 0;
+}
+
+void ftm_initiator_cleanup(void)
+{
+    if (s_ftm_initiator) {
+        g_osi_funcs_p->_timer_disarm(&ftmr_timer);
+        g_osi_funcs_p->_timer_done(&ftmr_timer);
+        g_osi_funcs_p->_timer_disarm(&ftm_req_expiry_timer);
+        g_osi_funcs_p->_timer_done(&ftm_req_expiry_timer);
+        ftm_initiator_post_event(FTM_STATUS_USER_TERM);
+        g_osi_funcs_p->_free(s_ftm_initiator);
+        s_ftm_initiator = NULL;
+    }
+
+    if (g_ftm_report_data) {
+        g_osi_funcs_p->_free(g_ftm_report_data);
+        g_ftm_report_data = NULL;
+    }
+}
+
 esp_err_t ftm_initiator_get_report_local(wifi_ftm_report_entry_t *report, uint8_t num_entries)
 {
     if (report) {
@@ -279,6 +446,45 @@ esp_err_t ftm_initiator_get_report_local(wifi_ftm_report_entry_t *report, uint8_
     } else if (g_ftm_report_data) {
         g_osi_funcs_p->_free(g_ftm_report_data);
         g_ftm_report_data = NULL;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t ftm_validate_initiator_config(const wifi_ftm_initiator_cfg_t *config)
+{
+    uint8_t zero_mac[6] = {0};
+
+    if (config->frm_count) {
+        switch (config->frm_count) {
+        case 8:
+        case 16:
+        case 24:
+        case 32:
+        case 64:
+            break;
+        default:
+            WIFI_LOGE(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "Invalid value(%d) for Frm Count, Valid options - 0/8/16/24/32/64", config->frm_count);
+            return ESP_ERR_INVALID_ARG;
+        }
+    }
+
+    if (config->burst_period == 1 || config->burst_period > 255) {
+        WIFI_LOGE(23, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                  "Invalid Burst Period - %d! Valid range is 2-255 (0 - NP)", config->burst_period);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!ieee80211_sta_is_connected() && !memcmp(config->resp_mac, zero_mac, sizeof(zero_mac))) {
+        WIFI_LOGE(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                  "Responder MAC address cannot be NULL in connectionless mode!");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    if (!ieee80211_regdomain_chan_in_range(config->channel)) {
+        WIFI_LOGE(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "channel=%d is invalid\n", config->channel);
+        return ESP_ERR_INVALID_ARG;
     }
 
     return ESP_OK;
