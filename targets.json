@@ -7,6 +7,38 @@
       "checksum_source": "https://raw.githubusercontent.com/espressif/esp-idf/v5.0/tools/tools.json",
       "directory": "toolchain/esp-2022r1",
       "prefix": "riscv32-esp-elf/bin/riscv32-esp-elf-"
+    },
+    "esp-gcc8.2-reconstructed": {
+      "version": "GCC: (PHY recovery candidate b7c6240) 8.2.0",
+      "url": "https://codeload.github.com/espressif/gcc/tar.gz/b7c6240f76bcc1ec56ecab3d2a085f49acbbbe01",
+      "sha256": "15787d73283cfa96695c483ab070ba458a5dc87a668a7c429bdd572a614bcbbf",
+      "source": "gcc-b7c6240f76bcc1ec56ecab3d2a085f49acbbbe01",
+      "directory": "toolchain/esp-gcc8.2-reconstructed",
+      "prefix": "bin/riscv32-esp-elf-",
+      "binutils": "esp-2022r1",
+      "configure": [
+        "--target=riscv32-esp-elf",
+        "--enable-languages=c",
+        "--disable-bootstrap",
+        "--disable-multilib",
+        "--disable-shared",
+        "--disable-threads",
+        "--disable-libssp",
+        "--disable-libquadmath",
+        "--disable-libgomp",
+        "--disable-libatomic",
+        "--disable-libsanitizer",
+        "--disable-nls",
+        "--disable-werror",
+        "--without-headers",
+        "--without-isl",
+        "--with-newlib",
+        "--with-arch=rv32imc",
+        "--with-abi=ilp32",
+        "--with-pkgversion=PHY recovery candidate b7c6240",
+        "CFLAGS=-O2 -std=gnu11",
+        "CXXFLAGS=-O2 -std=gnu++11"
+      ]
     }
   },
   "esp-idf": {
@@ -96,7 +128,20 @@
     "libphy": {
       "url": "https://raw.githubusercontent.com/espressif/esp-phy-lib/5695f4f38108658bc4a33e4712c1ebcb34911434/esp32c6/libphy.a",
       "sha256": "5ebda577864f5e90a34d90317360a5957d6c5ba133446461d697d65297caf04e",
-      "toolchain": null
+      "toolchain": "esp-gcc8.2-reconstructed",
+      "cflags": [
+        "-Os",
+        "-march=rv32imc",
+        "-mabi=ilp32",
+        "-msmall-data-limit=0",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-DESP_PLATFORM",
+        "-Iinclude",
+        "-Iconfig",
+        "-isystem",
+        "toolchain/esp-2022r1/riscv32-esp-elf/riscv32-esp-elf/include"
+      ]
     }
   },
   "postprocess": [

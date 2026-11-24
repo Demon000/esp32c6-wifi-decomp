@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fetch the toolchain, the ESP-IDF headers and the vendor archives, then extract the vendor objects."""
+import argparse
 import hashlib
 import json
 import pathlib
@@ -34,10 +35,46 @@ def download(url, path, expected):
     partial.rename(path)
 
 
-def setup_toolchain(name, spec):
+def build_gcc(name, spec, jobs):
+    scratch = ROOT / 'build' / 'toolchains' / name
+    scratch.mkdir(parents=True, exist_ok=True)
+    archive = scratch / 'source.tar.gz'
+    download(spec['url'], archive, spec['sha256'])
+    source = scratch / spec['source']
+    if not source.exists():
+        with tarfile.open(archive) as tar:
+            tar.extractall(scratch, filter='data')
+    build = scratch / 'build'
+    build.mkdir(exist_ok=True)
+    binutils = TARGETS['toolchains'][spec['binutils']]
+    prefix = ROOT / binutils['directory'] / binutils['prefix']
+    configure = [str(source / 'configure'), *spec['configure'],
+                 f'--prefix={ROOT / spec["directory"]}',
+                 f'--with-as={prefix}as', f'--with-ld={prefix}ld']
+    commands = []
+    if not (build / 'Makefile').exists():
+        commands.append(('configure', configure))
+    commands.extend([('build', ['make', f'-j{jobs}', 'all-gcc']),
+                     ('install', ['make', 'install-gcc'])])
+    for step, command in commands:
+        log = scratch / f'{step}.log'
+        with log.open('w') as handle:
+            run = subprocess.run(command, cwd=build, stdout=handle, stderr=subprocess.STDOUT)
+        if run.returncode:
+            raise SystemExit(f'{name}: {step} failed, see {log}')
+
+
+def setup_toolchain(name, spec, jobs):
+    if 'binutils' in spec:
+        dependency = spec['binutils']
+        setup_toolchain(dependency, TARGETS['toolchains'][dependency], jobs)
     directory = ROOT / spec['directory']
     compiler = directory / (spec['prefix'] + 'gcc')
     if compiler.exists():
+        return
+    if 'source' in spec:
+        build_gcc(name, spec, jobs)
+        print(f'toolchain {name}: {compiler}')
         return
     with tempfile.TemporaryDirectory(dir=ROOT) as scratch:
         archive = pathlib.Path(scratch) / 'toolchain.tar.xz'
@@ -86,8 +123,15 @@ def extract(name):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--toolchain', choices=TARGETS['toolchains'])
+    parser.add_argument('--jobs', type=int, default=8)
+    args = parser.parse_args()
+    if args.toolchain:
+        setup_toolchain(args.toolchain, TARGETS['toolchains'][args.toolchain], args.jobs)
+        return
     for name, spec in TARGETS['toolchains'].items():
-        setup_toolchain(name, spec)
+        setup_toolchain(name, spec, args.jobs)
     setup_idf(TARGETS['esp-idf'])
     for name, spec in TARGETS['libraries'].items():
         download(spec['url'], ROOT / 'vendor' / f'{name}.a', spec['sha256'])
