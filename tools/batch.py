@@ -131,11 +131,17 @@ def inventory(args):
             for name, row in rows.items():
                 key = f'{obj}/{name}'
                 known = state.get(key, {})
+                attempts = known.get('attempts')
+                additional = known.get('additional_trials')
                 row['matched'] = name in checked.get('matching', [])
                 row['status'] = ('matched' if row['matched'] else 'parked' if known.get('blocker') else
-                                 'exhausted' if known.get('attempts', 0) >= 3 else
-                                 'ready' if 'attempts' in known else 'untriaged')
-                row['attempts'] = known.get('attempts')
+                                 'exhausted' if (attempts is not None and attempts >= 3 or
+                                                 attempts is None and additional and
+                                                 additional['attempts'] >= additional['limit']) else
+                                 'ready' if attempts is not None or additional else 'untriaged')
+                row['attempts'] = attempts
+                if additional:
+                    row['additional_trials'] = additional
                 row['blocker'] = known.get('blocker')
                 row['evidence'] = known.get('evidence')
                 row['data'] = [{'symbol': target, 'addend': addend}
@@ -212,11 +218,30 @@ def inventory(args):
 def record(args):
     if len(args.function.split('/')) != 3:
         raise SystemExit('Use a library/object/function key')
+    if not args.evidence.strip():
+        raise SystemExit('Record authorization or source evidence')
     with locked_state(args.state) as state:
         row = state['functions'].setdefault(args.function, {})
-        if args.attempts < row.get('attempts', 0):
-            raise SystemExit('Attempt counts cannot decrease')
-        row.update(attempts=args.attempts, blocker=args.blocker, evidence=args.evidence)
+        if args.additional_trials is not None:
+            if args.blocker is not None:
+                raise SystemExit('Record blockers separately from additional trial authorization')
+            if row.get('attempts') is not None:
+                raise SystemExit('Additional trials require an unknown previous attempt count')
+            additional = row.get('additional_trials')
+            if additional:
+                if additional['limit'] != args.additional_trials or additional['evidence'] != args.evidence:
+                    raise SystemExit('Additional trial authorization already exists; its budget cannot be replaced')
+            else:
+                row['additional_trials'] = {'attempts': 0, 'limit': args.additional_trials,
+                                            'evidence': args.evidence, 'history_start': len(row.get('history', []))}
+        else:
+            if args.attempts is not None:
+                if row.get('additional_trials'):
+                    raise SystemExit('Reconcile the additional trial history before recording a previous total')
+                if args.attempts < (row.get('attempts') or 0):
+                    raise SystemExit('Attempt counts cannot decrease')
+                row['attempts'] = args.attempts
+            row.update(blocker=args.blocker, evidence=args.evidence)
         save(args.state, state)
 
 
@@ -321,20 +346,30 @@ def check(args):
                 row = state['functions'].get(key, {})
                 if row.get('blocker'):
                     raise SystemExit(f'{key}: parked; record new evidence before retrying')
-                if 'attempts' not in row:
-                    raise SystemExit(f'{key}: record its previous attempt count first')
+                attempts = row.get('attempts')
+                additional = row.get('additional_trials')
+                if attempts is None and not additional:
+                    raise SystemExit(f'{key}: record its previous attempt count or authorize additional trials first')
                 replay = any(item['sha256'] == fingerprint for item in row.get('history', []))
-                if not replay and row['attempts'] >= 3:
-                    raise SystemExit(f'{key}: three-candidate limit reached')
+                if not replay:
+                    if attempts is not None and attempts >= 3:
+                        raise SystemExit(f'{key}: three-candidate limit reached')
+                    if attempts is None and additional['attempts'] >= additional['limit']:
+                        raise SystemExit(f'{key}: additional trial limit reached')
             candidate = run / f'{number:03d}' / library / f'{name}.c'
             candidate.parent.mkdir(parents=True)
             shutil.copy2(source, candidate)
+            charged = []
             for key in keys:
                 row = state['functions'][key]
                 if not any(item['sha256'] == fingerprint for item in row.get('history', [])):
-                    row['attempts'] += 1
+                    if row.get('attempts') is None:
+                        row['additional_trials']['attempts'] += 1
+                    else:
+                        row['attempts'] += 1
                     row.setdefault('history', []).append({'sha256': fingerprint, 'run': str(candidate),
                                                           'status': 'started'})
+                    charged.append(key)
             save(args.state, state)
             output = candidate.with_suffix('.o')
             record = {'object': obj, 'source_sha256': source_digest,
@@ -357,7 +392,7 @@ def check(args):
                               missing=missing, data_differences=data, whole_differences=whole,
                               acceptable=not any((differences, lost, undeclared, missing, data, whole)))
             results.append(record)
-            for key in keys:
+            for key in charged:
                 history = next(item for item in state['functions'][key]['history']
                                if item['sha256'] == fingerprint)
                 history['status'] = 'matching' if record['acceptable'] else 'differing'
@@ -375,10 +410,17 @@ def main():
     plan.add_argument('--baseline', type=pathlib.Path)
     plan.add_argument('--state', required=True, type=pathlib.Path)
     plan.add_argument('--output', type=pathlib.Path, default=ROOT / 'build' / 'batch' / 'inventory.json')
-    triage = commands.add_parser('record')
+    triage = commands.add_parser('record', description='Record history or evidence. With no count option, update '
+                                'only blocker and evidence. Additional trial authorization preserves existing blockers.')
     triage.add_argument('function')
     triage.add_argument('--state', required=True, type=pathlib.Path)
-    triage.add_argument('--attempts', required=True, type=int, choices=range(4))
+    counts = triage.add_mutually_exclusive_group()
+    counts.add_argument('--attempts', type=int, choices=range(4),
+                        help='known previous total; the default cap remains three candidates')
+    counts.add_argument('--additional-trials', type=int, choices=range(1, 16),
+                        help='explicit authorization for up to 15 additional candidates only when the previous '
+                             'total is unknown; evidence must identify approval; this preserves history, leaves '
+                             'the previous total unknown, and cannot reset or replace an existing budget')
     triage.add_argument('--blocker')
     triage.add_argument('--evidence', required=True)
     trial = commands.add_parser('check')
