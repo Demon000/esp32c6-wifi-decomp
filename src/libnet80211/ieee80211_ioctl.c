@@ -212,8 +212,12 @@ void clear_bss_queue(void);
 void *ieee80211_regdomain_get_country(void);
 int ieee80211_btwt_setup(struct ieee80211_node *ni, void *config);
 static int _do_wifi_disconnect(void);
-int wifi_hw_start(uint8_t mode);
+void wifi_hw_start(uint8_t mode);
 int wifi_hw_stop(uint8_t mode);
+void wifi_reset_mac(void);
+void chm_init(struct ieee80211com *ic);
+void pm_noise_check_enable(void);
+void pm_disconnected_start(void);
 int esp_wifi_get_mode(wifi_mode_t *mode);
 void wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss);
 void wifi_nvs_reset_current_ap_info(void);
@@ -828,6 +832,49 @@ void chip_disable(void)
     ic_disable_rx();
     IOCTL_LOGD(58, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 0);
     wifi_set_rx_policy(0);
+}
+
+void wifi_hw_start(uint8_t user)
+{
+    uint32_t active = g_ic.byte589;
+    uint32_t phy;
+
+    if ((active >> user) & 1)
+        IOCTL_ASSERT(63, 2688);
+    phy = g_ic.rf_phy_mask;
+    if ((phy >> user) & 1)
+        IOCTL_ASSERT(64, 2689);
+
+    if (!g_ic.byte589) {
+        ieee80211_set_hmac_stop(false);
+        g_osi_funcs_p->_wifi_pm_sleep_lock_acquire();
+        g_osi_funcs_p->_wifi_clock_enable();
+        if (g_mac_sleep_en)
+            g_osi_funcs_p->_wifi_rtc_disable_iso();
+        g_osi_funcs_p->_phy_enable();
+        g_osi_funcs_p->_coex_enable();
+        wifi_reset_mac();
+        ic_mac_init();
+        chm_init(&g_ic);
+        ic_set_interrupt_handler();
+        chip_enable();
+        pm_noise_check_enable();
+        g_osi_funcs_p->_wifi_bb_sleep_retention_attach();
+        g_osi_funcs_p->_wifi_mac_sleep_retention_attach();
+    } else if (!g_ic.rf_phy_mask) {
+        g_osi_funcs_p->_wifi_pm_sleep_lock_acquire();
+        g_osi_funcs_p->_wifi_clock_enable();
+        if (g_mac_sleep_en)
+            pm_mac_wakeup();
+        if (g_osi_funcs_p->_env_is_chip())
+            g_osi_funcs_p->_phy_enable();
+        ic_mac_init();
+    }
+
+    g_ic.byte589 |= 1 << user;
+    g_ic.rf_phy_mask |= 1 << user;
+    if (user == 0)
+        pm_disconnected_start();
 }
 
 int wifi_txq_empty(void)
