@@ -37,13 +37,56 @@
 #define WIFI_TXQ_CONF_REG(q) WIFI_MAC_REG(0x600a4d68 - (q) * 16)
 #define WIFI_TXQ_CONF_AIFS_M 0x0f000000
 #define WIFI_TXQ_CONF_AIFS_S 24
-#define WIFI_TXQ_CONF_HE_M 0x00c00000
-#define WIFI_TXQ_CONF_HE_S 22
+#define WIFI_TXQ_CONF_IFIDX_M 0x00c00000
+#define WIFI_TXQ_CONF_IFIDX_S 22
 #define WIFI_TXQ_CONF_BACKOFF_M 0x003ff000
 #define WIFI_TXQ_CONF_BACKOFF_S 12
 
 #define WIFI_TXQ_PLCP0_REG(q) WIFI_MAC_REG(0x600a4d6c - (q) * 16)
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
+
+/* Per transmit queue registers, 116 bytes apart, queue 0 highest. */
+#define WIFI_TXQ_SLOT_REG(base, q) WIFI_MAC_REG((base) + (q) * -116)
+#define WIFI_TXQ_PLCP2_REG(q) WIFI_TXQ_SLOT_REG(0x600a54bc, q)
+#define WIFI_TXQ_PLCP2_ANT_M 0x00000007
+#define WIFI_TXQ_PLCP2_BIT3_M 0x00000008
+#define WIFI_TXQ_PLCP2_BIT4_M 0x00000010
+#define WIFI_TXQ_PLCP2_BIT5_M 0x00000020
+#define WIFI_TXQ_BA_BITMAP0_REG(q) WIFI_TXQ_SLOT_REG(0x600a54d4, q)
+#define WIFI_TXQ_BA_BITMAP1_REG(q) WIFI_TXQ_SLOT_REG(0x600a54d8, q)
+#define WIFI_TXQ_BA_INFO_REG(q) WIFI_TXQ_SLOT_REG(0x600a54dc, q)
+#define WIFI_TXQ_BA_INFO_TID_M 0x000f0000
+#define WIFI_TXQ_BA_INFO_TID_S 16
+#define WIFI_TXQ_BA_INFO_SSN_M 0x0000fff0
+#define WIFI_TXQ_BA_INFO_SSN_S 4
+#define WIFI_TXQ_PMD_REG(q) WIFI_TXQ_SLOT_REG(0x600a54e8, q)
+#define WIFI_TXQ_PMD_CBW_M 0x06000000
+#define WIFI_TXQ_PMD_CBW_S 25
+#define WIFI_TXQ_SLOTS 8
+
+/* Hardware TXOP entries: 60 bytes per TXOP queue, 4 bytes per entry, entry 1
+ * at the base and later entries below it. */
+#define WIFI_TXOP_ENTRY_REG(txop, index) WIFI_MAC_REG(0x600a5534 + (txop) * 60 - ((index) - 1) * 4)
+#define WIFI_TXOP_ENTRY_DESC_M 0x000fffff
+#define WIFI_TXOP_ENTRY_FC_S 20
+
+/* Transmit queue state, cleared by writing ones. */
+#define WIFI_TXQ_ERROR_REG WIFI_MAC_REG(0x600a4cb0)
+#define WIFI_TXQ_COMPLETE_REG WIFI_MAC_REG(0x600a4cb8)
+#define WIFI_TXQ_ERROR_CLR_REG WIFI_MAC_REG(0x600a4cac)
+#define WIFI_TXQ_COMPLETE_CLR_REG WIFI_MAC_REG(0x600a4cb4)
+#define WIFI_TXQ_ERROR_HIGH_S 16
+
+/* Minimum transmit power, a 6-bit field the hardware treats as negative. */
+#define WIFI_TX_MIN_PWR_REG WIFI_MAC_REG(0x600a4400)
+#define WIFI_TX_MIN_PWR_M 0x000003f0
+#define WIFI_TX_MIN_PWR_S 4
+#define WIFI_TX_MIN_PWR_SIGN 0xc0
+
+/* Antenna configuration outside the per-queue blocks. */
+#define WIFI_ANT_CONF_REG WIFI_MAC_REG(0x600a42cc)
+#define WIFI_ANT_CONF_ANT_M 0x00000007
+#define WIFI_ANT_CONF_BIT5_M 0x00000020
 
 /* The vendor shifts the value before masking it, and the order of those two
  * steps decides the instruction sequence. */
