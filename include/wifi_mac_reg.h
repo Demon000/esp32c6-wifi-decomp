@@ -53,6 +53,19 @@
 #define WIFI_TXQ_CONF0_BITS20_S 20
 #define WIFI_TXQ_CONF0_PROTECTION_M 0x80000000
 
+union wifi_txq_conf0 {
+    struct {
+        uint32_t bits0 : 10;
+        uint32_t bits10 : 10;
+        uint32_t bits20 : 10;
+        uint32_t : 1;
+        uint32_t protection : 1;
+    };
+    uint32_t val;
+};
+
+#define WIFI_TXQ_CONF0(q) (*(volatile union wifi_txq_conf0 *)(0x600a4d60 - (q) * 16))
+
 /* A-MPDU length entries of one queue. hal_mac_tx_clr_mplen() checks the
  * start index against hal_he_get_mplen_addr_start() and clears bit 3. */
 #define WIFI_TXQ_MPLEN_REG(q) WIFI_MAC_REG(0x600a4d64 - (q) * 16)
@@ -157,6 +170,47 @@ union wifi_txq_htsig {
 #define WIFI_TXQ_TX_PWR_PWR1_S 8
 #define WIFI_TXQ_TX_PWR_RTS_PWR0_S 16
 #define WIFI_TXQ_TX_PWR_RTS_PWR1_S 24
+/* HE-SIG-A1 of IEEE 802.11ax for an HE SU PPDU, with bits 26 to 31 set. */
+#define WIFI_TXQ_HESIG_A1_REG(q) WIFI_TXQ_SLOT_REG(0x600a54a0, q)
+
+union wifi_txq_hesig_a1 {
+    struct {
+        uint32_t format : 1;
+        uint32_t beam_change : 1;
+        uint32_t ul_dl : 1;
+        uint32_t mcs : 4;
+        uint32_t dcm : 1;
+        uint32_t bss_color : 6;
+        uint32_t reserved : 1;
+        uint32_t spatial_reuse : 4;
+        uint32_t bandwidth : 2;
+        uint32_t gi_ltf : 2;
+        uint32_t nsts : 3;
+        uint32_t bits26 : 6;
+    };
+    uint32_t val;
+};
+
+/* HE-SIG-A2 for an HE SU PPDU. The register takes its bits 6 to 15 at bit 0. */
+struct wifi_hesig_a2 {
+    uint8_t txop : 7;
+    uint8_t coding : 1;
+    uint8_t ldpc_extra : 1;
+    uint8_t stbc : 1;
+    uint8_t beamformed : 1;
+    uint8_t pre_fec_padding : 2;
+    uint8_t pe_disambiguity : 1;
+    uint8_t reserved : 1;
+    uint8_t doppler : 1;
+};
+
+#define WIFI_TXQ_HESIG_A2_REG(q) WIFI_TXQ_SLOT_REG(0x600a54a4, q)
+#define WIFI_TXQ_HESIG_A2_SIG_SHIFT 6
+#define WIFI_TXQ_HESIG_A2_SIG_M 0x000003ff
+#define WIFI_TXQ_HESIG_A2_BIT10_S 10
+#define WIFI_TXQ_HESIG_A2_LEN_S 11
+#define WIFI_TXQ_HESIG_A2_BIT28_S 28
+
 #define WIFI_TXQ_REG_54A8(q) WIFI_TXQ_SLOT_REG(0x600a54a8, q)
 #define WIFI_TXQ_REG_54A8_BITS0_M 0x0000007f
 #define WIFI_TXQ_REG_54A8_BITS0_S 0

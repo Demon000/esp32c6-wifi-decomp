@@ -10,6 +10,11 @@
  * trigger-based state. */
 #define PP_TXINFO_FORMAT_HE_TB 3
 
+/* Masks of esf_tx_info.byte47, which also holds gi_ltf, bit3 and format. */
+#define PP_TXINFO_BYTE47_BIT3 0x08
+#define PP_TXINFO_BYTE47_FORMAT_M 0x70
+#define PP_TXINFO_BYTE47_FORMAT_S 4
+
 /* Bits of esf_tx_info.flags. mac_tx_set_plcp1() selects the HE signal mode
  * from bit 31, and mac_tx_set_htsig() copies bit 22 to the HT-SIG
  * aggregation bit. mac_tx_set_txop_q() copies bit 8 to the queue's
@@ -46,19 +51,31 @@ struct esf_tx_info {
     uint32_t ifidx : 1;
     uint32_t ac : 4;
     uint32_t : 8;
-    uint8_t pad20[22];
+    uint8_t pad20[20];
+    uint16_t half40;
     uint8_t byte42;
     uint8_t pad43[3];
     uint8_t byte46;
-    uint8_t : 4;
-    uint8_t format : 3;
-    uint8_t : 1;
+    union {
+        struct {
+            uint8_t gi_ltf : 2;
+            uint8_t : 1;
+            uint8_t bit3 : 1;
+            uint8_t format : 3;
+            uint8_t : 1;
+        };
+        uint8_t byte47;
+    };
     uint32_t : 3;
     uint32_t txop_duration_rts_threshold : 10;
     uint32_t bit13 : 1;
-    uint32_t : 3;
+    uint32_t : 1;
+    uint32_t dcm : 1;
+    uint32_t bit16 : 1;
     uint32_t is_qosnull : 1;
-    uint32_t : 14;
+    uint32_t : 1;
+    uint32_t bit19 : 1;
+    uint32_t : 12;
     uint32_t rts_threshold;
     uint8_t pad56[8];
     uint64_t timeout;
@@ -66,13 +83,16 @@ struct esf_tx_info {
 
 /* The first word of what esf_dma_desc.buf points to. Its low 14 bits are
  * the frame length that mac_tx_set_len() and mac_tx_set_htsig() take, and
- * mac_tx_set_plcp0() logs bit 24 as "single". */
+ * mac_tx_set_plcp0() logs bit 24 as "single". mac_tx_set_hesig() copies
+ * bits 25 to 28 to the HE-SIG-A2 pre-FEC padding and PE disambiguity. */
 union esf_buf_head {
     struct {
         uint32_t len : 14;
         uint32_t : 10;
         uint32_t single : 1;
-        uint32_t : 7;
+        uint32_t pre_fec_padding : 3;
+        uint32_t pe_disambiguity : 1;
+        uint32_t : 3;
     };
     uint32_t word;
 };
@@ -136,15 +156,16 @@ struct lmac_txq {
 };
 
 /* The per-AC part of the context pTxRx points to, 52 bytes per AC.
- * lmacDiscardMSDU() keeps its pending list here. */
+ * lmacDiscardMSDU() keeps its pending list here; the length and EOF count
+ * names come from the (he)unexpected log of mac_tx_set_hesig(). */
 struct tx_rx_ac {
     struct esf_buf *pending_head;
     struct esf_buf *pending_tail;
     uint8_t pad8[24];
-    uint8_t byte32;
-    uint8_t byte33;
+    uint8_t ht20_eof_num;
+    uint8_t ht40_eof_num;
     uint8_t pad34[2];
-    uint32_t word36;
+    uint32_t ht20_len;
     uint8_t pad40[12];
 };
 

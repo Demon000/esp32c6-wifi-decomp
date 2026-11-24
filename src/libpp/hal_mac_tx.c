@@ -29,6 +29,8 @@ extern void dbg_hal_check_clr_mplen_bitmap(struct esf_buf *eb, uint32_t queue, u
                                            uint32_t be_high_bitmap);
 extern void hal_he_set_tx_protection(uint32_t queue, uint32_t enable, uint32_t bit13,
                                      uint32_t txop_duration_rts_threshold, uint32_t rts_threshold);
+extern uint32_t hal_he_get_bss_color(uint32_t ifidx);
+extern uint32_t esp_wifi_cert_tx_bcc;
 extern struct lmac_txq *GetAccess(uint32_t queue);
 extern uint32_t wifi_he_get_hetb_tid_bitmap(void);
 extern int is_use_muedca(uint32_t queue);
@@ -201,7 +203,7 @@ WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt
 
     htsig.mcs = rate > WIFI_PHY_RATE_MCS9_LGI ? rate - WIFI_PHY_RATE_MCS0_SGI : rate - WIFI_PHY_RATE_MCS0_LGI;
     if (ampdu)
-        htsig.length = cxt->ac[ac].word36;
+        htsig.length = cxt->ac[ac].ht20_len;
     else
         htsig.length = frame->len;
     htsig.smoothing = 1;
@@ -212,7 +214,7 @@ WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt
 
     WIFI_TXQ_HTSIG_REG(txq->queue) = htsig.val;
 
-    if (ampdu && eb->payload_len + eb->prefix_len == cxt->ac[ac].word36 && cxt->ac[ac].byte33 != 1)
+    if (ampdu && eb->payload_len + eb->prefix_len == cxt->ac[ac].ht20_len && cxt->ac[ac].ht40_eof_num != 1)
         HAL_IPENCIL(12, 567);
 
     volatile uint32_t *reg_54b0 = &WIFI_TXQ_REG_54B0(txq->queue);
@@ -279,7 +281,7 @@ WIFI_IRAM_SECTION(13) void hal_mac_tx_clr_mplen(struct esf_buf *eb, uint32_t que
     dbg_hal_check_clr_mplen_bitmap(eb, queue, s_mplen_txq_bitmap, s_mplen_be_high_bitmap);
 }
 
-WIFI_IRAM_SECTION(20) int mac_tx_set_tb(struct lmac_txq *txq)
+WIFI_IRAM_SECTION(20) int mac_tx_set_tb(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
 {
     struct esf_buf *eb = txq->eb;
 
@@ -330,6 +332,97 @@ int mac_tx_set_plcp2(struct lmac_txq *txq)
         *plcp2 |= WIFI_TXQ_PLCP2_BIT4_M;
     else
         *plcp2 &= ~WIFI_TXQ_PLCP2_BIT4_M;
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(22) int mac_tx_set_hesig(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
+{
+    struct esf_buf *eb = txq->eb;
+    union esf_buf_head *head = eb->desc->buf;
+    struct trc *trc = eb->trc;
+
+    if (!trc && !(eb->txinfo->flags & PP_TXINFO_FLAG_BIT14)) {
+        WIFI_LOGW(23, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "<trc>invalid trc:%p, eb:%p, tx_desc:%p", trc, eb,
+                  eb->txinfo);
+        HAL_IPENCIL(24, 862);
+        return 0;
+    }
+
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint32_t ac = txinfo->ac;
+    uint8_t rate = txinfo->rate;
+    union wifi_txq_hesig_a1 sig_a1 = { .val = 0 };
+
+    sig_a1.format = 1;
+    sig_a1.beam_change = 1;
+    sig_a1.ul_dl = !txinfo->ifidx;
+    sig_a1.mcs = rate > WIFI_PHY_RATE_MCS9_LGI ? rate - WIFI_PHY_RATE_MCS0_SGI : rate - WIFI_PHY_RATE_MCS0_LGI;
+    sig_a1.dcm = txinfo->dcm;
+    sig_a1.bss_color = txinfo->bit19 ? hal_he_get_bss_color(txinfo->ifidx) : 0;
+    sig_a1.reserved = 1;
+
+    if (!eb->txinfo->gi_ltf) {
+        WIFI_LOGW(25, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "(he)unexpected gi_ltf, gi_ltf_size:%d, seqno:%d",
+                  eb->txinfo->gi_ltf, eb->seqno);
+        HAL_IPENCIL(26, 909);
+    }
+    sig_a1.gi_ltf = eb->txinfo->gi_ltf;
+
+    struct wifi_hesig_a2 sig_a2 = { 0 };
+
+    sig_a2.txop = 127;
+    sig_a2.coding = esp_wifi_cert_tx_bcc != 1;
+    sig_a2.ldpc_extra = 1;
+
+    union esf_buf_head head_word = { .word = head->word };
+
+    sig_a2.pre_fec_padding = head_word.pre_fec_padding == 4 ? 0 : head_word.pre_fec_padding;
+
+    uint8_t queue = txq->queue;
+
+    sig_a2.pe_disambiguity = head_word.pe_disambiguity;
+    sig_a2.reserved = 1;
+    sig_a1.bits26 = 0x3f;
+
+    WIFI_TXQ_HESIG_A1_REG(queue) = sig_a1.val;
+
+    uint32_t a2 = eb->bit12 ? 1u << WIFI_TXQ_HESIG_A2_BIT28_S : 0;
+
+    a2 |= ((eb->txinfo->byte47 & (PP_TXINFO_BYTE47_FORMAT_M | PP_TXINFO_BYTE47_BIT3)) ==
+           (PP_TXINFO_FORMAT_HE_TB << PP_TXINFO_BYTE47_FORMAT_S | PP_TXINFO_BYTE47_BIT3))
+          << WIFI_TXQ_HESIG_A2_BIT10_S;
+    a2 |= cxt->ac[ac].ht20_len << WIFI_TXQ_HESIG_A2_LEN_S;
+    a2 |= (*(uint32_t *)&sig_a2 >> WIFI_TXQ_HESIG_A2_SIG_SHIFT) & WIFI_TXQ_HESIG_A2_SIG_M;
+    WIFI_TXQ_HESIG_A2_REG(queue) = a2;
+
+    if (cxt->ac[ac].ht40_eof_num != 1) {
+        WIFI_LOGW(27, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6),
+                  "(he)unexpected, seqno:%d, ampdu_count:%d, ht40_len:%d, ht20_len:%d, ht20_eof_num:%d, "
+                  "ht40_eof_num:%d",
+                  eb->seqno, eb->ampdu_count, eb->payload_len + eb->prefix_len, cxt->ac[ac].ht20_len,
+                  cxt->ac[ac].ht20_eof_num, cxt->ac[ac].ht40_eof_num);
+        HAL_IPENCIL(28, 978);
+    }
+
+    uint8_t count = eb->ampdu_count;
+    uint32_t counts = count << WIFI_TXQ_REG_54B0_BITS14_S | count << WIFI_TXQ_REG_54B0_BITS7_S | count;
+
+    WIFI_TXQ_REG_54B0(txq->queue) = counts;
+
+    volatile union wifi_txq_conf0 *conf0 = &WIFI_TXQ_CONF0(txq->queue);
+    uint16_t half40 = eb->txinfo->half40;
+
+    conf0->val = half40 << WIFI_TXQ_CONF0_BITS20_S | half40 << WIFI_TXQ_CONF0_BITS10_S | half40 |
+                 conf0->protection << 31;
+
+    mac_tx_set_len(txq, cxt);
+
+    if (head->single && count != 1)
+        HAL_IPENCIL(29, 1033);
+
+    if (!eb->txinfo->bit16)
+        mac_tx_set_tb(txq, cxt);
 
     return 0;
 }
