@@ -1,0 +1,2254 @@
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "esp_wifi_api.h"
+#include "net80211_api.h"
+#include "net80211_types.h"
+#include "pp_api.h"
+#include "wdev_types.h"
+#include "wifi_log.h"
+#include "wifi_mac_reg.h"
+#include "wifi_osi.h"
+#include "wifi_phy_rate.h"
+
+#define LOG_INIT WIFI_LOG_SUBMODULE(0)
+#define LOG_IOCTL WIFI_LOG_SUBMODULE(1)
+#define LOG_CONN WIFI_LOG_SUBMODULE(2)
+#define LOG_SCAN WIFI_LOG_SUBMODULE(3)
+
+#define IOCTL_LOGE(n, sub, format, ...) WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
+#define IOCTL_LOGW(n, sub, format, ...) WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
+#define IOCTL_LOGI(n, sub, format, ...) WIFI_LOGI(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
+#define IOCTL_LOGD(n, sub, format, ...) WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
+
+/* The vendor's assertion: it logs the file and its line in the vendor source,
+ * then stops. */
+#define IOCTL_ASSERT(n, line)                                                                     \
+    do {                                                                                          \
+        IOCTL_LOGE(n, WIFI_LOG_SUBMODULE(11), "%s %d\n", "ieee80211_ioctl.c", line);              \
+        while (1)                                                                                 \
+            ;                                                                                     \
+    } while (0)
+
+/* g_ic.word580 bit set while the station runs HT 20/40 coexistence. */
+#define IC_HT2040_COEX BIT(0)
+
+#define WIFI_IOCTL_MAX 3
+
+/* ipc requests that esp_wifi_ipc_internal() posts without waiting carry a
+ * copy of the configuration, which wifi_ipc_process() frees. */
+#define WIFI_IPC_ASYNC 2
+
+#define WIFI_NVS_STA_CHANNEL 5
+#define WIFI_NVS_STA_AUTO_CONNECT 6
+#define WIFI_NVS_STA_PHYMODE 10
+#define WIFI_NVS_STA_BW 11
+#define WIFI_NVS_STA_AP_INFO 13
+#define WIFI_NVS_AP_CHANNEL 26
+#define WIFI_NVS_AP_BEACON_INTERVAL 30
+#define WIFI_NVS_AP_PHYMODE 31
+#define WIFI_NVS_AP_BW 32
+#define WIFI_NVS_STA_LOWRATE 71
+#define WIFI_NVS_AP_LOWRATE 72
+
+/* Each of the stored APs in wifi_nvs.sta_apinfo takes this many bytes. */
+#define WIFI_NVS_AP_INFO_LEN 140
+#define WIFI_NVS_AP_INFO_PMK 107
+#define WIFI_NVS_AP_INFO_CHANNEL 139
+
+/* The phymode values of wifi_nvs. */
+#define WIFI_NVS_PHYMODE_11B 1
+#define WIFI_NVS_PHYMODE_11BG 2
+#define WIFI_NVS_PHYMODE_11BGN 3
+#define WIFI_NVS_PHYMODE_LR 4
+#define WIFI_NVS_PHYMODE_11BGNAX 7
+
+/* The sae_pwe values of the supplicant. */
+#define SAE_PWE_HUNT_AND_PECK 0
+#define SAE_PWE_HASH_TO_ELEMENT 1
+#define SAE_PWE_BOTH 2
+
+#define FEATURE_WPA3_SAE BIT(0)
+#define FEATURE_CACHE_TX_BUF BIT(1)
+
+struct wpa2_funcs;
+struct wps_funcs;
+
+typedef esp_err_t (*wifi_wpa2_fn_t)(void *);
+
+typedef struct {
+    wifi_wpa2_fn_t fn;
+    void *param;
+} wifi_wpa2_param_t;
+
+struct ieee80211_ioctl_entry {
+    int cmd;
+    int (*fn)(void *cfg);
+};
+
+struct misc_nvs {
+    uint32_t word0;
+    uint32_t wps_type;
+    uint32_t wps_status;
+};
+
+/* The argument of the mesh roots IE requests. */
+struct mesh_roots_ie {
+    uint32_t bit0 : 1;
+    uint32_t type : 7;
+    uint32_t len : 8;
+    uint32_t : 16;
+    void *ie;
+};
+
+struct mesh_ie_crypto_config {
+    uint8_t key[32];
+    void *funcs;
+};
+
+/* The channel pair that wl_chm keeps for the current and the home channel. */
+struct chm_chan {
+    uint8_t primary;
+    uint8_t second;
+};
+
+/* The Channel Switch Announcement element, as in BSD net80211. */
+struct ieee80211_csa_ie {
+    uint8_t csa_ie;
+    uint8_t csa_len;
+    uint8_t csa_mode;
+    uint8_t csa_newchan;
+    uint8_t csa_count;
+};
+
+extern struct misc_nvs *g_misc_nvs;
+extern uint32_t g_wifi_event_mask;
+extern wifi_scan_default_params_t app_scan_params;
+extern bool s_wifi_stop_in_progress;
+extern bool g_mesh_is_root;
+extern uint32_t g_log_mod[6];
+extern void *g_wifi_global_lock;
+extern uint16_t scannum;
+extern uint8_t *g_wdev_last_desc_reset_ptr;
+extern uint8_t g_bss_color_collision_detection_enabled[];
+extern uint32_t esp_wifi_cert_tx_mcs;
+extern uint32_t esp_wifi_cert_tx_bcc;
+extern uint32_t esp_wifi_cert_tx_ltf;
+extern uint32_t esp_wifi_cert_tx_gi;
+extern uint32_t esp_wifi_cert_tx_nss;
+extern uint32_t esp_wifi_cert_tx_ersu;
+
+int ieee80211_timer_process(uint32_t type, uint32_t sig, uint32_t par);
+void cnx_start_obss_scan(void);
+void cnx_stop_obss_scan(void);
+int cnx_sta_scan_cmd(void *arg0, void *arg1, void *bss_queue);
+void ic_set_promis_filter(const void *filter);
+void ic_set_promis_ctrl_filter(const void *filter);
+void ic_enable_rx(void);
+void ic_disable_rx(void);
+void ic_deinit(void);
+void ieee80211_ifdetach(void);
+void hal_mac_rx_disable(void);
+int wpa_crypto_funcs_init(void *funcs);
+uint8_t ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag);
+int wifi_deinit(void);
+int wifi_mesh_sta_disassoc(struct ieee80211_ioctl_req *req);
+void pm_set_sleep_type(uint8_t type);
+int wifi_sta_reg_rxcb(void *fn);
+int wifi_ap_reg_rxcb(void *fn);
+void misc_nvs_restore(void);
+void wifi_nvs_restore(void);
+void phy_set_most_tpw(int8_t power);
+void hal_init_tx_pwr(void);
+int ic_set_csi(bool enable);
+int ic_csi_set_config(void *config);
+int esp_wifi_ipc_internal(wifi_ipc_config_t *cfg, bool sync);
+void hal_mac_get_csi_filter(void *config);
+void wifi_set_bss_color(int arg0, int arg1, uint8_t color);
+void hal_he_reset_muedca_timer(uint8_t ac);
+void bss_color_set_collision_detection(uint8_t arg0, uint8_t arg1);
+void bss_color_clear_collision_detection(void);
+void hal_mac_color_clr_bitmap(void);
+int ieee80211_itwt_setup(struct ieee80211_node *ni, void *config);
+int ieee80211_itwt_teardown(struct ieee80211_node *ni, uint8_t flow_id);
+int ieee80211_itwt_get_flow_id_status(void *status);
+void pm_twt_set_config(void *config);
+int ieee80211_btwt_teardown(struct ieee80211_node *ni, uint8_t id);
+int ieee80211_get_btwt_info(uint8_t num, void *info);
+int wifi_set_htc_omc(void *config);
+int hal_enable_rx_statistics(bool enable, bool mu);
+int esp_test_get_rx_statistics(uint8_t rate, void *stats);
+int esp_test_clr_rx_statistics(uint8_t rate);
+int esp_test_get_rx_mu_statistics(void *stats);
+int esp_test_clr_rx_mu_statistics(void);
+int hal_enable_tx_statistics(uint8_t aci, bool enable);
+int esp_test_get_tx_tb_statistics(uint8_t aci, void *stats);
+int esp_test_clr_tx_tb_statistics(uint8_t aci);
+int esp_test_get_tx_statistics(uint8_t aci, void *stats, void *arg2);
+int esp_test_clr_tx_statistics(uint8_t aci);
+int ftm_start_initiator_local(void *config);
+int offchan_roc_req(void *req, uint8_t arg1);
+int offchan_action_tx_req(void *req, uint8_t arg1);
+void pm_register_connectionless_wake_window(void *config);
+void pm_unregister_connectionless_wake_window(void *config);
+void pm_connectionless_module_set_wake_interval(uint16_t interval);
+int pm_wake_up(void);
+int pm_wake_done(void);
+int ic_update_listen_interval(uint16_t interval);
+int pm_coex_pwr_configure(bool enable);
+void pm_on_coex_start(void);
+void pm_coex_schm_process(void);
+void ic_update_tsf_tick_interval(void);
+void pm_on_sample_beacon(void);
+void pm_tbtt_quick_wake_configure(bool enable);
+int ieee80211_vnd_mesh_quick_set(void *arg0, void *arg1);
+int ieee80211_vnd_mesh_quick_get(void *arg0, void *arg1);
+int ieee80211_mesh_quick_init(void *arg0, void *arg1, bool arg2);
+int esf_buf_setup_for_mesh(void);
+int ieee80211_mesh_quick_deinit(void *arg0);
+void mesh_set_parent_monitor_config(void *config);
+void mesh_get_parent_monitor_config(void *config);
+void mesh_set_parent_candidate(void *arg0, uint32_t arg1, uint32_t arg2);
+void mesh_clear_parent_candidate(void);
+void mesh_get_parent_candidate(void *candidate);
+void mesh_set_rssi_threshold(void *threshold);
+void mesh_get_rssi_threshold(void *threshold);
+int ieee80211_vnd_mesh_roots_set(uint32_t type, void *ie, uint8_t len);
+int ieee80211_vnd_mesh_roots_get(uint32_t type, void *ie, uint8_t len);
+int sta_rx_csa(void *ni, struct ieee80211_csa_ie *csa);
+void mesh_set_ie_crypto_config(struct mesh_ie_crypto_config *config);
+struct chm_chan *chm_get_current_channel(void);
+struct chm_chan *chm_get_home_channel(void);
+void chm_set_home_channel(struct chm_chan *chan);
+int wifi_check_chan_param(uint8_t primary, uint8_t second);
+int ieee80211_ifattach(void);
+void ieee80211_output_init(void);
+void ic_register_pm_tx_null_cb(void *cb);
+void ic_register_timer_cb(void *cb);
+void ieee80211_cnx_attach(void);
+bool ieee80211_pm_tx_null_process(bool enable, int arg1, int arg2);
+void ieee80211_timer_do_process(void *arg);
+void ieee80211_public_action_send_mesh_awake(void *arg0, uint8_t arg1, int arg2);
+void wifi_station_stop(void);
+int hostap_ht_operation_update(struct ieee80211vap *vap);
+void ieee80211_empty_txq(int ifx);
+void scan_flush_all_tx_buf(int arg);
+void ic_stop_sw_txq(void);
+int ic_txq_empty(void);
+void wifi_set_rmac_timer(uint8_t hours);
+int wifi_sta_change_mac_internal(const uint8_t *mac, bool clear_pmk);
+int ieee80211_phy_2nd_chan_is_valid(uint8_t second);
+int _do_wifi_stop(uint8_t mode);
+int _do_wifi_start(uint8_t mode);
+void clear_bss_queue(void);
+void *ieee80211_regdomain_get_country(void);
+int ieee80211_btwt_setup(struct ieee80211_node *ni, void *config);
+struct wifi_nvs *wifi_nvs_get(void);
+int wifi_nvs_set(int id, uint32_t value, bool commit);
+int wifi_nvs_commit(void);
+static int _do_wifi_disconnect(void);
+void ic_set_beacon_int(uint32_t interval);
+int ic_set_fix_rate(uint32_t ifidx, bool enable, uint32_t rate);
+int wifi_hw_start(uint8_t mode);
+int wifi_hw_stop(uint8_t mode);
+void ic_set_vif(uint8_t ifidx, int op, const uint8_t *addr, uint8_t byte6, bool byte7, uint8_t crypto);
+int esp_wifi_get_mode(wifi_mode_t *mode);
+uint64_t hal_get_tsf_time(int ifx);
+void reset_cs_thres(void);
+void wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss);
+void free_bss_info(struct scan_bss *bss);
+void wifi_nvs_reset_current_ap_info(void);
+uint8_t chm_get_band_from_chan(uint8_t chan);
+bool ieee80211_regdomain_check_ap_channel(uint8_t chan);
+bool ieee80211_regdomain_check_channel(uint8_t chan);
+uint8_t ieee80211_regdomain_ap_min_chan(int arg);
+void ieee80211_adjust_2nd_chan(void);
+void pm_mac_wakeup(void);
+void pm_mac_sleep(void);
+void ic_mac_init(void);
+void ic_mac_deinit(void);
+bool ieee80211_is_40mhz_valid_bw(int arg);
+void scan_reset_default_app_params(void);
+int wifi_sta_set_scan_default_params(void *params);
+void ieee80211_phy_init(struct ieee80211vap *vap, uint8_t arg1);
+void ieee80211_ht_attach(struct ieee80211vap *vap);
+void ieee80211_ht_deattach(struct ieee80211vap *vap);
+void ieee80211_he_attach(struct ieee80211vap *vap);
+void ieee80211_he_deattach(struct ieee80211vap *vap);
+int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int arg2);
+int wifi_station_start(const uint8_t *mac);
+bool ieee80211_sta_is_connected(void);
+void ieee80211_set_hmac_stop(void);
+int wifi_mode_set(uint8_t mode);
+void ieee80211_update_phy_country(void);
+int scan_cancel(void);
+bool wifi_nvs_compare_cfg_diff(int id, void *value);
+void ieee80211_action_vendor_reset_seq_state(void);
+void ic_set_mac(uint8_t ifx, const uint8_t *mac);
+bool ieee80211_espnow_get_init_flag(void);
+void ant_dft_cfg(bool ant1);
+void ant_wifitx_cfg(uint8_t ant0, uint8_t ant1);
+void ant_wifirx_cfg(bool enable_auto, uint8_t ant0, uint8_t ant1);
+void ieee80211_sta_new_state(struct ieee80211com *ic, int nstate, int arg);
+void itwt_stop_process(void);
+int cnx_sta_connect_cmd(uint8_t channel);
+int wifi_event_post(int event, void *data, size_t size);
+bool ieee80211_set_phy_mode(uint8_t ifx, bool arg1, uint8_t phymode, uint8_t lowrate);
+void ic_register_config_cb(void *cb);
+void ic_register_timer_post_cb(void *cb);
+void *ic_get_pp_hdl(void);
+
+static bool s_wps_start;
+static bool s_wpa2_start;
+void *s_wifi_task_hdl;
+struct wifi_menuconfig g_wifi_menuconfig;
+int map_assoc_expire = 10;
+bool g_mesh_root_conflicts_allowed = true;
+static uint8_t mesh_router_bssid[6];
+int wifi_ioctl_ht2040_get(uint8_t *enable);
+int wifi_ioctl_ht2040_set(const bool *cfg);
+
+struct ieee80211_ioctl_entry s_ioctl_table[WIFI_IOCTL_MAX] = {
+    { 1, (int (*)(void *))wifi_ioctl_ht2040_set },
+    { 2, (int (*)(void *))wifi_ioctl_ht2040_get },
+    { 3, NULL },
+};
+bool g_mac_sleep_en;
+bool g_rmac_scan_saved;
+uint8_t g_rmac_scan_saved_mac[6];
+static void (*g_rmac_original_scan_cb)(void *arg, int status);
+
+int ieee80211_ioctl_process(struct ieee80211_ioctl_req *req);
+
+static int wifi_wps_stop(void *arg)
+{
+    s_wps_start = false;
+    return 0;
+}
+
+static int wifi_wps_start(void *arg)
+{
+    s_wps_start = true;
+    return 0;
+}
+
+int wifi_ioctl_ht2040_get(uint8_t *enable)
+{
+    *enable = g_ic.word580 & IC_HT2040_COEX;
+    return 0;
+}
+
+static bool wifi_pmk_is_valid(const uint8_t *pmk)
+{
+    uint8_t invalid[32];
+
+    memset(invalid, 0xff, sizeof(invalid));
+    return memcmp(invalid, pmk, sizeof(invalid)) != 0;
+}
+
+void sta_set_rmac_restart(void *arg)
+{
+    ieee80211_timer_process(7, 34, 0);
+}
+
+void wifi_set_rmac_timer(uint8_t hours)
+{
+    if (hours) {
+        g_osi_funcs_p->_timer_disarm(g_ic.rmac_timer);
+        g_osi_funcs_p->_timer_done(g_ic.rmac_timer);
+        g_osi_funcs_p->_timer_setfn(g_ic.rmac_timer, sta_set_rmac_restart, NULL);
+        g_osi_funcs_p->_timer_arm(g_ic.rmac_timer, hours * 3600000, false);
+    } else {
+        g_osi_funcs_p->_timer_disarm(g_ic.rmac_timer);
+        g_osi_funcs_p->_timer_done(g_ic.rmac_timer);
+    }
+}
+
+static bool wifi_phy_bw_is_valid(uint8_t ifx, wifi_bandwidth_t bw, wifi_band_t band)
+{
+    uint8_t phymode;
+    bool valid;
+
+    if (ifx > WIFI_IF_AP)
+        return false;
+
+    if (bw != WIFI_BW20 && bw != WIFI_BW40)
+        return false;
+
+    if (ifx == WIFI_IF_STA) {
+        if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA)
+            return false;
+        phymode = band == WIFI_BAND_2G ? g_wifi_nvs->sta_phymode : g_wifi_nvs->sta_phymode_5g;
+    } else {
+        if (g_wifi_nvs->mode != WIFI_MODE_AP && g_wifi_nvs->mode != WIFI_MODE_APSTA)
+            return false;
+        phymode = band == WIFI_BAND_2G ? g_wifi_nvs->ap_phymode : g_wifi_nvs->ap_phymode_5g;
+    }
+
+    if (phymode != WIFI_NVS_PHYMODE_11BGN && bw != WIFI_BW20)
+        return false;
+
+    valid = ieee80211_is_40mhz_valid_bw(1);
+    if (valid)
+        return valid;
+
+    if (bw == WIFI_BW40) {
+        IOCTL_LOGW(12, LOG_IOCTL, "bandwidth is not valid according to country");
+        return false;
+    }
+
+    return true;
+}
+
+int wifi_ioctl_ht2040_set(const bool *cfg)
+{
+    bool enable = *cfg;
+
+    if (enable) {
+        IOCTL_LOGI(144, LOG_INIT, "enable ht2040 coex");
+        g_ic.word580 |= IC_HT2040_COEX;
+        cnx_start_obss_scan();
+    } else {
+        IOCTL_LOGI(145, LOG_INIT, "disable ht2040 coex");
+        g_ic.word580 &= ~IC_HT2040_COEX;
+        cnx_stop_obss_scan();
+    }
+
+    return 0;
+}
+
+bool is_valid_sta_mac(const uint8_t *mac)
+{
+    int i;
+    bool all_zero = true;
+    bool all_ff = true;
+
+    for (i = 0; i < 6; i++) {
+        if (mac[i] != 0xff)
+            all_ff = false;
+        if (mac[i] != 0)
+            all_zero = false;
+    }
+
+    if (all_ff || all_zero)
+        return false;
+
+    return !(mac[0] & 1);
+}
+
+void wifi_check_and_handle_rmac_timer_pending(void)
+{
+    int i;
+
+    if (!g_ic.rmac_timer_pending)
+        return;
+
+    IOCTL_LOGD(2, LOG_CONN, "Handling deferred RMAC timer reset, invalidating all cached per-SSID MACs");
+    for (i = 0; i < 5; i++)
+        g_ic.rmac_valid[i] = false;
+    wifi_set_rmac_timer(g_wifi_menuconfig.rmac_auto_reset_int);
+    g_ic.rmac_timer_pending = false;
+}
+
+bool current_task_is_wifi_task(void)
+{
+    return g_osi_funcs_p->_task_get_current_task() == s_wifi_task_hdl;
+}
+
+__attribute__((weak)) int adc2_wifi_acquire(void)
+{
+    return 0;
+}
+
+__attribute__((weak)) int adc2_wifi_release(void)
+{
+    return 0;
+}
+
+bool ieee80211_set_phy_2nd_chan(wifi_second_chan_t second)
+{
+    struct ieee80211vap *vap;
+
+    g_wifi_nvs->ap_second_chan = second;
+    vap = g_ic.ic_vap[NET80211_IF_AP];
+    vap->byte323 = second == WIFI_SECOND_CHAN_ABOVE ? 1 : 2;
+    g_ic.byte540 = 1;
+    return true;
+}
+
+int wifi_station_save_ap_channel(uint8_t channel)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+    uint8_t index;
+    int ret;
+
+    nvs->sta_channel = channel;
+    index = nvs->sta_apsw[1];
+    ret = wifi_nvs_set(WIFI_NVS_STA_CHANNEL, channel, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+
+    nvs->sta_apinfo[index * WIFI_NVS_AP_INFO_LEN + WIFI_NVS_AP_INFO_CHANNEL] = channel;
+    ret = wifi_nvs_set(WIFI_NVS_STA_AP_INFO, (uint32_t)nvs->sta_apinfo, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+
+    return wifi_nvs_commit();
+}
+
+__attribute__((weak)) int map_wifi_config_sae_pwe_to_supp(wifi_sae_pwe_method_t method)
+{
+    switch (method) {
+    case WPA3_SAE_PWE_UNSPECIFIED:
+        return SAE_PWE_BOTH;
+    case WPA3_SAE_PWE_HUNT_AND_PECK:
+        return SAE_PWE_HUNT_AND_PECK;
+    case WPA3_SAE_PWE_HASH_TO_ELEMENT:
+        return SAE_PWE_HASH_TO_ELEMENT;
+    case WPA3_SAE_PWE_BOTH:
+        return SAE_PWE_BOTH;
+    default:
+        return -1;
+    }
+}
+
+int wifi_sta_change_mac_internal(const uint8_t *mac, bool clear_pmk)
+{
+    struct cnx_word5216 *cur;
+    int i;
+
+    if (!mac)
+        return ESP_ERR_INVALID_ARG;
+
+    if (clear_pmk) {
+        cur = g_cnxMgr.word5216;
+        g_ic.sta_reset_nvs_pmk = 1;
+        ieee80211_action_vendor_reset_seq_state();
+        if (cur) {
+            for (i = 0; i < 18; i++)
+                cur->half174[i] = g_osi_funcs_p->_rand();
+        }
+        IOCTL_LOGD(26, LOG_CONN, "Cleared driver PMK due to MAC change");
+    }
+
+    if (g_ic.ic_wifi_state > WIFI_STATE_INIT) {
+        memcpy(g_ic.sta_macaddr, mac, 6);
+        ic_set_mac(WIFI_IF_STA, g_ic.sta_macaddr);
+        IOCTL_LOGD(27, LOG_CONN, "Changed STA MAC to %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3],
+                   mac[4], mac[5]);
+    } else {
+        memcpy(g_ic.sta_macaddr, mac, 6);
+        IOCTL_LOGD(28, LOG_CONN, "Set STA MAC (not started yet): %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1],
+                   mac[2], mac[3], mac[4], mac[5]);
+    }
+
+    return 0;
+}
+
+void wifi_scan_restore_random_mac(void *arg, int status)
+{
+    struct ieee80211vap *vap;
+
+    if (!g_rmac_scan_saved)
+        return;
+
+    vap = g_ic.ic_vap[NET80211_IF_STA];
+    if (vap && (ieee80211_sta_is_connected() || vap->byte320 == 1 || vap->iv_state)) {
+        IOCTL_LOGD(3, LOG_CONN, "Scan done but connection active (state=%d, status=%d), skip MAC restore",
+                   vap->iv_state, vap->byte320);
+        return;
+    }
+
+    wifi_sta_change_mac_internal(g_rmac_scan_saved_mac, false);
+    IOCTL_LOGD(4, LOG_CONN, "Restored MAC after scan: %02x:%02x:%02x:%02x:%02x:%02x", g_rmac_scan_saved_mac[0],
+               g_rmac_scan_saved_mac[1], g_rmac_scan_saved_mac[2], g_rmac_scan_saved_mac[3], g_rmac_scan_saved_mac[4],
+               g_rmac_scan_saved_mac[5]);
+    if (g_wifi_menuconfig.privacy_enhancements && !g_ic.ic_mesh)
+        wifi_check_and_handle_rmac_timer_pending();
+    g_rmac_scan_saved = false;
+}
+
+static void wifi_stop_old_mode(uint8_t old_mode, uint8_t new_mode)
+{
+    s_wifi_stop_in_progress = true;
+
+    if ((old_mode == WIFI_MODE_STA || old_mode == WIFI_MODE_APSTA) &&
+        !(new_mode == WIFI_MODE_STA || new_mode == WIFI_MODE_APSTA))
+        _do_wifi_stop(WIFI_MODE_STA);
+
+    if ((old_mode == WIFI_MODE_AP || old_mode == WIFI_MODE_APSTA) &&
+        !(new_mode == WIFI_MODE_AP || new_mode == WIFI_MODE_APSTA))
+        _do_wifi_stop(WIFI_MODE_AP);
+
+    s_wifi_stop_in_progress = false;
+}
+
+int wifi_sta_restore_default_mac(void)
+{
+    uint8_t mac[6];
+    int i;
+
+    if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA) {
+        IOCTL_LOGE(18, LOG_CONN, "Reset random mac address is only possible in station mode.");
+        return ESP_ERR_WIFI_MODE;
+    }
+
+    g_osi_funcs_p->_read_mac(mac, 0);
+    wifi_sta_change_mac_internal(mac, true);
+    wifi_nvs_reset_current_ap_info();
+    for (i = 0; i < 5; i++)
+        g_ic.rmac_valid[i] = false;
+    IOCTL_LOGI(19, LOG_SCAN, "Restored default MAC: %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3],
+               mac[4], mac[5]);
+    return 0;
+}
+
+int ieee80211_sta_disconnect(void)
+{
+    if (!g_ic.ic_vap[NET80211_IF_STA])
+        return ESP_ERR_WIFI_CONN;
+
+    if (g_wifi_menuconfig.privacy_enhancements && !g_ic.ic_mesh)
+        wifi_check_and_handle_rmac_timer_pending();
+
+    pm_wake_up();
+    scan_cancel();
+    if (g_ic.ic_vap[NET80211_IF_STA]->iv_state) {
+        ieee80211_sta_new_state(&g_ic, 0, 0);
+        pm_wake_done();
+        return 0;
+    }
+
+    g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->iv_mgt_timer);
+    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->iv_mgt_timer);
+    g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_disarm(g_cnxMgr.timer5236);
+    g_osi_funcs_p->_timer_done(g_cnxMgr.timer5236);
+    itwt_stop_process();
+    pm_wake_done();
+    return g_ic.ic_mesh ? -1 : 0;
+}
+
+int ieee80211_sta_scan(void *arg0, void *arg1)
+{
+    if (!g_ic.ic_vap[NET80211_IF_STA])
+        return -1;
+
+    scannum = 0;
+    return cnx_sta_scan_cmd(arg0, arg1, &g_ic.bss_queue);
+}
+
+int wifi_set_mac_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t ifx = req->byte8;
+    const uint8_t *mac = req->extra.data;
+    wifi_mode_t mode;
+
+    if (ifx > WIFI_IF_AP)
+        return ESP_ERR_INVALID_ARG;
+
+    if (mac[0] & 1)
+        return ESP_ERR_WIFI_MAC;
+
+    mode = g_wifi_nvs->mode;
+    if (ifx == WIFI_IF_STA) {
+        if (mode != WIFI_MODE_STA && mode != WIFI_MODE_APSTA)
+            return ESP_ERR_WIFI_MODE;
+
+        if (!memcmp(g_ic.sta_macaddr, mac, 6))
+            return 0;
+
+        if (!memcmp(g_ic.ap_macaddr, mac, 6))
+            return ESP_ERR_WIFI_MAC;
+
+        _do_wifi_stop(WIFI_MODE_STA);
+        memcpy(g_ic.sta_macaddr, mac, 6);
+        _do_wifi_start(WIFI_MODE_STA);
+    } else {
+        if (mode != WIFI_MODE_AP && mode != WIFI_MODE_APSTA)
+            return ESP_ERR_WIFI_MODE;
+
+        if (!memcmp(g_ic.ap_macaddr, mac, 6))
+            return 0;
+
+        if (!memcmp(g_ic.sta_macaddr, mac, 6))
+            return ESP_ERR_WIFI_MAC;
+
+        _do_wifi_stop(WIFI_MODE_AP);
+        memcpy(g_ic.ap_macaddr, mac, 6);
+        _do_wifi_start(WIFI_MODE_AP);
+    }
+
+    return 0;
+}
+
+int wifi_set_promis_filter_process(struct ieee80211_ioctl_req *req)
+{
+    ic_set_promis_filter(req->arg.ptr);
+    return 0;
+}
+
+int wifi_set_promis_ctrl_filter_process(struct ieee80211_ioctl_req *req)
+{
+    ic_set_promis_ctrl_filter(req->arg.ptr);
+    return 0;
+}
+
+int wifi_set_auto_connect_process(struct ieee80211_ioctl_req *req)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+    bool enable = req->byte8;
+    int ret = 0;
+
+    if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA)
+        return ESP_ERR_WIFI_MODE;
+
+    if (nvs->auto_connect != enable) {
+        nvs->auto_connect = enable;
+        ret = wifi_nvs_set(WIFI_NVS_STA_AUTO_CONNECT, enable, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (!ret)
+            return wifi_nvs_commit();
+    }
+
+    return ret;
+}
+
+int wifi_softap_max_support_num(void)
+{
+    int num;
+
+    if (g_wifi_menuconfig.espnow_max_encrypt_num > 16)
+        return 0;
+
+    num = 17 - g_wifi_menuconfig.espnow_max_encrypt_num;
+    if (num < 15)
+        return num;
+
+    return 15;
+}
+
+int wifi_get_macaddr(uint8_t ifx, uint8_t *mac)
+{
+    if (ifx > WIFI_IF_AP)
+        return false;
+
+    if (!mac)
+        return false;
+
+    memcpy(mac, ifx == WIFI_IF_STA ? g_ic.sta_macaddr : g_ic.ap_macaddr, 6);
+    return true;
+}
+
+void chip_post_deinit(void)
+{
+    ic_deinit();
+    ieee80211_ifdetach();
+}
+
+void chip_enable(void)
+{
+    IOCTL_LOGD(57, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 0);
+    wifi_set_rx_policy(0);
+    ic_enable_rx();
+}
+
+void chip_disable(void)
+{
+    ic_disable_rx();
+    IOCTL_LOGD(58, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 0);
+    wifi_set_rx_policy(0);
+}
+
+int wifi_txq_empty(void)
+{
+    int ret;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    ret = ic_txq_empty();
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    return ret;
+}
+
+int wifi_stop_sw_txq(void)
+{
+    IOCTL_LOGI(65, LOG_INIT, "flush txq");
+    ieee80211_empty_txq(NET80211_IF_STA);
+    ieee80211_empty_txq(NET80211_IF_AP);
+    scan_flush_all_tx_buf(0);
+    ic_stop_sw_txq();
+    return 0;
+}
+
+int wifi_set_promis_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t bcast[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+
+    if (req->byte8) {
+        if (g_ic.ic_promis != 1) {
+            wifi_hw_start(2);
+            ic_set_vif(3, 0, bcast, 3, false, g_ic.espnow_init_flag);
+            g_ic.ic_promis = 1;
+        }
+    } else if (g_ic.ic_promis) {
+        ic_set_vif(3, 1, NULL, 3, false, g_ic.espnow_init_flag);
+        g_ic.ic_promis = 0;
+        wifi_hw_stop(2);
+    }
+
+    return 0;
+}
+
+static void wifi_hw_mode_switch(uint8_t old_mode, uint8_t new_mode)
+{
+    switch (new_mode) {
+    case WIFI_MODE_NULL:
+        wifi_hw_start(3);
+        switch (old_mode) {
+        case WIFI_MODE_STA:
+            wifi_hw_stop(0);
+            break;
+        case WIFI_MODE_AP:
+            wifi_hw_stop(1);
+            break;
+        case WIFI_MODE_APSTA:
+            wifi_hw_stop(0);
+            wifi_hw_stop(1);
+            break;
+        }
+        break;
+    case WIFI_MODE_STA:
+        switch (old_mode) {
+        case WIFI_MODE_NULL:
+            wifi_hw_start(0);
+            wifi_hw_stop(3);
+            break;
+        case WIFI_MODE_AP:
+            wifi_hw_start(0);
+            wifi_hw_stop(1);
+            break;
+        case WIFI_MODE_APSTA:
+            wifi_hw_stop(1);
+            break;
+        }
+        break;
+    case WIFI_MODE_AP:
+        switch (old_mode) {
+        case WIFI_MODE_NULL:
+            wifi_hw_start(1);
+            wifi_hw_stop(3);
+            break;
+        case WIFI_MODE_STA:
+            wifi_hw_start(1);
+            wifi_hw_stop(0);
+            break;
+        case WIFI_MODE_APSTA:
+            wifi_hw_stop(0);
+            break;
+        }
+        break;
+    case WIFI_MODE_APSTA:
+        switch (old_mode) {
+        case WIFI_MODE_NULL:
+            wifi_hw_start(0);
+            wifi_hw_start(1);
+            wifi_hw_stop(3);
+            break;
+        case WIFI_MODE_STA:
+            wifi_hw_start(1);
+            break;
+        case WIFI_MODE_AP:
+            wifi_hw_start(0);
+            break;
+        }
+        break;
+    }
+}
+
+int esp_wifi_internal_set_baw(int rx_ba_win, int tx_ba_win)
+{
+    g_wifi_menuconfig.tx_ba_win = tx_ba_win;
+    g_wifi_menuconfig.rx_ba_win = rx_ba_win;
+    IOCTL_LOGI(68, LOG_INIT, "rx_ba_win=%d tx_ba_win=%d", rx_ba_win, tx_ba_win);
+    return 0;
+}
+
+void wifi_get_rand_macaddr(uint8_t *mac)
+{
+    g_osi_funcs_p->_get_random(mac, 6);
+    mac[0] &= ~1;
+    mac[0] |= 2;
+}
+
+static void wifi_sta_set_random_macaddr(void)
+{
+    uint8_t mac[6];
+
+    wifi_get_rand_macaddr(mac);
+    wifi_sta_change_mac_internal(mac, true);
+    IOCTL_LOGI(29, LOG_SCAN, "Generated random MAC: %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3],
+               mac[4], mac[5]);
+}
+
+int wifi_crypto_deinit(void)
+{
+    return 0;
+}
+
+int wifi_crypto_init(wifi_init_config_t *config)
+{
+    return wpa_crypto_funcs_init(&config->wpa_crypto_funcs);
+}
+
+int wifi_hmac_deinit(void)
+{
+    ieee80211_ifdetach();
+    return 0;
+}
+
+int wifi_hmac_init(void)
+{
+    int ret = ieee80211_ifattach();
+
+    if (!ret) {
+        ieee80211_output_init();
+        ic_register_pm_tx_null_cb(ieee80211_pm_tx_null_process);
+        ic_register_timer_cb(ieee80211_timer_do_process);
+        ieee80211_cnx_attach();
+    }
+
+    return ret;
+}
+
+int wifi_lmac_deinit(void)
+{
+    ic_deinit();
+    return 0;
+}
+
+int wifi_deinit_process(struct ieee80211_ioctl_req *req)
+{
+    return wifi_deinit();
+}
+
+int wifi_sta_disconnect(void)
+{
+    return 0;
+}
+
+int wifi_disconnect_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t mode = g_wifi_nvs->mode;
+
+    g_ic.ic_wifi_state = WIFI_STATE_START;
+    if (mode != WIFI_MODE_STA && mode != WIFI_MODE_APSTA) {
+        IOCTL_LOGD(100, LOG_INIT | LOG_IOCTL, "not sta mode, return true\n");
+        return -1;
+    }
+
+    if (g_ic.ic_mesh)
+        return _do_wifi_disconnect();
+
+    IOCTL_LOGD(101, LOG_CONN, "Start wifi disconnect");
+    _do_wifi_disconnect();
+    return 0;
+}
+
+int wifi_scan_stop_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    int ret;
+
+    if (vap && vap->byte320 == 1) {
+        IOCTL_LOGE(107, LOG_INIT | LOG_IOCTL | LOG_SCAN, "sta is connecting, cannot stop scan process");
+        return ESP_ERR_WIFI_STATE;
+    }
+
+    if (g_rmac_scan_saved) {
+        IOCTL_LOGD(108, LOG_SCAN, "Scan stop during random MAC scan, restoring MAC");
+        wifi_sta_change_mac_internal(g_rmac_scan_saved_mac, false);
+    }
+
+    g_rmac_scan_saved = false;
+    ret = scan_cancel();
+    g_rmac_original_scan_cb = NULL;
+    IOCTL_LOGD(109, LOG_INIT | LOG_IOCTL | LOG_SCAN, "stop scan");
+    if (!g_ic.ic_mesh)
+        ret = 0;
+
+    return ret;
+}
+
+int wifi_ant_to_ant_type(uint32_t ant)
+{
+    if (ant == 0)
+        return 0;
+
+    if (ant == 1)
+        return 1;
+
+    return 2;
+}
+
+int wifi_set_scan_params_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t reset = req->byte8;
+
+    if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA) {
+        IOCTL_LOGE(110, LOG_INIT | LOG_IOCTL | LOG_SCAN, "Currently, we do not not support AP mode scan");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    if (!g_ic.ic_vap[NET80211_IF_STA]) {
+        IOCTL_LOGE(111, LOG_IOCTL | LOG_SCAN, "Station not started yet");
+        return -1;
+    }
+
+    IOCTL_LOGD(112, LOG_IOCTL | LOG_SCAN, "Start wifi set scan parameters process");
+    if (reset) {
+        scan_reset_default_app_params();
+        return 0;
+    }
+
+    return wifi_sta_set_scan_default_params(req->extra.data);
+}
+
+int cipher_map_net80211_to_public_cipher(uint32_t cipher)
+{
+    switch (cipher) {
+    case 0:
+        return WIFI_CIPHER_TYPE_NONE;
+    case 1:
+        return WIFI_CIPHER_TYPE_TKIP;
+    case 3:
+        return WIFI_CIPHER_TYPE_CCMP;
+    case 7:
+        return WIFI_CIPHER_TYPE_WEP40;
+    case 8:
+        return WIFI_CIPHER_TYPE_WEP104;
+    case 10:
+        return WIFI_CIPHER_TYPE_SMS4;
+    default:
+        return WIFI_CIPHER_TYPE_UNKNOWN;
+    }
+}
+
+int wifi_clear_ap_list_process(struct ieee80211_ioctl_req *req)
+{
+    if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA) {
+        IOCTL_LOGD(114, LOG_INIT | LOG_IOCTL | LOG_CONN, "not sta mode, return true\n");
+        return ESP_ERR_WIFI_MODE;
+    }
+
+    IOCTL_LOGD(115, LOG_CONN, "Clear wifi bss info");
+    clear_bss_queue();
+    return 0;
+}
+
+int wifi_get_ap_record_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_ap_record_t *record = req->extra.ptr;
+    struct scan_bss *bss;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    bss = g_ic.bss_queue.stqh_first;
+    if (!bss) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return -1;
+    }
+
+    g_ic.bss_queue.stqh_first = bss->next;
+    if (!g_ic.bss_queue.stqh_first)
+        g_ic.bss_queue.stqh_last = &g_ic.bss_queue.stqh_first;
+
+    if (record)
+        wifi_copy_ap_record(record, bss);
+    free_bss_info(bss);
+    scannum--;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    return 0;
+}
+
+int wifi_get_protocol_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t *protocol = req->arg.ptr;
+    uint8_t phymode;
+    bool lr;
+
+    if (req->byte8 == WIFI_IF_AP) {
+        phymode = g_wifi_nvs->ap_phymode;
+        lr = g_wifi_nvs->ap_lowrate != 0;
+    } else if (req->byte8 == WIFI_IF_STA) {
+        phymode = g_wifi_nvs->sta_phymode;
+        lr = g_wifi_nvs->sta_lowrate != 0;
+    } else {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!protocol)
+        return 0;
+
+    if (phymode == WIFI_NVS_PHYMODE_LR && lr)
+        *protocol = WIFI_PROTOCOL_LR;
+    else if (phymode == WIFI_NVS_PHYMODE_11B)
+        *protocol = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_LR : WIFI_PROTOCOL_11B;
+    else if (phymode == WIFI_NVS_PHYMODE_11BG)
+        *protocol = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_LR :
+                         WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G;
+    else if (phymode == WIFI_NVS_PHYMODE_11BGN)
+        *protocol = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_LR :
+                         WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N;
+    else if (phymode == WIFI_NVS_PHYMODE_11BGNAX)
+        *protocol = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_11AX |
+                             WIFI_PROTOCOL_LR :
+                         WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_11AX;
+    else
+        *protocol = 0;
+
+    return 0;
+}
+
+int wifi_get_protocols_process(struct ieee80211_ioctl_req *req)
+{
+    uint16_t *protocols = req->arg.ptr;
+    uint8_t phymode;
+    bool lr;
+
+    if (req->byte8 == WIFI_IF_AP) {
+        phymode = g_wifi_nvs->ap_phymode;
+        lr = g_wifi_nvs->ap_lowrate != 0;
+    } else if (req->byte8 == WIFI_IF_STA) {
+        phymode = g_wifi_nvs->sta_phymode;
+        lr = g_wifi_nvs->sta_lowrate != 0;
+    } else {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!protocols)
+        return 0;
+
+    if (phymode == WIFI_NVS_PHYMODE_LR && lr)
+        *protocols = WIFI_PROTOCOL_LR;
+    else if (phymode == WIFI_NVS_PHYMODE_11B)
+        *protocols = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_LR : WIFI_PROTOCOL_11B;
+    else if (phymode == WIFI_NVS_PHYMODE_11BG)
+        *protocols = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_LR :
+                          WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G;
+    else if (phymode == WIFI_NVS_PHYMODE_11BGN)
+        *protocols = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_LR :
+                          WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N;
+    else if (phymode == WIFI_NVS_PHYMODE_11BGNAX)
+        *protocols = lr ? WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_11AX |
+                              WIFI_PROTOCOL_LR :
+                          WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_11AX;
+    else
+        *protocols = 0;
+
+    return 0;
+}
+
+int wifi_get_bw_process(struct ieee80211_ioctl_req *req)
+{
+    uint32_t *bw = req->arg.ptr;
+
+    if (req->byte8 == WIFI_IF_AP) {
+        if (bw)
+            *bw = g_wifi_nvs->ap_bandwidth;
+    } else if (bw) {
+        *bw = g_wifi_nvs->sta_bandwidth;
+    }
+
+    return 0;
+}
+
+int wifi_set_home_channel_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t primary = req->byte8;
+    uint8_t second = req->byte9;
+    struct chm_chan chan;
+
+    if (!wifi_check_chan_param(primary, second))
+        return ESP_ERR_INVALID_ARG;
+
+    chan.primary = primary;
+    chan.second = second;
+    chm_set_home_channel(&chan);
+    return 0;
+}
+
+int wifi_get_channel_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t *primary = req->arg.ptr;
+    uint8_t *second;
+    struct chm_chan *chan;
+
+    if (!primary)
+        return ESP_ERR_INVALID_ARG;
+
+    second = req->extra.ptr;
+    if (!second)
+        return ESP_ERR_INVALID_ARG;
+
+    chan = chm_get_current_channel();
+    *primary = chan->primary;
+    *second = chan->second;
+    return 0;
+}
+
+int wifi_get_home_channel_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t *primary = req->arg.ptr;
+    uint8_t *second;
+    struct chm_chan *chan;
+
+    if (!primary)
+        return ESP_ERR_INVALID_ARG;
+
+    second = req->extra.ptr;
+    if (!second)
+        return ESP_ERR_INVALID_ARG;
+
+    chan = chm_get_home_channel();
+    *primary = chan->primary;
+    *second = chan->second;
+    return 0;
+}
+
+int wifi_set_ps_process(struct ieee80211_ioctl_req *req)
+{
+    pm_set_sleep_type(req->byte8);
+    return 0;
+}
+
+int wifi_get_country(struct ieee80211_ioctl_req *req)
+{
+    wifi_country_t *country = req->arg.ptr;
+    const wifi_country_t *current = ieee80211_regdomain_get_country();
+
+    if (!country)
+        return ESP_ERR_INVALID_ARG;
+
+    memcpy(country, current, sizeof(*country));
+    switch (country->cc[2]) {
+    case ' ':
+    case 'I':
+    case 'O':
+    case 'X':
+        break;
+    default:
+        country->cc[2] = ' ';
+        break;
+    }
+
+    return 0;
+}
+
+int wifi_restart_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_mode_t mode = g_wifi_nvs->mode;
+
+    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA)
+        wifi_station_stop();
+
+    if ((mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) && net80211_funcs->_wifi_softap_stop)
+        ((void (*)(void))net80211_funcs->_wifi_softap_stop)();
+
+    return true;
+}
+
+int wifi_set_rxcb_process(struct ieee80211_ioctl_req *req)
+{
+    void *fn = req->arg.ptr;
+    int ret = 0;
+
+    if (req->byte8 == WIFI_IF_STA)
+        wifi_sta_reg_rxcb(fn);
+    else if (req->byte8 == WIFI_IF_AP)
+        wifi_ap_reg_rxcb(fn);
+    else
+        ret = ESP_ERR_INVALID_ARG;
+
+    return ret;
+}
+
+int wifi_restore_process(struct ieee80211_ioctl_req *req)
+{
+    misc_nvs_restore();
+    wifi_nvs_restore();
+    return 0;
+}
+
+int wifi_set_vnd_ie_cb_process(struct ieee80211_ioctl_req *req)
+{
+    g_ic.vnd_ie_cb = req->arg.ptr;
+    g_ic.vnd_ie_cb_ctx = &req->extra;
+    return 0;
+}
+
+int wifi_set_vnd_ie_cb_with_ret_process(struct ieee80211_ioctl_req *req)
+{
+    g_ic.vnd_ie_cb_with_ret = req->arg.ptr;
+    g_ic.vnd_ie_cb_with_ret_ctx = &req->extra;
+    return 0;
+}
+
+int wifi_set_max_tpw(struct ieee80211_ioctl_req *req)
+{
+    phy_set_most_tpw((int8_t)req->byte8);
+    hal_init_tx_pwr();
+    return 0;
+}
+
+int wifi_set_event_mask(struct ieee80211_ioctl_req *req)
+{
+    g_wifi_event_mask = req->arg.value;
+    return 0;
+}
+
+int wifi_set_csi(struct ieee80211_ioctl_req *req)
+{
+    return ic_set_csi(req->byte8 != 0);
+}
+
+int wifi_csi_set_config(struct ieee80211_ioctl_req *req)
+{
+    return ic_csi_set_config(req->extra.data);
+}
+
+int wifi_ant_config_check(const wifi_ant_config_t *config)
+{
+    if (config->rx_ant_mode >= WIFI_ANT_MODE_MAX || config->tx_ant_mode >= WIFI_ANT_MODE_MAX ||
+        config->rx_ant_default >= WIFI_ANT_MAX) {
+        IOCTL_LOGE(131, LOG_IOCTL, "invalid wifi antenna: rx=%d, tx=%d default=%d\n", config->rx_ant_mode,
+                   config->tx_ant_mode, config->rx_ant_default);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (config->rx_ant_mode != WIFI_ANT_MODE_AUTO && config->tx_ant_mode == WIFI_ANT_MODE_AUTO) {
+        IOCTL_LOGE(132, LOG_IOCTL, "If tx ant is WIFI_ANT_AUTO, also need to set rx ant to WIFI_ANT_AUTO");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return 0;
+}
+
+WIFI_RX_IRAM_SECTION(133) int wifi_ant_update(void)
+{
+    wifi_ant_config_t *config = &g_ic.ant_config;
+    uint8_t ant0 = config->enabled_ant0;
+    uint8_t ant1 = config->enabled_ant1;
+    uint8_t rx_ant0, rx_ant1, tx_ant0, tx_ant1;
+    bool rx_auto;
+    int ret;
+
+    ret = wifi_ant_config_check(config);
+    if (ret)
+        return ESP_ERR_INVALID_ARG;
+
+    switch (config->rx_ant_mode) {
+    case WIFI_ANT_MODE_ANT1:
+        rx_auto = false;
+        rx_ant0 = ant1;
+        rx_ant1 = ant1;
+        break;
+    case WIFI_ANT_MODE_AUTO:
+        rx_auto = true;
+        rx_ant0 = ant0;
+        rx_ant1 = ant1;
+        break;
+    default:
+        rx_auto = false;
+        rx_ant0 = ant0;
+        rx_ant1 = ant0;
+        break;
+    }
+
+    switch (config->tx_ant_mode) {
+    case WIFI_ANT_MODE_ANT1:
+        tx_ant0 = ant1;
+        tx_ant1 = ant1;
+        break;
+    case WIFI_ANT_MODE_AUTO:
+        tx_ant0 = ant0;
+        tx_ant1 = ant1;
+        break;
+    default:
+        tx_ant0 = ant0;
+        tx_ant1 = ant0;
+        break;
+    }
+
+    ant_dft_cfg(config->rx_ant_default == WIFI_ANT_ANT1);
+    ant_wifitx_cfg(tx_ant0, tx_ant1);
+    ant_wifirx_cfg(rx_auto, rx_ant0, rx_ant1);
+    return ret;
+}
+
+int wifi_set_fix_rate_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t ifx = req->byte8;
+    uint8_t enable;
+    uint32_t rate;
+
+    if (ifx > 2)
+        return ESP_ERR_INVALID_ARG;
+
+    enable = req->byte9;
+    rate = req->arg.value;
+    if (enable) {
+        if (rate >= WIFI_PHY_RATE_MAX) {
+            IOCTL_LOGE(134, LOG_IOCTL, "invalid rate: %d", rate);
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        if (g_wifi_menuconfig.ampdu_tx_enable) {
+            IOCTL_LOGE(135, LOG_IOCTL, "can't set fix rate when tx ampdu is enabled");
+            return ESP_ERR_NOT_SUPPORTED;
+        }
+    }
+
+    return ic_set_fix_rate(ifx, enable != 0, rate);
+}
+
+bool wifi_wps_is_started(void)
+{
+    return s_wps_start;
+}
+
+int wifi_set_wps_start_flag(bool start)
+{
+    wifi_ipc_config_t cfg;
+
+    if (start)
+        cfg.fn = wifi_wps_start;
+    else
+        cfg.fn = wifi_wps_stop;
+    cfg.arg = NULL;
+    cfg.arg_size = 0;
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+bool wifi_wpa2_is_started(void)
+{
+    return s_wpa2_start;
+}
+
+int wifi_wpa2_ent_enable_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_wpa2_param_t *param = req->arg.ptr;
+
+    if (!param || !param->fn) {
+        IOCTL_LOGE(136, LOG_IOCTL, "wpa2 ent enable, invalid param(%p)", param);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    s_wpa2_start = true;
+    return param->fn(param->param);
+}
+
+int wifi_wpa2_ent_disable_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_wpa2_param_t *param = req->arg.ptr;
+
+    if (!param || !param->fn) {
+        IOCTL_LOGE(137, LOG_IOCTL, "wpa2 ent enable, invalid param(%p)", param);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    s_wpa2_start = false;
+    return param->fn(param->param);
+}
+
+int wifi_set_log_mod_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t module = req->byte8;
+    uint8_t submodule;
+    uint8_t enable;
+    uint8_t index;
+    uint32_t *mod;
+    int i;
+
+    if (module > 6)
+        return ESP_ERR_INVALID_ARG;
+
+    submodule = req->byte9;
+    enable = req->byte10;
+    if (module == 0) {
+        if (enable) {
+            for (i = 0; i < 6; i++)
+                g_log_mod[i] = 0xffffffff;
+        } else {
+            for (i = 0; i < 6; i++)
+                g_log_mod[i] = 0;
+        }
+        return 0;
+    }
+
+    index = module - 1;
+    mod = &g_log_mod[index];
+    if (!submodule) {
+        if (enable)
+            *mod = 0xffffffff;
+        else
+            *mod = 0;
+    } else if (enable) {
+        *mod |= submodule;
+    } else {
+        *mod &= ~submodule;
+    }
+
+    return 0;
+}
+
+int wifi_set_wps_type_process(struct ieee80211_ioctl_req *req)
+{
+    if (req->byte8 >= 9) {
+        IOCTL_LOGE(138, LOG_IOCTL, "invalid wps type %d", req->byte8);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    g_misc_nvs->wps_type = req->byte8;
+    return 0;
+}
+
+int wifi_set_wps_status_process(struct ieee80211_ioctl_req *req)
+{
+    if (req->byte8 >= 4) {
+        IOCTL_LOGE(139, LOG_IOCTL, "invalid wps status %d", req->byte8);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    g_misc_nvs->wps_status = req->byte8;
+    return 0;
+}
+
+int wifi_ipc_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_ipc_config_t *cfg = req->arg.ptr;
+    int ret;
+
+    if (!cfg || !cfg->fn) {
+        IOCTL_LOGE(140, LOG_IOCTL, "invalid ipc cfg");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    ret = cfg->fn(cfg->arg);
+    if (req->byte8 == WIFI_IPC_ASYNC) {
+        if (cfg->arg && cfg->arg_size)
+            g_osi_funcs_p->_free(cfg->arg);
+        g_osi_funcs_p->_free(cfg);
+        req->arg.ptr = NULL;
+    }
+
+    return ret;
+}
+
+int wifi_set_appie_process(struct ieee80211_ioctl_req *req)
+{
+    return ieee80211_set_appie(req->byte8, req->extra.ptr, (uint16_t)req->arg.value, req->byte9);
+}
+
+int wifi_set_wps_cb_process(struct ieee80211_ioctl_req *req)
+{
+    if (g_ic.wps_cb)
+        g_osi_funcs_p->_free(g_ic.wps_cb);
+    g_ic.wps_cb = req->arg.ptr;
+    return 0;
+}
+
+int wifi_internal_ioctl_process(struct ieee80211_ioctl_req *req)
+{
+    void *cfg = req->extra.ptr;
+    uint32_t cmd = req->arg.value;
+    int i;
+
+    if (!cfg) {
+        IOCTL_LOGE(146, LOG_IOCTL, "ioctl: null param");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (cmd >= WIFI_IOCTL_MAX) {
+        IOCTL_LOGE(147, LOG_IOCTL, "ioctl: invalid cmd(%d)", cmd);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    for (i = 0; i < WIFI_IOCTL_MAX; i++) {
+        if (s_ioctl_table[i].cmd == cmd && s_ioctl_table[i].fn)
+            return s_ioctl_table[i].fn(cfg);
+    }
+
+    IOCTL_LOGE(148, LOG_IOCTL, "ioctl: unsupported ioctl cmd=%d", cmd);
+    return ESP_ERR_INVALID_ARG;
+}
+
+int wifi_cert_set_tx_mcs_process(struct ieee80211_ioctl_req *req)
+{
+    esp_wifi_cert_tx_mcs = req->byte8;
+    return 0;
+}
+
+int wifi_cert_set_tx_bcc_process(struct ieee80211_ioctl_req *req)
+{
+    esp_wifi_cert_tx_bcc = req->byte8;
+    return 0;
+}
+
+int wifi_cert_set_tx_ltf_process(struct ieee80211_ioctl_req *req)
+{
+    esp_wifi_cert_tx_ltf = req->byte8 >> 5;
+    return 0;
+}
+
+int wifi_cert_set_tx_gi_process(struct ieee80211_ioctl_req *req)
+{
+    esp_wifi_cert_tx_gi = req->byte8 >> 3;
+    return 0;
+}
+
+int wifi_cert_set_tx_nss_process(struct ieee80211_ioctl_req *req)
+{
+    esp_wifi_cert_tx_nss = req->byte8;
+    return 0;
+}
+
+int wifi_cert_set_tx_ersu_process(struct ieee80211_ioctl_req *req)
+{
+    esp_wifi_cert_tx_ersu = req->byte8;
+    return 0;
+}
+
+int wifi_cert_set_power_save_process(struct ieee80211_ioctl_req *req)
+{
+    ieee80211_pm_tx_null_process(req->byte8 != 0, 1, 1);
+    ieee80211_pm_tx_null_process(req->byte8 != 0, 1, 1);
+    ieee80211_pm_tx_null_process(req->byte8 != 0, 1, 1);
+    return ieee80211_pm_tx_null_process(req->byte8 != 0, 1, 1) ? ESP_OK : ESP_FAIL;
+}
+
+int wifi_csi_get_config(struct ieee80211_ioctl_req *req)
+{
+    hal_mac_get_csi_filter(req->extra.ptr);
+    return 0;
+}
+
+int wifi_softap_add_color_change_announcement_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_set_bss_color(1, 1, req->byte8);
+    return 0;
+}
+
+int wifi_sta_reset_muedca_timer_process(struct ieee80211_ioctl_req *req)
+{
+    hal_he_reset_muedca_timer(req->byte8);
+    return 0;
+}
+
+int wifi_sta_set_bss_color_collision_detection_process(struct ieee80211_ioctl_req *req)
+{
+    bss_color_set_collision_detection(req->byte8, req->byte9);
+    return 0;
+}
+
+int wifi_sta_itwt_setup_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
+
+    if (!ni)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    return ieee80211_itwt_setup(ni, req->arg.ptr);
+}
+
+int wifi_sta_itwt_teardown_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
+
+    if (!ni)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    return ieee80211_itwt_teardown(ni, req->byte8);
+}
+
+int wifi_sta_itwt_get_flow_id_status_process(struct ieee80211_ioctl_req *req)
+{
+    if (!g_ic.ic_vap[NET80211_IF_STA]->iv_bss)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    return ieee80211_itwt_get_flow_id_status(req->arg.ptr);
+}
+
+int wifi_sta_itwt_set_target_wake_time_offset_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
+
+    if (!ni)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    ni->ni_itwt_target_wake_time_offset = req->arg.value;
+    return 0;
+}
+
+int wifi_sta_twt_config_process(struct ieee80211_ioctl_req *req)
+{
+    pm_twt_set_config(req->arg.ptr);
+    return 0;
+}
+
+int wifi_sta_btwt_setup_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211_node *ni;
+
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    ni = vap->iv_bss;
+    if (!ni)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    if (!(*(const uint32_t *)&ni->ni_hecap[4] & BIT(12))) {
+        IOCTL_LOGE(154, LOG_IOCTL, "Connected AP does not support setup broadcast TWT agreement\n");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    return ieee80211_btwt_setup(ni, req->arg.ptr);
+}
+
+int wifi_sta_btwt_teardown_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    if (!vap->iv_bss)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    return ieee80211_btwt_teardown(vap->iv_bss, req->byte8);
+}
+
+int wifi_set_htc_omc_process(struct ieee80211_ioctl_req *req)
+{
+    return wifi_set_htc_omc(req->extra.data);
+}
+
+int wifi_set_rx_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return hal_enable_rx_statistics(req->byte8 != 0, req->byte9 != 0);
+}
+
+int wifi_get_rx_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_get_rx_statistics(req->byte8, req->arg.ptr);
+}
+
+int wifi_clr_rx_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_clr_rx_statistics(req->byte8);
+}
+
+int wifi_get_rx_mu_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_get_rx_mu_statistics(req->arg.ptr);
+}
+
+int wifi_clr_rx_mu_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_clr_rx_mu_statistics();
+}
+
+int wifi_set_tx_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return hal_enable_tx_statistics(req->byte8, req->byte9 != 0);
+}
+
+int wifi_get_tx_tb_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_get_tx_tb_statistics(req->byte8, req->arg.ptr);
+}
+
+int wifi_clr_tx_tb_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_clr_tx_tb_statistics(req->byte8);
+}
+
+int wifi_get_tx_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_get_tx_statistics(req->byte8, req->arg.ptr, req->extra.ptr);
+}
+
+int wifi_clr_tx_statistics_process(struct ieee80211_ioctl_req *req)
+{
+    return esp_test_clr_tx_statistics(req->byte8);
+}
+
+int wifi_ftm_start_initiator_process(struct ieee80211_ioctl_req *req)
+{
+    return ftm_start_initiator_local(req->arg.ptr);
+}
+
+int wifi_set_rssi_threshold(struct ieee80211_ioctl_req *req)
+{
+    g_ic.rssi_threshold = req->arg.value;
+    return 0;
+}
+
+int wifi_register_mgmt_frame(struct ieee80211_ioctl_req *req)
+{
+    uint32_t type = req->arg.value;
+    uint32_t subtype = req->extra.value;
+
+    g_ic.mgmt_frame_type = type;
+    g_ic.mgmt_frame_subtype = subtype;
+    return 0;
+}
+
+int wifi_roc_process(struct ieee80211_ioctl_req *req)
+{
+    return offchan_roc_req(req->extra.ptr, req->byte8);
+}
+
+int wifi_action_tx_process(struct ieee80211_ioctl_req *req)
+{
+    return offchan_action_tx_req(req->extra.ptr, req->byte8);
+}
+
+int wifi_configure_wake_window_process(struct ieee80211_ioctl_req *req)
+{
+    if (req->byte8)
+        pm_register_connectionless_wake_window(req->extra.ptr);
+    else
+        pm_unregister_connectionless_wake_window(req->extra.ptr);
+
+    return 0;
+}
+
+int wifi_configure_wake_interval_process(struct ieee80211_ioctl_req *req)
+{
+    pm_connectionless_module_set_wake_interval((uint16_t)req->arg.value);
+    return 0;
+}
+
+int wifi_force_wakeup_process(struct ieee80211_ioctl_req *req)
+{
+    if (req->byte8)
+        return pm_wake_up();
+
+    return pm_wake_done();
+}
+
+int wifi_update_listen_interval_process(struct ieee80211_ioctl_req *req)
+{
+    return ic_update_listen_interval((uint16_t)req->arg.value);
+}
+
+int wifi_coex_pwr_process(struct ieee80211_ioctl_req *req)
+{
+    return pm_coex_pwr_configure(req->byte8 != 0);
+}
+
+int wifi_on_coex_start_process(struct ieee80211_ioctl_req *req)
+{
+    if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA)
+        return ESP_ERR_WIFI_MODE;
+
+    pm_on_coex_start();
+    return 0;
+}
+
+int wifi_on_coex_schm_phase_process(struct ieee80211_ioctl_req *req)
+{
+    pm_coex_schm_process();
+    return 0;
+}
+
+int wifi_update_tsf_tick_interval_process(struct ieee80211_ioctl_req *req)
+{
+    ic_update_tsf_tick_interval();
+    return 0;
+}
+
+int wifi_sample_beacon_process(struct ieee80211_ioctl_req *req)
+{
+    pm_on_sample_beacon();
+    return 0;
+}
+
+int wifi_tbtt_quick_wake_configure_process(struct ieee80211_ioctl_req *req)
+{
+    pm_tbtt_quick_wake_configure(req->byte8 != 0);
+    return 0;
+}
+
+int wifi_mesh_ie_set_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req || !req->arg.ptr)
+        return ESP_ERR_INVALID_ARG;
+
+    return ieee80211_vnd_mesh_quick_set(req->arg.ptr, req->extra.ptr);
+}
+
+int wifi_mesh_ie_get_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req || !req->arg.ptr)
+        return ESP_ERR_INVALID_ARG;
+
+    return ieee80211_vnd_mesh_quick_get(req->arg.ptr, req->extra.ptr);
+}
+
+int wifi_mesh_roots_ie_set_progress(struct ieee80211_ioctl_req *req)
+{
+    struct mesh_roots_ie *roots;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    roots = req->arg.ptr;
+    if (!roots || roots->type > 3 || !roots->ie || !roots->len)
+        return ESP_ERR_INVALID_ARG;
+
+    return ieee80211_vnd_mesh_roots_set(roots->type, roots->ie, roots->len);
+}
+
+int wifi_mesh_roots_ie_get_progress(struct ieee80211_ioctl_req *req)
+{
+    struct mesh_roots_ie *roots;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    roots = req->arg.ptr;
+    if (!roots || roots->type > 4 || !roots->ie || !roots->len)
+        return ESP_ERR_INVALID_ARG;
+
+    return ieee80211_vnd_mesh_roots_get(roots->type, roots->ie, roots->len);
+}
+
+int wifi_mesh_ie_init_progress(struct ieee80211_ioctl_req *req)
+{
+    int ret;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    ret = ieee80211_mesh_quick_init(req->arg.ptr, req->extra.ptr, req->byte8 != 0);
+    if (ret)
+        return ret;
+
+    return esf_buf_setup_for_mesh();
+}
+
+int wifi_mesh_ie_deinit_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    return ieee80211_mesh_quick_deinit(req->arg.ptr);
+}
+
+int wifi_mesh_map_deauth_progress(struct ieee80211_ioctl_req *req)
+{
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+int wifi_mesh_sta_disassoc_progress(struct ieee80211_ioctl_req *req)
+{
+    return wifi_mesh_sta_disassoc(req);
+}
+
+int wifi_mesh_set_beacon_interval_progress(struct ieee80211_ioctl_req *req)
+{
+    struct wifi_nvs *nvs;
+    int interval;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs = wifi_nvs_get();
+    if (!nvs)
+        return ESP_ERR_INVALID_ARG;
+
+    interval = req->arg.value;
+    if (interval < 100 || interval > 60000)
+        interval = 100;
+
+    nvs->beacon_interval = interval;
+    wifi_nvs_set(WIFI_NVS_AP_BEACON_INTERVAL, interval, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    wifi_nvs_commit();
+    ic_set_beacon_int(interval / 100 * 102400);
+    g_ic.byte540 = 1;
+    return 0;
+}
+
+int wifi_mesh_assoc_expire_set_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req || !req->arg.value)
+        return ESP_ERR_INVALID_ARG;
+
+    map_assoc_expire = req->arg.value;
+    return 0;
+}
+
+int wifi_mesh_router_bssid_set_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!req->arg.ptr)
+        return ESP_ERR_INVALID_ARG;
+
+    memcpy(mesh_router_bssid, req->arg.ptr, 6);
+    return 0;
+}
+
+int wifi_mesh_router_bssid_get_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req || !req->arg.ptr)
+        return ESP_ERR_INVALID_ARG;
+
+    memcpy(req->arg.ptr, mesh_router_bssid, 6);
+    return 0;
+}
+
+int wifi_mesh_root_conflicts_set_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    g_mesh_root_conflicts_allowed = req->byte8 != 0;
+    return 0;
+}
+
+int wifi_mesh_ie_crypto_funcs_set_progress(struct ieee80211_ioctl_req *req)
+{
+    struct mesh_ie_crypto_config config;
+    void *funcs;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    funcs = req->arg.ptr;
+    memset(config.key, 0, sizeof(config.key));
+    config.funcs = funcs;
+    mesh_set_ie_crypto_config(&config);
+    return 0;
+}
+
+int wifi_mesh_ie_crypto_key_set_progress(struct ieee80211_ioctl_req *req)
+{
+    struct mesh_ie_crypto_config config;
+    const uint8_t *key;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    key = req->arg.ptr;
+    if (!key)
+        return ESP_ERR_INVALID_ARG;
+
+    memset(&config, 0, sizeof(config));
+    memcpy(config.key, key, req->byte10);
+    mesh_set_ie_crypto_config(&config);
+    return 0;
+}
+
+int wifi_mesh_parent_monitor_set_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    mesh_set_parent_monitor_config(req->arg.ptr);
+    return 0;
+}
+
+int wifi_mesh_parent_monitor_get_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    mesh_get_parent_monitor_config(req->arg.ptr);
+    return 0;
+}
+
+int wifi_mesh_parent_candidate_set_progress(struct ieee80211_ioctl_req *req)
+{
+    uint32_t *candidate;
+
+    if (!req || !req->arg.ptr)
+        return ESP_ERR_INVALID_ARG;
+
+    candidate = req->extra.ptr;
+    if (!candidate)
+        return ESP_ERR_INVALID_ARG;
+
+    mesh_set_parent_candidate(req->arg.ptr, candidate[0], candidate[1]);
+    return 0;
+}
+
+int wifi_mesh_parent_candidate_clear_progress(struct ieee80211_ioctl_req *req)
+{
+    mesh_clear_parent_candidate();
+    return 0;
+}
+
+int wifi_mesh_parent_candidate_get_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    mesh_get_parent_candidate(req->arg.ptr);
+    return 0;
+}
+
+int wifi_mesh_rssi_threshold_set_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    mesh_set_rssi_threshold(req->arg.ptr);
+    return 0;
+}
+
+int wifi_mesh_rssi_threshold_get_progress(struct ieee80211_ioctl_req *req)
+{
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    mesh_get_rssi_threshold(req->arg.ptr);
+    return 0;
+}
+
+int wifi_mesh_switch_channel_progress(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211_csa_ie csa;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    csa.csa_ie = 0;
+    csa.csa_len = 0;
+    csa.csa_mode = 0;
+    csa.csa_newchan = req->byte8;
+    csa.csa_count = req->byte9;
+    return sta_rx_csa(NULL, &csa);
+}
+
+int wifi_mesh_ps_duty_cycle_set_process(struct ieee80211_ioctl_req *req)
+{
+    if (!g_ic.ic_mesh || !esp_mesh_quick_funcs.ps_duty_cycle_set)
+        return -1;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    return esp_mesh_quick_funcs.ps_duty_cycle_set(req->byte8 != 0, req->byte9 != 0, req->byte10 != 0, req->arg.ptr,
+                                                  req->extra.ptr);
+}
+
+int wifi_mesh_ps_duty_cycle_get_process(struct ieee80211_ioctl_req *req)
+{
+    if (!g_ic.ic_mesh || !esp_mesh_quick_funcs.ps_duty_cycle_get)
+        return -1;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    return esp_mesh_quick_funcs.ps_duty_cycle_get(req->arg.ptr, req->extra.ptr);
+}
+
+int wifi_mesh_ps_duty_ext_get_process(struct ieee80211_ioctl_req *req)
+{
+    if (!g_ic.ic_mesh || !esp_mesh_quick_funcs.ps_duty_ext_get)
+        return -1;
+
+    if (!req || !req->arg.ptr)
+        return ESP_ERR_INVALID_ARG;
+
+    return esp_mesh_quick_funcs.ps_duty_ext_get(req->arg.ptr);
+}
+
+int ieee80211_ioctl_init(void)
+{
+    ic_register_config_cb(ieee80211_ioctl_process);
+    ic_register_timer_post_cb(ieee80211_timer_process);
+    s_wifi_task_hdl = ic_get_pp_hdl();
+    return 0;
+}
+
+int ieee80211_ioctl_deinit(void)
+{
+    s_wifi_task_hdl = NULL;
+    return 0;
+}
+
+int wifi_set_dynamic_cs_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    uint8_t enable = req->byte8;
+
+    if ((vap && (vap->byte321 & 1)) || g_ic.ic_promis == 1) {
+        IOCTL_LOGE(172, LOG_IOCTL, "ioctl: dynamic CS algorithm only work for STA!");
+        return -1;
+    }
+
+    if (enable) {
+        IOCTL_LOGI(173, LOG_IOCTL, "ioctl: enable dynamic CS algorithm");
+        g_ic.dynamic_cs = 1;
+    } else {
+        reset_cs_thres();
+        g_ic.dynamic_cs = 0;
+        IOCTL_LOGI(174, LOG_IOCTL, "ioctl: disable dynamic CS algorithm");
+    }
+
+    return 0;
+}
+
+bool config_is_cache_tx_buf_enabled(void)
+{
+    return (g_wifi_menuconfig.feature_caps & FEATURE_CACHE_TX_BUF) != 0;
+}
+
+int config_get_wifi_task_stack_size(void)
+{
+    int size;
+
+    if (!(g_wifi_menuconfig.feature_caps & FEATURE_WPA3_SAE))
+        size = 3072;
+    else
+        size = 6144;
+
+    if (!g_wifi_menuconfig.nano_enable)
+        size += 512;
+
+    return size;
+}
+
+int wifi_softap_set_obss_overlap_process(uint8_t overlap)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    int ret = -1;
+
+    if (vap && g_ic.byte680) {
+        vap->byte574 = overlap;
+        ret = 0;
+        if (hostap_ht_operation_update(vap) > 0)
+            g_ic.byte540 = 1;
+    }
+
+    return ret;
+}
+
+int wifi_set_partial_ru_max_txpwr_process(struct ieee80211_ioctl_req *req)
+{
+    return 0;
+}
+
+int wifi_get_partial_ru_max_txpwr_process(struct ieee80211_ioctl_req *req)
+{
+    if (!req || !req->byte8 || !req->arg.ptr)
+        return ESP_ERR_INVALID_ARG;
+
+    return 0;
+}
