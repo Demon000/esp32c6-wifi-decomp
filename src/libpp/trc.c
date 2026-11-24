@@ -289,6 +289,8 @@ uint8_t rcLoRaRate2SchedIdx(uint8_t rate)
     }
 }
 
+static void rcBuildIndex(struct rc_sched *tbl, uint8_t num);
+
 void rcAttach(void)
 {
     trc_ctl.ifx_mask[0] = 0;

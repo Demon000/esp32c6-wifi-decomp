@@ -546,6 +546,8 @@ WIFI_SLP_RX_IRAM_SECTION(27) void pm_beacon_monitor_tbtt_stop(struct pm *pm)
     g_osi_funcs_p->_timer_disarm(pm->beacon_monitor.tbtt_timer);
 }
 
+static bool pm_mac_modem_tsf_tbtt_auto_period_enable_update(struct pm *pm);
+
 WIFI_SLP_RX_IRAM_SECTION(28) bool pm_enable_beacon_monitor_timer(struct pm *pm)
 {
     uint8_t count = pm->tbtt_count;
