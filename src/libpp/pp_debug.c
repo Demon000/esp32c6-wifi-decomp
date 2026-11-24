@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "lmac_types.h"
 #include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -12,26 +13,6 @@
 
 #define WIFI_GPIO_DEBUG_MAX_EVENT 18
 #define DBG_PERF_THROUGHPUT_PERIOD_US 8000000
-
-/* The transmit counters of one row of the LMAC TX table. */
-struct lmac_tx_cnt {
-    uint32_t tx_all;
-    uint8_t lrc;
-    uint8_t src;
-    uint8_t age;
-    uint8_t to;
-};
-
-/* The counters that dbg_lmac_rxtx_statis_dump() prints. */
-struct lmac_cnt {
-    uint8_t pad0[132];
-    struct lmac_tx_cnt tx[5];
-    uint32_t rx_ampdu;
-    uint32_t rx_mpdu;
-    uint32_t rx_mgmt;
-    uint32_t rx_ctrl;
-    uint16_t rx_frag;
-};
 
 extern void esf_buf_statis_dump(void);
 

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "lmac_types.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -9,7 +10,6 @@
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
 
-#define ESF_BUF_TYPE_NUM 11
 #define ESF_BUF_TYPE_STATIC_TX_FG 5
 
 /* What the default handlers return for a type they do not know: free the
@@ -32,21 +32,6 @@ struct esf_buf_list_desc {
     uint16_t max;
 };
 
-/* The counters of one esf_buf type, the first member of g_lmac_cnt. */
-struct esf_buf_cnt {
-    uint32_t total_alloc;
-    uint32_t total_free;
-    uint16_t fail_oom;
-    uint16_t fail_fc;
-};
-
-/* pp_debug.c defines g_lmac_cnt; only the leading esf_buf counters are
- * used here. */
-struct lmac_cnt {
-    struct esf_buf_cnt eb[ESF_BUF_TYPE_NUM];
-};
-
-extern struct lmac_cnt g_lmac_cnt;
 extern void *g_wifi_global_lock;
 
 struct esf_buf *esf_buf_alloc_dynamic(struct esf_buf_list_desc *desc, uint32_t len, void *data);

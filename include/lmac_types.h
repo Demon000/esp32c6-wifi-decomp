@@ -43,8 +43,8 @@ struct lmac_rts_config {
     uint8_t short_ampdu;
 };
 
-/* The per-AC transmit counters of g_lmac_cnt, as dbg_lmac_rxtx_statis_dump()
- * prints them. */
+/* The transmit counters of one row of the LMAC TX table, which
+ * dbg_lmac_rxtx_statis_dump() prints for each AC. */
 struct lmac_tx_cnt {
     uint32_t tx_all;
     uint8_t lrc;
@@ -53,8 +53,21 @@ struct lmac_tx_cnt {
     uint8_t to;
 };
 
+/* The counters of one esf_buf type, the first member of g_lmac_cnt. */
+struct esf_buf_cnt {
+    uint32_t total_alloc;
+    uint32_t total_free;
+    uint16_t fail_oom;
+    uint16_t fail_fc;
+};
+
+/* The number of esf_buf types, which g_eb_list_desc describes. */
+#define ESF_BUF_TYPE_NUM 11
+
+/* The counters that dbg_lmac_rxtx_statis_dump() and esf_buf_statis_dump()
+ * print. */
 struct lmac_cnt {
-    uint8_t pad0[132];
+    struct esf_buf_cnt eb[ESF_BUF_TYPE_NUM];
     struct lmac_tx_cnt tx[5];
     uint32_t rx_ampdu;
     uint32_t rx_mpdu;

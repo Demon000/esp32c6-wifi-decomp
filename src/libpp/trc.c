@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "lmac_types.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "trc_types.h"
@@ -32,13 +33,6 @@ struct trc_ctl {
     uint8_t byte25;
 };
 
-/* The part of lmacConfMib that trc_NeedRTS() reads. */
-struct lmac_conf_mib {
-    uint8_t pad0[22];
-    uint16_t rts_threshold;
-};
-
-extern struct lmac_conf_mib lmacConfMib;
 extern struct trc *g_per_conn_trc[TRC_CONN_NUM];
 extern uint8_t s_ht_ampdu_density_us;
 extern uint16_t s_he_min_len_bytes[3][10];
