@@ -5,6 +5,7 @@
 
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_types.h"
 #include "scan_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -42,9 +43,23 @@ uint16_t scannum;
 
 bool connect_scan_flag;
 
+static uint8_t g_scan_chan_list[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 bool ppCheckTxIdle(int arg);
+void scan_reset_default_app_params(void);
+int scan_set_default_params(wifi_scan_default_params_t *params);
+static void scan_next_channel(void);
 
+static void scan_enter_oper_channel(void *arg)
+{
+    ieee80211_timer_process(SCAN_TIMER_SIG, SCAN_TIMER_ENTER_OP_CHAN, arg);
+}
+
+static void scan_inter_channel_timeout(void *arg)
+{
+    ieee80211_timer_process(SCAN_TIMER_SIG, SCAN_TIMER_INTER_CHAN, arg);
+}
 
 void ieee80211_scan_deattach(void)
 {
@@ -91,6 +106,75 @@ void scan_set_current_scan_times(const wifi_scan_time_t *time, uint8_t home_chan
         g_scan->home_chan_dwell_time = SCAN_HOME_CHAN_DWELL_MAX;
 }
 
+void ieee80211_scan_attach(struct ieee80211com *ic)
+{
+    struct scan_ctx *scan = g_scan;
+
+    ic->ic_scan = scan;
+    scan->des_chan = 0xff;
+    scan->act_max = SCAN_DEFAULT_ACTIVE_MAX;
+    scan->passive = SCAN_DEFAULT_PASSIVE;
+    scan->chan_list = g_scan_chan_list;
+    scan->chan_num = sizeof(g_scan_chan_list);
+    scan->home_chan_dwell_time = SCAN_DEFAULT_HOME_CHAN_DWELL;
+    scan->byte281 = 0;
+    scan->act_min = 0;
+    scan->byte163 = 0;
+    scan->history_num = 0;
+    scan->scan_id = 0;
+    scan_reset_default_app_params();
+    g_osi_funcs_p->_timer_setfn(&g_scan->inter_chan_timer, scan_inter_channel_timeout, NULL);
+    g_osi_funcs_p->_timer_setfn(&g_scan->oper_chan_timer, scan_enter_oper_channel, NULL);
+    ic->ic_pending_ebq.stqh_first = NULL;
+    ic->ic_pending_ebq.stqh_last = &ic->ic_pending_ebq.stqh_first;
+
+    WIFI_LOG_AT(2, WIFI_LOG_VERBOSE, "verbose", WIFI_LOG_MODULE_WIFI,
+              WIFI_LOG_SUBMODULE(3) | WIFI_LOG_SUBMODULE(0),
+              "hint=%d, act_dur=<%d,%d>, pas_dur=%d, nchans=%d history_num=%d",
+              g_scan->des_chan, g_scan->act_min, g_scan->act_max, g_scan->passive,
+              g_scan->chan_num, g_scan->history_num);
+}
+
+int wifi_sta_set_scan_default_params(wifi_scan_default_params_t *params)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    int ret;
+
+    if (gScanStruct.byte70 & 1) {
+        WIFI_LOGE(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "sta is scanning, return error");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (vap && vap->byte320 == 1) {
+        WIFI_LOGE(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "sta is connecting, return error");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    ret = scan_set_default_params(params);
+    SCAN_LOGD(6, "Set scan defaults in ms : min,max,passive,chan_dwell :(%u,%u,%u,%u)",
+              app_scan_params.scan_time.active.min, app_scan_params.scan_time.active.max,
+              app_scan_params.scan_time.passive, app_scan_params.home_chan_dwell_time);
+
+    return ret;
+}
+
+int scan_pm_offchan(void (*callback)(void *, uint8_t))
+{
+    int status;
+
+    if (g_ic.ic_mesh || !(status = pm_offchan_ready_or_defer(callback, NULL))) {
+        callback(NULL, 0);
+        return 0;
+    }
+
+    if (status == 2) {
+        WIFI_LOGW(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "scan: failed to change power status");
+        return -1;
+    }
+
+    return 0;
+}
+
 void scan_pm_channel_op_cb(void)
 {
     if (!(g_scan->byte70 & 1))
@@ -98,6 +182,26 @@ void scan_pm_channel_op_cb(void)
 
     g_osi_funcs_p->_timer_disarm(&g_scan->inter_chan_timer);
     g_osi_funcs_p->_timer_arm(&g_scan->inter_chan_timer, 0, false);
+}
+
+void scan_flush_all_tx_buf(bool transmit)
+{
+    struct esf_buf *eb;
+
+    while ((eb = g_ic.ic_pending_ebq.stqh_first)) {
+        SCAN_LOGV(19, "send eb=%p at home", eb);
+        g_ic.ic_pending_ebq.stqh_first = g_ic.ic_pending_ebq.stqh_first->next;
+        if (!g_ic.ic_pending_ebq.stqh_first)
+            g_ic.ic_pending_ebq.stqh_last = &g_ic.ic_pending_ebq.stqh_first;
+        eb->next = NULL;
+
+        if (transmit) {
+            ic_tx_pkt(eb);
+        } else {
+            WIFI_LOGI(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "clear tx_buf");
+            ic_ebuf_recycle_tx(eb);
+        }
+    }
 }
 
 void scan_add_bssid(const uint8_t *bssid)
@@ -155,6 +259,26 @@ void scan_remove_probe_ssid(uint32_t idx)
     g_scan->probe_ssid[idx].len = 0;
 }
 
+int scan_build_chan_list(uint32_t flags, uint8_t channel)
+{
+    for (int i = 0; i < 14; i++)
+        g_scan->chan_list[i] = i + 1;
+
+    g_scan->chan_num = 14;
+    if (flags & BIT(17)) {
+        if (channel <= 14) {
+            for (int i = (uint8_t)(channel - 1); i-- > 0;)
+                g_scan->chan_list[i + 1] = g_scan->chan_list[i];
+            g_scan->chan_list[0] = channel;
+        }
+        SCAN_LOGD(47, "first chan=%d", g_scan->chan_list[0]);
+    } else {
+        SCAN_LOGD(48, "first chan=%d", g_scan->chan_list[0]);
+    }
+
+    return 0;
+}
+
 void scan_set_desChan(uint8_t chan)
 {
     g_scan->des_chan = chan;
@@ -177,7 +301,7 @@ void scan_connect_state(const uint32_t *arg)
 
     if (!ppCheckTxIdle(1)) {
         g_ic.ic_flags &= ~IC_FLAGS_BIT14;
-        scan_start(flags, 3, 0, 0);
+        scan_start(flags, 3, NULL, NULL);
     } else {
         g_ic.ic_flags |= IC_FLAGS_BIT14;
     }
@@ -276,6 +400,31 @@ void clear_bss_queue(void)
 
     scannum = 0;
     g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+}
+
+void scan_enter_oper_channel_handler(void *arg, uint8_t status)
+{
+    if (status == 4)
+        SCAN_LOGD(50, "scan is cancelled");
+    else
+        scan_next_channel();
+}
+
+void scan_inter_channel_timeout_process(void *arg)
+{
+    SCAN_LOGV(53, "inter_channel_timeout: arg=%p, ss_state=0x%x", arg, g_scan->byte70);
+    if (!(g_scan->byte70 & 1))
+        return;
+
+    if (g_scan->byte70 & (BIT(1) | BIT(3))) {
+        SCAN_LOGV(54, "channel used");
+        g_osi_funcs_p->_timer_arm(&g_scan->inter_chan_timer, 0, false);
+        return;
+    }
+
+    if (g_scan->type & BIT(9))
+        g_osi_funcs_p->_timer_arm(&g_scan->inter_chan_timer, g_scan->word44, false);
+    scan_next_channel();
 }
 
 bool check_bss_queue(const uint8_t *bssid)
