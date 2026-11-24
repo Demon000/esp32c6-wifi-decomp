@@ -1,0 +1,93 @@
+# esp32c6-wifi-decomp
+
+A matching decompilation of the ESP32-C6 Wi-Fi libraries: `libpp`,
+`libnet80211`, `libcore`, `libcoexist` and `libphy`. The C sources compile
+with Espressif's original compiler to the same bytes, relocations and
+sections as the vendor objects, and they read as driver code: named fields,
+named registers, recovered types.
+
+Espressif publishes these libraries in object form only, under the
+Apache-2.0 licence. This repository holds no vendor binary. `tools/setup.py`
+fetches the archives from pinned public URLs and checks their SHA-256.
+
+## Target
+
+| library | source | objects | compiler |
+| --- | --- | --- | --- |
+| libpp, libnet80211, libcore | espressif/esp-hosted-linux 477d5e5a, esp/esp_driver/lib/esp32c6 | 105 | esp-2022r1 GCC 11.2.0 |
+| libcoexist | espressif/esp-coex-lib ddc56fa5 | 11 | esp-2022r1 GCC 11.2.0 |
+| libphy | espressif/esp-phy-lib 5695f4f3 | 21 | esp-2020r1-50-g5c6d8df GCC 8.2.0, not available |
+
+Each vendor object records its compiler in `.comment`. The flags that
+reproduce it are `-Os -march=rv32imc -mabi=ilp32 -ffunction-sections
+-fdata-sections`. `targets.json` holds the URLs, hashes and flags.
+
+## Setup
+
+    python3 tools/setup.py
+
+It downloads the toolchain and the archives with curl, verifies them, and
+extracts the vendor objects to `build/orig/<library>/`. Python needs
+pyelftools.
+
+## Working on a function
+
+    python3 tools/rank.py [--image firmware.elf]
+    python3 tools/match.py [src/<library>/<object>.c] [--diff <function>]
+
+`rank.py` writes the work order to `docs/`. functions.csv lists every
+function, with work backed by a specific reference first, then by call
+depth (leaves before callers) and score. objects.csv and ranking.md order
+whole objects the same way. `--image` marks the functions a given firmware
+links.
+
+`match.py` compiles each source and compares every function it defines with
+the vendor object. A function matches when its section name, bytes and
+relocations are equal. Relocations against local labels are compared by
+target offset, so label numbering does not matter. `--diff` prints a
+normalised instruction diff.
+
+## Conventions
+
+One source file per vendor object, `src/<library>/<object>.c`, so that a
+completed file can replace the vendor object in its archive. Its functions
+then link to the vendor's sections in the vendor's order.
+
+Matching is required, not sufficient. Code must read as the driver it was:
+
+- Name struct fields, registers and constants. Raw offsets, masks and
+  padding stay only where the meaning is not yet known.
+- Take names from evidence: vendor symbol names, log format strings in the
+  objects, ESP-IDF headers, and the references below. A guessed name is a
+  guess until evidence confirms it.
+- Shared types go in `include/`. Registers use the `_M` and `_S` field
+  macros in `include/wifi_mac_reg.h`.
+- IRAM functions sit in `.wifi0iram.<n>` sections, where n is the vendor's
+  `__COUNTER__` value; use `WIFI_IRAM_SECTION(n)`.
+
+## References
+
+`references/references.json` pins each source of prior knowledge to a
+commit, says what it provides, and lists the vendor objects it covers.
+`tools/rank.py` puts that work first. In short:
+
+- FreeBSD net80211 (8.0 or later) is the base of much of libnet80211: 108
+  function names in common, most in ieee80211_ht (A-MPDU and block ack),
+  ieee80211_output and ieee80211_input. OpenBSD net80211 names five more,
+  including the 802.11w SA Query handlers. `tools/bsd_names.py` regenerates
+  the name lists.
+- okhsunrog/esp32c6-open-mac reimplements most of hal_mac_tx in Rust and
+  models the lmac transmit path.
+- mikroverk/esp32sim maps the C6 MAC registers and the RX control header.
+- espressif/esp-wifi-drv, Espressif's open mac80211 driver for the ESP32-E22,
+  shares the MAC codebase family: RX control header, TX descriptor, A-MPDU
+  and rate control structures.
+- ESP-IDF's open headers name the OS adapter slots, the private statistics
+  APIs and the supplicant interface.
+- fughilli/esp32-reverse, esp32-open-mac, the ESP8266 open_esplibs and
+  lcgamboa's QEMU cover the PHY notes, the classic ESP32 MAC, the ESP8266
+  lineage and emulation.
+
+## Status
+
+`docs/ranking.md` has the current counts.

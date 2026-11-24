@@ -1,0 +1,5 @@
+ieee80211_ccmp_decrypt
+ieee80211_ccmp_encrypt
+ieee80211_recv_sa_query_req
+ieee80211_recv_sa_query_resp
+ieee80211_set_key

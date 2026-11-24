@@ -1,0 +1,79 @@
+{
+  "freebsd-net80211": {
+    "title": "FreeBSD net80211",
+    "url": "https://github.com/freebsd/freebsd-src/tree/release/8.0.0/sys/net80211",
+    "pinned": "release/8.0.0 (8.0 to 12.0 share the same 108 names with the C6 libraries; 7.0 shares 69)",
+    "provides": "Source for the functions listed in freebsd-net80211-names.txt: A-MPDU and BA sessions, HT, input and output, crypto encap and decap, power save queues, the station and hostap modes",
+    "names": "freebsd-net80211-names.txt",
+    "objects": ["libnet80211/ieee80211_ht", "libnet80211/ieee80211_output", "libnet80211/ieee80211_input",
+                "libnet80211/ieee80211_action", "libnet80211/ieee80211_hostap", "libnet80211/ieee80211_crypto",
+                "libnet80211/ieee80211_proto", "libnet80211/ieee80211_sta", "libnet80211/ieee80211_crypto_ccmp",
+                "libnet80211/ieee80211_power", "libnet80211/ieee80211_crypto_tkip", "libnet80211/ieee80211_crypto_wep",
+                "libnet80211/ieee80211_phy", "libnet80211/ieee80211_ets", "libnet80211/ieee80211_ioctl",
+                "libnet80211/ieee80211_regdomain", "libnet80211/ieee80211_scan", "libnet80211/ieee80211", "libpp/pp"]
+  },
+  "openbsd-net80211": {
+    "title": "OpenBSD net80211",
+    "url": "https://github.com/openbsd/src/tree/d8bc8ebcef62477d7a8afea88abb76bb63304cbd/sys/net80211",
+    "pinned": "d8bc8ebcef62477d7a8afea88abb76bb63304cbd",
+    "provides": "802.11w SA Query and CCMP entry points named only in OpenBSD (openbsd-net80211-names.txt). FreeBSD has no 802.11w, so the C6's PMF code may derive from OpenBSD; the names alone do not prove it",
+    "names": "openbsd-net80211-names.txt",
+    "objects": ["libnet80211/ieee80211", "libnet80211/ieee80211_crypto_ccmp", "libnet80211/ieee80211_supplicant"]
+  },
+  "esp32c6-open-mac": {
+    "title": "okhsunrog/esp32c6-open-mac",
+    "url": "https://github.com/okhsunrog/esp32c6-open-mac/tree/5723ad1b81e6f2d533ea712a5bc019e2b42383e2",
+    "pinned": "5723ad1b81e6f2d533ea712a5bc019e2b42383e2",
+    "provides": "Rust reimplementation of 19 of 23 hal_mac_tx functions (docs/deblob_progress.md), the per-queue register blocks, the our_instances layout, lmacConfMib fields, and models of lmacTxFrame, lmacSetTxFrame, lmacProcessTxComplete and lmacTxDone; src/cleanroom.rs has descriptor fields",
+    "objects": ["libpp/hal_mac_tx", "libpp/lmac", "libpp/pp", "libpp/hal_mac"]
+  },
+  "esp32sim-c6": {
+    "title": "mikroverk/esp32sim, docs/wifi-c6-plan.md",
+    "url": "https://github.com/mikroverk/esp32sim/blob/816246c86fe8395a16bbf95538e9bd9d6d8356a3/docs/wifi-c6-plan.md",
+    "pinned": "816246c86fe8395a16bbf95538e9bd9d6d8356a3",
+    "provides": "C6 MAC register map read from the HAL (core ready, events, RX ring, TX queue start, state and clear, result word, power block, TSF), the RX descriptor format and the 92-byte RX control header, validated by running the unmodified library in an emulator",
+    "objects": ["libpp/hal_mac", "libpp/hal_mac_rx", "libpp/hal_mac_tx", "libpp/wdev", "libpp/hal_tsf", "libpp/hal_pwr"]
+  },
+  "esp-wifi-drv": {
+    "title": "espressif/esp-wifi-drv (ESP32-E22 Linux mac80211 driver)",
+    "url": "https://github.com/espressif/esp-wifi-drv/tree/4d0029d634c416513742382180082da0a6f907f9",
+    "pinned": "4d0029d634c416513742382180082da0a6f907f9",
+    "provides": "GPL-2.0 OR BSD-3-Clause host driver for a newer Espressif MAC. sip.h has the hardware RX control header (struct espwl_mac_rx_ctrl, first word matches the C6), an MPDU TX descriptor, A-MPDU entries and trc events. Same codebase family, different MAC generation: check every field against the C6 code",
+    "objects": ["libpp/wdev", "libpp/pp", "libpp/hal_ampdu", "libpp/rate_control", "libpp/trc"]
+  },
+  "esp-idf-private": {
+    "title": "ESP-IDF private and public Wi-Fi headers",
+    "url": "https://github.com/espressif/esp-idf/tree/fff9895c82d744c7237be8847347bdd1b07c6643/components",
+    "pinned": "fff9895c82d744c7237be8847347bdd1b07c6643",
+    "provides": "wifi_os_adapter.h and esp_wifi/esp32c6/esp_adapter.c name every g_osi_funcs_p slot the libraries call; esp_wifi_he_types.h has esp_wifi_rxctrl_t per MAC version; esp_wifi_he_private.h and esp_wifi_he_types_private.h have the test and statistics APIs; wpa_supplicant/esp_supplicant/src/esp_wifi_driver.h declares the library functions the open supplicant calls; esp_rom/esp32c6/ld lists the ROM functions",
+    "objects": ["*"]
+  },
+  "esp32-reverse": {
+    "title": "fughilli/esp32-reverse",
+    "url": "https://github.com/fughilli/esp32-reverse/tree/e481a6f17f397413af2c9144d5822be11a72e922",
+    "pinned": "e481a6f17f397413af2c9144d5822be11a72e922",
+    "provides": "Ghidra and objdump harness for the C6 libraries; docs/re has PHY bus primitives, PBUS and RF I2C notes; the author's audit covers ieee80211_parse_mbssid",
+    "objects": ["libphy/phy_pbus", "libphy/phy_i2c", "libphy/phy_reg", "libnet80211/ieee80211_mbssid"]
+  },
+  "open-esplibs": {
+    "title": "SuperHouse/esp-open-rtos open_esplibs (ESP8266)",
+    "url": "https://github.com/SuperHouse/esp-open-rtos/tree/503e66a500419e8863998b7ea784c5e26a7a5f7c/open_esplibs",
+    "pinned": "503e66a500419e8863998b7ea784c5e26a7a5f7c",
+    "provides": "Recreated ESP8266 library code with the same object names; only ieee80211_hostap.c, wl_cnx.c and ieee80211_sta.c hold code (about 600 lines). Same lineage, different hardware",
+    "objects": ["libnet80211/ieee80211_hostap", "libnet80211/wl_cnx", "libnet80211/ieee80211_sta"]
+  },
+  "esp32-open-mac": {
+    "title": "esp32-open-mac (classic ESP32)",
+    "url": "https://github.com/esp32-open-mac/esp32-open-mac/tree/20ce43d595be914b4d3f553b28352bc07e003fa1",
+    "pinned": "20ce43d595be914b4d3f553b28352bc07e003fa1",
+    "provides": "Blob-free TX, RX, ACK and filtering on the classic ESP32 after vendor initialisation; the shared MAC model other ports start from. Its QEMU fork traces peripheral accesses",
+    "objects": ["libpp/hal_mac", "libpp/wdev"]
+  },
+  "lcgamboa-qemu": {
+    "title": "lcgamboa/qemu (PICSimLab)",
+    "url": "https://github.com/lcgamboa/qemu/tree/fac9a4689ba3e0aff149e2788dfdcba7ef6c7d3d",
+    "pinned": "fac9a4689ba3e0aff149e2788dfdcba7ef6c7d3d",
+    "provides": "Wi-Fi peripheral models for ESP32 and ESP32-C3 in QEMU, used by the C3 driver paper; a base for running the C6 library under a tracing emulator",
+    "objects": []
+  }
+}
