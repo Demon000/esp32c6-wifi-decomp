@@ -101,4 +101,5 @@ commit, says what it provides, and lists the vendor objects it covers.
 
 ## Status
 
-`docs/ranking.md` has the current counts.
+Complete objects, byte-identical to the vendor's and proven by relinking:
+libpp/hal_mac_rx. `docs/ranking.md` has the current counts.

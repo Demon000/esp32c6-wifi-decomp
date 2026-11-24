@@ -7,8 +7,8 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 1 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 1 | 857 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 5 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 2 | 857 |
 | 3 | medium | 60 to 150 | 354 | 176802 | 1 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 0 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
@@ -19,7 +19,7 @@ orders whole objects by total score. Work with a specific reference
 
 | rank | object | functions | bytes | total score | matched | references |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | libpp/hal_mac_rx | 5 | 132 | 44 | 0 | esp32sim-c6 |
+| 1 | libpp/hal_mac_rx | 5 | 132 | 44 | 5 | esp32sim-c6 |
 | 2 | libnet80211/ieee80211_crypto_wep | 2 | 124 | 47 | 0 | freebsd-net80211 |
 | 3 | libnet80211/ieee80211_crypto_tkip | 2 | 362 | 79 | 0 | freebsd-net80211 |
 | 4 | libnet80211/ieee80211_ets | 2 | 264 | 84 | 0 | freebsd-net80211 |
