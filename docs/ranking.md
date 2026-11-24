@@ -7,10 +7,10 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1013 | 607 |
-| 2 | small with branches | 20 to 60 | 699 | 45750 | 620 | 487 |
-| 3 | medium | 60 to 150 | 727 | 103596 | 511 | 491 |
-| 4 | large | 150 to 400 | 430 | 156630 | 136 | 334 |
+| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1034 | 607 |
+| 2 | small with branches | 20 to 60 | 699 | 45750 | 629 | 487 |
+| 3 | medium | 60 to 150 | 727 | 103596 | 522 | 491 |
+| 4 | large | 150 to 400 | 430 | 156630 | 138 | 334 |
 | 5 | state machine | 400 and over | 120 | 129350 | 5 | 94 |
 
 0 functions (0 bytes) come from objects whose compiler is not set up, and are ranked last.
@@ -29,10 +29,10 @@ orders whole objects by total score. Work with a specific reference
 | 8 | libpp/hal_pwr | 55 | 988 | 388 | 55 | esp32sim-c6 |
 | 9 | libnet80211/ieee80211_crypto_ccmp | 5 | 1088 | 627 | 4 | freebsd-net80211 openbsd-net80211 |
 | 10 | libnet80211/ieee80211_phy | 7 | 1120 | 838 | 5 | freebsd-net80211 |
-| 11 | libphy/phy_i2c | 24 | 2674 | 1037 | 8 | esp32-reverse |
+| 11 | libphy/phy_i2c | 24 | 2674 | 1037 | 20 | esp32-reverse |
 | 12 | libnet80211/ieee80211_power | 16 | 1620 | 1106 | 13 | freebsd-net80211 |
-| 13 | libphy/phy_reg | 24 | 2522 | 1148 | 14 | esp32-reverse |
-| 14 | libphy/phy_pbus | 12 | 2010 | 1179 | 8 | esp32-reverse |
+| 13 | libphy/phy_reg | 24 | 2522 | 1148 | 22 | esp32-reverse |
+| 14 | libphy/phy_pbus | 12 | 2010 | 1179 | 9 | esp32-reverse |
 | 15 | libnet80211/ieee80211_regdomain | 21 | 1610 | 1186 | 19 | freebsd-net80211 |
 | 16 | libnet80211/ieee80211_action | 8 | 982 | 1197 | 8 | freebsd-net80211 |
 | 17 | libnet80211/ieee80211_mbssid | 3 | 1712 | 1254 | 2 | esp32-reverse |
@@ -70,11 +70,11 @@ orders whole objects by total score. Work with a specific reference
 | 49 | libnet80211/ieee80211_crypto_sms4 | 2 | 396 | 221 | 2 |  |
 | 50 | libphy/phy_basic | 4 | 342 | 230 | 4 |  |
 | 51 | libphy/phy_pwdet | 5 | 516 | 244 | 4 |  |
-| 52 | libphy/phy_api | 40 | 528 | 266 | 19 |  |
+| 52 | libphy/phy_api | 40 | 528 | 266 | 34 |  |
 | 53 | libphy/phy_11ax | 4 | 330 | 285 | 3 |  |
 | 54 | libpp/pm_mbssid | 1 | 440 | 316 | 1 |  |
 | 55 | libnet80211/ieee80211_debug | 3 | 898 | 338 | 3 |  |
-| 56 | libphy/phy_tsens | 10 | 528 | 355 | 7 |  |
+| 56 | libphy/phy_tsens | 10 | 528 | 355 | 8 |  |
 | 57 | libpp/hal_coex | 14 | 992 | 366 | 14 |  |
 | 58 | libcoexist/hal_external_coexist | 9 | 768 | 393 | 9 |  |
 | 59 | libpp/pp_timer | 18 | 560 | 406 | 18 |  |
@@ -86,7 +86,7 @@ orders whole objects by total score. Work with a specific reference
 | 65 | libcoexist/coexist_hw | 17 | 1196 | 761 | 17 |  |
 | 66 | libcoexist/coexist_core | 15 | 1012 | 770 | 15 |  |
 | 67 | libpp/hal_he_common | 4 | 1186 | 772 | 4 |  |
-| 68 | libphy/phy_feature | 15 | 1560 | 779 | 7 |  |
+| 68 | libphy/phy_feature | 15 | 1560 | 779 | 13 |  |
 | 69 | libpp/pm_coex | 10 | 1354 | 829 | 8 |  |
 | 70 | libpp/pp_debug | 19 | 2182 | 845 | 19 |  |
 | 71 | libcoexist/coexist_api | 34 | 1196 | 847 | 34 |  |

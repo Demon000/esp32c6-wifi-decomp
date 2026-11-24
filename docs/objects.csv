@@ -9,10 +9,10 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 8,libpp,hal_pwr,55,988,388,23.0,6.0,55,esp-2022r1,esp32sim-c6
 9,libnet80211,ieee80211_crypto_ccmp,5,1088,627,246.0,144.0,4,esp-2022r1,freebsd-net80211 openbsd-net80211
 10,libnet80211,ieee80211_phy,7,1120,838,229.0,83.0,5,esp-2022r1,freebsd-net80211
-11,libphy,phy_i2c,24,2674,1037,142.0,34.0,8,esp-gcc8.2-reconstructed,esp32-reverse
+11,libphy,phy_i2c,24,2674,1037,142.0,34.0,20,esp-gcc8.2-reconstructed,esp32-reverse
 12,libnet80211,ieee80211_power,16,1620,1106,205.0,63.0,13,esp-2022r1,freebsd-net80211
-13,libphy,phy_reg,24,2522,1148,181.0,30.0,14,esp-gcc8.2-reconstructed,esp32-reverse
-14,libphy,phy_pbus,12,2010,1179,314.0,67.0,8,esp-gcc8.2-reconstructed,esp32-reverse
+13,libphy,phy_reg,24,2522,1148,181.0,30.0,22,esp-gcc8.2-reconstructed,esp32-reverse
+14,libphy,phy_pbus,12,2010,1179,314.0,67.0,9,esp-gcc8.2-reconstructed,esp32-reverse
 15,libnet80211,ieee80211_regdomain,21,1610,1186,309.0,38.0,19,esp-2022r1,freebsd-net80211
 16,libnet80211,ieee80211_action,8,982,1197,358.0,124.5,8,esp-2022r1,freebsd-net80211
 17,libnet80211,ieee80211_mbssid,3,1712,1254,963.0,154.0,2,esp-2022r1,esp32-reverse
@@ -50,11 +50,11 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 49,libnet80211,ieee80211_crypto_sms4,2,396,221,135.0,110.5,2,esp-2022r1,
 50,libphy,phy_basic,4,342,230,88.0,59.0,4,esp-gcc8.2-reconstructed,
 51,libphy,phy_pwdet,5,516,244,79.0,40.0,4,esp-gcc8.2-reconstructed,
-52,libphy,phy_api,40,528,266,30.0,5.0,19,esp-gcc8.2-reconstructed,
+52,libphy,phy_api,40,528,266,30.0,5.0,34,esp-gcc8.2-reconstructed,
 53,libphy,phy_11ax,4,330,285,105.0,71.5,3,esp-gcc8.2-reconstructed,
 54,libpp,pm_mbssid,1,440,316,316.0,316.0,1,esp-2022r1,
 55,libnet80211,ieee80211_debug,3,898,338,223.0,103.0,3,esp-2022r1,
-56,libphy,phy_tsens,10,528,355,82.0,31.5,7,esp-gcc8.2-reconstructed,
+56,libphy,phy_tsens,10,528,355,82.0,31.5,8,esp-gcc8.2-reconstructed,
 57,libpp,hal_coex,14,992,366,118.0,15.0,14,esp-2022r1,
 58,libcoexist,hal_external_coexist,9,768,393,139.0,36.0,9,esp-2022r1,
 59,libpp,pp_timer,18,560,406,143.0,16.0,18,esp-2022r1,
@@ -66,7 +66,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 65,libcoexist,coexist_hw,17,1196,761,133.0,13.0,17,esp-2022r1,
 66,libcoexist,coexist_core,15,1012,770,168.0,49.0,15,esp-2022r1,
 67,libpp,hal_he_common,4,1186,772,353.0,175.5,4,esp-2022r1,
-68,libphy,phy_feature,15,1560,779,199.0,17.0,7,esp-gcc8.2-reconstructed,
+68,libphy,phy_feature,15,1560,779,199.0,17.0,13,esp-gcc8.2-reconstructed,
 69,libpp,pm_coex,10,1354,829,229.0,67.5,8,esp-2022r1,
 70,libpp,pp_debug,19,2182,845,198.0,2.0,19,esp-2022r1,
 71,libcoexist,coexist_api,34,1196,847,166.0,7.0,34,esp-2022r1,
