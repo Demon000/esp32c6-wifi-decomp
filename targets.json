@@ -38,7 +38,11 @@
     "libcoexist": {
       "url": "https://raw.githubusercontent.com/espressif/esp-coex-lib/ddc56fa524a38df3098d2f36475fbe3eefe9b4f4/esp32c6/libcoexist.a",
       "sha256": "86b40f13090563c026cf531e8173260778f6e236791aa540b0cf82ce86d2dca7",
-      "toolchain": "esp-2022r1"
+      "toolchain": "esp-2022r1",
+      "postprocess": [
+        "--redefine-sym",
+        "coex_log_printf=coexist_printf"
+      ]
     },
     "libphy": {
       "url": "https://raw.githubusercontent.com/espressif/esp-phy-lib/5695f4f38108658bc4a33e4712c1ebcb34911434/esp32c6/libphy.a",

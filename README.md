@@ -61,7 +61,8 @@ target offset, so label numbering does not matter. `--diff` prints a
 normalised instruction diff. Once a source defines every function of its
 object, `match.py` also compares the whole object: sections in order with
 their flags and contents, relocations and symbols. Like the vendor's, the
-compiled object is run through `objcopy --strip-unneeded`.
+compiled object is run through `objcopy --strip-unneeded`, followed by
+any `postprocess` options of its library in `targets.json`.
 
     python3 tools/relink.py --build <esp-idf build dir> --target <app>.elf
 

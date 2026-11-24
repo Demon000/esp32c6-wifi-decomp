@@ -140,7 +140,8 @@ def compile_source(source):
     extra = os.environ.get('MATCH_EXTRA_CFLAGS', '').split()
     subprocess.run([tool(library, 'gcc'), *TARGETS['cflags'], *extra, '-c', str(source), '-o', str(output)],
                    cwd=ROOT, check=True)
-    subprocess.run([tool(library, 'objcopy'), *TARGETS['postprocess'], str(output)], check=True)
+    postprocess = TARGETS['postprocess'] + TARGETS['libraries'].get(library, {}).get('postprocess', [])
+    subprocess.run([tool(library, 'objcopy'), *postprocess, str(output)], check=True)
     return output
 
 
