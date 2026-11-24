@@ -232,3 +232,49 @@ bool ieee80211_vnd_mesh_fully_associated(int num)
 
     return count >= num;
 }
+
+int ieee80211_public_action_send_mesh_awake(uint32_t arg1, uint32_t arg2, uint32_t arg3)
+{
+    struct ieee80211_node *ni;
+    struct esf_buf *eb;
+    uint8_t *frm;
+
+    if (!esp_mesh_quick_funcs.awake_build)
+        return -1;
+
+    ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+    if (!ni)
+        return -1;
+
+    uint8_t broadcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+    uint8_t sa[6] = {0};
+
+    wifi_get_macaddr(WIFI_IF_STA, sa);
+    frm = NULL;
+    eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), 60);
+    if (!eb)
+        return -1;
+
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    struct ieee80211_action_vendor *action = (struct ieee80211_action_vendor *)frm;
+
+    action->category = IEEE80211_ACTION_CAT_PUBLIC;
+    action->action = IEEE80211_ACTION_PUBLIC_VENDOR;
+    memcpy(action->oui, "\x18\xfe\x34", sizeof(action->oui));
+    frm += sizeof(struct ieee80211_action_vendor);
+    frm = esp_mesh_quick_funcs.awake_build(frm, sa, arg1, arg2, arg3);
+
+    struct esf_dma_desc *desc = eb->desc;
+
+    eb->payload_len = frm - ((uint8_t *)desc->buf + eb->prefix_len);
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = eb->prefix_len + eb->payload_len;
+    ieee80211_send_setup(ni, eb, IEEE80211_FC0_SUBTYPE_ACTION, IEEE80211_NONQOS_TID, sa, broadcast, broadcast);
+    ieee80211_set_tx_desc(ni, eb, 7, 2, 0);
+    if (chm_is_at_home_channel())
+        ic_tx_pkt(eb);
+
+    return 0;
+}
