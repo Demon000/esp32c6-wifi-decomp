@@ -3,7 +3,10 @@
 
 A function matches when its section name, its bytes and its relocations equal
 the vendor's. A relocation against a local label is compared by the label's
-offset inside the function, so label numbering does not matter.
+offset inside the function, and one against a section anchor in another
+section by that section's name, so label numbering does not matter. GCC
+numbers the __func__ sections across the whole file, so a single function
+is compared without that number; the whole-object comparison checks it.
 """
 import argparse
 import difflib
@@ -51,6 +54,9 @@ def functions(path):
                     name = elf.get_section(target['st_shndx']).name
                 elif name.startswith('.L') and target['st_shndx'] == index:
                     name = f'.L+{target["st_value"] - start:#x}'
+                elif name.startswith('.L') and isinstance(target['st_shndx'], int):
+                    where = re.sub(r'^(\.rodata\.__func__)\.\d+$', r'\1', elf.get_section(target['st_shndx']).name)
+                    name = f'.L@{where}+{target["st_value"]:#x}'
                 entries.append((offset - start, relocation['r_info_type'], name,
                                 relocation.entry.get('r_addend', 0)))
             result[symbol.name] = {

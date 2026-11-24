@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Try alternative bodies for one function without touching the source.
 
-Usage: tools/try.py <source.c> <function> <variant file>...
+Usage: tools/try.py [--diff] <source.c> <function> <variant file>...
 Each variant file holds a full replacement definition of the function. The
 script compiles the source with each variant in place of the current
-definition and reports which ones match the vendor object.
+definition and reports which ones match the vendor object. With --diff it
+also prints the instruction diff of each variant that differs.
 """
+import difflib
 import pathlib
 import re
 import sys
@@ -30,7 +32,11 @@ def definition_span(text, function):
 
 
 def main():
-    source, function, variants = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3:]
+    arguments = sys.argv[1:]
+    show_diff = '--diff' in arguments
+    if show_diff:
+        arguments.remove('--diff')
+    source, function, variants = pathlib.Path(arguments[0]).resolve(), arguments[1], arguments[2:]
     text = source.read_text()
     start, end = definition_span(text, function)
     library = source.parent.name
@@ -48,6 +54,11 @@ def main():
             continue
         mine = match.functions(candidate).get(function)
         print(f'{variant}: ' + ('MATCH' if mine == vendor else 'differ'))
+        if show_diff and mine != vendor:
+            sys.stdout.writelines(difflib.unified_diff(
+                [line + '\n' for line in match.disassembly(library, original, function)],
+                [line + '\n' for line in match.disassembly(library, candidate, function)],
+                'vendor', variant, n=1))
 
 
 if __name__ == '__main__':
