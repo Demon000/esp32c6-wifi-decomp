@@ -1,8 +1,13 @@
 #include "rom/ets_sys.h"
-
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
 #include "wifi_pwr_reg.h"
+
+uint16_t chan_to_freq(uint16_t channel);
+void freq_get_i2c_data(uint8_t *blocks, uint8_t *registers, uint8_t *types,
+                       uint32_t *data, uint8_t count);
+void freq_i2c_write_set_new(const uint8_t *blocks, const uint8_t *registers,
+                            const uint8_t *types, const uint32_t *data, uint8_t count);
 
 PHY_IRAM void freq_reg_init(uint8_t arg0, uint8_t arg1)
 {
@@ -78,6 +83,17 @@ PHY_IRAM void phy_dis_hw_set_freq_1(void)
     phy_dis_hw_set_freq_reg();
 }
 
+PHY_IRAM void freq_i2c_data_write_new(void)
+{
+    uint8_t blocks[10];
+    uint8_t registers[10];
+    uint8_t types[10];
+    uint32_t data[10];
+
+    freq_get_i2c_data(blocks, registers, types, data, 10);
+    freq_i2c_write_set_new(blocks, registers, types, data, 10);
+}
+
 uint32_t read_rf_freq_mem_new(uint16_t addr, uint8_t bank)
 {
     WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~WIFI_PHY_FREQ_MEM_ADDR_M) |
@@ -108,6 +124,21 @@ void wr_rf_freq_mem_new(uint8_t channel, const uint32_t *data)
     freq_i2c_mem_write_new(addr, data[0], 7);
     addr = get_freq_mem_addr(arg0, arg1, channel, 3);
     freq_i2c_mem_write_new(addr, data[1], 7);
+}
+
+void pll_dac_mem_update_new(uint32_t value)
+{
+    uint32_t parameters = get_freq_mem_param(2);
+
+    for (uint16_t channel = 0; channel != 85; channel++) {
+        uint32_t address = get_freq_mem_addr(parameters >> 16, parameters >> 8, channel, 1);
+
+        freq_i2c_mem_write_new(address, value, 1);
+    }
+    uint16_t delta = chan_to_freq(phy_param.half284) - 2400;
+
+    WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~0x3ff0u) |
+                                (((delta << 3) & 0x3ff) << 4);
 }
 
 void set_chan_freq_hw_init(uint8_t arg0, uint8_t arg1)
