@@ -16,15 +16,45 @@
 
 #define WIFI_MAC_REG(addr) (*(volatile uint32_t *)(addr))
 
+#define BIT(n) (1u << (n))
+
+#define WIFI_MAC_BASE 0x600a4000
+
 /* Field helpers in the style of ESP-IDF's REG_SET_FIELD(), for a field
  * described by its _M mask, _V width mask and _S shift. */
 #define WIFI_REG_SET_FIELD(reg, field, value) ((reg) = ((reg) & ~field##_M) | (((value) & field##_V) << field##_S))
 #define WIFI_REG_GET_FIELD(reg, field) (((reg) >> field##_S) & field##_V)
 
+/* Up to four BSSIDs, each split between a low and a high register 8 bytes
+ * apart. hal_set_sta_beacon_filter() writes BEACON_FILTER of BSSID 0. */
+#define WIFI_MAC_BSSID_LO_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x000 + (n) * 8)
+#define WIFI_MAC_BSSID_HI_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x004 + (n) * 8)
+#define WIFI_MAC_BSSID_VALID_M 0x80000000
+#define WIFI_MAC_BSSID_BIT30_M 0x40000000
+#define WIFI_MAC_BSSID_BEACON_FILTER_M 0x07ff0000
+#define WIFI_MAC_BSSID_BEACON_FILTER_V 0x7ff
+#define WIFI_MAC_BSSID_BEACON_FILTER_S 16
+#define WIFI_MAC_BSSID_HI_M 0x0000ffff
+#define WIFI_MAC_BSSID_HI_V 0xffff
+#define WIFI_MAC_BSSID_HI_S 0
+
+/* The station address of each interface, split the same way. */
+#define WIFI_MAC_ADDR_LO_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x05c + (n) * 8)
+#define WIFI_MAC_ADDR_HI_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x060 + (n) * 8)
+#define WIFI_MAC_ADDR_VALID_M 0x00010000
+
+#define WIFI_MAC_REG_007C WIFI_MAC_REG(WIFI_MAC_BASE + 0x07c)
+#define WIFI_MAC_REG_007C_BITS0_M 0x000000ff
+
 /* Receive descriptor ring. The last descriptor's address is split: its low
  * 20 bits in RX_LAST_DSCR, its high 12 bits in RX_LAST_DSCR_HI. */
 #define WIFI_MAC_RX_CTRL_REG WIFI_MAC_REG(0x600a4080)
 #define WIFI_MAC_RX_CTRL_DSCR_RELOAD_M 0x00000001
+#define WIFI_MAC_RX_EN_M 0x80000000
+#define WIFI_MAC_RXBUF_RELOAD_USE_HW_BEACON_EN_M 0x08000000
+#define WIFI_MAC_RX_BEACON_MEMORY_ADDR_MAP_M 0x000003fc
+#define WIFI_MAC_RX_BEACON_MEMORY_ADDR_MAP_V 0xff
+#define WIFI_MAC_RX_BEACON_MEMORY_ADDR_MAP_S 2
 #define WIFI_MAC_RX_BASE_DSCR_REG WIFI_MAC_REG(0x600a4084)
 #define WIFI_MAC_RX_NEXT_DSCR_REG WIFI_MAC_REG(0x600a4088)
 #define WIFI_MAC_RX_LAST_DSCR_REG WIFI_MAC_REG(0x600a408c)
@@ -122,6 +152,8 @@ union wifi_txq_mplen {
 
 #define WIFI_TXQ_PLCP0_REG(q) WIFI_MAC_REG(0x600a4d6c - (q) * 16)
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
+#define WIFI_TXQ_PLCP0_ENABLED_M 0x80000000
+#define WIFI_TXQ_PLCP0_VALID_M 0x40000000
 #define WIFI_TXQ_PLCP0_BIT22_M 0x00400000
 
 union wifi_txq_plcp0 {
@@ -140,6 +172,10 @@ union wifi_txq_plcp0 {
 
 /* Per transmit queue registers, 116 bytes apart, queue 0 highest. */
 #define WIFI_TXQ_SLOT_REG(base, q) WIFI_MAC_REG((base) + (q) * -116)
+
+/* The duration field of the frame, in both halves. */
+#define WIFI_TXQ_DURATION_REG(q) WIFI_TXQ_SLOT_REG(0x600a54c0, q)
+#define WIFI_TXQ_DURATION_HI_S 16
 #define WIFI_TXQ_PLCP1_REG(q) WIFI_TXQ_SLOT_REG(0x600a5488, q)
 #define WIFI_TXQ_PLCP1_SIG_MODE_HT 1
 #define WIFI_TXQ_PLCP1_SIG_MODE_HE 2
@@ -342,3 +378,108 @@ union wifi_txq_tb_last {
  * steps decides the instruction sequence. */
 #define WIFI_SET_FIELD(reg, field, value) \
     ((reg) = ((reg) & ~(field##_M)) | (((uint32_t)(value) << (field##_S)) & (field##_M)))
+
+/* Beacon filter of the station, set up by hal_pwr and hal_mac. */
+#define WIFI_MAC_REG_02D0 WIFI_MAC_REG(WIFI_MAC_BASE + 0x02d0)
+#define WIFI_MAC_BEACON_FILTER_ABORT_LENGTH_M 0x0000fff0
+#define WIFI_MAC_BEACON_FILTER_ABORT_LENGTH_V 0xfff
+#define WIFI_MAC_BEACON_FILTER_ABORT_LENGTH_S 4
+#define WIFI_MAC_BEACON_FILTER_ABORT_EN_M 0x00000008
+#define WIFI_MAC_BEACON_FILTER_ABORT_EN_V 1
+#define WIFI_MAC_BEACON_FILTER_ABORT_EN_S 3
+#define WIFI_MAC_BEACON_FILTER_UNICAST_WAKEUP_EN_M 0x00000004
+#define WIFI_MAC_BEACON_FILTER_UNICAST_WAKEUP_EN_V 1
+#define WIFI_MAC_BEACON_FILTER_UNICAST_WAKEUP_EN_S 2
+#define WIFI_MAC_BEACON_FILTER_BROADCAST_WAKEUP_EN_M 0x00000002
+#define WIFI_MAC_BEACON_FILTER_BROADCAST_WAKEUP_EN_V 1
+#define WIFI_MAC_BEACON_FILTER_BROADCAST_WAKEUP_EN_S 1
+#define WIFI_MAC_BEACON_FILTER_EN_M 0x00000001
+#define WIFI_MAC_BEACON_FILTER_EN_V 1
+#define WIFI_MAC_BEACON_FILTER_EN_S 0
+
+#define WIFI_MAC_REG_02D4 WIFI_MAC_REG(WIFI_MAC_BASE + 0x02d4)
+#define WIFI_MAC_BEACON_FILTER_FRAME_CRC_STATE_M 0xc0000000
+#define WIFI_MAC_BEACON_FILTER_FRAME_CRC_STATE_V 0x3
+#define WIFI_MAC_BEACON_FILTER_FRAME_CRC_STATE_S 30
+
+/* Registers of hal_mac whose fields are unknown, named by offset. */
+#define WIFI_MAC_REG_0098 WIFI_MAC_REG(WIFI_MAC_BASE + 0x098)
+#define WIFI_MAC_CSI_EN_M 0x00800000
+#define WIFI_MAC_REG_0098_BITS8_M 0x0000ff00
+#define WIFI_MAC_REG_0098_BITS8_V 0xff
+#define WIFI_MAC_REG_0098_BITS8_S 8
+#define WIFI_MAC_REG_0098_BITS0_M 0x000000ff
+#define WIFI_MAC_REG_0098_BITS0_V 0xff
+#define WIFI_MAC_REG_0098_BITS0_S 0
+
+/* The receive policy of each interface. */
+#define WIFI_MAC_RX_POLICY_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x0d8 + (n) * 4)
+#define WIFI_MAC_RX_POLICY_NUM 3
+#define WIFI_MAC_RX_POLICY_BSSID_CHECK_M 0x00000002
+
+#define WIFI_MAC_REG_00F8 WIFI_MAC_REG(WIFI_MAC_BASE + 0x0f8)
+#define WIFI_MAC_REG_00FC WIFI_MAC_REG(WIFI_MAC_BASE + 0x0fc)
+#define WIFI_MAC_REG_0100 WIFI_MAC_REG(WIFI_MAC_BASE + 0x100)
+#define WIFI_MAC_REG_0104 WIFI_MAC_REG(WIFI_MAC_BASE + 0x104)
+#define WIFI_MAC_REG_0110 WIFI_MAC_REG(WIFI_MAC_BASE + 0x110)
+#define WIFI_MAC_REG_0114 WIFI_MAC_REG(WIFI_MAC_BASE + 0x114)
+#define WIFI_MAC_REG_011C WIFI_MAC_REG(WIFI_MAC_BASE + 0x11c)
+
+/* Six filters that pick received frames for the last receive buffer. A
+ * filter compares the payload after the LLC header at OFFSET with VALUE under
+ * MASK. */
+#define WIFI_MAC_RXBUF_FILTER_CONF_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x120 + (n) * 4)
+#define WIFI_MAC_RXBUF_FILTER_VALUE_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x13c + (n) * 4)
+#define WIFI_MAC_RXBUF_FILTER_MASK_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x158 + (n) * 4)
+#define WIFI_MAC_RXBUF_FILTER_BITS12 0x00023000
+#define WIFI_MAC_RXBUF_FILTER_OFFSET_M 0x000000ff
+
+#define WIFI_MAC_BEACON_IE_CRC_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x300)
+#define WIFI_MAC_REG_0308 WIFI_MAC_REG(WIFI_MAC_BASE + 0x308)
+#define WIFI_MAC_REG_0440 WIFI_MAC_REG(WIFI_MAC_BASE + 0x440)
+#define WIFI_MAC_REG_0444 WIFI_MAC_REG(WIFI_MAC_BASE + 0x444)
+#define WIFI_MAC_REG_044C WIFI_MAC_REG(WIFI_MAC_BASE + 0x44c)
+#define WIFI_MAC_REG_0450 WIFI_MAC_REG(WIFI_MAC_BASE + 0x450)
+
+#define WIFI_MAC_CTRL_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc00)
+#define WIFI_MAC_DISABLE_M 0x000000f0
+
+#define WIFI_MAC_REG_0C1C WIFI_MAC_REG(WIFI_MAC_BASE + 0xc1c)
+#define WIFI_MAC_REG_0C20 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc20)
+#define WIFI_MAC_REG_0C24 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc24)
+#define WIFI_MAC_REG_0C30 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc30)
+
+/* The MAC interrupt. INT_ENA is also what hal_enable_mac() restores. */
+#define WIFI_MAC_INT_ENA_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc40)
+#define WIFI_MAC_BEACON_FILTER_INT_M 0x00008000
+#define WIFI_MAC_INT_ENA_DEFAULT 0x19a879e0
+#define WIFI_MAC_REG_0C44 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc44)
+#define WIFI_MAC_INT_ST_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc48)
+#define WIFI_MAC_INT_CLR_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc4c)
+#define WIFI_MAC_WATCHDOG_INT_M 0x00000800
+
+#define WIFI_MAC_TX_CCA_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc5c)
+#define WIFI_MAC_TX_CCA_M 0xc0000000
+#define WIFI_MAC_TX_CCA_V 0x3
+#define WIFI_MAC_TX_CCA_S 30
+
+#define WIFI_MAC_REG_0C60 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc60)
+#define WIFI_MAC_REG_0C8C WIFI_MAC_REG(WIFI_MAC_BASE + 0xc8c)
+#define WIFI_MAC_REG_0C98 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc98)
+#define WIFI_MAC_REG_0C9C WIFI_MAC_REG(WIFI_MAC_BASE + 0xc9c)
+#define WIFI_MAC_REG_0CA4 WIFI_MAC_REG(WIFI_MAC_BASE + 0xca4)
+
+/* hal_mac_deinit() logs RXING and TXING as g_mac_deinit_rxing and
+ * g_mac_deinit_txing, and sets STOP to stop the transmit blocks that
+ * pm_get_tx_blocks_retention_mask() reports. */
+#define WIFI_MAC_TX_BLOCKS_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xca8)
+#define WIFI_MAC_TX_BLOCKS_STOP_M 0x00ff0000
+#define WIFI_MAC_RXING_M 0x00004000
+#define WIFI_MAC_RXING_S 14
+#define WIFI_MAC_TXING_M 0x00002000
+#define WIFI_MAC_TXING_S 13
+#define WIFI_MAC_TX_BLOCKS_BIT12_M 0x00001000
+
+#define WIFI_MAC_RESET_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xddc)
+#define WIFI_MAC_RESET_DONE_M 0x00000001
+#define WIFI_MAC_RESET_M 0x00000002

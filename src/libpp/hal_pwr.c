@@ -164,7 +164,7 @@ WIFI_EXTRA_IRAM_SECTION(5) void pwr_hal_set_beacon_filter_broadcast_wakeup_enabl
     WIFI_MAC_REG_02D0 |= WIFI_MAC_BEACON_FILTER_BROADCAST_WAKEUP_EN_M;
 
     if (g_pm.byte448) {
-        WIFI_REG_SET_FIELD(WIFI_MAC_REG_0014, WIFI_MAC_REG_0014_BITS16, g_pm.byte448);
+        WIFI_REG_SET_FIELD(WIFI_MAC_BSSID_HI_REG(2), WIFI_MAC_BSSID_BEACON_FILTER, g_pm.byte448);
         WIFI_MAC_REG_02D0 &= ~WIFI_MAC_BEACON_FILTER_BROADCAST_WAKEUP_EN_M;
     }
 }
@@ -174,7 +174,7 @@ WIFI_EXTRA_IRAM_SECTION(6) void pwr_hal_set_beacon_filter_broadcast_wakeup_disab
     WIFI_MAC_REG_02D0 &= ~WIFI_MAC_BEACON_FILTER_BROADCAST_WAKEUP_EN_M;
 
     if (g_pm.byte448)
-        WIFI_MAC_REG_0014 &= ~WIFI_MAC_REG_0014_BITS16_M;
+        WIFI_MAC_BSSID_HI_REG(2) &= ~WIFI_MAC_BSSID_BEACON_FILTER_M;
 }
 
 void pwr_hal_set_beacon_filter_unicast_wakeup_enable(void)

@@ -51,7 +51,11 @@ struct esf_tx_info {
     uint32_t ifidx : 1;
     uint32_t ac : 4;
     uint32_t : 8;
-    uint8_t pad20[20];
+    uint8_t pad20[12];
+    uint8_t pti;
+    uint8_t pad33;
+    uint16_t half34;
+    uint8_t pad36[4];
     uint16_t half40;
     uint8_t byte42;
     uint8_t pad43[3];
@@ -227,3 +231,4 @@ enum hal_txq_state_kind {
     HAL_TXQ_STATE_ERROR_HIGH = 1,
     HAL_TXQ_STATE_COMPLETE = 2,
 };
+

@@ -3,7 +3,7 @@
 #include <stdint.h>
 
 /* The power management state in g_pm, 1168 bytes. byte448 is copied into
- * bits 16 to 26 of WIFI_MAC_REG_0014 when the broadcast wakeup changes. */
+ * the beacon filter field of BSSID 2 by hal_pwr and hal_mac. */
 struct pm {
     uint8_t pad0[280];
     uint32_t word280;
