@@ -46,6 +46,7 @@ def matched_functions():
 
 def analyse(library, path):
     rows = {}
+    ranges = {}
     with path.open('rb') as handle:
         elf = ELFFile(handle)
         symtab = elf.get_section_by_name('.symtab')
@@ -76,32 +77,32 @@ def analyse(library, path):
                 'calls': sorted(calls), 'jump_tables': jump_tables,
                 'instructions': 0, 'branches': 0, 'loops': 0, 'csr': 0, 'frame': 0,
             }
+            ranges.setdefault(elf.get_section(index).name, []).append((start, start + size, rows[symbol.name]))
     text = subprocess.run([OBJDUMP, '-d', '--no-show-raw-insn', str(path)],
                           capture_output=True, text=True, check=True).stdout
-    current = None
+    section = None
     for line in text.splitlines():
-        header = re.match(r'^([0-9a-f]+) <([^>]+)>:$', line)
+        header = re.match(r'^Disassembly of section (.*):$', line)
         if header:
-            current = rows.get(header[2])
+            section = header[1]
             continue
         match = re.match(r'^\s*([0-9a-f]+):\s+(\S+)\s*(.*)$', line)
-        if not match or current is None:
+        if not match:
             continue
         offset, mnemonic, operands = int(match[1], 16), match[2], match[3]
-        current['instructions'] += 1
-        if BRANCH.match(mnemonic):
-            current['branches'] += 1
-            target = re.search(r'\b([0-9a-f]+) <', operands)
-            if target and int(target[1], 16) <= offset:
-                current['loops'] += 1
-        elif mnemonic in ('j',):
-            target = re.search(r'\b([0-9a-f]+) <', operands)
-            if target and int(target[1], 16) <= offset:
-                current['loops'] += 1
-        elif mnemonic.startswith('csr'):
-            current['csr'] += 1
-        elif mnemonic in ('addi', 'c.addi16sp') and operands.startswith('sp,sp,-'):
-            current['frame'] = max(current['frame'], int(operands.split('-')[-1]))
+        for start, end, current in ranges.get(section, []):
+            if not start <= offset < end:
+                continue
+            current['instructions'] += 1
+            if BRANCH.match(mnemonic) or mnemonic == 'j':
+                current['branches'] += bool(BRANCH.match(mnemonic))
+                target = re.search(r'\b([0-9a-f]+) <', operands)
+                if target and start <= int(target[1], 16) <= offset:
+                    current['loops'] += 1
+            elif mnemonic.startswith('csr'):
+                current['csr'] += 1
+            elif mnemonic in ('addi', 'c.addi16sp') and operands.startswith('sp,sp,-'):
+                current['frame'] = max(current['frame'], int(operands.split('-')[-1]))
     return rows
 
 
