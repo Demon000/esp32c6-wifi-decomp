@@ -10,7 +10,7 @@ extern struct tx_rx_cxt *pTxRx;
 
 int roundup2(int x, int n);
 void ppResumeTxAMPDU(uint8_t q);
-int ppCalDeliNum(struct esf_buf *eb, uint16_t len, struct esf_buf *eb2);
+int ppCalDeliNum(struct esf_buf *eb, int len, struct esf_buf *eb2);
 
 uint32_t estimated_rts_cts_len[10] = { 130, 234, 336, 379, 568, 758, 852, 947, 1136, 1262 };
 
@@ -68,6 +68,35 @@ WIFI_IRAM_SECTION(6) void ppRemoveHEAMPDUflags(struct esf_buf *eb)
     txinfo->rts_threshold = 0;
     pTxRx->ac[txinfo->ac].ampdu = NULL;
     ppResumeTxAMPDU(txinfo->ac);
+}
+
+WIFI_IRAM_SECTION(9) uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint16_t total = length;
+
+    if (txinfo->txop_duration_rts_threshold) {
+        if (txinfo->rts_threshold < length)
+            txinfo->flags |= PP_TXINFO_FLAG_PROTECTION;
+    } else {
+        uint16_t payload_len = eb->payload_len;
+
+        eb->payload_len = length - eb->prefix_len;
+        if (lmacIsLongFrame(eb))
+            eb->txinfo->flags |= PP_TXINFO_FLAG_PROTECTION;
+        eb->payload_len = payload_len;
+    }
+
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_PROTECTION) {
+        uint8_t mcs = eb->txinfo->rate;
+
+        if (mcs >= 26)
+            mcs -= 26;
+        else
+            mcs -= 16;
+        total += estimated_rts_cts_len[mcs];
+    }
+    return total;
 }
 
 bool pp_check_pending_data(void)
