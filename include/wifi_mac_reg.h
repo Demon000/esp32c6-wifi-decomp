@@ -8,6 +8,8 @@
 
 #define WIFI_SLP_RX_IRAM_SECTION(n) __attribute__((section(".wifislprxiram." #n)))
 
+#define WIFI_RX_IRAM_SECTION(n) __attribute__((section(".wifirxiram." #n)))
+
 #define WIFI_SLP_IRAM_SECTION(n) __attribute__((section(".wifislpiram." #n)))
 
 #define WIFI_EXTRA_IRAM_SECTION(n) __attribute__((section(".wifiextrairam." #n)))
@@ -24,6 +26,9 @@
  * described by its _M mask, _V width mask and _S shift. */
 #define WIFI_REG_SET_FIELD(reg, field, value) ((reg) = ((reg) & ~field##_M) | (((value) & field##_V) << field##_S))
 #define WIFI_REG_GET_FIELD(reg, field) (((reg) >> field##_S) & field##_V)
+
+/* The same with the mask applied after the shift, which some vendor code uses. */
+#define WIFI_REG_SET_FIELD_M(reg, field, value) ((reg) = ((reg) & ~field##_M) | (((value) << field##_S) & field##_M))
 
 /* Up to four BSSIDs, each split between a low and a high register 8 bytes
  * apart. hal_he_set_mmss_and_aid() writes the AID and the MMSS of a BSSID;
@@ -524,3 +529,158 @@ union wifi_txq_tb_last {
 #define WIFI_MAC_DIAG2_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xe4c)
 #define WIFI_MAC_DIAG3_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xe54)
 #define WIFI_MAC_DIAGSEL_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xe58)
+
+/* HE configuration of the BSS of an interface, 12 bytes apart: the
+ * multiple BSSID indicator, the BSS color and the enable. CONF2 holds the
+ * index of the BSS in a multiple BSSID set. */
+#define WIFI_MAC_HE_BSS_CONF_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x020 + (n) * 12)
+#define WIFI_MAC_HE_BSS_EN_M 0x80000000
+#define WIFI_MAC_HE_BSS_BITS29_M 0x60000000
+#define WIFI_MAC_HE_BSS_BIT28_M 0x10000000
+#define WIFI_MAC_HE_BSS_COLOR_EN_M 0x08000000
+#define WIFI_MAC_HE_BSS_COLOR_M 0x07e00000
+#define WIFI_MAC_HE_BSS_COLOR_V 0x3f
+#define WIFI_MAC_HE_BSS_COLOR_S 21
+#define WIFI_MAC_HE_BSS_CO_HOSTED_M 0x00020000
+#define WIFI_MAC_HE_BSS_BITMASK_M 0x0001fe00
+#define WIFI_MAC_HE_BSS_BITMASK_V 0xff
+#define WIFI_MAC_HE_BSS_BITMASK_S 9
+#define WIFI_MAC_HE_BSS_MULTI_BSSID_M 0x00000100
+#define WIFI_MAC_HE_BSS_TRANSMITTED_BSSID_M 0x000000ff
+#define WIFI_MAC_HE_BSS_TRANSMITTED_BSSID_V 0xff
+#define WIFI_MAC_HE_BSS_TRANSMITTED_BSSID_S 0
+#define WIFI_MAC_HE_BSS_CONF2_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x028 + (n) * 12)
+#define WIFI_MAC_HE_BSS_INDEX_M 0x00ff0000
+#define WIFI_MAC_HE_BSS_INDEX_V 0xff
+#define WIFI_MAC_HE_BSS_INDEX_S 16
+
+/* The AID and broadcast RU of the station. */
+#define WIFI_MAC_HE_AID_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x038)
+#define WIFI_MAC_HE_AID_EN_M 0x00400000
+#define WIFI_MAC_HE_BCAST_RU0_M 0x003ff800
+#define WIFI_MAC_HE_BCAST_RU0_V 0x7ff
+#define WIFI_MAC_HE_BCAST_RU0_S 11
+#define WIFI_MAC_HE_AID_M 0x000007ff
+#define WIFI_MAC_HE_AID_V 0x7ff
+#define WIFI_MAC_HE_AID_S 0
+#define WIFI_MAC_HE_BCAST_RU_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x03c)
+#define WIFI_MAC_HE_BCAST_RU_EN_M 0x00800000
+#define WIFI_MAC_HE_BCAST_RU2_M 0x007ff000
+#define WIFI_MAC_HE_BCAST_RU2_V 0x7ff
+#define WIFI_MAC_HE_BCAST_RU2_S 12
+#define WIFI_MAC_HE_BCAST_RU1_EN_M 0x00000800
+#define WIFI_MAC_HE_BCAST_RU1_M 0x000007ff
+#define WIFI_MAC_HE_BCAST_RU1_V 0x7ff
+#define WIFI_MAC_HE_BCAST_RU1_S 0
+
+/* BSS colors seen by the receiver, and the bit that clears them. */
+#define WIFI_MAC_COLOR_BITMAP_LO_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x040)
+#define WIFI_MAC_COLOR_BITMAP_HI_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x044)
+#define WIFI_MAC_REG_0048 WIFI_MAC_REG(WIFI_MAC_BASE + 0x048)
+#define WIFI_MAC_COLOR_BITMAP_CLR_M 0x00000001
+
+#define WIFI_MAC_REG_009C WIFI_MAC_REG(WIFI_MAC_BASE + 0x09c)
+#define WIFI_MAC_REG_00A0 WIFI_MAC_REG(WIFI_MAC_BASE + 0x0a0)
+#define WIFI_MAC_HE_POWER_SAVE1_M 0x20000000
+#define WIFI_MAC_HE_POWER_SAVE0_M 0x10000000
+#define WIFI_MAC_REG_00E8(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x0e8 + (n) * 4)
+#define WIFI_MAC_BB_ERR_M 0x00000100
+#define WIFI_MAC_REG_010C WIFI_MAC_REG(WIFI_MAC_BASE + 0x10c)
+#define WIFI_MAC_CSI_FILTER_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x118)
+#define WIFI_MAC_HE_RX_TRIGGER_CNT_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x394)
+#define WIFI_MAC_HE_TB_CNT_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x398)
+#define WIFI_MAC_REG_0400 WIFI_MAC_REG(WIFI_MAC_BASE + 0x400)
+#define WIFI_MAC_IMRSP_PWR_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x408 + (n) * 4)
+#define WIFI_MAC_TB_PWR_REG(n) WIFI_MAC_REG(WIFI_MAC_BASE + 0x430 + (n) * 4)
+#define WIFI_MAC_BF_REPORT_RATE_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x458)
+#define WIFI_MAC_REG_0470 WIFI_MAC_REG(WIFI_MAC_BASE + 0x470)
+#define WIFI_MAC_REG_0474 WIFI_MAC_REG(WIFI_MAC_BASE + 0x474)
+#define WIFI_MAC_REG_0C2C WIFI_MAC_REG(WIFI_MAC_BASE + 0xc2c)
+#define WIFI_MAC_BSS_COLOR_INT_M 0x00001000
+#define WIFI_MAC_REG_0C34 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc34)
+#define WIFI_MAC_REG_0C38 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc38)
+#define WIFI_MAC_HE_MAC_DELAY0_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc54)
+#define WIFI_MAC_HE_MAC_DELAY1_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc58)
+#define WIFI_MAC_REG_0C78 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc78)
+#define WIFI_MAC_HE_CTRL_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc7c)
+#define WIFI_MAC_HE_BSR_EN_M 0x00008000
+#define WIFI_MAC_HE_ERSU_DIS_M 0x00000400
+#define WIFI_MAC_HE_BSR_ACIHIGH_COMP_METHOD_M 0x00000003
+#define WIFI_MAC_HE_BSR_ACIHIGH_COMP_METHOD_V 0x3
+#define WIFI_MAC_HE_BSR_ACIHIGH_COMP_METHOD_S 0
+#define WIFI_MAC_HE_CONF_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc80)
+#define WIFI_MAC_HE_UL_MU_EN_M 0x80000000
+#define WIFI_MAC_HE_BIT30_M 0x40000000
+#define WIFI_MAC_HE_DEFAULT_PE_M 0x00000007
+#define WIFI_MAC_HE_DEFAULT_PE_V 0x7
+#define WIFI_MAC_HE_DEFAULT_PE_S 0
+#define WIFI_MAC_HE_UORA_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc84)
+#define WIFI_MAC_HE_OCW_MIN_M 0xfe000000
+#define WIFI_MAC_HE_OCW_MIN_V 0x7f
+#define WIFI_MAC_HE_OCW_MIN_S 25
+#define WIFI_MAC_HE_OCW_MAX_M 0x01fc0000
+#define WIFI_MAC_HE_OCW_MAX_V 0x7f
+#define WIFI_MAC_HE_OCW_MAX_S 18
+#define WIFI_MAC_REG_0C88 WIFI_MAC_REG(WIFI_MAC_BASE + 0xc88)
+#define WIFI_MAC_HE_PADDING_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xc90)
+#define WIFI_MAC_HE_PADDING0_M 0x0000001f
+#define WIFI_MAC_HE_PADDING0_S 0
+#define WIFI_MAC_HE_PADDING1_M 0x000003e0
+#define WIFI_MAC_HE_PADDING1_S 5
+#define WIFI_MAC_HE_PADDING2_M 0x00007c00
+#define WIFI_MAC_HE_PADDING2_S 10
+#define WIFI_MAC_HE_PADDING3_M 0x000f8000
+#define WIFI_MAC_HE_PADDING3_S 15
+#define WIFI_MAC_HE_PADDING4_M 0x01f00000
+#define WIFI_MAC_HE_PADDING4_S 20
+#define WIFI_MAC_REG_0CBC WIFI_MAC_REG(WIFI_MAC_BASE + 0xcbc)
+
+/* Per AC registers that follow the transmit queues, 16 bytes apart from
+ * 0x600a4d64 down. */
+#define WIFI_MAC_TXQ_REG_4D64(q) WIFI_MAC_REG(0x600a4d64 - (q) * 16)
+#define WIFI_MAC_TXQ_MULTI_BSSID_M 0x00000004
+
+/* MU EDCA parameters of each AC: AIFSN and the timer. */
+#define WIFI_MAC_MUEDCA_REG(ac) WIFI_MAC_REG(WIFI_MAC_BASE + 0xdb8 + (ac) * 4)
+#define WIFI_MAC_MUEDCA_BIT18_M 0x00040000
+#define WIFI_MAC_MUEDCA_EN_M 0x00000100
+#define WIFI_MAC_MUEDCA_AIFSN_M 0x00780000
+#define WIFI_MAC_MUEDCA_AIFSN_V 0xf
+#define WIFI_MAC_MUEDCA_AIFSN_S 19
+#define WIFI_MAC_MUEDCA_TIMER_M 0x000000ff
+#define WIFI_MAC_MUEDCA_TIMER_V 0xff
+#define WIFI_MAC_MUEDCA_TIMER_S 0
+#define WIFI_MAC_MUEDCA_TIMER_RESET_M 0x00000200
+#define WIFI_MAC_TID_BITMAP_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xdb4)
+#define WIFI_MAC_TID_BITMAP_M 0x001fe000
+#define WIFI_MAC_TID_BITMAP_V 0xff
+#define WIFI_MAC_TID_BITMAP_S 13
+#define WIFI_MAC_REG_0DE0 WIFI_MAC_REG(WIFI_MAC_BASE + 0xde0)
+#define WIFI_MAC_REG_0DF8 WIFI_MAC_REG(WIFI_MAC_BASE + 0xdf8)
+#define WIFI_MAC_REG_7128 WIFI_MAC_REG(0x600a7128)
+
+/* Transmit power of trigger based PPDUs and of immediate responses, 6 bits
+ * per field. */
+#define WIFI_MAC_PWR0_M 0x0000003f
+#define WIFI_MAC_PWR0_S 0
+#define WIFI_MAC_PWR1_M 0x00003f00
+#define WIFI_MAC_PWR1_S 8
+#define WIFI_MAC_PWR2_M 0x003f0000
+#define WIFI_MAC_PWR2_S 16
+#define WIFI_MAC_PWR3_M 0x3f000000
+#define WIFI_MAC_PWR3_S 24
+#define WIFI_MAC_IMRSP_RATE_M 0x00ff0000
+#define WIFI_MAC_IMRSP_RATE_S 16
+
+/* More registers of hal_mac_ctl. */
+#define WIFI_MAC_RX_TRIGGER_CNT_M 0x0000ffff
+#define WIFI_MAC_RX_TRIGGER_CNT_V 0xffff
+#define WIFI_MAC_RX_TRIGGER_CNT_S 0
+#define WIFI_MAC_TB_QOSNULL_CNT_M 0xffff0000
+#define WIFI_MAC_TB_QOSNULL_CNT_V 0xffff
+#define WIFI_MAC_TB_QOSNULL_CNT_S 16
+#define WIFI_MAC_TB_TIMES_CNT_M 0x0000ffff
+#define WIFI_MAC_TB_TIMES_CNT_V 0xffff
+#define WIFI_MAC_TB_TIMES_CNT_S 0
+#define WIFI_MAC_TXQ_REG_5330(q) WIFI_TXQ_SLOT_REG(0x600a548c, q)
+#define WIFI_MAC_TXQ_RTS_THRESHOLD_DIS_M 0x00020000
