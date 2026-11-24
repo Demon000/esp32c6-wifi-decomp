@@ -134,6 +134,22 @@ void pm_show(void)
         pm_is_sleeping();
 }
 
+bool pm_is_twt_send_null(void)
+{
+    bool send;
+
+    if (!g_pm.byte450 && !g_pm.byte740)
+        return true;
+
+    send = g_pm.byte692;
+    if (!send)
+        send = g_pm.byte694;
+    if (!send)
+        send = g_pm.byte693;
+
+    return send;
+}
+
 void pm_twt_wake_up(void)
 {
     pm_wake_up();
@@ -144,6 +160,22 @@ void pm_twt_wake_done(void)
 {
     pm_wake_done();
     g_pm_twt.waking = false;
+}
+
+bool pm_twt_disallow_tx(void)
+{
+    if (!g_pm.on_channel)
+        return false;
+    if (g_pm_twt.waking || g_pm.sending_wake_null)
+        return false;
+    if (g_pm.sending_sleep_null)
+        return false;
+
+    bool sleeping = pm_is_sleeping();
+    if (sleeping)
+        return sleeping;
+
+    return pm_is_twt_sleeping();
 }
 
 WIFI_IRAM_SECTION(13) int pm_on_isr_set_twt_target(int index)
@@ -217,6 +249,64 @@ IRAM_SECTION(16) int pm_on_isr_sleep(uint32_t events)
         return 0;
 
     return pm_twt_set_target_wdev_time(index);
+}
+
+void pm_tx_null_data_done_twt_process(bool sleep, uint8_t status)
+{
+    if (status != 1) {
+        if (g_pm.byte695 + g_pm.byte696 > 15) {
+            sta_twt_null_data_max_retry_times_reached();
+            return;
+        }
+    } else {
+        g_pm.byte695 = 0;
+        g_pm.byte696 = 0;
+        if (g_pm_cfg.bss_max_idle_enable && g_pm.sending_keep_alive) {
+            g_pm.sending_keep_alive = false;
+            pm_enable_keep_alive_timer();
+        }
+    }
+
+    if (g_pm.sending_wake_null) {
+        if (status != 1) {
+            g_pm.byte695++;
+            pm_send_nullfunc(false);
+            return;
+        }
+        g_pm.byte692 = false;
+        g_pm.byte693 = false;
+        g_pm.byte694 = false;
+        g_pm.sending_wake_null = false;
+        if (!pm_is_sleeping() && !pm_is_twt_awake())
+            pm_sleep();
+    } else if (g_pm.sending_sleep_null) {
+        if (status != 1) {
+            g_pm.byte696++;
+            pm_send_nullfunc(true);
+            return;
+        }
+        g_pm.byte692 = false;
+        g_pm.byte694 = false;
+        g_pm.sending_sleep_null = false;
+        if (!pm_is_sleeping() && !pm_is_twt_awake())
+            pm_sleep();
+    }
+}
+
+void pm_twt_keep_alive_timeout_process(void)
+{
+    uint32_t cnt;
+
+    g_pm_twt.keep_alive_timer_enabled = false;
+    if (!pm_is_twt_start())
+        return;
+
+    cnt = hal_he_get_rx_trigger_cnt();
+    if (g_pm.rx_trigger_cnt != cnt)
+        return;
+
+    g_pm.byte693 = 1;
+    pm_send_nullfunc(false);
 }
 
 void pm_enable_twt_keep_alive_timer(uint32_t time, int flow_id)
