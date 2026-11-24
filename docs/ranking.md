@@ -7,10 +7,10 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 306 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 72 | 857 |
-| 3 | medium | 60 to 150 | 354 | 176802 | 10 | 261 |
-| 4 | large | 150 to 400 | 19 | 21794 | 1 | 10 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 344 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 86 | 857 |
+| 3 | medium | 60 to 150 | 354 | 176802 | 11 | 261 |
+| 4 | large | 150 to 400 | 19 | 21794 | 3 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
 
 269 functions (41698 bytes) come from objects whose compiler is not set up, and are ranked last.
@@ -81,12 +81,12 @@ orders whole objects by total score. Work with a specific reference
 | 60 | libnet80211/ieee80211_action_vendor | 13 | 2118 | 388 | 0 |  |
 | 61 | libcoexist/coexist_core | 15 | 1012 | 417 | 0 |  |
 | 62 | libpp/esf_buf | 12 | 2466 | 419 | 0 |  |
-| 63 | libcoexist/coexist_api | 34 | 1196 | 463 | 0 |  |
+| 63 | libcoexist/coexist_api | 34 | 1196 | 463 | 34 |  |
 | 64 | libpp/test_hal_rx_mu | 15 | 4106 | 546 | 0 |  |
 | 65 | libpp/test_hal_tx_statis | 16 | 2422 | 585 | 0 |  |
 | 66 | libpp/pp_he | 15 | 3236 | 601 | 0 |  |
 | 67 | libnet80211/wl_chm | 25 | 2358 | 626 | 0 |  |
-| 68 | libpp/pp_debug | 19 | 2182 | 673 | 10 |  |
+| 68 | libpp/pp_debug | 19 | 2182 | 673 | 19 |  |
 | 69 | libnet80211/ieee80211_btwt | 13 | 2916 | 677 | 0 |  |
 | 70 | libnet80211/wl_offchan | 13 | 3506 | 688 | 0 |  |
 | 71 | libcoexist/coexist_scheme | 26 | 3988 | 762 | 0 |  |
@@ -94,7 +94,7 @@ orders whole objects by total score. Work with a specific reference
 | 73 | libnet80211/ieee80211_nvs | 29 | 7060 | 981 | 0 |  |
 | 74 | libpp/pm_twt | 30 | 4600 | 997 | 0 |  |
 | 75 | libpp/pm_beacon_offset | 32 | 3830 | 1096 | 10 |  |
-| 76 | libpp/hal_mac_ctl | 52 | 5332 | 1415 | 15 |  |
+| 76 | libpp/hal_mac_ctl | 52 | 5332 | 1415 | 27 |  |
 | 77 | libpp/if_hwctrl | 114 | 4060 | 1476 | 109 |  |
 | 78 | libnet80211/ieee80211_ftm | 49 | 10468 | 1825 | 0 |  |
 | 79 | libnet80211/ieee80211_twt | 44 | 11412 | 1963 | 0 |  |
