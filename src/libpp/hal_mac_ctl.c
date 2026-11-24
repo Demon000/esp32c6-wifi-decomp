@@ -1,7 +1,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_wifi_api.h"
+#include "esp_wifi_he_types.h"
 #include "wifi_log.h"
+#include "wifi_phy_rate.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
 #include "wifi_pwr_reg.h"
@@ -10,6 +13,8 @@
 #define HE_RATE_MCS0 16
 #define HE_RATE_MCS_COUNT 10
 
+extern uint64_t g_bss_color_buffered_bitmap;
+
 /* The UORA parameter set element: OCW range, EOCWmin in bits 0 to 2 and
  * EOCWmax in bits 3 to 5. */
 struct he_uora_param {
@@ -17,7 +22,6 @@ struct he_uora_param {
     uint8_t eocw_max : 3;
     uint8_t reserved : 2;
 };
-
 
 uint32_t g_update_cfo_threshold = 0xffff;
 uint32_t esp_test_unexpected_rfo_count;
@@ -84,7 +88,6 @@ void hal_he_set_power_save(int enable)
     }
 }
 
-
 void hal_he_bssid_init(uint32_t ifidx)
 {
     if (ifidx == 0) {
@@ -95,7 +98,6 @@ void hal_he_bssid_init(uint32_t ifidx)
     WIFI_MAC_HE_BSS_CONF_REG(1) &= ~WIFI_MAC_HE_BSS_BITS29_M;
     hal_he_set_power_save(ifidx);
 }
-
 
 void hal_he_bssid_deinit(uint32_t ifidx)
 {
@@ -136,7 +138,6 @@ void hal_he_set_uora_parameter(const struct he_uora_param *uora)
     WIFI_REG_SET_FIELD(WIFI_MAC_HE_UORA_REG, WIFI_MAC_HE_OCW_MAX, (1 << uora->eocw_max) - 1);
 }
 
-
 void hal_he_set_ersu_ack_rate(void)
 {
 
@@ -150,7 +151,6 @@ WIFI_RX_IRAM_SECTION(6) void hal_he_set_ersu(bool enable)
         WIFI_MAC_HE_CTRL_REG |= WIFI_MAC_HE_ERSU_DIS_M;
 }
 
-
 void hal_he_set_bcast_ru(uint32_t ru0, uint32_t ru1, uint32_t ru2)
 {
     WIFI_MAC_HE_AID_REG |= WIFI_MAC_HE_AID_EN_M;
@@ -160,7 +160,6 @@ void hal_he_set_bcast_ru(uint32_t ru0, uint32_t ru1, uint32_t ru2)
     WIFI_MAC_HE_BCAST_RU_REG |= WIFI_MAC_HE_BCAST_RU_EN_M;
     WIFI_REG_SET_FIELD(WIFI_MAC_HE_BCAST_RU_REG, WIFI_MAC_HE_BCAST_RU2, ru2);
 }
-
 
 void hal_he_set_default_pe(uint32_t value)
 {
@@ -188,7 +187,6 @@ void hal_he_set_packet_padding_us(uint32_t us)
     WIFI_REG_SET_FIELD_M(WIFI_MAC_HE_PADDING_REG, WIFI_MAC_HE_PADDING4, us);
 }
 
-
 WIFI_IRAM_SECTION(7) bool is_use_muedca(uint32_t ac)
 {
     uint32_t muedca = WIFI_MAC_MUEDCA_REG(ac & 3);
@@ -207,7 +205,6 @@ void hal_he_bsr_ctrl(bool enable)
         WIFI_MAC_HE_CTRL_REG &= ~WIFI_MAC_HE_BSR_EN_M;
 }
 
-
 void hal_he_bsr_init(void)
 {
     WIFI_MAC_HE_CTRL_REG &= ~WIFI_MAC_HE_BSR_EN_M;
@@ -220,10 +217,72 @@ void hal_he_bsr_init(void)
     WIFI_REG_SET_FIELD(WIFI_MAC_HE_CTRL_REG, WIFI_MAC_HE_BSR_ACIHIGH_COMP_METHOD, 1);
 }
 
+void hal_he_set_bf_report_rate(sig_mode_t sig_mode, enum wifi_phy_rate rate, bool ersu, bool dcm)
+{
+    uint8_t value = rate;
+
+    if (sig_mode != SIG_MODE_LEGACY) {
+        uint8_t mode = (sig_mode & 3) << 5;
+
+        if (rate < WIFI_PHY_RATE_MCS0_LGI || rate > WIFI_PHY_RATE_MCS9_LGI)
+            value = rate - WIFI_PHY_RATE_MCS0_SGI;
+        else
+            value = rate - WIFI_PHY_RATE_MCS0_LGI;
+        value |= mode;
+    }
+
+    WIFI_SET_FIELD(WIFI_MAC_BF_REPORT_RATE_REG, WIFI_MAC_BF_REPORT_RATE3, value);
+    WIFI_SET_FIELD(WIFI_MAC_BF_REPORT_RATE_REG, WIFI_MAC_BF_REPORT_RATE2, value);
+    WIFI_SET_FIELD(WIFI_MAC_BF_REPORT_RATE_REG, WIFI_MAC_BF_REPORT_RATE1, value);
+    WIFI_SET_FIELD(WIFI_MAC_BF_REPORT_RATE_REG, WIFI_MAC_BF_REPORT_RATE0, value);
+}
+
 void hal_init_tb_tx(void)
 {
     WIFI_MAC_REG_0DF8 &= ~0x00008000;
     WIFI_MAC_REG_0DF8 &= ~0x00004000;
+}
+
+void hal_he_set_ul_mu(bool ul_mu_disable, bool ul_mu_data_disable)
+{
+    if (ul_mu_disable)
+        WIFI_MAC_HE_CONF_REG |= WIFI_MAC_HE_UL_MU_EN_M;
+    else
+        WIFI_MAC_HE_CONF_REG &= ~WIFI_MAC_HE_UL_MU_EN_M;
+
+    if (ul_mu_data_disable)
+        WIFI_MAC_HE_CONF_REG |= WIFI_MAC_HE_BIT30_M;
+    else
+        WIFI_MAC_HE_CONF_REG &= ~WIFI_MAC_HE_BIT30_M;
+}
+
+void hal_he_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint8_t timer)
+{
+    WIFI_SET_FIELD(WIFI_MAC_MUEDCA_REG(ac & 3), WIFI_MAC_MUEDCA_AIFSN, aifsn);
+    WIFI_SET_FIELD(WIFI_MAC_MUEDCA_REG(ac & 3), WIFI_MAC_MUEDCA_TIMER, timer);
+}
+
+void hal_he_reset_muedca_timer(uint8_t aci_bitmap)
+{
+    if (aci_bitmap & BIT(ESP_WIFI_ACI_VO)) {
+        WIFI_MAC_MUEDCA_REG(3) |= WIFI_MAC_MUEDCA_TIMER_RESET_M;
+        WIFI_MAC_MUEDCA_REG(3) &= ~WIFI_MAC_MUEDCA_TIMER_RESET_M;
+    }
+
+    if (aci_bitmap & BIT(ESP_WIFI_ACI_VI)) {
+        WIFI_MAC_MUEDCA_REG(2) |= WIFI_MAC_MUEDCA_TIMER_RESET_M;
+        WIFI_MAC_MUEDCA_REG(2) &= ~WIFI_MAC_MUEDCA_TIMER_RESET_M;
+    }
+
+    if (aci_bitmap & BIT(ESP_WIFI_ACI_BE)) {
+        WIFI_MAC_MUEDCA_REG(1) |= WIFI_MAC_MUEDCA_TIMER_RESET_M;
+        WIFI_MAC_MUEDCA_REG(1) &= ~WIFI_MAC_MUEDCA_TIMER_RESET_M;
+    }
+
+    if (aci_bitmap & BIT(ESP_WIFI_ACI_BK)) {
+        WIFI_MAC_MUEDCA_REG(0) |= WIFI_MAC_MUEDCA_TIMER_RESET_M;
+        WIFI_MAC_MUEDCA_REG(0) &= ~WIFI_MAC_MUEDCA_TIMER_RESET_M;
+    }
 }
 
 void hal_he_disable_rts_threshold(void)
@@ -232,6 +291,39 @@ void hal_he_disable_rts_threshold(void)
     WIFI_MAC_TXQ_REG_5330(1) |= WIFI_MAC_TXQ_RTS_THRESHOLD_DIS_M;
     WIFI_MAC_TXQ_REG_5330(2) |= WIFI_MAC_TXQ_RTS_THRESHOLD_DIS_M;
     WIFI_MAC_TXQ_REG_5330(3) |= WIFI_MAC_TXQ_RTS_THRESHOLD_DIS_M;
+}
+
+WIFI_IRAM_SECTION(8) void hal_he_set_tx_protection(uint32_t q, bool protection, uint32_t arg2, bool set_rts,
+                                                    uint32_t rts_threshold)
+{
+    if (protection)
+        WIFI_TXQ_CONF0_REG(q) |= WIFI_TXQ_CONF0_PROTECTION_M;
+    else
+        WIFI_TXQ_CONF0_REG(q) &= ~WIFI_TXQ_CONF0_PROTECTION_M;
+
+    if (set_rts) {
+        uint32_t rts = WIFI_MAC_TXQ_RTS_THRESHOLD_EN_M | (rts_threshold & WIFI_MAC_TXQ_RTS_THRESHOLD_M);
+
+        WIFI_MAC_TXQ_REG_5330(q) = rts;
+    }
+}
+
+void hal_mac_get_csi_filter(wifi_csi_acquire_config_t *config)
+{
+    config->enable = (WIFI_MAC_REG_0098 & WIFI_MAC_CSI_EN_M) != 0;
+    config->acquire_csi_legacy = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_LEGACY_M) != 0;
+    config->acquire_csi_ht20 = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_HT20_M) != 0;
+    config->acquire_csi_ht40 = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_HT40_M) != 0;
+    config->acquire_csi_su = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_SU_M) != 0;
+    config->acquire_csi_mu = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_MU_M) != 0;
+    config->acquire_csi_dcm = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_DCM_M) != 0;
+    config->acquire_csi_beamformed = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_BEAMFORMED_M) != 0;
+    config->acquire_csi_he_stbc = (WIFI_MAC_CSI_FILTER_REG & WIFI_MAC_CSI_FILTER_HE_STBC_M) != 0;
+}
+
+IRAM_SECTION(9) uint32_t hal_mac_interrupt_get_bsscolor(void)
+{
+    return WIFI_MAC_REG_0C34 & WIFI_MAC_BSS_COLOR_INT_M;
 }
 
 IRAM_SECTION(10) void hal_mac_interrupt_clr_bsscolor(void)
@@ -249,9 +341,68 @@ void hal_mac_color_disable_collision_isr(void)
     WIFI_MAC_REG_0C2C &= ~WIFI_MAC_BSS_COLOR_INT_M;
 }
 
+uint64_t hal_mac_color_get_bitmap(void)
+{
+    return g_bss_color_buffered_bitmap;
+}
+
+uint64_t hal_mac_color_get_hw_bitmap(void)
+{
+    return (uint64_t)WIFI_MAC_COLOR_BITMAP_HI_REG << 32 | WIFI_MAC_COLOR_BITMAP_LO_REG;
+}
+
 void hal_mac_color_clr_bitmap(void)
 {
     WIFI_MAC_REG_0048 |= WIFI_MAC_COLOR_BITMAP_CLR_M;
+}
+
+void hal_mac_set_csi_filter(const wifi_csi_acquire_config_t *config)
+{
+    if (config->enable) {
+        WIFI_MAC_REG_0098 |= WIFI_MAC_CSI_EN_M;
+        if (config->acquire_csi_legacy)
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_LEGACY_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_LEGACY_M;
+        if (config->acquire_csi_ht20)
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_HT20_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_HT20_M;
+        if (config->acquire_csi_ht40)
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_HT40_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_HT40_M;
+        if (config->acquire_csi_su)
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_SU_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_SU_M;
+        if (config->acquire_csi_mu)
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_MU_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_MU_M;
+        if (config->acquire_csi_dcm)
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_DCM_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_DCM_M;
+        if (config->acquire_csi_beamformed)
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_BEAMFORMED_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_BEAMFORMED_M;
+        if (config->acquire_csi_he_stbc == 2)
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_HE_STBC_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_HE_STBC_M;
+    } else {
+        WIFI_MAC_REG_0098 &= ~WIFI_MAC_CSI_EN_M;
+    }
+}
+
+void hal_he_set_bbrxhung_time(bool enable)
+{
+    if (!enable)
+        WIFI_SET_FIELD(WIFI_MAC_REG_0C1C, WIFI_MAC_BBRXHUNG_TIME, 17);
+    else
+        WIFI_SET_FIELD(WIFI_MAC_REG_0C1C, WIFI_MAC_BBRXHUNG_TIME, 70);
 }
 
 uint32_t hal_he_get_bsr_acihigh_comp_method(void)
@@ -277,4 +428,16 @@ uint32_t hal_he_get_tb_qosnull_cnt(void)
 uint32_t hal_he_get_tb_times_cnt(void)
 {
     return WIFI_REG_GET_FIELD(WIFI_MAC_HE_TB_CNT_REG, WIFI_MAC_TB_TIMES_CNT);
+}
+
+uint8_t hal_ifc_get_bb_err_bitmap(void)
+{
+    uint8_t bitmap = 0;
+
+    for (int i = 0; i < 4; i++) {
+        if (WIFI_MAC_REG_00E8(i) & WIFI_MAC_BB_ERR_M)
+            bitmap |= BIT(i);
+    }
+
+    return bitmap;
 }
