@@ -7,9 +7,9 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 314 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 86 | 857 |
-| 3 | medium | 60 to 150 | 354 | 176802 | 11 | 261 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 340 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 99 | 857 |
+| 3 | medium | 60 to 150 | 354 | 176802 | 12 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 3 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
 
@@ -52,7 +52,7 @@ orders whole objects by total score. Work with a specific reference
 | 31 | libnet80211/wl_cnx | 80 | 19606 | 3454 | 0 | open-esplibs |
 | 32 | libnet80211/ieee80211_output | 88 | 21210 | 3843 | 0 | freebsd-net80211 |
 | 33 | libnet80211/ieee80211_ioctl | 222 | 31450 | 7084 | 0 | freebsd-net80211 |
-| 34 | libcoexist/coexist_dbg | 6 | 54 | 26 | 0 |  |
+| 34 | libcoexist/coexist_dbg | 6 | 54 | 26 | 6 |  |
 | 35 | libnet80211/ieee80211_rfid | 6 | 94 | 44 | 0 |  |
 | 36 | libpp/if_hecfg | 2 | 146 | 48 | 0 |  |
 | 37 | libnet80211/ieee80211_crypto_gcmp | 2 | 312 | 67 | 0 |  |
@@ -65,15 +65,15 @@ orders whole objects by total score. Work with a specific reference
 | 44 | libcoexist/coexist_param | 3 | 390 | 100 | 0 |  |
 | 45 | libpp/hal_test | 5 | 316 | 110 | 0 |  |
 | 46 | libcore/misc_nvs | 4 | 346 | 117 | 0 |  |
-| 47 | libcoexist/external_coex | 8 | 264 | 141 | 0 |  |
+| 47 | libcoexist/external_coex | 8 | 264 | 141 | 8 |  |
 | 48 | libpp/hal_crypto | 9 | 1088 | 198 | 0 |  |
 | 49 | libpp/hal_utilities | 13 | 746 | 207 | 0 |  |
 | 50 | libpp/hal_he_common | 4 | 1186 | 214 | 0 |  |
-| 51 | libcoexist/hal_external_coexist | 9 | 768 | 218 | 0 |  |
+| 51 | libcoexist/hal_external_coexist | 9 | 768 | 218 | 9 |  |
 | 52 | libpp/pp_timer | 18 | 560 | 282 | 0 |  |
 | 53 | libnet80211/ieee80211_debug | 3 | 898 | 329 | 0 |  |
 | 54 | libpp/pm_coex | 10 | 1354 | 335 | 0 |  |
-| 55 | libcoexist/coexist_hw | 17 | 1196 | 346 | 0 |  |
+| 55 | libcoexist/coexist_hw | 17 | 1196 | 346 | 17 |  |
 | 56 | libpp/test_hal_rx_statis | 12 | 1300 | 363 | 0 |  |
 | 57 | libpp/hal_coex | 14 | 992 | 366 | 0 |  |
 | 58 | libnet80211/ieee80211_ie_vendor | 8 | 910 | 368 | 0 |  |

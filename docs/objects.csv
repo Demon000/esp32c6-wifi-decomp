@@ -32,7 +32,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 31,libnet80211,wl_cnx,80,19606,3454,166.0,37.5,0,esp-2022r1,open-esplibs
 32,libnet80211,ieee80211_output,88,21210,3843,135.0,34.0,0,esp-2022r1,freebsd-net80211
 33,libnet80211,ieee80211_ioctl,222,31450,7084,116.0,25.5,0,esp-2022r1,freebsd-net80211
-34,libcoexist,coexist_dbg,6,54,26,8.0,4.0,0,esp-2022r1,
+34,libcoexist,coexist_dbg,6,54,26,8.0,4.0,6,esp-2022r1,
 35,libnet80211,ieee80211_rfid,6,94,44,15.0,6.0,0,esp-2022r1,
 36,libpp,if_hecfg,2,146,48,31.0,24.0,0,esp-2022r1,
 37,libnet80211,ieee80211_crypto_gcmp,2,312,67,36.0,33.5,0,esp-2022r1,
@@ -45,15 +45,15 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 44,libcoexist,coexist_param,3,390,100,55.0,26.0,0,esp-2022r1,
 45,libpp,hal_test,5,316,110,41.0,25.0,0,esp-2022r1,
 46,libcore,misc_nvs,4,346,117,40.0,36.0,0,esp-2022r1,
-47,libcoexist,external_coex,8,264,141,46.0,8.0,0,esp-2022r1,
+47,libcoexist,external_coex,8,264,141,46.0,8.0,8,esp-2022r1,
 48,libpp,hal_crypto,9,1088,198,64.0,8.0,0,esp-2022r1,
 49,libpp,hal_utilities,13,746,207,31.0,16.0,0,esp-2022r1,
 50,libpp,hal_he_common,4,1186,214,100.0,43.0,0,esp-2022r1,
-51,libcoexist,hal_external_coexist,9,768,218,51.0,21.0,0,esp-2022r1,
+51,libcoexist,hal_external_coexist,9,768,218,51.0,21.0,9,esp-2022r1,
 52,libpp,pp_timer,18,560,282,23.0,16.0,0,esp-2022r1,
 53,libnet80211,ieee80211_debug,3,898,329,223.0,95.0,0,esp-2022r1,
 54,libpp,pm_coex,10,1354,335,74.0,32.5,0,esp-2022r1,
-55,libcoexist,coexist_hw,17,1196,346,74.0,13.0,0,esp-2022r1,
+55,libcoexist,coexist_hw,17,1196,346,74.0,13.0,17,esp-2022r1,
 56,libpp,test_hal_rx_statis,12,1300,363,67.0,26.0,0,esp-2022r1,
 57,libpp,hal_coex,14,992,366,118.0,15.0,0,esp-2022r1,
 58,libnet80211,ieee80211_ie_vendor,8,910,368,62.0,45.5,0,esp-2022r1,
