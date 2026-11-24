@@ -179,7 +179,9 @@ struct ieee80211_node {
     uint8_t ni_lr_only;
     uint8_t ni_lr_nrates;
     uint8_t ni_lr_rates[2];
-    uint8_t pad135[31];
+    uint8_t pad135[29];
+    uint8_t byte164;
+    uint8_t pad165;
     int8_t ni_rssi;
     uint8_t pad167[2];
     /* The age of this node as a roaming candidate, cnx_rc_update_age(). */
@@ -218,7 +220,7 @@ struct ieee80211_node {
     uint8_t pad652[32];
     /* The country of the BSS, from its Country element. */
     wifi_country_t ni_country;
-    uint8_t pad696;
+    uint8_t ni_ant;
     /* The body of the last Overlapping BSS Scan Parameters element. */
     uint8_t ni_obss_scan_param[16];
     uint8_t pad713[3];
@@ -231,7 +233,7 @@ struct ieee80211_node {
     uint8_t pad756[3];
     uint8_t byte759;
     uint8_t byte760;
-    uint8_t pad761;
+    uint8_t byte761;
     bool byte762;
     /* The number of non-mesh stations esp_wifi_set_non_mesh_connections()
      * allows, in the softAP's own node. */
@@ -296,7 +298,9 @@ struct ieee80211_node {
     uint16_t half1260;
     /* The authentication algorithm of the last Authentication frame sent. */
     uint16_t ni_auth_alg;
-    uint8_t pad1264[32];
+    uint8_t pad1264;
+    uint8_t byte1265;
+    uint8_t pad1266[30];
 };
 
 /* What ieee80211_parse_beacon() finds in a beacon or probe response, as
@@ -339,8 +343,23 @@ struct scan_bss {
     /* Buffers that free_bss_info() frees with the entry. */
     void *buf52;
     void *buf56;
-    uint8_t pad60[20];
+    uint8_t byte60;
+    uint8_t pad61[3];
+    wifi_cipher_type_t pairwise_cipher;
+    wifi_cipher_type_t group_cipher;
+    uint8_t wps;
+    uint8_t pad73[3];
+    uint32_t phy_flags;
     wifi_country_t country;
+    uint8_t ant;
+    uint8_t ftm_responder;
+    uint8_t pad94[8];
+    struct {
+        uint16_t bss_color : 6;
+        uint16_t partial_bss_color : 1;
+        uint16_t bss_color_disabled : 1;
+        uint8_t bssid_index;
+    } he_ap;
 };
 
 struct scan_bss_queue {

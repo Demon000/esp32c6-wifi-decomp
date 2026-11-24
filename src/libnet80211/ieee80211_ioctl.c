@@ -219,7 +219,7 @@ void chm_init(struct ieee80211com *ic);
 void pm_noise_check_enable(void);
 void pm_disconnected_start(void);
 int esp_wifi_get_mode(wifi_mode_t *mode);
-void wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss);
+int wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss);
 void wifi_nvs_reset_current_ap_info(void);
 uint8_t chm_get_band_from_chan(uint8_t chan);
 bool ieee80211_regdomain_check_ap_channel(uint8_t chan);
@@ -2735,4 +2735,37 @@ int wifi_get_partial_ru_max_txpwr_process(struct ieee80211_ioctl_req *req)
         return ESP_ERR_INVALID_ARG;
 
     return 0;
+}
+
+struct wifi_stored_ap {
+    struct wifi_ssid ssid;
+    uint8_t password[64];
+    uint8_t bssid_set;
+    uint8_t bssid[6];
+    uint8_t pmk[32];
+    uint8_t channel;
+};
+
+_Static_assert(sizeof(struct wifi_stored_ap) == 140, "wifi_stored_ap");
+
+void print_sta_pmk(const uint8_t *ssid)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+    uint8_t *stored_ssid = nvs->sta_apinfo + offsetof(struct wifi_stored_ap, ssid.ssid);
+
+    for (int index = 0; index < 5; index++, stored_ssid += sizeof(struct wifi_stored_ap)) {
+        struct wifi_stored_ap *ap = (struct wifi_stored_ap *)(stored_ssid - offsetof(struct wifi_stored_ap, ssid.ssid));
+        if (memcmp(stored_ssid, ssid, 32))
+            continue;
+        IOCTL_LOGW(16, LOG_IOCTL, "[idx:%d]SSID:[%d]%s, PWD:%s", index, ap->ssid.len, stored_ssid, ap->password);
+        IOCTL_LOGW(17, LOG_IOCTL, "[idx:%d]PMK:%02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+                   index, ap->pmk[0], ap->pmk[1], ap->pmk[2], ap->pmk[3],
+                   ap->pmk[4], ap->pmk[5], ap->pmk[6], ap->pmk[7],
+                   ap->pmk[8], ap->pmk[9], ap->pmk[10], ap->pmk[11],
+                   ap->pmk[12], ap->pmk[13], ap->pmk[14], ap->pmk[15],
+                   ap->pmk[16], ap->pmk[17], ap->pmk[18], ap->pmk[19],
+                   ap->pmk[20], ap->pmk[21], ap->pmk[22], ap->pmk[23],
+                   ap->pmk[24], ap->pmk[25], ap->pmk[26], ap->pmk[27],
+                   ap->pmk[28], ap->pmk[29], ap->pmk[30], ap->pmk[31]);
+    }
 }

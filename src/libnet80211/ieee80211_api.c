@@ -144,7 +144,7 @@ extern void *mac_list_lock;
 
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 int wifi_station_get_config_local(wifi_sta_config_t *config);
-esp_err_t wifi_softap_get_config(wifi_config_t *conf);
+esp_err_t wifi_softap_get_config(wifi_ap_config_t *config);
 int ieee80211_regdomain_check_channel(uint8_t chan, int second);
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_ioctl_init(void);
@@ -5752,4 +5752,192 @@ esp_err_t esp_wifi_internal_get_partial_ru_max_tx_pwr(uint8_t type, int8_t *powe
     }
 
     return ESP_OK;
+}
+
+void wifi_set_default_ssid(void);
+int ieee80211_regdomain_check_ap_channel(uint8_t chan);
+uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band);
+
+int wifi_station_get_config_local(wifi_sta_config_t *config)
+{
+    struct wifi_nvs *nvs;
+    wifi_sae_pwe_method_t sae;
+
+    if (config == NULL)
+        return ESP_ERR_INVALID_ARG;
+    wifi_api_lock();
+    nvs = wifi_nvs_get();
+    if (nvs == NULL) {
+        wifi_api_unlock();
+        return ESP_ERR_WIFI_NVS;
+    }
+    if (nvs->sta_ssid.len == -1) {
+        memset(&nvs->sta_ssid, 0, sizeof(nvs->sta_ssid));
+        memset(nvs->sta_password, 0, sizeof(config->password));
+    }
+    memcpy(config->ssid, nvs->sta_ssid.ssid, sizeof(config->ssid));
+    memcpy(config->password, nvs->sta_password, sizeof(config->password));
+    config->scan_method = nvs->sta_scan_method;
+    memcpy(&config->bssid_set, &nvs->sta_bssid_set, sizeof(config->bssid_set));
+    memcpy(config->bssid, nvs->sta_bssid, sizeof(config->bssid));
+    config->channel = nvs->sta_channel;
+    config->listen_interval = nvs->sta_listen_interval;
+    config->sort_method = nvs->sta_sort_method;
+    config->threshold.authmode = nvs->sta_minauth;
+    config->threshold.rssi = nvs->sta_minrssi;
+    config->pmf_cfg.capable = nvs->sta_pmf_capable;
+    config->pmf_cfg.required = nvs->sta_pmf_required;
+    config->rm_enabled = nvs->sta_rrm_enabled;
+    config->btm_enabled = nvs->sta_btm_enabled;
+    config->mbo_enabled = nvs->sta_mbo_enabled;
+    config->he_dcm_set = g_wifi_nvs->sta_he_dcm;
+    config->he_dcm_max_constellation_tx = g_wifi_nvs->byte1098;
+    config->he_dcm_max_constellation_rx = g_wifi_nvs->byte1099;
+    config->he_mcs9_enabled = g_wifi_nvs->he_mcs9;
+    config->he_su_beamformee_disabled = g_wifi_nvs->su_bmfmee_disabled;
+    config->he_trig_su_bmforming_feedback_disabled = g_wifi_nvs->byte1102;
+    config->he_trig_mu_bmforming_partial_feedback_disabled = g_wifi_nvs->byte1103;
+    config->he_trig_cqi_feedback_disabled = g_wifi_nvs->byte1104;
+    config->ft_enabled = nvs->sta_ft;
+    config->owe_enabled = nvs->sta_owe;
+    config->failure_retry_cnt = nvs->sta_bss_retry;
+    config->transition_disable = nvs->sta_transition_disable;
+    config->disable_wpa3_compatible_mode = nvs->sta_wpa3_com_d;
+    sae = WPA3_SAE_PWE_HUNT_AND_PECK;
+    if (nvs->sta_sae_h2e != 0) {
+        sae = WPA3_SAE_PWE_BOTH;
+        if (nvs->sta_sae_h2e == 1)
+            sae = WPA3_SAE_PWE_HASH_TO_ELEMENT;
+    }
+    config->sae_pwe_h2e = sae;
+    config->sae_pk_mode = nvs->sta_sae_pk_mode;
+    memcpy(config->sae_h2e_identifier, nvs->sta_sae_h2e_id, sizeof(config->sae_h2e_identifier));
+    if (g_ic.ic_mesh != NULL)
+        config->channel = nvs->sta_channel;
+    wifi_api_unlock();
+    return ESP_OK;
+}
+
+esp_err_t wifi_softap_get_config(wifi_ap_config_t *config)
+{
+    struct wifi_nvs *nvs;
+    wifi_sae_pwe_method_t sae;
+
+    if (config == NULL)
+        return ESP_ERR_INVALID_ARG;
+    wifi_api_lock();
+    nvs = wifi_nvs_get();
+    if (nvs == NULL) {
+        wifi_api_unlock();
+        return ESP_ERR_WIFI_NVS;
+    }
+    config->authmode = nvs->ap_authmode;
+    if (nvs->ap_ssid.len == 0 || nvs->ap_ssid.len == -1)
+        wifi_set_default_ssid();
+    memcpy(config->ssid, nvs->ap_ssid.ssid, sizeof(config->ssid));
+    memcpy(config->password, nvs->ap_password, sizeof(config->password));
+    config->gtk_rekey_interval = nvs->ap_gtk_rekey;
+    config->sae_ext = nvs->ap_sae_ext;
+    config->ssid_len = nvs->ap_ssid.len >= 1 && nvs->ap_ssid.len <= 32 ? nvs->ap_ssid.len : 0;
+    if (!ieee80211_regdomain_check_ap_channel(nvs->ap_channel))
+        config->channel = ieee80211_regdomain_ap_min_chan(WIFI_BAND_2G);
+    else
+        config->channel = nvs->ap_channel;
+    config->ssid_hidden = nvs->ap_hidden <= 1 ? nvs->ap_hidden : 0;
+    config->max_connection = nvs->ap_max_connection > wifi_softap_max_support_num() ?
+                             wifi_softap_max_support_num() : nvs->ap_max_connection;
+    config->beacon_interval = (uint16_t)(nvs->beacon_interval - 100) <= 59900 ? nvs->beacon_interval : 100;
+    config->pairwise_cipher = nvs->ap_pairwise_cipher;
+    config->csa_count = nvs->ap_csa_count;
+    config->dtim_period = nvs->ap_dtim_period;
+    config->ftm_responder = nvs->ap_ftm_responder;
+    config->pmf_cfg.capable = nvs->ap_pmf_capable;
+    config->pmf_cfg.required = nvs->ap_pmf_required;
+    sae = WPA3_SAE_PWE_HUNT_AND_PECK;
+    if (nvs->ap_sae_h2e != 0) {
+        sae = WPA3_SAE_PWE_BOTH;
+        if (nvs->ap_sae_h2e == 1)
+            sae = WPA3_SAE_PWE_HASH_TO_ELEMENT;
+    }
+    config->sae_pwe_h2e = sae;
+    config->bss_max_idle_cfg.period = nvs->ap_bss_max_idle;
+    config->bss_max_idle_cfg.protected_keep_alive = nvs->ap_protected_keep_alive;
+    config->transition_disable = nvs->ap_transition_disable;
+    config->wpa3_compatible_mode = nvs->ap_wpa3_com;
+    wifi_api_unlock();
+    return ESP_OK;
+}
+
+bool is_twt_id_exist(uint16_t id);
+bool is_twt_fid_setup_full(void);
+int wifi_sta_itwt_setup_process(struct ieee80211_ioctl_req *req);
+
+esp_err_t esp_wifi_sta_itwt_setup(wifi_itwt_setup_config_t *config)
+{
+    struct ieee80211vap *vap;
+    struct ieee80211_node *node;
+    struct ieee80211_ioctl_req *req;
+    uint32_t duration;
+    uint64_t interval;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+    if (config == NULL)
+        return ESP_ERR_INVALID_ARG;
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (vap == NULL)
+        return ESP_ERR_WIFI_CONN;
+    node = vap->iv_bss;
+    if (node == NULL)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+    if (!(node->pad900 & 8) && !(node->ni_hecap[3] & 4)) {
+        WIFI_LOGE(71, 1, 2, "Connected AP does not support setup individual TWT agreement\n");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    if (config->setup_cmd > TWT_DEMAND) {
+        WIFI_LOGE(72, 1, 2, "(itwt)expect TWT_REQUEST, TWT_SUGGEST or TWT_DEMAND, invalid setup command:%d", config->setup_cmd);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->min_wake_dura == 0) {
+        WIFI_LOGE(73, 1, 2, "(itwt)expect [1, 255], invalid min_wake_dura:%d", config->min_wake_dura);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->wake_invl_mant == 0) {
+        WIFI_LOGE(74, 1, 2, "(itwt)expect [1, 65535], wake_invl_mant:%d", config->wake_invl_mant);
+        return ESP_ERR_INVALID_ARG;
+    }
+    duration = config->min_wake_dura << (config->wake_duration_unit ? 10 : 8);
+    interval = (uint64_t)config->wake_invl_mant << config->wake_invl_expn;
+    if (interval < duration + 10000) {
+        WIFI_LOGE(75, 1, 2, "(itwt)expect TWT SP(%lld) exceeds WD(%d) 10ms ", interval, duration);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->timeout_time_ms < 100) {
+        WIFI_LOGE(76, 1, 2, "(itwt)expect [100, 65535], timeout_time_ms:%d", config->timeout_time_ms);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->twt_id > 32767) {
+        WIFI_LOGE(77, 1, 2, "(itwt)expect [0, 32767], twt id:%d", config->twt_id);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (is_twt_id_exist(config->twt_id)) {
+        WIFI_LOGE(78, 1, 2, "(itwt)twt id:%d is already exist, please change to another value", config->twt_id);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (is_twt_fid_setup_full()) {
+        WIFI_LOGE(79, 1, 2, "(itwt)support at most 8 TWT agreements");
+        return ESP_ERR_WIFI_TWT_FULL;
+    }
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req == NULL)
+        return ESP_ERR_NO_MEM;
+    req->cmd = WIFI_IOCTL_STA_ITWT_SETUP;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = config;
+    req->process = wifi_sta_itwt_setup_process;
+    return ieee80211_ioctl(req);
 }
