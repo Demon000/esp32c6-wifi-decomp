@@ -80,6 +80,12 @@ touches it. It keeps only the functions that match and writes
 `src/<library>/<object>.c` and `include/<object>_reg.h` for hand editing.
 `--help` lists the options for register names and interrupt registers.
 
+    python3 tools/callsig.py <function>...
+
+`callsig.py` estimates how many arguments the callers in the vendor
+objects pass to a function, and whether they use its result. Use it for
+the prototypes of functions that no header or log describes.
+
     python3 tools/draft.py <library>/<object>
     python3 tools/try.py [--diff] <source.c> <function> <variant.c>...
 
