@@ -5,8 +5,9 @@ A function matches when its section name, its bytes and its relocations equal
 the vendor's. A relocation against a local label is compared by the label's
 offset inside the function, and one against a section anchor in another
 section by that section's name, so label numbering does not matter. GCC
-numbers the __func__ sections across the whole file, so a single function
-is compared without that number; the whole-object comparison checks it.
+numbers the sections of local statics such as __func__, __FUNCTION__ and
+CSWTCH across the whole file, so a single function is compared without
+that number; the whole-object comparison checks it.
 """
 import argparse
 import difflib
@@ -27,6 +28,10 @@ TARGETS = json.loads((ROOT / 'targets.json').read_text())
 def tool(library, name):
     spec = TARGETS['toolchains'][TARGETS['libraries'][library]['toolchain']]
     return str(ROOT / spec['directory'] / (spec['prefix'] + name))
+
+
+def unnumbered(section):
+    return re.sub(r'^(\.(?:rodata|data|bss)\.[A-Za-z_]\w*)\.\d+$', r'\1', section)
 
 
 def functions(path):
@@ -52,11 +57,11 @@ def functions(path):
                 target = symtab.get_symbol(relocation['r_info_sym'])
                 name = target.name
                 if target['st_info']['type'] == 'STT_SECTION':
-                    name = elf.get_section(target['st_shndx']).name
+                    name = unnumbered(elf.get_section(target['st_shndx']).name)
                 elif name.startswith('.L') and target['st_shndx'] == index:
                     name = f'.L+{target["st_value"] - start:#x}'
                 elif name.startswith('.L') and isinstance(target['st_shndx'], int):
-                    where = re.sub(r'^(\.rodata\.__func__)\.\d+$', r'\1', elf.get_section(target['st_shndx']).name)
+                    where = unnumbered(elf.get_section(target['st_shndx']).name)
                     name = f'.L@{where}+{target["st_value"]:#x}'
                 entries.append((offset - start, relocation['r_info_type'], name,
                                 relocation.entry.get('r_addend', 0)))
