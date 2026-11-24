@@ -3,6 +3,23 @@
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
 
+#include <string.h>
+
+#include "phy_types.h"
+
+void pbus_debugmode(void);
+void pbus_set_dco(const uint16_t *dc);
+uint32_t txbbgain_to_index(uint32_t gain);
+void set_txclk_en(uint32_t enable);
+void save_pbus_reg(void);
+
+static const uint32_t phy_pbus_data[] __attribute__((section(".rodata"))) = {
+    0x1000100, 0x1000100, 0x401ff, 0x801ff, 0x1401ff, 0x1801ff,
+    0x4801ff, 0x501ff, 0x14f9ff, 0x4801ff, 0x4417ff, 0xf00000,
+    0xf10000, 0xf20000, 0xf40000, 0x401ff, 0x4801ff, 0x1401ff,
+    0x1801ff, 0x4401ff, 0x14f9ff, 0x5781ff, 0xf30000,
+};
+
 PHY_IRAM void pbus_clear_reg(void)
 {
     pbus_debugmode();
@@ -73,6 +90,26 @@ void ram_pbus_xpd_rx_on(uint16_t gain)
     g_phyFuns->callback116(0, 2, phy_param.byte2);
     g_phyFuns->callback116(1, 1, 393);
     g_phyFuns->callback116(1, 2, gain);
+}
+
+void ram_pbus_xpd_tx_on(uint16_t arg0, uint16_t arg1)
+{
+    uint16_t dc[4];
+
+    memcpy(dc, phy_pbus_data, sizeof(dc));
+
+    g_phyFuns->callback116(0, 1, 128);
+    g_phyFuns->callback116(0, 2, 0);
+    g_phyFuns->callback116(4, 2, 0);
+    pbus_set_dco(dc);
+    g_phyFuns->callback116(1, 1, 124);
+    pbus_set_dco(dc);
+    g_phyFuns->callback116(1, 2, arg1);
+    g_phyFuns->callback116(4, 1, 11);
+    g_phyFuns->callback116(5, 1, 448);
+    ets_delay_us(20);
+    g_phyFuns->callback116(5, 1, arg0 + 448);
+    ets_delay_us(20);
 }
 
 void ram_set_loopback_gain(uint16_t tx_gain, uint16_t arg1, uint16_t rx_gain)
