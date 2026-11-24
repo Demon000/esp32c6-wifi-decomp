@@ -14,6 +14,7 @@
 #include "wifi_osi.h"
 
 #define IEEE80211_ELEMID_RATES 1
+#define IEEE80211_ELEMID_XRATES 50
 #define IEEE80211_ELEMID_DSPARMS 3
 #define IEEE80211_ELEMID_SUPPCHAN 36
 #define IEEE80211_ELEMID_CSA 37
@@ -45,6 +46,8 @@
 
 /* The esf_buf type ieee80211_wapi_alloc_tx_buf() takes. */
 #define WIFI_EB_TYPE_TX 1
+#define WIFI_CIPHER_SMS4 4
+#define IEEE80211_BSS_MEMBERSHIP_SELECTOR_SAE_H2E 0xfb
 
 /* The signal pp_post() takes to send the cached frames. */
 #define PP_SIG_NET80211_TX 5
@@ -62,12 +65,13 @@ int chm_get_current_band(void);
 bool chm_is_at_home_channel(void);
 int ppTxPkt(void *pkt, int arg);
 int ieee80211_get_cipher_mic_len(uint8_t cipher);
-uint32_t hal_now(void);
 int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf);
 void wifi_gpio_debug(int gpio, int level);
 int pp_post(uint32_t sig, uint32_t par);
 int ieee80211_output_process(void);
 int ieee80211_encap_amsdu(void);
+struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep);
+struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
 
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
@@ -75,8 +79,8 @@ extern void *s_encap_amsdu_func;
 
 uint8_t he_dcm_max_constellation_tx;
 uint8_t len_dh_ie;
-void *s_netstack_ref;
-struct {
+void (*s_netstack_ref)(void *netstack_buf);
+struct ieee80211_tx_cacheq {
     struct esf_buf *stqh_first;
     struct esf_buf **stqh_last;
 } s_tx_cacheq;
@@ -104,6 +108,36 @@ void ieee80211_set_hmac_stop(bool stop)
     g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
 }
 
+bool wifi_is_started(void)
+{
+    return !g_ic.ic_hmac_stop;
+}
+
+WIFI_EXTRA_IRAM_SECTION(3) struct esf_buf *ieee80211_alloc_tx_buf(void *data, uint32_t len, void *netstack_buf)
+{
+    struct esf_buf *eb;
+
+    if (config_is_cache_tx_buf_enabled()) {
+        if (netstack_buf) {
+            eb = ic_ebuf_alloc(NULL, 9, len);
+            if (eb) {
+                eb->word0 = (uintptr_t)netstack_buf;
+                eb->desc->buf = data;
+                if (s_netstack_ref)
+                    s_netstack_ref(netstack_buf);
+            }
+        } else {
+            eb = ic_ebuf_alloc(data, 9, len);
+            if (eb)
+                eb->word0 = 0;
+        }
+
+        return eb;
+    }
+
+    return ic_ebuf_alloc(data, WIFI_EB_TYPE_TX, len);
+}
+
 void ieee80211_recycle_cache_eb(struct esf_buf *eb)
 {
     if (eb->word0) {
@@ -113,6 +147,33 @@ void ieee80211_recycle_cache_eb(struct esf_buf *eb)
     }
 
     ic_ebuf_recycle_tx(eb);
+}
+
+bool is_wapi_alloc_tx_buf(struct ieee80211_node *ni)
+{
+    struct ieee80211_key *key;
+
+    if (!(ni->ni_flags & 1))
+        return false;
+
+    key = g_ic.ic_keys[ni->ni_ucastkey_idx];
+    if (!key)
+        return false;
+
+    return key->wk_cipher->ic_cipher == WIFI_CIPHER_SMS4;
+}
+
+struct esf_buf *ieee80211_wapi_alloc_tx_buf(uint8_t *data, uint32_t len)
+{
+    struct esf_buf *eb = ic_ebuf_alloc(data - 18, WIFI_EB_TYPE_TX, len + 18);
+
+    if (eb) {
+        eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf + 18);
+        eb->payload_len -= 18;
+        eb->desc->size -= 18;
+    }
+
+    return eb;
 }
 
 int get_wifi_internal_state(int ifidx)
@@ -191,6 +252,25 @@ uint8_t *ieee80211_add_dsparams(uint8_t *frm, const struct ieee80211_channel *ch
         *frm++ = IEEE80211_ELEMID_DSPARMS;
         *frm++ = 1;
         *frm++ = chan->ic_ieee;
+    }
+
+    return frm;
+}
+
+uint8_t *ieee80211_add_xrates(uint8_t *frm, const struct ieee80211_rateset *rs)
+{
+    if (rs->rs_nrates > IEEE80211_RATE_SIZE) {
+        int nrates = rs->rs_nrates - IEEE80211_RATE_SIZE;
+
+        *frm++ = IEEE80211_ELEMID_XRATES;
+        if (g_wifi_nvs->ap_sae_h2e == 1) {
+            *frm++ = nrates + 1;
+            *frm++ = IEEE80211_BSS_MEMBERSHIP_SELECTOR_SAE_H2E;
+        } else {
+            *frm++ = nrates;
+        }
+        memcpy(frm, rs->rs_rates + IEEE80211_RATE_SIZE, nrates);
+        frm += nrates;
     }
 
     return frm;
@@ -316,6 +396,77 @@ uint8_t *ieee80211_add_supportedchannels(uint8_t *frm)
     return frm + frm[1] + 2;
 }
 
+uint16_t ieee80211_vnd_lora_ie_size(wifi_vendor_ie_type_t type)
+{
+    if (chm_get_current_band() == WIFI_BAND_2G) {
+        if (g_ic.ic_lora_ie[WIFI_IF_STA] &&
+            (type == WIFI_VND_IE_TYPE_PROBE_REQ || type == WIFI_VND_IE_TYPE_ASSOC_REQ))
+            return g_ic.ic_lora_ie[WIFI_IF_STA]->ie_len;
+
+        if (g_ic.ic_lora_ie[WIFI_IF_AP] &&
+            (type == WIFI_VND_IE_TYPE_BEACON || type == WIFI_VND_IE_TYPE_PROBE_RESP ||
+             type == WIFI_VND_IE_TYPE_ASSOC_RESP))
+            return g_ic.ic_lora_ie[WIFI_IF_AP]->ie_len;
+    }
+
+    return 0;
+}
+
+uint8_t *ieee80211_vnd_lora_ie_set(uint8_t *frm, wifi_vendor_ie_type_t type)
+{
+    if ((g_ic.ic_lora_ie[WIFI_IF_STA] || g_ic.ic_lora_ie[WIFI_IF_AP]) && frm && type <= WIFI_VND_IE_TYPE_ASSOC_RESP &&
+        chm_get_current_band() == WIFI_BAND_2G) {
+        if (g_ic.ic_lora_ie[WIFI_IF_STA] &&
+            (type == WIFI_VND_IE_TYPE_PROBE_REQ || type == WIFI_VND_IE_TYPE_ASSOC_REQ)) {
+            memcpy(frm, g_ic.ic_lora_ie[WIFI_IF_STA]->ie_data, g_ic.ic_lora_ie[WIFI_IF_STA]->ie_len);
+            frm += g_ic.ic_lora_ie[WIFI_IF_STA]->ie_len;
+        } else if (g_ic.ic_lora_ie[WIFI_IF_AP] &&
+                   (type == WIFI_VND_IE_TYPE_BEACON || type == WIFI_VND_IE_TYPE_PROBE_RESP ||
+                    type == WIFI_VND_IE_TYPE_ASSOC_RESP)) {
+            memcpy(frm, g_ic.ic_lora_ie[WIFI_IF_AP]->ie_data, g_ic.ic_lora_ie[WIFI_IF_AP]->ie_len);
+            frm += g_ic.ic_lora_ie[WIFI_IF_AP]->ie_len;
+        }
+    }
+
+    return frm;
+}
+
+struct esf_buf *ieee80211_deauth_construct(struct ieee80211_node *ni, uint16_t reason)
+{
+    uint8_t *frm;
+    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), sizeof(reason), ni);
+
+    if (eb) {
+        if (ni->byte764)
+            eb->txinfo->flags |= 1;
+        eb->prefix_len = sizeof(struct ieee80211_frame);
+        *(uint16_t *)frm = reason;
+        eb->payload_len = sizeof(reason);
+    } else {
+        WIFI_LOGW(36, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f deauth reason:%d\n", reason);
+    }
+
+    return eb;
+}
+
+struct esf_buf *ieee80211_disassoc_construct(struct ieee80211_node *ni, uint16_t reason)
+{
+    uint8_t *frm;
+    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), sizeof(reason), ni);
+
+    if (eb) {
+        if (ni->byte764)
+            eb->txinfo->flags |= 1;
+        eb->prefix_len = sizeof(struct ieee80211_frame);
+        *(uint16_t *)frm = reason;
+        eb->payload_len = sizeof(reason);
+    } else {
+        WIFI_LOGW(37, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f disassoc\n");
+    }
+
+    return eb;
+}
+
 WIFI_IRAM_SECTION(44) bool ieee80211_is_tx_allowed(struct ieee80211_node *ni, bool eapol)
 {
     if (!ni->byte36)
@@ -366,4 +517,36 @@ struct esf_buf *ieee80211_alloc_deauth(struct ieee80211_node *ni, void *arg1, ui
 uint8_t ieee80211_get_nvs_he_dcm_max_constellation_tx(void)
 {
     return g_wifi_nvs->byte1098;
+}
+
+bool ieee80211_pm_tx_null_process(bool sleep, bool mcs, uint32_t arg2)
+{
+    struct esf_buf *eb;
+
+    if (pm_is_sending_keep_alive()) {
+        struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+
+        if (!vap) {
+            WIFI_LOGD(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "pm tx null stop: sta not start");
+            return false;
+        }
+
+        struct ieee80211_node *ni = vap->iv_bss;
+
+        if (ni && ni->ni_bss_max_idle_protected && (vap->iv_flags & IEEE80211_F_PRIVACY) && !ni->byte36) {
+            eb = ieee80211_encap_keep_alive_data(sleep);
+            if (eb)
+                goto transmit;
+        }
+    }
+
+    eb = ieee80211_encap_null_data(sleep, mcs, arg2, 0);
+transmit:
+    if (eb) {
+        eb->txinfo->flags |= BIT(5);
+
+        return ppTxPkt(eb, 1) == 0;
+    }
+
+    return false;
 }
