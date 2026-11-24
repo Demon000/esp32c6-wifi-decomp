@@ -1,6 +1,72 @@
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
 
+#include "phy_types.h"
+
+void tsens_temp_read_new(void);
+
+void i2c_paral_write_num(const uint8_t *block0, const uint8_t *reg0, const uint8_t *value0,
+                        const uint8_t *block1, const uint8_t *reg1, const uint8_t *value1,
+                        uint8_t count, uint8_t arg7);
+
+PHY_IRAM void i2c_clk_sel(uint32_t clock)
+{
+    WIFI_PHY_REG_F824 = (WIFI_PHY_REG_F824 & ~0x7c0) | ((clock << 4) & 0x7c0);
+    WIFI_PHY_REG_F824 = (WIFI_PHY_REG_F824 & ~0x3f) | ((clock >> 1) & 0x3f);
+    WIFI_PHY_REG_F828 = (WIFI_PHY_REG_F828 & ~0x7c0) | ((clock << 4) & 0x7c0);
+    WIFI_PHY_REG_F828 = (WIFI_PHY_REG_F828 & ~0x3f) | ((clock >> 1) & 0x3f);
+    WIFI_PHY_REG_F82C = (WIFI_PHY_REG_F82C & ~0x7c0) | ((clock << 4) & 0x7c0);
+    WIFI_PHY_REG_F82C = (WIFI_PHY_REG_F82C & ~0x3f) | ((clock >> 1) & 0x3f);
+}
+
+PHY_IRAM void filter_dcap_set(void)
+{
+    g_phyFuns->callback88(103, 1, 20, phy_param.data237[0]);
+    g_phyFuns->callback88(103, 1, 21, phy_param.data237[0]);
+    g_phyFuns->callback88(103, 1, 22, phy_param.data237[1]);
+    g_phyFuns->callback88(103, 1, 23, phy_param.data237[1]);
+    g_phyFuns->callback88(103, 1, 24, phy_param.data237[0]);
+    g_phyFuns->callback88(103, 1, 25, phy_param.data237[0]);
+    g_phyFuns->callback88(103, 1, 28, phy_param.data237[3]);
+    g_phyFuns->callback88(103, 1, 29, phy_param.data237[3]);
+    g_phyFuns->callback88(103, 1, 30, phy_param.data237[3] | 64);
+    g_phyFuns->callback88(103, 1, 31, phy_param.data237[3]);
+    g_phyFuns->callback88(103, 1, 4, phy_param.byte233);
+    g_phyFuns->callback88(103, 1, 5, phy_param.byte233);
+    g_phyFuns->callback88(103, 1, 6, phy_param.byte234);
+    g_phyFuns->callback88(103, 1, 7, phy_param.byte234);
+    g_phyFuns->callback88(103, 1, 12, phy_param.byte233);
+    g_phyFuns->callback88(103, 1, 13, phy_param.byte233);
+    g_phyFuns->callback88(103, 1, 14, phy_param.byte234);
+    g_phyFuns->callback88(103, 1, 15, phy_param.byte234);
+}
+
+PHY_IRAM void phy_i2c_init1(void)
+{
+    g_phyFuns->callback88(107, 1, 2, 114);
+    g_phyFuns->callback88(107, 1, 3, 59);
+    g_phyFuns->callback88(107, 1, 4, 164);
+    g_phyFuns->callback88(107, 1, 5, 2);
+    g_phyFuns->callback88(107, 1, 6, 136);
+    g_phyFuns->callback88(107, 1, 7, 184);
+    g_phyFuns->callback88(107, 1, 8, 129);
+    g_phyFuns->callback88(98, 1, 0, 104);
+    g_phyFuns->callback88(98, 1, 4, 40);
+    g_phyFuns->callback88(98, 1, 15, phy_param.byte406);
+    g_phyFuns->callback88(98, 1, 11, 68);
+    g_phyFuns->callback88(103, 1, 2, 38);
+}
+
+PHY_IRAM void i2c_bbpll_set(uint32_t enable)
+{
+    if (enable) {
+        g_phyFuns->i2c_write_reg_mask(102, 0, 4, 3, 2, 2);
+        phy_param.byte74 = g_phyFuns->i2c_read_reg(102, 0, 4);
+    } else {
+        g_phyFuns->callback88(102, 0, 4, phy_param.byte74);
+    }
+}
+
 uint16_t ram_get_i2c_read_mask(uint8_t block)
 {
     switch (block) {
@@ -63,9 +129,58 @@ uint8_t ram_chip_i2c_readReg_org(uint8_t block, uint32_t mask, uint8_t host, uin
     return *command >> 16;
 }
 
+void test_filter_band_set(uint32_t enable)
+{
+    if (enable) {
+        g_phyFuns->callback88(103, 1, 28, phy_param.data237[2]);
+        g_phyFuns->callback88(103, 1, 29, phy_param.data237[2]);
+    } else {
+        g_phyFuns->callback88(103, 1, 28, phy_param.data237[3]);
+        g_phyFuns->callback88(103, 1, 29, phy_param.data237[3]);
+    }
+}
+
+void phy_get_i2c_data(void)
+{
+}
+
+void bias_reg_reset(void)
+{
+    g_phyFuns->i2c_write_reg_mask(106, 1, 0, 3, 0, 7);
+    g_phyFuns->i2c_write_reg_mask(106, 1, 1, 3, 0, 7);
+    g_phyFuns->i2c_write_reg_mask(106, 1, 0, 7, 4, 7);
+}
+
+void bias_reg_set(void)
+{
+    g_phyFuns->i2c_write_reg_mask(106, 1, 0, 3, 0, 15);
+    g_phyFuns->i2c_write_reg_mask(106, 1, 1, 3, 0, 12);
+    g_phyFuns->i2c_write_reg_mask(106, 1, 0, 7, 4, 12);
+}
+
+void i2c_rc_cal_set(uint8_t arg0, uint8_t arg1)
+{
+    g_phyFuns->i2c_write_reg_mask(107, 1, 11, 5, 4, arg0);
+    g_phyFuns->i2c_write_reg_mask(107, 1, 8, 7, 3, arg1);
+    g_phyFuns->i2c_write_reg_mask(107, 1, 13, 5, 2, 9);
+}
+
+void adc_rate_set(uint32_t rate)
+{
+    g_phyFuns->i2c_write_reg_mask(102, 0, 4, 3, 2, (rate == 0) << 1);
+    WIFI_PHY_REG_046C = (WIFI_PHY_REG_046C & ~0x20000000) | ((rate << 29) & 0x20000000);
+}
+
 void dac_rate_set(uint32_t rate)
 {
     WIFI_PHY_REG_046C = (WIFI_PHY_REG_046C & ~0x2000) | ((rate << 13) & 0x2000);
+}
+
+void i2c_rc_set_reg(uint8_t arg0, uint8_t arg1, uint8_t arg2)
+{
+    g_phyFuns->i2c_write_reg_mask(107, 1, 11, 5, 4, arg1);
+    g_phyFuns->i2c_write_reg_mask(107, 1, 8, 7, 3, arg2);
+    g_phyFuns->i2c_write_reg_mask(107, 1, 13, 5, 2, arg0);
 }
 
 uint32_t phy_encode_i2c_master(uint8_t block, uint8_t reg, uint8_t value)
@@ -78,6 +193,40 @@ void phy_i2c_master_mem_txcap(void)
     uint8_t value = g_phyFuns->i2c_read_reg(107, 1, 2);
 
     WIFI_PHY_I2C_MEM_REG(1) = phy_encode_i2c_master(107, 2, value);
+}
+
+void phy_i2c_master_cmd_mem_init(void)
+{
+    WIFI_PHY_I2C_MEM_REG(0) = 0x60267;
+    WIFI_PHY_I2C_MEM_REG(1) = 0x72026b;
+    WIFI_PHY_I2C_MEM_REG(2) = 0x3b036b;
+    WIFI_PHY_I2C_MEM_REG(3) = 0xa4046b;
+    WIFI_PHY_I2C_MEM_REG(4) = 0x2056b;
+    WIFI_PHY_I2C_MEM_REG(5) = 0x88066b;
+    WIFI_PHY_I2C_MEM_REG(6) = 0xb8076b;
+    WIFI_PHY_I2C_MEM_REG(7) = 0x81086b;
+    WIFI_PHY_I2C_MEM_REG(8) = 0x680062;
+    WIFI_PHY_I2C_MEM_REG(9) = 0x280462;
+    WIFI_PHY_I2C_MEM_REG(10) = ((uint32_t)phy_param.byte406 << 16) | 0xf62;
+    WIFI_PHY_I2C_MEM_REG(11) = 0x260267;
+    WIFI_PHY_I2C_MEM_REG(12) = ((uint32_t)phy_param.byte233 << 16) | 0x467;
+    WIFI_PHY_I2C_MEM_REG(13) = ((uint32_t)phy_param.byte233 << 16) | 0x567;
+    WIFI_PHY_I2C_MEM_REG(14) = ((uint32_t)phy_param.byte234 << 16) | 0x667;
+    WIFI_PHY_I2C_MEM_REG(15) = ((uint32_t)phy_param.byte234 << 16) | 0x767;
+    WIFI_PHY_I2C_MEM_REG(16) = ((uint32_t)phy_param.byte233 << 16) | 0xc67;
+    WIFI_PHY_I2C_MEM_REG(17) = ((uint32_t)phy_param.byte233 << 16) | 0xd67;
+    WIFI_PHY_I2C_MEM_REG(18) = ((uint32_t)phy_param.byte234 << 16) | 0xe67;
+    WIFI_PHY_I2C_MEM_REG(19) = ((uint32_t)phy_param.byte234 << 16) | 0xf67;
+    WIFI_PHY_I2C_MEM_REG(20) = ((uint32_t)phy_param.data237[0] << 16) | 0x1467;
+    WIFI_PHY_I2C_MEM_REG(21) = ((uint32_t)phy_param.data237[0] << 16) | 0x1567;
+    WIFI_PHY_I2C_MEM_REG(22) = ((uint32_t)phy_param.data237[1] << 16) | 0x1667;
+    WIFI_PHY_I2C_MEM_REG(23) = ((uint32_t)phy_param.data237[1] << 16) | 0x1767;
+    WIFI_PHY_I2C_MEM_REG(24) = ((uint32_t)phy_param.data237[0] << 16) | 0x1867;
+    WIFI_PHY_I2C_MEM_REG(25) = ((uint32_t)phy_param.data237[0] << 16) | 0x1967;
+    WIFI_PHY_I2C_MEM_REG(26) = ((uint32_t)phy_param.data237[3] << 16) | 0x1c67;
+    WIFI_PHY_I2C_MEM_REG(27) = ((uint32_t)phy_param.data237[3] << 16) | 0x1d67;
+    WIFI_PHY_I2C_MEM_REG(28) = ((uint32_t)(phy_param.data237[3] | 64) << 16) | 0x1e67;
+    WIFI_PHY_I2C_MEM_REG(29) = ((uint32_t)phy_param.data237[3] << 16) | 0x1f67;
 }
 
 void phy_i2c_master_command_mem_cfg(uint8_t *config, uint32_t *count)
