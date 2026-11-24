@@ -19,8 +19,10 @@ fetches the archives from pinned public URLs and checks their SHA-256.
 | libphy | espressif/esp-phy-lib 5695f4f3 | 21 | esp-2020r1-50-g5c6d8df GCC 8.2.0, not available |
 
 Each vendor object records its compiler in `.comment`. The flags that
-reproduce it are `-Os -march=rv32imc -mabi=ilp32 -ffunction-sections
--fdata-sections`. `targets.json` holds the URLs, hashes and flags.
+reproduce it are `-Os -march=rv32imc -mabi=ilp32 -msmall-data-limit=0
+-ffunction-sections -fdata-sections`. No vendor object has a small data
+section, although many hold variables of a few bytes, hence the small data
+limit of 0. `targets.json` holds the URLs, hashes and flags.
 
 ## Setup
 

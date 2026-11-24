@@ -13,6 +13,7 @@
     "-Os",
     "-march=rv32imc",
     "-mabi=ilp32",
+    "-msmall-data-limit=0",
     "-ffunction-sections",
     "-fdata-sections",
     "-Iinclude"
