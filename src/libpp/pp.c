@@ -1,0 +1,946 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "ieee80211.h"
+#include "pp_api.h"
+#include "pp_types.h"
+#include "wdev_types.h"
+#include "wifi_log.h"
+#include "wifi_mac_reg.h"
+#include "wifi_osi.h"
+#include "wifi_pwr_reg.h"
+
+#define PP_SIG_NUM 50
+
+/* The vendor's assertion: it logs the file and line, then hangs. */
+#define PP_ASSERT_FAIL(n, line)                                                                          \
+    do {                                                                                                 \
+        WIFI_LOGE(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "%s %u\n", "pp.c", line);               \
+        while (1)                                                                                        \
+            ;                                                                                            \
+    } while (0)
+
+/* The 802.11 header of a frame to transmit or receive, eight bytes further
+ * when the esf_buf has bit13 set. */
+#define PP_EB_FRAME(eb)                                                                           \
+    ((eb)->bit13 ? (struct ieee80211_frame *)((uint8_t *)(eb)->desc->buf + 8)                     \
+                 : (struct ieee80211_frame *)(eb)->desc->buf)
+
+/* The access category queue of a TID; 4 is the queue of frames without one. */
+#define PP_TID_TO_AC(tid) \
+    ((tid) > 7 ? 4 : ((tid) == 0 || (tid) == 3) ? 2 : (tid) <= 2 ? 3 : (tid) <= 5 ? 1 : 0)
+
+#define PP_COEX_REQUEST(event, duration)                                      \
+    do {                                                                      \
+        g_osi_funcs_p->_coex_event_duration_get(event, duration);             \
+        g_osi_funcs_p->_coex_wifi_request(event, 0, *(duration));             \
+    } while (0)
+
+/* An entry of SigInMacISR, which pp_post() fills for the pp task. */
+struct pp_sig {
+    uint32_t sig;
+    uint32_t par;
+};
+
+/* The fragment that ppRxFragmentProc() is reassembling. */
+struct pp_fragment {
+    struct esf_buf *eb;
+    uint16_t len;
+    uint8_t pad6[10];
+};
+
+/* What a promiscuous receive hands to ppProcessRxPktHdr(). */
+struct pp_promis_pkt {
+    uint32_t type;
+    void *buf;
+};
+
+extern struct tx_rx_cxt *pTxRx;
+extern void *pp_task_hdl;
+extern void *s_wifi_queue;
+extern void *xphyQueue;
+extern void (*g_net80211_tx_func)(void);
+extern void *g_config_func;
+extern void *g_timer_func;
+extern void *s_michael_mic_failure_cb;
+extern void *g_tx_done_cb_func;
+extern void *s_pp_task_del_sem;
+extern void *g_wifi_global_lock;
+
+int config_is_cache_tx_buf_enabled(void);
+void ppProcessWaitingQueue(void);
+void ppHEAMPDU2Normal(struct esf_buf *eb);
+void ppDirectRecycleAmpdu(struct esf_buf *eb);
+struct esf_buf *ppDequeueTxQ(uint8_t q);
+struct esf_buf *ppGetTxQFirstAvail_Locked(uint8_t q);
+int is_lmac_idle(void);
+struct esf_buf *lmacGetTxFrame(uint8_t ac);
+bool pm_coex_reconnect_policy(void);
+int chm_get_current_band(void);
+struct lmac_txq *GetAccess(uint8_t ac);
+void lmacAdjustTimestamp(struct esf_buf *eb);
+void lmacDiscardAgedMSDU(struct lmac_txq *txq, struct esf_buf *eb, uint32_t arg);
+void lmacTxFrame(struct esf_buf *eb, uint8_t ac);
+void rcSetBarRate(struct esf_tx_info *txinfo, uint8_t rate);
+void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo);
+bool pm_allow_tx(uint8_t ifidx);
+bool ppMapWaitTxq(uint8_t ifidx);
+void esf_buf_setdown(void);
+int roundup2(int x, int n);
+
+uint16_t CurFreeSigIdx;
+uint16_t CurSigIdxToBeUse;
+uint8_t DefFreqCalTimer[20];
+int16_t HighestFreqOffsetInOneChk;
+int16_t LowestFreqOffsetInOneChk;
+struct pp_sig SigInMacISR[PP_SIG_NUM];
+uint8_t pend_flag_periodic_cal;
+bool pp_allow_cut_sevt;
+bool pp_need_cut_rx;
+struct pp_fragment s_fragment;
+uint8_t CanDoFreqCal = 1;
+uint16_t NoiseTimerInterval = 100;
+struct tx_rx_cxt TxRxCxt = {
+    .word1024 = 0x6a4,
+};
+const char *libpp_reversion_git = "0c344e0";
+DRAM_SECTION(2) uint32_t pp_sig_cnt[9];
+
+static bool is_easy_fragment;
+static void *s_bars[4];
+
+static int pp_delete_task_manually(void)
+{
+    if (pp_task_hdl) {
+        g_osi_funcs_p->_task_delete(pp_task_hdl);
+        pp_task_hdl = NULL;
+    }
+
+    if (s_wifi_queue) {
+        g_osi_funcs_p->_wifi_delete_queue(s_wifi_queue);
+        s_wifi_queue = NULL;
+    }
+
+    return 0;
+}
+
+WIFI_SLP_IRAM_SECTION(3) int pp_hdrsize(const struct ieee80211_frame *wh)
+{
+    int size = sizeof(struct ieee80211_frame);
+
+    if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_DSTODS)
+        size += IEEE80211_ADDR_LEN;
+
+    if ((wh->i_fc[0] & (IEEE80211_FC0_TYPE_MASK | IEEE80211_FC0_SUBTYPE_QOS)) ==
+        (IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_QOS))
+        size += 2;
+
+    return size;
+}
+
+uint32_t getle32(const uint8_t *p)
+{
+    return p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24;
+}
+
+void putle32(uint8_t *p, uint32_t v)
+{
+    p[0] = v;
+    p[1] = v >> 8;
+    p[2] = v >> 16;
+    p[3] = v >> 24;
+}
+
+uint32_t rotl(uint32_t val, int bits)
+{
+    return (val << bits) | (val >> (32 - bits));
+}
+
+uint32_t rotr(uint32_t val, int bits)
+{
+    return (val >> bits) | (val << (32 - bits));
+}
+
+uint32_t xswap(uint32_t val)
+{
+    return ((val & 0x00ff00ff) << 8) | ((val & 0xff00ff00) >> 8);
+}
+
+void pp_set_cut_rx(bool cut)
+{
+    pp_need_cut_rx = cut;
+}
+
+void pp_set_cut_evt(bool cut)
+{
+    pp_allow_cut_sevt = cut;
+}
+
+bool pp_can_cut_sevt(void)
+{
+    return pp_allow_cut_sevt;
+}
+
+bool pp_can_cut_evt(void)
+{
+    return pp_need_cut_rx && pp_allow_cut_sevt;
+}
+
+uint8_t RxNodeNum(void)
+{
+    uint8_t num = 0;
+
+    for (struct esf_dma_desc *desc = wDevCtrl.rx_base; desc; desc = desc->next) {
+        if (desc->eof == 1)
+            num = 0;
+        else
+            num++;
+    }
+
+    return num;
+}
+
+int TxNodeNum(void)
+{
+    return 0;
+}
+
+struct pp_sig *SigSpaceMalloc(void)
+{
+    struct pp_sig *sig;
+
+    pTxRx->sig_count++;
+    if (pTxRx->sig_count > PP_SIG_NUM) {
+        pTxRx->sig_count--;
+        return NULL;
+    }
+
+    sig = &SigInMacISR[CurFreeSigIdx];
+    CurFreeSigIdx++;
+    if (CurFreeSigIdx >= PP_SIG_NUM)
+        CurFreeSigIdx = 0;
+
+    return sig;
+}
+
+void SigSpaceFree(void)
+{
+    pTxRx->sig_count--;
+}
+
+void DefFreqCalTimerCB(void)
+{
+    CanDoFreqCal = 1;
+}
+
+WIFI_RX_IRAM_SECTION(4) void ppProcessRxPktHdr(struct pp_promis_pkt *pkt)
+{
+    if (pTxRx->promis_rx_cb)
+        pTxRx->promis_rx_cb(pkt->buf, pkt->type);
+
+    g_osi_funcs_p->_free(pkt->buf);
+    g_osi_funcs_p->_free(pkt);
+}
+
+int pp_register_net80211_tx_cb(void *cb)
+{
+    g_net80211_tx_func = cb;
+
+    return 1;
+}
+
+int pp_register_config_cb(void *cb)
+{
+    g_config_func = cb;
+
+    return 1;
+}
+
+int pp_register_timer_cb(void *cb)
+{
+    g_timer_func = cb;
+
+    return 1;
+}
+
+int pp_register_michael_mic_failure_cb(void *cb)
+{
+    s_michael_mic_failure_cb = cb;
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(5) void pp_process_hmac_waiting_txq(void)
+{
+    if (config_is_cache_tx_buf_enabled())
+        g_net80211_tx_func();
+}
+
+void pp_default_event_handler(void)
+{
+    PP_ASSERT_FAIL(6, 376);
+}
+
+WIFI_IRAM_SECTION(9) void ppTxProtoProc(struct esf_buf *eb)
+{
+    struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+    uint8_t type;
+
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+
+    if (wh->i_addr1[0] & 1)
+        eb->txinfo->flags |= PP_TXINFO_FLAG_BIT1;
+
+    type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    if (type == IEEE80211_FC0_TYPE_DATA) {
+        eb->txinfo->flags |= BIT(3);
+        if (!eb->txinfo->is_qosnull &&
+            (wh->i_fc[0] & (IEEE80211_FC0_SUBTYPE_MASK & ~IEEE80211_FC0_SUBTYPE_QOS)) == IEEE80211_FC0_SUBTYPE_NODATA)
+            eb->txinfo->flags &= ~BIT(3);
+    } else if (type == IEEE80211_FC0_TYPE_MGT) {
+        if ((wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_PROBE_RESP) {
+            if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT1))
+                eb->txinfo->flags |= BIT(27);
+        } else if ((wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_PROBE_REQ) {
+            if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT1))
+                eb->txinfo->flags |= BIT(11);
+        }
+    }
+}
+
+int ppRegisterPromisRxCallback(void *cb)
+{
+    pTxRx->promis_rx_cb = cb;
+
+    return 0;
+}
+
+int ppRegisterTxDoneUserActionCallback(void *cb)
+{
+    g_tx_done_cb_func = cb;
+
+    return 0;
+}
+
+int ppRegisterRxCallback(void *cb, uint32_t ifidx)
+{
+    if (ifidx > 1)
+        return 1;
+
+    pTxRx->rx_cb[ifidx] = cb;
+
+    return 0;
+}
+
+int ppUnregisterTxCallback(uint32_t id)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    uint32_t bit = 1 << id;
+
+    if (!(cxt->tx_cb_bitmap & bit) && !(cxt->tx_cb_bitmap2 & bit))
+        return 1;
+
+    cxt->tx_cb_bitmap &= ~bit;
+    cxt->tx_cb_bitmap2 &= ~bit;
+    cxt->tx_cb[id] = NULL;
+
+    return 0;
+}
+
+int pp_register_tx_cb(void *cb, uint32_t id, bool cb2)
+{
+    return ppRegisterTxCallback(cb, id, cb2);
+}
+
+int pp_unregister_tx_cb(uint32_t id)
+{
+    return ppUnregisterTxCallback(id);
+}
+
+WIFI_EXTRA_IRAM_SECTION(14) void ppRecycleRxPkt(void *pkt)
+{
+    struct esf_buf *eb = pkt;
+
+    eb->desc->buf = eb->buf;
+    esf_buf_recycle(eb);
+}
+
+int ppRecycleTxBuf(void)
+{
+    return 1;
+}
+
+int ppCheckTxQIdle(void)
+{
+    return 0;
+}
+
+bool ppCheckIsConnTraffic(struct esf_buf *eb)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t ifidx = txinfo->ifidx;
+
+    if (ifidx)
+        return false;
+
+    if (txinfo->flags & BIT(21))
+        return true;
+
+    if (!eb->trc || (eb->trc->half12 & TRC_FLAG_BIT7))
+        return false;
+
+    if (txinfo->flags & BIT(13))
+        return true;
+
+    return (PP_EB_FRAME(eb)->i_fc[0] & IEEE80211_FC0_TYPE_MASK) == IEEE80211_FC0_TYPE_MGT;
+}
+
+WIFI_EXTRA_IRAM_SECTION(15) void pp_coex_tx_release(struct esf_buf *eb)
+{
+    struct ieee80211_frame *wh = PP_EB_FRAME(eb);
+    uint8_t type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    uint8_t subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+
+    if (type == IEEE80211_FC0_TYPE_MGT) {
+        if (subtype == IEEE80211_FC0_SUBTYPE_BEACON)
+            g_osi_funcs_p->_coex_wifi_release(4);
+        else if (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH)
+            g_osi_funcs_p->_coex_wifi_release(7);
+    } else if (type == IEEE80211_FC0_TYPE_DATA) {
+        if ((wh->i_fc[0] & (IEEE80211_FC0_SUBTYPE_MASK & ~IEEE80211_FC0_SUBTYPE_QOS)) == IEEE80211_FC0_SUBTYPE_NODATA)
+            g_osi_funcs_p->_coex_wifi_release(9);
+    }
+}
+
+void ppSetInterface(uint8_t ifidx, bool enable)
+{
+}
+
+WIFI_IRAM_SECTION(19) void pp_coex_tx_request(struct esf_buf *eb)
+{
+    uint32_t duration = 0;
+    struct ieee80211_frame *wh = PP_EB_FRAME(eb);
+    uint8_t type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    uint8_t subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+
+    if (type == IEEE80211_FC0_TYPE_MGT && subtype == IEEE80211_FC0_SUBTYPE_BEACON) {
+        PP_COEX_REQUEST(4, &duration);
+    } else if (type == IEEE80211_FC0_TYPE_MGT &&
+               (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH)) {
+        PP_COEX_REQUEST(7, &duration);
+    } else if (type == IEEE80211_FC0_TYPE_DATA &&
+               (wh->i_fc[0] & (IEEE80211_FC0_SUBTYPE_MASK & ~IEEE80211_FC0_SUBTYPE_QOS)) ==
+                   IEEE80211_FC0_SUBTYPE_NODATA) {
+        PP_COEX_REQUEST(9, &duration);
+    } else if (type == IEEE80211_FC0_TYPE_MGT && subtype == IEEE80211_FC0_SUBTYPE_PROBE_REQ) {
+        if (pm_coex_reconnect_policy() || chm_get_current_band() == 2)
+            PP_COEX_REQUEST(45, &duration);
+    } else if ((eb->txinfo->flags & BIT(2)) ||
+               (type == IEEE80211_FC0_TYPE_MGT &&
+                (subtype == IEEE80211_FC0_SUBTYPE_ASSOC_REQ || subtype == IEEE80211_FC0_SUBTYPE_REASSOC_REQ ||
+                 subtype == IEEE80211_FC0_SUBTYPE_AUTH))) {
+        if (pm_coex_reconnect_policy()) {
+            PP_COEX_REQUEST(46, &duration);
+            g_osi_funcs_p->_coex_pti_get(46, &eb->txinfo->pti);
+            eb->txinfo->half34 = 4000;
+        }
+    }
+}
+
+void esp_wifi_enable_easy_fragment(bool enable)
+{
+    is_easy_fragment = enable;
+}
+
+uint8_t pp_gettid(const struct ieee80211_frame *wh)
+{
+    if ((wh->i_fc[0] & (IEEE80211_FC0_TYPE_MASK | IEEE80211_FC0_SUBTYPE_QOS)) !=
+        (IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_QOS))
+        return 16;
+
+    if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_DSTODS)
+        return ((const struct ieee80211_qosframe_addr4 *)wh)->i_qos[0] & IEEE80211_QOS_TID;
+
+    return ((const struct ieee80211_qosframe *)wh)->i_qos[0] & IEEE80211_QOS_TID;
+}
+
+void ppAssembleMicHdr(struct ieee80211_frame *wh, uint8_t *hdr)
+{
+    uint8_t tid;
+
+    switch (wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) {
+    case IEEE80211_FC1_DIR_NODS:
+        memcpy(hdr, wh->i_addr1, IEEE80211_ADDR_LEN);
+        memcpy(hdr + 6, wh->i_addr2, IEEE80211_ADDR_LEN);
+        break;
+    case IEEE80211_FC1_DIR_TODS:
+        memcpy(hdr, wh->i_addr3, IEEE80211_ADDR_LEN);
+        memcpy(hdr + 6, wh->i_addr2, IEEE80211_ADDR_LEN);
+        break;
+    case IEEE80211_FC1_DIR_FROMDS:
+        memcpy(hdr, wh->i_addr1, IEEE80211_ADDR_LEN);
+        memcpy(hdr + 6, wh->i_addr3, IEEE80211_ADDR_LEN);
+        break;
+    case IEEE80211_FC1_DIR_DSTODS:
+        memcpy(hdr, wh->i_addr3, IEEE80211_ADDR_LEN);
+        memcpy(hdr + 6, ((struct ieee80211_frame_addr4 *)wh)->i_addr4, IEEE80211_ADDR_LEN);
+        break;
+    }
+
+    tid = pp_gettid(wh);
+    if (tid == 16)
+        tid = 0;
+    hdr[12] = tid;
+    hdr[13] = 0;
+    hdr[14] = 0;
+    hdr[15] = 0;
+}
+
+void ppClearRxFragment(void)
+{
+    if (s_fragment.eb) {
+        WIFI_LOGI(22, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(5), "clear rx fragment\n");
+        ppRecycleRxPkt(s_fragment.eb);
+        s_fragment.eb = NULL;
+    }
+}
+
+WIFI_RX_IRAM_SECTION(26) bool is_fragmented_pkt(struct esf_buf *eb)
+{
+    struct ieee80211_frame *wh = PP_EB_FRAME(eb);
+
+    if (wh->i_fc[0] & IEEE80211_FC0_TYPE_CTL)
+        return false;
+
+    if (wh->i_fc[1] & IEEE80211_FC1_MORE_FRAG)
+        return true;
+
+    return (wh->i_seq & IEEE80211_SEQ_FRAG_MASK) != 0;
+}
+
+struct esf_buf *ppGetTxQFirstAvail_Locked(uint8_t q)
+{
+    struct tx_rx_ac *ac;
+    struct esf_buf *eb;
+
+    if (q >= PP_TXQ_NUM)
+        return NULL;
+
+    ac = &pTxRx->ac[q];
+    if (ac->blocked)
+        return NULL;
+
+    eb = ac->pending_head;
+    if (!eb)
+        return NULL;
+
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_HE)
+        return NULL;
+
+    if (eb->txinfo->flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18))
+        return NULL;
+
+    return eb;
+}
+
+struct esf_buf *ppDequeueTxQ(uint8_t q)
+{
+    struct tx_rx_ac *ac;
+    struct esf_buf *eb;
+
+    if (q >= PP_TXQ_NUM)
+        return NULL;
+
+    ac = &pTxRx->ac[q];
+    eb = ac->pending_head;
+    if (eb) {
+        ac->pending_head = eb->next;
+        if (!ac->pending_head)
+            ac->pending_tail = &ac->pending_head;
+        eb->next = NULL;
+    }
+
+    return eb;
+}
+
+void ppRollBackTxQ(struct esf_buf *eb)
+{
+    struct tx_rx_ac *ac = &pTxRx->ac[eb->txinfo->ac];
+
+    eb->next = ac->pending_head;
+    if (!eb->next)
+        ac->pending_tail = &eb->next;
+    ac->pending_head = eb;
+}
+
+void ppSetBarRate(uint8_t rate)
+{
+    for (int i = 0; i < 4; i++)
+        rcSetBarRate(pTxRx->bar_eb[i]->txinfo, rate);
+}
+
+WIFI_EXTRA_IRAM_SECTION(30) void ppPauseTxAMPDU(uint8_t q)
+{
+    pTxRx->ac[q].ampdu_paused = true;
+}
+
+WIFI_IRAM_SECTION(31) void ppResumeTxAMPDU(uint8_t q)
+{
+    pTxRx->ac[q].bar_rrc = 0;
+    pTxRx->ac[q].ampdu_paused = false;
+}
+
+WIFI_EXTRA_IRAM_SECTION(32) void ppAdd2AMPDUTail(struct esf_buf *head, struct esf_buf *eb)
+{
+    head->next = eb;
+    head->last_desc->next = eb->desc;
+    eb->next = NULL;
+}
+
+WIFI_IRAM_SECTION(33) void ppSubFromAMPDU(struct esf_buf *prev, struct esf_buf *eb)
+{
+    prev->last_desc->next = eb->last_desc->next;
+    eb->last_desc->next = NULL;
+    prev->next = eb->next;
+    eb->next = NULL;
+}
+
+WIFI_EXTRA_IRAM_SECTION(36) void ppAMPDU2Normal(struct esf_buf *eb)
+{
+    ppHEAMPDU2Normal(eb);
+}
+
+void ppReSendBar(uint8_t tid, uint8_t q)
+{
+    uint8_t ac = PP_TID_TO_AC(tid);
+    struct esf_buf *eb = pTxRx->bar_eb[ac];
+    struct esf_tx_info *txinfo = eb->txinfo;
+
+    txinfo->tries = 0;
+    txinfo->byte6 = 0;
+    txinfo->byte7 = 0;
+    txinfo->ac = q;
+    txinfo->timestamp = WIFI_PWR_NOW_REG;
+    rcGetRate(eb->trc, txinfo);
+    lmacTxFrame(eb, eb->txinfo->lmac_ac);
+}
+
+void ppRecordBarRRC(uint8_t q, uint8_t rrc)
+{
+    pTxRx->ac[q].bar_rrc = rrc;
+}
+
+WIFI_EXTRA_IRAM_SECTION(39) void ppTxqUpdateBitmap(uint8_t q, uint16_t ssn, uint32_t word28, uint32_t word24,
+                                                    uint8_t count)
+{
+    struct tx_rx_ac *ac = &pTxRx->ac[q];
+
+    ac->word24 = word24;
+    ac->half10 = ssn;
+    ac->word28 = word28;
+    ac->bar_rrc += count;
+}
+
+WIFI_EXTRA_IRAM_SECTION(43) void ppEnqueueTxDone(struct esf_buf *eb)
+{
+    struct tx_rx_cxt *cxt;
+
+    if (!eb)
+        PP_ASSERT_FAIL(44, 3600);
+
+    cxt = pTxRx;
+    if (eb->txinfo->flags & BIT(26)) {
+        cxt->byte31--;
+        return;
+    }
+
+    eb->next = NULL;
+    *cxt->txdone_tail = eb;
+    cxt->txdone_tail = &eb->next;
+}
+
+WIFI_EXTRA_IRAM_SECTION(45) struct esf_buf *ppDequeueTxDone_Locked(void)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    struct esf_buf *eb = cxt->txdone_head;
+
+    if (eb) {
+        cxt->txdone_head = eb->next;
+        if (!cxt->txdone_head)
+            cxt->txdone_tail = &cxt->txdone_head;
+        eb->next = NULL;
+    }
+
+    return eb;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(46) void ppEnqueueRxq(struct esf_buf *eb)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+
+    eb->next = NULL;
+    *cxt->rxq_tail = eb;
+    cxt->rxq_tail = &eb->next;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(47) struct esf_buf *ppDequeueRxq_Locked(void)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    struct esf_buf *eb = cxt->rxq_head;
+
+    if (eb) {
+        cxt->rxq_head = eb->next;
+        if (!cxt->rxq_head)
+            cxt->rxq_tail = &cxt->rxq_head;
+        eb->next = NULL;
+    }
+
+    return eb;
+}
+
+void emul_timeout(void)
+{
+}
+
+void pp_deattach(void)
+{
+    for (int i = 0; i < 4; i++) {
+        if (pTxRx->bar_eb[i]) {
+            esf_buf_recycle(pTxRx->bar_eb[i]);
+            pTxRx->bar_eb[i] = NULL;
+        }
+
+        if (s_bars[i]) {
+            g_osi_funcs_p->_free(s_bars[i]);
+            s_bars[i] = NULL;
+        }
+    }
+
+    esf_buf_setdown();
+}
+
+WIFI_EXTRA_IRAM_SECTION(56) struct esf_buf *ppGetTxframe(uint8_t q)
+{
+    struct tx_rx_ac *ac;
+    struct esf_buf *eb;
+
+    GetAccess(PP_TID_TO_AC(pTxRx->ac[q].tid));
+
+    ac = &pTxRx->ac[q];
+    if (ac->ampdu_paused)
+        return NULL;
+
+    if (ac->ampdu)
+        return ac->ampdu;
+
+    eb = ac->pending_head;
+    if (!eb)
+        return NULL;
+
+    ac->pending_head = eb->next;
+    if (!ac->pending_head)
+        ac->pending_tail = &ac->pending_head;
+    eb->next = NULL;
+    lmacAdjustTimestamp(eb);
+
+    return eb;
+}
+
+void ppEnableQueue(uint8_t q, uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_t bitmap)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    uint32_t bit;
+
+    cxt->ac[q].tid = tid;
+    cxt->ac[q].byte13 = byte13;
+    cxt->ac[q].ifidx = ifidx;
+    cxt->ac[q].byte17 = 0;
+
+    bit = 1 << q;
+    cxt->queue_bitmaps[bitmap] |= bit;
+    cxt->enabled_queues |= bit;
+}
+
+int ppTxqEmpty(uint8_t ifidx)
+{
+    struct tx_rx_cxt *cxt;
+    int empty = is_lmac_idle();
+
+    if (empty) {
+        cxt = pTxRx;
+        if (cxt->wait_txq[0].head || cxt->wait_txq[1].head)
+            return 0;
+
+        for (int q = 0; q < PP_TXQ_NUM; q++) {
+            if (!cxt->ac[q].ampdu_paused && cxt->ac[q].ampdu)
+                return 0;
+            if (cxt->ac[q].pending_head || cxt->txdone_head)
+                return 0;
+        }
+    }
+
+    return empty;
+}
+
+int pp_delete_task(void)
+{
+    if (pp_task_hdl && s_wifi_queue) {
+        s_pp_task_del_sem = g_osi_funcs_p->_semphr_create(1, 0);
+        if (!s_pp_task_del_sem)
+            return pp_delete_task_manually();
+
+        if (pp_post(15, 0))
+            pp_delete_task_manually();
+        else
+            g_osi_funcs_p->_semphr_take(s_pp_task_del_sem, OSI_FUNCS_TIME_BLOCKING);
+
+        g_osi_funcs_p->_task_delay(1);
+        g_osi_funcs_p->_semphr_delete(s_pp_task_del_sem);
+        s_pp_task_del_sem = NULL;
+
+        return 0;
+    }
+
+    return pp_delete_task_manually();
+}
+
+WIFI_EXTRA_IRAM_SECTION(61) void ppProcessWaitingQueue(void)
+{
+    static uint8_t current_ifidx;
+    uint8_t ifidx = current_ifidx;
+    int last = -1;
+
+    do {
+        if (pm_allow_tx(ifidx) && ppMapWaitTxq(ifidx))
+            last = ifidx;
+
+        ifidx++;
+        if (ifidx == 2)
+            ifidx = 0;
+    } while (ifidx != current_ifidx);
+
+    if (last != -1) {
+        ifidx = last + 1;
+        if (ifidx != 2)
+            current_ifidx = ifidx;
+        else
+            current_ifidx = 0;
+    }
+}
+
+void ppProcessWaitQ(void)
+{
+    ppProcessWaitingQueue();
+}
+
+void ppDisableQueue(uint8_t q, uint8_t bitmap)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    uint32_t bit = 1 << q;
+
+    cxt->queue_bitmaps[bitmap] &= ~bit;
+    cxt->enabled_queues &= ~bit;
+    ppProcessWaitingQueue();
+}
+
+void ppDiscardMPDU(struct esf_buf *eb)
+{
+    eb->txinfo->tx_cb_bitmap = 0;
+    eb->txinfo->byte19 = 4;
+    ppEnqueueTxDone(eb);
+    pp_post(16, 0);
+}
+
+WIFI_IRAM_SECTION(67) void ppCalFrameTimes(void)
+{
+}
+
+WIFI_EXTRA_IRAM_SECTION(68) void ppDirectRecycleAmpdu(struct esf_buf *eb)
+{
+    uint8_t q = eb->txinfo->ac;
+    struct esf_buf *next;
+
+    pTxRx->ac[q].ampdu = NULL;
+    ppResumeTxAMPDU(q);
+
+    do {
+        next = eb->next;
+        eb->next = NULL;
+        eb->last_desc->next = NULL;
+        eb->txinfo->flags |= PP_TXINFO_FLAG_AMPDU;
+        esf_buf_recycle(eb);
+        eb = next;
+    } while (eb);
+}
+
+void ppClearTxq(uint8_t q)
+{
+    struct esf_buf *eb;
+
+    if (!pTxRx->ac[q].ampdu_paused && pTxRx->ac[q].ampdu)
+        ppDirectRecycleAmpdu(pTxRx->ac[q].ampdu);
+
+    while ((eb = ppDequeueTxQ(q)))
+        esf_buf_recycle(eb);
+}
+
+WIFI_EXTRA_IRAM_SECTION(69) void ppRecycleAmpdu(struct esf_buf *eb, uint32_t arg)
+{
+    uint8_t q = eb->txinfo->ac;
+    struct lmac_txq *txq = GetAccess(eb->txinfo->lmac_ac);
+    struct esf_buf *next;
+
+    pTxRx->ac[q].ampdu = NULL;
+    ppResumeTxAMPDU(q);
+
+    while (1) {
+        next = eb->next;
+        eb->next = NULL;
+        eb->last_desc->next = NULL;
+        eb->txinfo->flags |= PP_TXINFO_FLAG_AMPDU;
+        if (!next)
+            break;
+
+        lmacDiscardAgedMSDU(txq, eb, 0);
+        eb = next;
+    }
+
+    lmacDiscardAgedMSDU(txq, eb, arg);
+}
+
+WIFI_EXTRA_IRAM_SECTION(70) void ppRegressAmpdu(struct esf_buf *eb, bool post)
+{
+    uint8_t q = eb->txinfo->ac;
+    struct tx_rx_ac *ac;
+    struct esf_buf *last;
+
+    for (last = eb; last->next; last = last->next)
+        last->last_desc->next = NULL;
+
+    eb->bit14 = 1;
+    ppHEAMPDU2Normal(eb);
+    eb->bit14 = 0;
+
+    ac = &pTxRx->ac[q];
+    last->next = ac->pending_head;
+    if (!last->next)
+        ac->pending_tail = &last->next;
+    ac->pending_head = eb;
+    ac->ampdu = NULL;
+    ppResumeTxAMPDU(q);
+
+    if (post)
+        pp_post(eb->txinfo->lmac_ac, 0);
+}
+
+void *ppGetTaskHdl(void)
+{
+    return pp_task_hdl;
+}
+
+uint32_t ppMessageInQ(void)
+{
+    return g_osi_funcs_p->_queue_msg_waiting(xphyQueue);
+}
