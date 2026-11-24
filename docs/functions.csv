@@ -398,7 +398,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 397,1,libnet80211,ieee80211_input,ieee80211_setup_lr_rates,0,13.0,102,9,1,0,0,0,0,0,0,.text.ieee80211_setup_lr_rates,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 398,1,libnet80211,ieee80211_ioctl,wifi_sta_itwt_set_target_wake_time_offset_process,0,13.0,32,9,1,0,0,0,0,0,0,.text.wifi_sta_itwt_set_target_wake_time_offset_process,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,True
 399,1,libnet80211,ieee80211_power,ieee80211_psq_take_tail,0,13.0,70,9,1,0,0,0,0,0,0,.text.ieee80211_psq_take_tail,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,True
-400,1,libnet80211,ieee80211_scan,scan_set_global_scan_times.constprop.0,0,13.0,38,13,0,0,0,0,0,0,0,.text.scan_set_global_scan_times.constprop.0,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
+400,1,libnet80211,ieee80211_scan,scan_set_global_scan_times.constprop.0,0,13.0,38,13,0,0,0,0,0,0,0,.text.scan_set_global_scan_times.constprop.0,STB_LOCAL,esp-2022r1,True,freebsd-net80211,True
 401,1,libnet80211,ieee80211_sta,sta_is_wpa3_enabled,0,13.0,32,9,1,0,0,0,0,0,0,.text.sta_is_wpa3_enabled,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 402,1,libnet80211,ieee80211_supplicant,ieee80211_get_key,0,13.0,30,9,1,0,0,0,0,0,0,.text.ieee80211_get_key,STB_GLOBAL,esp-2022r1,False,openbsd-net80211,True
 403,1,libnet80211,ieee80211_supplicant,esp_wifi_get_appie_internal,0,13.0,28,9,1,0,0,0,0,0,0,.text.esp_wifi_get_appie_internal,STB_GLOBAL,esp-2022r1,False,openbsd-net80211,True
@@ -518,7 +518,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 517,2,libpp,wdev,wDev_GetNoiseFloor,0,24.0,54,13,1,0,1,0,0,0,16,.wifiorslpiram.19,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
 518,2,libnet80211,ieee80211_ht,addba_stop_timeout,0,24.0,42,16,0,0,0,0,0,0,32,.text.addba_stop_timeout,STB_LOCAL,esp-2022r1,True,freebsd-net80211,True
 519,2,libnet80211,ieee80211_output,ieee80211_amsdu_length_check,0,24.0,42,17,0,0,1,0,0,0,16,.text.ieee80211_amsdu_length_check,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
-520,2,libnet80211,ieee80211_output,ieee80211_add_wme_param,0,24.0,134,17,0,0,1,0,0,0,16,.text.ieee80211_add_wme_param,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
+520,2,libnet80211,ieee80211_output,ieee80211_add_wme_param,0,24.0,134,17,0,0,1,0,0,0,16,.text.ieee80211_add_wme_param,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 521,2,libnet80211,ieee80211_regdomain,ieee80211_get_regdomain,0,24.0,114,13,0,0,1,0,0,0,32,.text.ieee80211_get_regdomain,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 522,2,libnet80211,ieee80211_scan,ieee80211_scan_deattach,0,24.0,56,20,0,0,0,0,0,0,16,.text.ieee80211_scan_deattach,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 523,2,libnet80211,wl_cnx,cnx_rc_search,0,24.0,94,13,0,0,1,0,0,0,32,.text.cnx_rc_search,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
@@ -754,7 +754,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 753,2,libpp,rate_control,RC_GetCtsTime,1,28.0,106,13,2,0,1,1,0,0,16,.text.RC_GetCtsTime,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,False
 754,2,libnet80211,ieee80211_ht,ieee80211_ht_deattach,1,28.0,138,14,1,0,2,2,0,0,16,.text.ieee80211_ht_deattach,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 755,2,libnet80211,ieee80211_ht,ampdu_dispatch_all,1,28.0,152,10,2,0,2,2,0,0,16,.wifirxiram.47,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
-756,2,libnet80211,ieee80211_ht,ieee80211_parse_htcap,1,28.0,292,6,2,0,2,1,0,0,32,.text.ieee80211_parse_htcap,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
+756,2,libnet80211,ieee80211_ht,ieee80211_parse_htcap,1,28.0,292,6,2,0,2,1,0,0,32,.text.ieee80211_parse_htcap,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 757,2,libnet80211,ieee80211_scan,scan_bitmap_to_channel_list,1,28.0,476,13,2,0,1,1,0,0,16,.text.scan_bitmap_to_channel_list,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 758,2,libnet80211,ieee80211_sta,update_cs_thres,1,28.0,166,14,1,0,2,2,0,0,16,.text.update_cs_thres,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
 759,2,libnet80211,wl_cnx,cnx_connect_next_ap,1,28.0,174,13,2,0,1,1,0,0,16,.text.cnx_connect_next_ap,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
@@ -801,7 +801,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 800,2,libpp,trc,rcGet11GHighestRateIdx,1,36.0,120,13,5,0,1,1,0,0,0,.text.rcGet11GHighestRateIdx,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,True
 801,2,libnet80211,ieee80211_input,ieee80211_setup_phy_mode,1,36.0,228,11,2,0,3,3,0,0,32,.text.ieee80211_setup_phy_mode,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 802,2,libnet80211,ieee80211_ioctl,wifi_check_and_handle_rmac_timer_pending,1,36.0,82,22,1,0,2,2,0,0,16,.text.wifi_check_and_handle_rmac_timer_pending,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
-803,2,libnet80211,ieee80211_scan,scan_reset_default_app_params,1,36.0,80,26,0,0,2,2,0,0,16,.text.scan_reset_default_app_params,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
+803,2,libnet80211,ieee80211_scan,scan_reset_default_app_params,1,36.0,80,26,0,0,2,2,0,0,16,.text.scan_reset_default_app_params,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 804,2,libpp,hal_tsf,hal_get_time_to_sta_next_tbtt,1,37.0,64,26,0,0,1,1,0,0,32,.wifislpiram.11,STB_GLOBAL,esp-2022r1,True,esp32sim-c6,True
 805,2,libpp,hal_mac,mac_tx_set_pti,1,38.0,108,23,1,0,1,1,0,0,32,.wifiextrairam.2,STB_GLOBAL,esp-2022r1,True,esp32-open-mac esp32c6-open-mac esp32sim-c6,True
 806,2,libpp,wdev,wDev_IndicateCtrlFrame,1,38.0,268,17,1,0,3,2,0,0,32,.text.wDev_IndicateCtrlFrame,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
@@ -979,7 +979,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 978,3,libnet80211,ieee80211_output,ieee80211_add_extcap,2,61.0,324,26,1,0,5,4,0,0,64,.text.ieee80211_add_extcap,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 979,3,libnet80211,wl_cnx,cnx_start_obss_scan,2,61.0,230,39,2,0,2,2,0,0,32,.text.cnx_start_obss_scan,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
 980,3,libpp,wdev,wDev_SnifferRxAmpdu,2,64.0,184,34,3,0,2,1,0,0,48,.text.wDev_SnifferRxAmpdu,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-981,3,libnet80211,ieee80211_scan,scan_cancel,2,64.0,180,43,2,0,3,3,0,0,16,.text.scan_cancel,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
+981,3,libnet80211,ieee80211_scan,scan_cancel,2,64.0,180,43,2,0,3,3,0,0,16,.text.scan_cancel,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 982,3,libnet80211,ieee80211_ioctl,wifi_station_save_ap_channel,2,65.0,134,40,2,0,3,3,0,0,32,.text.wifi_station_save_ap_channel,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 983,3,libnet80211,ieee80211_ioctl,wifi_ant_update,2,65.0,186,29,3,0,4,4,0,0,48,.wifirxiram.133,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,True
 984,3,libnet80211,ieee80211_output,ieee80211_set_tx_desc,2,65.0,536,29,3,0,4,4,0,0,48,.wifiextrairam.69,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
@@ -1380,7 +1380,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1379,3,libnet80211,ieee80211_ioctl,wifi_scan_start_process,26,68.0,492,24,1,0,8,7,0,0,64,.text.wifi_scan_start_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1380,3,libnet80211,ieee80211_output,ieee80211_add_node,26,88.0,406,30,3,0,10,10,0,0,64,.text.ieee80211_add_node,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1381,3,libnet80211,ieee80211_ioctl,wifi_sta_itwt_send_probe_req_process,26,97.0,312,55,3,0,6,6,0,0,48,.text.wifi_sta_itwt_send_probe_req_process,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
-1382,3,libnet80211,ieee80211_scan,scan_done,26,97.0,614,32,1,0,15,15,0,0,64,.text.scan_done,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
+1382,3,libnet80211,ieee80211_scan,scan_done,26,97.0,614,32,1,0,15,15,0,0,64,.text.scan_done,STB_LOCAL,esp-2022r1,True,freebsd-net80211,True
 1383,3,libnet80211,ieee80211_ioctl,wifi_connect_process,26,116.0,940,40,5,0,12,10,0,0,80,.text.wifi_connect_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1384,2,libnet80211,wl_cnx,cnx_probe_rc_tx_cb,27,37.0,132,11,1,0,6,6,0,0,16,.text.cnx_probe_rc_tx_cb,STB_LOCAL,esp-2022r1,True,open-esplibs,False
 1385,2,libnet80211,wl_cnx,cnx_beacon_timeout_process,27,43.0,202,20,1,0,5,5,0,0,16,.text.cnx_beacon_timeout_process,STB_GLOBAL,esp-2022r1,True,open-esplibs,False

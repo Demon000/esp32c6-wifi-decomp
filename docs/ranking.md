@@ -7,9 +7,9 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 1115 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 916 | 857 |
-| 3 | medium | 60 to 150 | 354 | 176802 | 120 | 261 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 1116 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 919 | 857 |
+| 3 | medium | 60 to 150 | 354 | 176802 | 122 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 12 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
 
@@ -42,15 +42,15 @@ orders whole objects by total score. Work with a specific reference
 | 21 | libnet80211/ieee80211_sta | 42 | 15448 | 1679 | 26 | freebsd-net80211 open-esplibs |
 | 22 | libnet80211/ieee80211_hostap | 35 | 14692 | 1772 | 16 | freebsd-net80211 open-esplibs |
 | 23 | libnet80211/ieee80211_he | 56 | 10322 | 2036 | 34 | freebsd-net80211 |
-| 24 | libnet80211/ieee80211_ht | 54 | 12658 | 2043 | 21 | freebsd-net80211 |
+| 24 | libnet80211/ieee80211_ht | 54 | 12658 | 2043 | 22 | freebsd-net80211 |
 | 25 | libpp/trc | 84 | 10154 | 2103 | 58 | esp-wifi-drv |
 | 26 | libpp/lmac | 63 | 10170 | 2158 | 34 | esp32c6-open-mac |
 | 27 | libpp/wdev | 77 | 12644 | 2204 | 71 | esp-wifi-drv esp32-open-mac esp32sim-c6 |
-| 28 | libnet80211/ieee80211_scan | 57 | 16620 | 2269 | 32 | freebsd-net80211 |
+| 28 | libnet80211/ieee80211_scan | 57 | 16620 | 2269 | 36 | freebsd-net80211 |
 | 29 | libnet80211/ieee80211_supplicant | 121 | 7542 | 2435 | 115 | openbsd-net80211 |
 | 30 | libpp/pp | 110 | 18944 | 2952 | 75 | esp-wifi-drv esp32c6-open-mac freebsd-net80211 |
 | 31 | libnet80211/wl_cnx | 80 | 19606 | 3454 | 27 | open-esplibs |
-| 32 | libnet80211/ieee80211_output | 88 | 21210 | 3843 | 39 | freebsd-net80211 |
+| 32 | libnet80211/ieee80211_output | 88 | 21210 | 3843 | 40 | freebsd-net80211 |
 | 33 | libnet80211/ieee80211_ioctl | 222 | 31450 | 7084 | 172 | freebsd-net80211 |
 | 34 | libcoexist/coexist_dbg | 6 | 54 | 26 | 6 |  |
 | 35 | libnet80211/ieee80211_rfid | 6 | 94 | 44 | 6 |  |
