@@ -1141,7 +1141,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1140,3,libnet80211,ieee80211_ioctl,ieee80211_phy_2nd_chan_is_valid,5,66.0,140,27,9,0,1,1,0,0,0,.text.ieee80211_phy_2nd_chan_is_valid,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
 1141,3,libnet80211,ieee80211_supplicant,ppInstallKey,5,72.0,382,24,1,0,8,7,0,0,80,.text.ppInstallKey,STB_GLOBAL,esp-2022r1,True,openbsd-net80211,False
 1142,3,libnet80211,ieee80211_ht,ieee80211_ampdu_reorder,5,73.0,766,26,1,0,9,9,0,0,64,.wifirxiram.53,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
-1143,3,libpp,hal_mac_tx,mac_tx_set_tb,5,78.0,336,57,1,0,3,3,0,0,32,.wifi0iram.20,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,False
+1143,3,libpp,hal_mac_tx,mac_tx_set_tb,5,78.0,336,57,1,0,3,3,0,0,32,.wifi0iram.20,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 1144,3,libnet80211,ieee80211_supplicant,esp_wifi_set_ap_key_internal,5,79.0,516,22,1,0,11,10,0,0,80,.text.esp_wifi_set_ap_key_internal,STB_GLOBAL,esp-2022r1,True,openbsd-net80211,False
 1145,3,libnet80211,ieee80211_output,ieee80211_encap_amsdu,5,94.0,532,46,2,0,8,5,0,0,64,.text.ieee80211_encap_amsdu,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1146,3,libpp,pp,ppTxFragmentProc,5,106.0,2188,27,1,0,13,9,0,0,144,.text.ppTxFragmentProc,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32c6-open-mac freebsd-net80211,False

@@ -60,7 +60,8 @@ struct esf_buf {
     uint16_t payload_len;
     uint8_t pad24[3];
     uint8_t byte27;
-    uint8_t pad28[8];
+    uint8_t pad28[6];
+    uint16_t half34;
     uint32_t seqno : 12;
     uint32_t : 4;
     uint32_t ampdu_count : 8;

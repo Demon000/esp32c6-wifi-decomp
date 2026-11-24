@@ -55,9 +55,31 @@
 /* A-MPDU length entries of one queue. hal_mac_tx_clr_mplen() checks the
  * start index against hal_he_get_mplen_addr_start() and clears bit 3. */
 #define WIFI_TXQ_MPLEN_REG(q) WIFI_MAC_REG(0x600a4d64 - (q) * 16)
+#define WIFI_TXQ_MPLEN_BIT2_M 0x00000004
 #define WIFI_TXQ_MPLEN_SET_M 0x00000008
+
+union wifi_txq_mplen {
+    struct {
+        uint32_t : 2;
+        uint32_t bit2 : 1;
+        uint32_t set : 1;
+        uint32_t bits4 : 2;
+        uint32_t start : 7;
+        uint32_t tid : 4;
+        uint32_t : 15;
+    };
+    uint32_t val;
+};
 #define WIFI_TXQ_MPLEN_START_S 6
 #define WIFI_TXQ_MPLEN_START_M 0x7f
+
+/* Registers mac_tx_set_tb() writes for an HE trigger-based queue. */
+#define WIFI_TXQ_REG_4D74(q) WIFI_MAC_REG(0x600a4d74 + (q) * 8)
+#define WIFI_TXQ_REG_4D74_BITS0_M 0x000fffff
+#define WIFI_TXQ_REG_4D74_BITS0_S 0
+#define WIFI_TB_QUEUES_REG WIFI_MAC_REG(0x600a4db4)
+#define WIFI_TB_REG_4DB8(n) WIFI_MAC_REG(0x600a4db8 + (n) * 4)
+#define WIFI_TB_REG_4DB8_BIT8_M 0x00000100
 
 /* A-MPDU length table, one word per entry, linked by the next index. */
 #define WIFI_MPLEN_ENTRY_REG(i) WIFI_MAC_REG(0x600a55f0 + (i) * 4)

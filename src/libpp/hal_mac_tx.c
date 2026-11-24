@@ -37,6 +37,7 @@ extern uint8_t esp_test_is_disable_edca[8];
 extern uint8_t esp_test_tx_statistics_aci_bitmap;
 
 int mac_tx_get_rts_rate(int rate);
+int mac_tx_set_mplen(struct esf_buf *eb, uint32_t queue, int first);
 int mac_tx_set_len(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
 
 static uint32_t s_mplen_be_high_bitmap;
@@ -213,6 +214,49 @@ WIFI_IRAM_SECTION(13) void hal_mac_tx_clr_mplen(struct esf_buf *eb, uint32_t que
 
     *mplen &= ~WIFI_TXQ_MPLEN_SET_M;
     dbg_hal_check_clr_mplen_bitmap(eb, queue, s_mplen_txq_bitmap, s_mplen_be_high_bitmap);
+}
+
+WIFI_IRAM_SECTION(20) int mac_tx_set_tb(struct lmac_txq *txq)
+{
+    struct esf_buf *eb = txq->eb;
+
+    if (!((wifi_he_get_hetb_tid_bitmap() >> eb->txinfo->tid) & 1))
+        return 0;
+
+    uint32_t queue = txq->queue;
+    union wifi_txq_mplen mplen = { .val = 0 };
+
+    mplen.set = 1;
+    mplen.tid = eb->txinfo->tid;
+    mplen.bits4 = queue;
+    mplen.bit2 = (WIFI_TXQ_MPLEN_REG(queue) & WIFI_TXQ_MPLEN_BIT2_M) != 0;
+    WIFI_TB_REG_4DB8(queue & 3) |= WIFI_TB_REG_4DB8_BIT8_M;
+    mplen.start = mac_tx_set_mplen(eb, queue, 1);
+
+    volatile uint32_t *mplen_reg = &WIFI_TXQ_MPLEN_REG(txq->queue);
+    uint32_t seqno = eb->seqno;
+
+    *mplen_reg = mplen.val;
+    txq->tb_final = seqno;
+
+    uint32_t len = eb->half34;
+    int count = 1;
+
+    for (struct esf_buf *cur = eb, *next; (next = cur->next); cur = next) {
+        next->ampdu_count = cur->ampdu_count;
+        count++;
+        mac_tx_set_mplen(next, txq->queue, 0);
+        len += eb->half34;
+        txq->tb_final = next->seqno;
+    }
+
+    if (eb->ampdu_count != count)
+        HAL_IPENCIL(21, 827);
+
+    WIFI_SET_FIELD(WIFI_TXQ_REG_4D74(txq->queue), WIFI_TXQ_REG_4D74_BITS0, len);
+    WIFI_TB_QUEUES_REG |= 1 << txq->queue;
+
+    return 0;
 }
 
 int mac_tx_set_plcp2(struct lmac_txq *txq)
