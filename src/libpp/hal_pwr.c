@@ -1,6 +1,6 @@
 #include <stdint.h>
 
-#include "hal_pwr_reg.h"
+#include "wifi_pwr_reg.h"
 #include "pm_types.h"
 
 void pwr_hal_set_lpclk_sync_enable(void)
