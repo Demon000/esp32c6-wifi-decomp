@@ -15,6 +15,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+struct wifi_appie {
+    uint16_t   ie_len;
+    uint8_t    ie_data[];
+};
+
 struct wpa_funcs {
     bool (*wpa_sta_init)(void);
     bool (*wpa_sta_deinit)(void);

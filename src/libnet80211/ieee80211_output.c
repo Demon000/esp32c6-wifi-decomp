@@ -49,17 +49,6 @@
 /* The signal pp_post() takes to send the cached frames. */
 #define PP_SIG_NET80211_TX 5
 
-/* The wifi_appie of esp_wifi_driver.h. */
-struct wifi_appie {
-    uint16_t ie_len;
-    uint8_t ie_data[];
-};
-
-struct ieee80211_rateset {
-    uint8_t rs_nrates;
-    uint8_t rs_rates[];
-};
-
 /* A channel as BSD's ieee80211_channel; only the number and the flags are
  * known. */
 struct ieee80211_channel {

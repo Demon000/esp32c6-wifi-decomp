@@ -9,6 +9,13 @@
 /* Structures of libnet80211 shared between its objects. Fields that no
  * evidence names yet stay numbered by their offset. */
 
+/* A rate set as the BSD net80211 keeps it, with the rates following the
+ * count. */
+struct ieee80211_rateset {
+    uint8_t rs_nrates;
+    uint8_t rs_rates[];
+};
+
 /* Receive counters of one interface, named after the columns that
  * dbg_hmac_rxtx_statis_dump() prints. */
 struct hmac_rx_cnt {

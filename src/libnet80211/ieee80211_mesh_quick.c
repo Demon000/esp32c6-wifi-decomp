@@ -87,20 +87,6 @@ struct ieee80211_action_vendor {
     uint8_t oui[3];
 };
 
-/* The power save duty state of the mesh, 27 bytes. */
-struct mesh_ps_duty {
-    uint8_t byte0;
-    uint8_t byte1;
-    uint8_t byte2;
-    int8_t byte3;
-    int8_t byte4;
-    int8_t byte5;
-    int8_t byte6;
-    uint8_t pad7[7];
-    uint8_t byte14;
-    uint8_t pad15[12];
-};
-
 void pp_register_tx_cb(void *cb, uint32_t id, uint32_t arg2);
 void pp_unregister_tx_cb(uint32_t id);
 void ieee80211_hostapd_data_txcb(struct esf_buf *eb);
@@ -174,8 +160,8 @@ esp_err_t ieee80211_mesh_quick_init(void (*cb)(void), void *tx_cb, const void *c
     esp_wifi_internal_set_retry_counter(11, 11);
     wDev_Mesh_Enable_Tsf();
 
-    esp_mesh_ps_duty.byte0 = 1;
-    esp_mesh_ps_duty.byte1 = 10;
+    esp_mesh_ps_duty.type = 1;
+    esp_mesh_ps_duty.duty = 10;
     esp_mesh_ps_duty.byte2 = 10;
     esp_mesh_ps_duty.byte3 = -1;
     esp_mesh_ps_duty.byte4 = -1;

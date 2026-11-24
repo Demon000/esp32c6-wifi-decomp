@@ -6,6 +6,7 @@
 
 #include "esp_wifi_api.h"
 #include "ieee80211.h"
+#include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
@@ -104,13 +105,6 @@ typedef struct {
     bool is_mesh_child;
 } wifi_event_ap_staconnected_t;
 
-/* The settings libcore keeps in g_misc_nvs. */
-struct misc_nvs {
-    uint8_t pad0[4];
-    uint32_t wps_type;
-    uint32_t wps_status;
-};
-
 /* An entry of the scan results that cnx_rc_search() returns. */
 struct cnx_rc {
     uint8_t pad0[1140];
@@ -119,12 +113,6 @@ struct cnx_rc {
     uint8_t rsn[122];
     uint8_t *ie41;
     uint8_t *ie43;
-};
-
-/* The wifi_appie of esp_wifi_driver.h. */
-struct wifi_appie {
-    uint16_t ie_len;
-    uint8_t ie_data[];
 };
 
 #define SUPP_LOGE(n, format, ...) \
@@ -179,7 +167,6 @@ int wifi_sta_connect_internal_process(void *arg);
 
 extern void *g_wifi_global_lock;
 extern uint8_t g_sta_connected_flag;
-extern struct misc_nvs *g_misc_nvs;
 
 static wifi_wpa_igtk_t s_ap_igtk[2];
 static wifi_wpa_igtk_t s_sta_igtk[2];

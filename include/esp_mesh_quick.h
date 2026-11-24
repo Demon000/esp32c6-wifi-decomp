@@ -25,3 +25,21 @@ struct esp_mesh_quick_funcs {
 _Static_assert(sizeof(struct esp_mesh_quick_funcs) == 176, "esp_mesh_quick_funcs size");
 
 extern struct esp_mesh_quick_funcs esp_mesh_quick_funcs;
+
+/* The power save duty state of the mesh, 27 bytes. */
+struct mesh_ps_duty {
+    uint8_t type;
+    uint8_t duty;
+    uint8_t byte2;
+    int8_t byte3;
+    int8_t byte4;
+    int8_t byte5;
+    int8_t byte6;
+    uint8_t pad7[7];
+    uint8_t byte14;
+    uint8_t pad15[12];
+};
+
+_Static_assert(sizeof(struct mesh_ps_duty) == 27, "mesh_ps_duty size");
+
+extern struct mesh_ps_duty esp_mesh_ps_duty;

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "misc_nvs.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
@@ -13,14 +14,6 @@
 
 #define MISC_NVS_LOGW(n, format, ...) \
     WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(8), format, ##__VA_ARGS__)
-
-/* The settings of libcore kept in the "misc" namespace of NVS, 60 bytes. */
-struct misc_nvs {
-    uint8_t pad0[8];
-    uint32_t word8;
-    uint8_t pad12[44];
-    uint32_t handle;
-};
 
 static bool g_misc_nvs_init;
 
@@ -52,7 +45,7 @@ int misc_nvs_load(bool loaded)
         }
     }
 
-    g_misc_nvs->word8 = 0;
+    g_misc_nvs->wps_status = 0;
 
     return ESP_OK;
 }
@@ -89,7 +82,7 @@ int misc_nvs_init(void)
 
 int misc_nvs_restore(void)
 {
-    g_misc_nvs->word8 = 0;
+    g_misc_nvs->wps_status = 0;
 
     return ESP_OK;
 }

@@ -49,12 +49,6 @@ struct mesh_ps_duty_cycle {
     uint8_t pad2[14];
 };
 
-/* esp_mesh_ps_duty of ieee80211_mesh_quick.o, as far as this object reads it. */
-struct mesh_ps_duty {
-    uint8_t type;
-    uint8_t duty;
-};
-
 #define MESH_PS_NETWORK_DUTY_MASTER 0x80
 
 struct wifi_ftm_report_query {
@@ -65,12 +59,6 @@ struct wifi_ftm_report_query {
 struct wifi_netstack_buf_cb {
     wifi_netstack_buf_ref_cb_t ref;
     wifi_netstack_buf_free_cb_t free;
-};
-
-/* The wifi_appie of esp_wifi_driver.h. */
-struct wifi_appie {
-    uint16_t ie_len;
-    uint8_t ie_data[];
 };
 
 struct wifi_inactive_time {
@@ -319,7 +307,6 @@ int wifi_mesh_ps_duty_cycle_get_process(struct ieee80211_ioctl_req *req);
 int wifi_mesh_ps_duty_ext_get_process(struct ieee80211_ioctl_req *req);
 int wifi_mesh_act_duty_signaling_process(struct ieee80211_ioctl_req *req);
 
-extern struct mesh_ps_duty esp_mesh_ps_duty;
 int wifi_set_band_process(struct ieee80211_ioctl_req *req);
 int wifi_set_band_mode_process(struct ieee80211_ioctl_req *req);
 int wifi_enable_bss_color_collision_detection_process(struct ieee80211_ioctl_req *req);

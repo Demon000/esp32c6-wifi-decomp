@@ -29,11 +29,6 @@
 #define WME_AC_BK 3
 #define WME_NUM_AC 4
 
-struct ieee80211_rateset {
-    uint8_t rs_nrates;
-    uint8_t rs_rates[];
-};
-
 struct wme_ac_param {
     uint8_t aifsn;
     uint8_t logcwmin;

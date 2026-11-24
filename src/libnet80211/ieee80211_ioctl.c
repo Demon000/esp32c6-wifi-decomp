@@ -3,7 +3,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "chm_types.h"
 #include "esp_wifi_api.h"
+#include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_api.h"
@@ -88,12 +90,6 @@ struct ieee80211_ioctl_entry {
     int (*fn)(void *cfg);
 };
 
-struct misc_nvs {
-    uint32_t word0;
-    uint32_t wps_type;
-    uint32_t wps_status;
-};
-
 /* The argument of the mesh roots IE requests. */
 struct mesh_roots_ie {
     uint32_t bit0 : 1;
@@ -108,12 +104,6 @@ struct mesh_ie_crypto_config {
     void *funcs;
 };
 
-/* The channel pair that wl_chm keeps for the current and the home channel. */
-struct chm_chan {
-    uint8_t primary;
-    uint8_t second;
-};
-
 /* The Channel Switch Announcement element, as in BSD net80211. */
 struct ieee80211_csa_ie {
     uint8_t csa_ie;
@@ -123,7 +113,6 @@ struct ieee80211_csa_ie {
     uint8_t csa_count;
 };
 
-extern struct misc_nvs *g_misc_nvs;
 extern uint32_t g_wifi_event_mask;
 extern wifi_scan_default_params_t app_scan_params;
 extern bool s_wifi_stop_in_progress;
@@ -1150,7 +1139,7 @@ int wifi_set_home_channel_process(struct ieee80211_ioctl_req *req)
     if (!wifi_check_chan_param(primary, second))
         return ESP_ERR_INVALID_ARG;
 
-    chan.primary = primary;
+    chan.chan = primary;
     chan.second = second;
     chm_set_home_channel(&chan);
     return 0;
@@ -1170,7 +1159,7 @@ int wifi_get_channel_process(struct ieee80211_ioctl_req *req)
         return ESP_ERR_INVALID_ARG;
 
     chan = chm_get_current_channel();
-    *primary = chan->primary;
+    *primary = chan->chan;
     *second = chan->second;
     return 0;
 }
@@ -1189,7 +1178,7 @@ int wifi_get_home_channel_process(struct ieee80211_ioctl_req *req)
         return ESP_ERR_INVALID_ARG;
 
     chan = chm_get_home_channel();
-    *primary = chan->primary;
+    *primary = chan->chan;
     *second = chan->second;
     return 0;
 }
