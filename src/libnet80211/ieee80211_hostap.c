@@ -67,24 +67,37 @@ uint8_t g_sa_query_mac_list[12];
 static uint8_t tim_offset;
 uint8_t TmpSTAAPCloseAP = 1;
 
-void wifi_ap_reg_rxcb(void *cb)
+bool is_non_esp_oui(const uint8_t *ie)
 {
-    ap_rxcb = cb;
+    if (ie[1] < 4)
+        return false;
+
+    return ((const struct vendor_ie_head *)ie)->oui != ESP_OUI;
 }
 
-int ap_sa_query_timeout(void *arg)
+bool is_esp_manufacturer_oui(const uint8_t *ie)
 {
-    return ieee80211_timer_process(7, 24, arg);
+    if (ie[1] < 4)
+        return false;
+
+    return LE_READ_4(ie + 2) == ESP_MANUFACTURER_OUI_TYPE;
 }
 
-int ap_try_sa_query(void *arg)
+bool ieee80211_is_action_category_robust(int category)
 {
-    return ieee80211_timer_process(7, 23, arg);
-}
-
-int hostap_handle_timer(void *arg)
-{
-    return ieee80211_timer_process(7, 12, arg);
+    switch (category) {
+    case IEEE80211_ACTION_CAT_PUBLIC:
+    case IEEE80211_ACTION_CAT_HT:
+    case IEEE80211_ACTION_CAT_UNPROT_WNM:
+    case IEEE80211_ACTION_CAT_SELF_PROT:
+    case 20:
+    case IEEE80211_ACTION_CAT_VHT:
+    case IEEE80211_ACTION_CAT_UNPROT_S1G:
+    case IEEE80211_ACTION_CAT_VENDOR:
+        return false;
+    default:
+        return true;
+    }
 }
 
 int ieee80211_hostap_send_beacon(void *arg)
@@ -92,9 +105,46 @@ int ieee80211_hostap_send_beacon(void *arg)
     return ieee80211_timer_process(7, 9, arg);
 }
 
-WIFI_IRAM_SECTION(58) int wifi_softap_cur_max_ap_bss_num(void)
+int hostap_handle_timer(void *arg)
 {
-    return g_wifi_nvs->ap_max_connection + 1;
+    return ieee80211_timer_process(7, 12, arg);
+}
+
+int ap_try_sa_query(void *arg)
+{
+    return ieee80211_timer_process(7, 23, arg);
+}
+
+int ap_sa_query_timeout(void *arg)
+{
+    return ieee80211_timer_process(7, 24, arg);
+}
+
+void free_mac_info(void *mac)
+{
+    if (!mac) {
+        WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "freed mac is NULL");
+        return;
+    }
+
+    g_osi_funcs_p->_free(mac);
+}
+
+void ieee80211_hostapd_ps_txcb(struct esf_buf *eb)
+{
+    struct ieee80211_node *ni;
+    uint8_t *frame;
+
+    if (!g_ic.ic_vap[WIFI_IF_AP] || !eb)
+        return;
+
+    frame = (uint8_t *)eb->desc->buf;
+    if (eb->bit13)
+        frame += 8;
+
+    ni = cnx_node_search(((struct ieee80211_frame *)frame)->i_addr1);
+    if (ni)
+        ieee80211_pwrsave_txcb(ni, eb);
 }
 
 uint8_t cipher_type_map_public_to_internal(wifi_cipher_type_t cipher)
@@ -127,45 +177,72 @@ uint8_t cipher_type_map_public_to_internal(wifi_cipher_type_t cipher)
     }
 }
 
-void free_mac_info(void *mac)
+void hostap_delete_ptk(void)
 {
-    if (!mac) {
-        WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "freed mac is NULL");
+    int max_sta = g_wifi_nvs->ap_max_connection;
+
+    if (max_sta > wifi_softap_max_support_num())
+        max_sta = wifi_softap_max_support_num();
+
+    for (int i = 0; i < max_sta; i++)
+        ic_del_key(i + 8);
+}
+
+void ieee80211_hostapd_data_txcb(struct esf_buf *eb)
+{
+    struct ieee80211_node *ni;
+    uint8_t *frame;
+
+    if (!g_ic.ic_vap[WIFI_IF_AP] || !g_ic.ic_mesh || !eb)
         return;
+
+    frame = (uint8_t *)eb->desc->buf;
+    if (eb->bit13)
+        frame += 8;
+
+    ni = cnx_node_search(((struct ieee80211_frame *)frame)->i_addr1);
+    if (!ni || (!ni->ni_associd && (ni->ni_flags & BIT(17))))
+        return;
+
+    if (eb->txinfo->byte19 == 1)
+        ni->word336 = hal_now();
+}
+
+void wifi_ap_reg_rxcb(void *cb)
+{
+    ap_rxcb = cb;
+}
+
+int ap_rx_cb(struct esf_buf *eb, void *rx_ctrl, void *arg)
+{
+    return ((int (*)(struct ieee80211vap *, struct esf_buf *, void *, void *, int))
+            net80211_funcs->_hostap_input)(g_ic.ic_vap[WIFI_IF_AP], eb, rx_ctrl, arg, 0);
+}
+
+WIFI_IRAM_SECTION(58) int wifi_softap_cur_max_ap_bss_num(void)
+{
+    return g_wifi_nvs->ap_max_connection + 1;
+}
+
+__attribute__((weak)) int add_mic_ie_bip(struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+    int subtype;
+
+    if (eb->bit13)
+        frame += 8;
+
+    subtype = frame[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    switch (subtype) {
+    case IEEE80211_FC0_SUBTYPE_ACTION:
+        if (!ieee80211_is_action_category_robust(frame[24]))
+            break;
+    case IEEE80211_FC0_SUBTYPE_DEAUTH:
+    case IEEE80211_FC0_SUBTYPE_DISASSOC:
+        if (ieee80211w_get_active_igtk_key_id(WIFI_IF_AP) != 0xffff)
+            return ieee80211_crypto_bip_encrypt(WIFI_IF_AP, eb, g_ic.ap_group_mgmt_cipher);
+        break;
     }
 
-    g_osi_funcs_p->_free(mac);
-}
-
-bool ieee80211_is_action_category_robust(int category)
-{
-    switch (category) {
-    case IEEE80211_ACTION_CAT_PUBLIC:
-    case IEEE80211_ACTION_CAT_HT:
-    case IEEE80211_ACTION_CAT_UNPROT_WNM:
-    case IEEE80211_ACTION_CAT_SELF_PROT:
-    case 20:
-    case IEEE80211_ACTION_CAT_VHT:
-    case IEEE80211_ACTION_CAT_UNPROT_S1G:
-    case IEEE80211_ACTION_CAT_VENDOR:
-        return false;
-    default:
-        return true;
-    }
-}
-
-bool is_non_esp_oui(const uint8_t *ie)
-{
-    if (ie[1] < 4)
-        return false;
-
-    return ((const struct vendor_ie_head *)ie)->oui != ESP_OUI;
-}
-
-bool is_esp_manufacturer_oui(const uint8_t *ie)
-{
-    if (ie[1] < 4)
-        return false;
-
-    return LE_READ_4(ie + 2) == ESP_MANUFACTURER_OUI_TYPE;
+    return 0;
 }
