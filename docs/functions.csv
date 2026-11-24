@@ -1062,7 +1062,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1061,3,libnet80211,ieee80211_ioctl,wifi_scan_restore_random_mac,3,62.0,210,22,5,0,4,4,0,0,32,.text.wifi_scan_restore_random_mac,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1062,3,libnet80211,ieee80211_input,ieee80211_parse_beacon,3,65.0,1706,19,2,0,6,4,0,0,80,.text.ieee80211_parse_beacon,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1063,3,libnet80211,ieee80211_ht,ht_recv_action_ba_addba_response,3,68.0,578,33,1,0,5,5,0,0,64,.text.ht_recv_action_ba_addba_response,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
-1064,3,libpp,hal_mac_tx,hal_mac_tx_clr_mplen,3,70.0,424,31,3,0,5,5,0,0,48,.wifi0iram.13,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,False
+1064,3,libpp,hal_mac_tx,hal_mac_tx_clr_mplen,3,70.0,424,31,3,0,5,5,0,0,48,.wifi0iram.13,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 1065,3,libpp,trc,rcUpdateRate,3,73.0,584,27,3,0,6,6,0,0,64,.text.rcUpdateRate,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,False
 1066,3,libpp,hal_mac_tx,hal_mac_txq_enable,3,78.0,190,54,2,0,4,4,0,0,16,.wifi0iram.34,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 1067,3,libpp,lmac,lmacInit,3,81.0,194,68,0,0,3,3,0,0,16,.text.lmacInit,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False

@@ -52,6 +52,19 @@
 #define WIFI_TXQ_CONF0_BITS20_M 0x3ff00000
 #define WIFI_TXQ_CONF0_BITS20_S 20
 
+/* A-MPDU length entries of one queue. hal_mac_tx_clr_mplen() checks the
+ * start index against hal_he_get_mplen_addr_start() and clears bit 3. */
+#define WIFI_TXQ_MPLEN_REG(q) WIFI_MAC_REG(0x600a4d64 - (q) * 16)
+#define WIFI_TXQ_MPLEN_SET_M 0x00000008
+#define WIFI_TXQ_MPLEN_START_S 6
+#define WIFI_TXQ_MPLEN_START_M 0x7f
+
+/* A-MPDU length table, one word per entry, linked by the next index. */
+#define WIFI_MPLEN_ENTRY_REG(i) WIFI_MAC_REG(0x600a55f0 + (i) * 4)
+#define WIFI_MPLEN_ENTRY_NEXT_S 14
+#define WIFI_MPLEN_ENTRY_NEXT_M 0x7f
+#define WIFI_MPLEN_ENTRY_NONE 0x7f
+
 #define WIFI_TXQ_PLCP0_REG(q) WIFI_MAC_REG(0x600a4d6c - (q) * 16)
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
 

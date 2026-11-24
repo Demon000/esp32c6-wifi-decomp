@@ -21,6 +21,10 @@ extern void hal_init_tb_power(void);
 extern void hal_init_imrsp_power(void);
 extern void test_disable_edca_tx(uint32_t queue);
 extern void esp_test_tx_process_txq_state(enum hal_txq_state_kind kind, uint32_t *state);
+extern uint8_t hal_he_get_mplen_addr_start(uint32_t queue);
+extern int hal_he_get_mplen_addr_end(uint32_t queue, uint8_t arg);
+extern void dbg_hal_check_clr_mplen_bitmap(struct esf_buf *eb, uint32_t queue, uint32_t *txq_bitmap,
+                                           uint32_t be_high_bitmap);
 extern struct lmac_txq *GetAccess(uint32_t queue);
 extern uint32_t wifi_he_get_hetb_tid_bitmap(void);
 extern int is_use_muedca(uint32_t queue);
@@ -35,6 +39,8 @@ extern uint8_t esp_test_tx_statistics_aci_bitmap;
 int mac_tx_get_rts_rate(int rate);
 int mac_tx_set_len(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
 
+static uint32_t s_mplen_be_high_bitmap;
+static uint32_t s_mplen_txq_bitmap[4];
 static struct phy_max_pwr s_phy_get_max_pwr[WIFI_PHY_RATE_MAX];
 
 void hal_init_tx_pwr(void)
@@ -160,6 +166,53 @@ WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt
     mac_tx_set_len(txq, cxt);
 
     return 0;
+}
+
+WIFI_IRAM_SECTION(13) void hal_mac_tx_clr_mplen(struct esf_buf *eb, uint32_t queue)
+{
+    volatile uint32_t *mplen = &WIFI_TXQ_MPLEN_REG(queue);
+
+    if (!(*mplen & WIFI_TXQ_MPLEN_SET_M))
+        return;
+
+    uint8_t index = (*mplen >> WIFI_TXQ_MPLEN_START_S) & WIFI_TXQ_MPLEN_START_M;
+    int start = (int8_t)hal_he_get_mplen_addr_start(queue);
+
+    if (eb && (index < start || index >= hal_he_get_mplen_addr_end(queue, eb->byte27)))
+        HAL_IPENCIL(14, 600);
+
+    int slot;
+
+    if (queue == 2)
+        slot = 0;
+    else if (queue == 1)
+        slot = 2;
+    else if (queue == 0)
+        slot = 1;
+    else
+        slot = 3;
+
+    int count = 0;
+
+    do {
+        count++;
+        if (wifi_he_get_hetb_tid_bitmap() == 1 && index >= 32)
+            s_mplen_be_high_bitmap &= ~(1 << (index - 32));
+        else
+            s_mplen_txq_bitmap[slot] &= ~(1 << (index - start));
+
+        uint32_t entry = WIFI_MPLEN_ENTRY_REG(index);
+
+        if (index == WIFI_MPLEN_ENTRY_NONE)
+            break;
+        index = (entry >> WIFI_MPLEN_ENTRY_NEXT_S) & WIFI_MPLEN_ENTRY_NEXT_M;
+    } while (index != WIFI_MPLEN_ENTRY_NONE);
+
+    if (eb && eb->ampdu_count != count)
+        HAL_IPENCIL(15, 654);
+
+    *mplen &= ~WIFI_TXQ_MPLEN_SET_M;
+    dbg_hal_check_clr_mplen_bitmap(eb, queue, s_mplen_txq_bitmap, s_mplen_be_high_bitmap);
 }
 
 int mac_tx_set_plcp2(struct lmac_txq *txq)
