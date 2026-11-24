@@ -66,6 +66,384 @@ int wifi_nvs_cfg_item_init(const char *key, unsigned index, unsigned type, unsig
     return 0;
 }
 
+int wifi_nvs_cfg_init(void)
+{
+    int ret;
+
+    if (g_wifi_nvs_cfg) {
+        WIFI_LOGW(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "wifi nvs cfg already init");
+        return 0;
+    }
+
+    g_wifi_nvs_cfg = g_osi_funcs_p->_wifi_zalloc(89 * sizeof(*g_wifi_nvs_cfg));
+    if (!g_wifi_nvs_cfg) {
+        WIFI_LOGE(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "wifi nvs cfg alloc out of memory");
+        return ESP_ERR_NO_MEM;
+    }
+
+    memset(g_wifi_nvs, 0, sizeof(*g_wifi_nvs));
+
+    ret = wifi_nvs_cfg_item_init("opmode", 0, 0, 1, 0, 4, 2, &s_wifi_nvs.mode);
+    if (ret)
+        return ret;
+
+    if (!net80211_funcs->_hostap_input) {
+        ret = wifi_nvs_cfg_item_init("opmode", 0, 0, 1, 0, 4, 1, &s_wifi_nvs.mode);
+        if (ret)
+            return ret;
+    }
+
+    ret = wifi_nvs_cfg_item_init("sta.ssid", 1, 7, 36, 0, 0, 0, &s_wifi_nvs.sta_ssid);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.authmode", 2, 0, 1, 0, 17, 0, &s_wifi_nvs.sta_authmode);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.pswd", 3, 6, 65, 0, 0, 0, &s_wifi_nvs.sta_password);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.pmk", 4, 7, 32, 0, 0, 0, &s_wifi_nvs.sta_pmk);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.chan", 5, 0, 1, 0, 14, 0, &s_wifi_nvs.sta_channel);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("auto.conn", 6, 0, 1, 0, 1, 1, &s_wifi_nvs.auto_connect);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("bssid.set", 7, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_bssid_set);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.bssid", 8, 7, 6, 0, 0, 0, &s_wifi_nvs.sta_bssid);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.lis_intval", 9, 2, 2, 1, 65535, 3, &s_wifi_nvs.sta_listen_interval);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.phym", 10, 0, 1, 1, 7, 7, &s_wifi_nvs.sta_phymode);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.phybw", 11, 0, 1, 1, 2, 1, &s_wifi_nvs.sta_bandwidth);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.apsw", 12, 7, 2, 0, 0, 0, &s_wifi_nvs.sta_apsw);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.apinfo", 13, 7, 700, 0, 0, 0, &s_wifi_nvs.sta_apinfo);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.scan_method", 14, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_scan_method);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.sort_method", 15, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_sort_method);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.minrssi", 16, 1, 1, -127, 0, -127, &s_wifi_nvs.sta_minrssi);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.minauth", 17, 0, 1, 0, 17, 0, &s_wifi_nvs.sta_minauth);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.pmf_e", 18, 0, 1, 0, 1, 1, &s_wifi_nvs.sta_pmf_capable);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.pmf_r", 19, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_pmf_required);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.btm_e", 20, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_btm_enabled);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.rrm_e", 21, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_rrm_enabled);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.mbo_e", 22, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_mbo_enabled);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.phym5g", 63, 0, 1, 3, 7, 7, &s_wifi_nvs.sta_phymode_5g);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.phybw5g", 65, 0, 1, 1, 2, 1, &s_wifi_nvs.sta_bandwidth_5g);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.lowrate", 71, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_lowrate);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.ssid", 23, 7, 36, 0, 0, 0, &s_wifi_nvs.ap_ssid);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.passwd", 24, 6, 65, 0, 0, 0, &s_wifi_nvs.ap_password);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.pmk", 25, 7, 32, 0, 0, 0, &s_wifi_nvs.ap_pmk);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.chan", 26, 0, 1, 1, 14, 1, &s_wifi_nvs.ap_channel);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.authmode", 27, 0, 1, 0, 17, 0, &s_wifi_nvs.ap_authmode);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.hidden", 28, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_hidden);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.max.conn", 29, 0, 1, 1, 15, 10, &s_wifi_nvs.ap_max_connection);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("bcn.interval", 30, 2, 2, 10, 65535, 100, &s_wifi_nvs.beacon_interval);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.phym", 31, 0, 1, 1, 7, 3, &s_wifi_nvs.ap_phymode);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.phybw", 32, 0, 1, 1, 2, 2, &s_wifi_nvs.ap_bandwidth);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.sndchan", 33, 0, 1, 1, 2, 1, &s_wifi_nvs.ap_second_chan);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.pmf_e", 34, 0, 1, 0, 1, 1, &s_wifi_nvs.ap_pmf_capable);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.pmf_r", 35, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_pmf_required);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.p_cipher", 36, 0, 1, 0, 11, 0, &s_wifi_nvs.ap_pairwise_cipher);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.phym5g", 64, 0, 1, 3, 7, 3, &s_wifi_nvs.ap_phymode_5g);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.phybw5g", 66, 0, 1, 1, 2, 2, &s_wifi_nvs.ap_bandwidth_5g);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.chan5g", 68, 0, 1, 36, 177, 36, &s_wifi_nvs.ap_channel_5g);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.sndchan5g", 67, 0, 1, 1, 2, 1, &s_wifi_nvs.ap_second_chan_5g);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.chanisset", 69, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_chan_is_set);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.chan5gisset", 70, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_chan_5g_is_set);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.csa_count", 74, 0, 1, 1, 30, 3, &s_wifi_nvs.ap_csa_count);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.dtim_period", 75, 0, 1, 1, 10, 1, &s_wifi_nvs.ap_dtim_period);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.trans_d", 76, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_transition_disable);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.bssmaxidle", 78, 2, 1, 1, 10000, 0, &s_wifi_nvs.ap_bss_max_idle);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.pro_keep_a", 79, 0, 1, 1, 1, 0, &s_wifi_nvs.ap_protected_keep_alive);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.lowrate", 72, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_lowrate);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("lorate", 37, 0, 1, 0, 1, 0, &s_wifi_nvs.lorate);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("country", 38, 7, 12, 0, 0, 0, &s_wifi_nvs.country);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("band_mode", 62, 0, 1, 1, 1, 1, &s_wifi_nvs.band_mode);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.rssi_5g_adj", 73, 0, 1, 0, 255, 10, &s_wifi_nvs.sta_rssi_5g_adj);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.ftm_r", 39, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_ftm_responder);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.ft", 40, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_ft);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.owe", 41, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_owe);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.trans_d", 42, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_transition_disable);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.sae_h2e", 43, 0, 1, 0, 4, 2, &s_wifi_nvs.sta_sae_h2e);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.sae_pk_mode", 44, 0, 1, 0, 2, 0, &s_wifi_nvs.sta_sae_pk_mode);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.bss_retry", 45, 0, 1, 0, 255, 0, &s_wifi_nvs.sta_bss_retry);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.owe_data", 46, 7, 44, 0, 0, 0, &s_wifi_nvs.sta_owe_data);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_dcm", 47, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_he_dcm);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_dcm_c_tx", 48, 0, 1, 0, 3, 3, &s_wifi_nvs.byte1098);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_dcm_c_rx", 49, 0, 1, 0, 3, 3, &s_wifi_nvs.byte1099);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_mcs9_d", 50, 0, 1, 0, 1, 0, &s_wifi_nvs.he_mcs9);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_su_b_d", 51, 0, 1, 0, 1, 0, &s_wifi_nvs.su_bmfmee_disabled);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_su_b_f_d", 52, 0, 1, 0, 1, 0, &s_wifi_nvs.byte1102);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_mu_b_f_d", 53, 0, 1, 0, 1, 0, &s_wifi_nvs.byte1103);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.he_cqi_f_d", 54, 0, 1, 0, 1, 0, &s_wifi_nvs.byte1104);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.sae_h2e", 56, 0, 1, 0, 4, 2, &s_wifi_nvs.ap_sae_h2e);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.sae_h2e_id", 55, 7, 32, 0, 0, 0, &s_wifi_nvs.sta_sae_h2e_id);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.pmk_info", 57, 7, 132, 0, 0, 0, &s_wifi_nvs.ap_pmk_info);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("nan.phym", 58, 0, 1, 1, 4, 3, &s_wifi_nvs.nan_phymode);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("nan.own_nik", 59, 7, 16, 0, 0, 0, &s_wifi_nvs.nan_own_nik);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("nan.peer_creds", 60, 7, 108, 0, 0, 0, &s_wifi_nvs.nan_peer_creds);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.pwr_reset", 61, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_pwr_reset);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.sae_ext", 77, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_sae_ext);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.vht_su_b_d", 81, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_vht_su_b_d);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.vht_mu_b_d", 82, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_vht_mu_b_d);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.vht_mcs8_e", 83, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_vht_mcs8_e);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.gtk_rekey", 80, 2, 2, 0, 65535, 0, &s_wifi_nvs.ap_gtk_rekey);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.ina_time", 85, 2, 2, 0, 65535, 6, &s_wifi_nvs.sta_inactive_time);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.ina_time", 86, 2, 2, 0, 65535, 300, &s_wifi_nvs.ap_inactive_time);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("ap.wpa3_com", 88, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_wpa3_com);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_cfg_item_init("sta.wpa3_com_d", 87, 0, 1, 0, 1, 0, &s_wifi_nvs.sta_wpa3_com_d);
+    if (ret)
+        return ret;
+
+    return wifi_nvs_cfg_item_init("ap.owe_enabled", 84, 0, 1, 0, 1, 0, &s_wifi_nvs.ap_owe);
+}
+
 int wifi_nvs_sta_restore(void)
 {
     NVS_LOGW(6, "sta restore TBC\n");
