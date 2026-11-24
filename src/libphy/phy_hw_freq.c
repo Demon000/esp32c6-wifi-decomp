@@ -4,6 +4,21 @@
 #include "wifi_phy_reg.h"
 #include "wifi_pwr_reg.h"
 
+PHY_IRAM void freq_reg_init(uint8_t arg0, uint8_t arg1)
+{
+    WIFI_PHY_FREQ_MEM_CTRL_REG &= 0x5bffbfff;
+    WIFI_PHY_FREQ_MEM_CTRL_REG |= 0x02000000;
+    if (phy_param.ble_chan_base) {
+        arg0 = 0;
+        arg1 = 2;
+    }
+    WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~0x01fe0000) |
+                                ((((arg1 << 4) | arg0) << 17) & 0x01fe0000);
+    WIFI_PHY_FREQ_MEM_BANK_REG = (WIFI_PHY_FREQ_MEM_BANK_REG & ~0x780) | 0x300;
+    WIFI_PHY_FREQ_REG_C8 = 0x19800249;
+    WIFI_PHY_FREQ_STATUS_REG = 0x25824e50;
+}
+
 PHY_IRAM void phy_dis_hw_set_freq_reg(void)
 {
     WIFI_PHY_FREQ_MEM_CTRL_REG |= WIFI_PHY_FREQ_DISABLE_M;
@@ -41,6 +56,28 @@ PHY_IRAM void phy_dis_hw_set_freq_new(void)
         ets_delay_us(20);
 }
 
+PHY_IRAM bool phy_wait_freq_set_busy(void)
+{
+    uint32_t start = WIFI_PWR_NOW_REG;
+    bool waited = false;
+
+    while (!(WIFI_PHY_FREQ_STATUS_REG & WIFI_PHY_FREQ_READY_M)) {
+        waited = true;
+        if (WIFI_PWR_NOW_REG - start > 1000) {
+            freq_module_resetn();
+            phy_printf("phy wait timeout\n");
+            break;
+        }
+    }
+    return waited;
+}
+
+PHY_IRAM void phy_dis_hw_set_freq_1(void)
+{
+    phy_wait_freq_set_busy();
+    phy_dis_hw_set_freq_reg();
+}
+
 uint32_t read_rf_freq_mem_new(uint16_t addr, uint8_t bank)
 {
     WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~WIFI_PHY_FREQ_MEM_ADDR_M) |
@@ -71,4 +108,19 @@ void wr_rf_freq_mem_new(uint8_t channel, const uint32_t *data)
     freq_i2c_mem_write_new(addr, data[0], 7);
     addr = get_freq_mem_addr(arg0, arg1, channel, 3);
     freq_i2c_mem_write_new(addr, data[1], 7);
+}
+
+void set_chan_freq_hw_init(uint8_t arg0, uint8_t arg1)
+{
+    freq_reg_init(arg0, arg1);
+    get_rf_freq_init_new(85, 0);
+    freq_i2c_data_write_new();
+}
+
+void ram_set_chan_freq_sw_start(void)
+{
+    freq_chan_en_sw();
+    ets_delay_us(10);
+    while (!(WIFI_PHY_FREQ_STATUS_REG & WIFI_PHY_FREQ_READY_M)) {
+    }
 }
