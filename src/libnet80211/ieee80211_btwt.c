@@ -9,6 +9,7 @@
 
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -55,7 +56,7 @@ int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, v
 struct btwt_setup_timer btwt_setup_timer;
 int g_btwt_num;
 static uint32_t s_btwt_dialog_tokens;
-static uint32_t s_btwt_id_bitmap;
+uint32_t s_btwt_id_bitmap;
 
 int btwt_setup_timeout_fn(void *arg)
 {
@@ -65,6 +66,42 @@ int btwt_setup_timeout_fn(void *arg)
 int btwt_setup_dwell_timeout_fn(void *arg)
 {
     return ieee80211_timer_process(7, 31, arg);
+}
+
+int ieee80211_process_btwt_setup_action(struct ieee80211_node *ni, const uint8_t *frm)
+{
+    wifi_event_sta_btwt_setup_t evt = { 0 };
+    const struct btwt_element *elem = (const struct btwt_element *)(frm + 3);
+    uint8_t id = elem->btwt_id;
+    ETSTimer *timer = &btwt_setup_timer.timer[id];
+
+    g_osi_funcs_p->_timer_disarm(timer);
+    g_osi_funcs_p->_timer_done(timer);
+    if ((elem->req_type[0] & 0x0e) != (TWT_ACCEPT << 1)) {
+        evt.setup_cmd = (elem->req_type[0] >> 1) & 7;
+        evt.status = BTWT_SETUP_INTERNAL_ERR;
+        evt.btwt_id = id;
+        wifi_event_post(WIFI_EVENT_BTWT_SETUP, &evt, sizeof(evt));
+        uint8_t cmd = (elem->req_type[0] >> 1) & 7;
+
+        WIFI_LOGW(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "(btwt)rx response, unexpected setup command:%d(%s)", cmd, twtsetupcmd_str(cmd));
+        return -1;
+    }
+
+    uint32_t now = hal_get_tsf_time(0);
+    uint16_t target = elem->target_wake_time[0] | (elem->target_wake_time[1] << 8);
+    uint32_t target_time = ((uint32_t)target << 10) | (now & 0xfc000000);
+    uint32_t delay = ((uint64_t)target_time - now) >> 1;
+    struct btwt_element *setup = &btwt_setup_timer.setup[id];
+
+    memcpy(setup, frm + 3, sizeof(*setup));
+    g_osi_funcs_p->_timer_setfn(timer, btwt_setup_dwell_timeout_fn, setup);
+    if (delay > 20000)
+        delay = 20000;
+    g_osi_funcs_p->_timer_arm_us(timer, delay, false);
+
+    return 0;
 }
 
 void he_btwt_teardown_post_event(uint8_t btwt_id, wifi_btwt_teardown_status_t status)
