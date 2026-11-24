@@ -1,0 +1,271 @@
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "esp_wifi_twt_types.h"
+#include "pm_types.h"
+#include "pp_types.h"
+#include "wifi_log.h"
+#include "wifi_mac_reg.h"
+#include "wifi_osi.h"
+#include "wifi_pwr_reg.h"
+
+#define PM_LOG_SUBMODULE WIFI_LOG_SUBMODULE(12)
+
+#define PM_TWT_NUM 2
+#define PM_TWT_FLOW_NUM 32
+#define PM_ITWT_AC_NUM 4
+
+/* The TSF timer events of the two TWT instances, and the events that end a
+ * service period. */
+#define PM_TWT_TIMER_EVENTS 0x000000f0
+#define PM_TWT_SLEEP_EVENTS 0x18000000
+#define PM_TWT_SLEEP_EVENT_INDEX_S 28
+
+#define PM_TIMER_TWT_KEEP_ALIVE 12
+
+enum twt_action {
+    TWT_ACTION_SETUP,
+    TWT_ACTION_TEARDOWN,
+    TWT_ACTION_SUSPEND,
+    TWT_ACTION_RESUME,
+};
+
+/* The next target wake time and the TSF timer of each TWT instance. */
+struct pm_twt_timers {
+    uint64_t target[PM_TWT_NUM];
+    uint8_t byte16[PM_TWT_NUM];
+    uint8_t timer[PM_TWT_NUM];
+    bool waking;
+    bool keep_alive_timer_enabled;
+};
+
+void pm_wake_up(void);
+void pm_wake_done(void);
+bool pm_is_sleeping(void);
+bool pm_is_twt_sleeping(void);
+void pm_clear_wakeup_signal(void);
+void pm_send_nullfunc(bool sleep);
+void pp_timer_process(uint32_t event, void *arg);
+bool pp_check_pending_data(void);
+uint32_t hal_he_get_rx_trigger_cnt(void);
+void hal_tsf_timer_set_target(uint32_t timer, uint32_t lo, uint32_t hi);
+void hal_enable_tsf_timer(uint32_t timer);
+int pm_twt_set_target_tsf(int index);
+int pm_twt_set_target_wdev_time(int index);
+
+bool g_is_pm_show;
+uint32_t g_pm_on_tbtt_us = 300;
+struct pm_twt_timers g_pm_twt = {
+    .byte16 = { 0, 1 },
+    .timer = { 0, 3 },
+};
+
+void pm_twt_set_config(const wifi_twt_config_t *config)
+{
+    g_pm_cfg.twt_post_wakeup_event = config->post_wakeup_event;
+    g_pm_cfg.twt_enable_keep_alive = config->twt_enable_keep_alive;
+}
+
+void pm_tx_done_itwt_process(struct esf_buf *eb, int status)
+{
+    uint32_t ac = eb->txinfo->lmac_ac;
+    int seqno = eb->seqno;
+
+    if (status)
+        return;
+    if (g_pm.itwt_seqno[ac] == -1 || seqno < g_pm.itwt_seqno[ac])
+        return;
+    if (!g_pm.itwt_count[ac])
+        return;
+
+    if (--g_pm.itwt_count[ac] == 0)
+        g_pm.itwt_pending[ac] = false;
+}
+
+bool pm_tx_done_itwt_is_idle(void)
+{
+    for (int ac = 0; ac < PM_ITWT_AC_NUM; ac++) {
+        if (g_pm.itwt_pending[ac])
+            return false;
+    }
+
+    return true;
+}
+
+bool pm_is_twt_awake(void)
+{
+    if (g_pm.byte450 && g_pm.twt[0].awake_bitmap)
+        return true;
+    if (!g_pm.byte740)
+        return false;
+
+    return g_pm.twt[1].awake_bitmap != 0;
+}
+
+WIFI_SLP_IRAM_SECTION(3) bool pm_is_twt_start(void)
+{
+    if (g_pm.byte450)
+        return true;
+
+    return g_pm.byte740;
+}
+
+const char *twt_action_str(uint32_t action)
+{
+    switch (action) {
+    case TWT_ACTION_SETUP:
+        return "setup";
+    case TWT_ACTION_TEARDOWN:
+        return "teardown";
+    case TWT_ACTION_SUSPEND:
+        return "suspend";
+    case TWT_ACTION_RESUME:
+        return "resume";
+    default:
+        return "unknown";
+    }
+}
+
+void pm_show(void)
+{
+    if (g_is_pm_show)
+        pm_is_sleeping();
+}
+
+void pm_twt_wake_up(void)
+{
+    pm_wake_up();
+    g_pm_twt.waking = true;
+}
+
+void pm_twt_wake_done(void)
+{
+    pm_wake_done();
+    g_pm_twt.waking = false;
+}
+
+WIFI_IRAM_SECTION(13) int pm_on_isr_set_twt_target(int index)
+{
+    if (pm_is_twt_start()) {
+        struct pm_twt *twt = &g_pm.twt[index];
+        uint32_t flow_bitmap = twt->flow_bitmap;
+
+        for (int i = 0; i < PM_TWT_FLOW_NUM; i++) {
+            struct pm_twt_flow *flow;
+
+            if (!((flow_bitmap >> i) & 1))
+                continue;
+
+            flow = twt->flows[i];
+            flow->wake_end = flow->target_wake_time + flow->wake_duration;
+            flow->target_wake_time += flow->wake_interval;
+        }
+
+        pm_twt_set_target_tsf(index);
+        pm_twt_set_target_wdev_time(index);
+    }
+
+    return 0;
+}
+
+IRAM_SECTION(14) int pm_on_isr_twt_wake(int index)
+{
+    uint64_t target = g_pm_twt.target[index];
+
+    if (target) {
+        hal_tsf_timer_set_target(g_pm_twt.timer[index], target, target >> 32);
+        hal_enable_tsf_timer(g_pm_twt.timer[index]);
+        g_pm_twt.target[index] = 0;
+        return -1;
+    }
+
+    g_pm.twt[index].awake_bitmap |= g_pm.twt[index].flow_bitmap;
+
+    return 0;
+}
+
+IRAM_SECTION(15) int pm_on_isr(uint32_t events)
+{
+    uint32_t timer_events = events & PM_TWT_TIMER_EVENTS;
+
+    if ((g_pm.byte450 || g_pm.byte740) && !timer_events)
+        return -1;
+
+    pm_clear_wakeup_signal();
+    if (g_pm.byte450 && (events & WIFI_PWR_TIMER_INT_M(0)))
+        return pm_on_isr_twt_wake(0);
+    if (g_pm.byte740 && (events & WIFI_PWR_TIMER_INT_M(3)))
+        return pm_on_isr_twt_wake(1);
+
+    return -1;
+}
+
+IRAM_SECTION(16) int pm_on_isr_sleep(uint32_t events)
+{
+    struct pm_twt *twt;
+    int index;
+
+    if (!(events & PM_TWT_SLEEP_EVENTS) || (!g_pm.byte450 && !g_pm.byte740))
+        return -1;
+
+    index = (events >> PM_TWT_SLEEP_EVENT_INDEX_S) & 1;
+    twt = &g_pm.twt[index];
+    twt->awake_bitmap &= ~twt->word0;
+    if (!twt->awake_bitmap)
+        return 0;
+
+    return pm_twt_set_target_wdev_time(index);
+}
+
+void pm_enable_twt_keep_alive_timer(uint32_t time, int flow_id)
+{
+    if (!pm_is_twt_start())
+        return;
+
+    if (g_pm_twt.keep_alive_timer_enabled) {
+        WIFI_LOGW(18, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "(itwt) pm itwt keep alive timer is already enabled");
+        return;
+    }
+
+    g_pm_twt.keep_alive_timer_enabled = true;
+    g_osi_funcs_p->_timer_disarm(&g_pm.twt_keep_alive_timer);
+    g_osi_funcs_p->_timer_arm_us(&g_pm.twt_keep_alive_timer, time, false);
+}
+
+void pm_twt_keep_alive_timeout(void *arg)
+{
+    pp_timer_process(PM_TIMER_TWT_KEEP_ALIVE, NULL);
+}
+
+int pm_enable_twt_keep_alive(int index, int flow_id)
+{
+    if (!pm_is_twt_start() || pp_check_pending_data())
+        return 0;
+    if (g_pm.twt[index].flows[flow_id]->byte1)
+        return 0;
+
+    if (g_pm.twt[index].flows[flow_id]->byte0) {
+        g_pm.rx_trigger_cnt = hal_he_get_rx_trigger_cnt();
+        pm_enable_twt_keep_alive_timer(g_pm.twt[index].flows[flow_id]->wake_duration >> 1, flow_id);
+    } else {
+        g_pm.byte693 = 1;
+        pm_send_nullfunc(false);
+    }
+
+    return 0;
+}
+
+void pm_incr_twt_active_cnt(void)
+{
+    g_pm.twt_active_cnt++;
+}
+
+void pm_reset_twt_active_cnt(void)
+{
+    g_pm.twt_active_cnt = 0;
+}
+
+bool pm_is_twt_active_cnt_zero(void)
+{
+    return g_pm.twt_active_cnt == 0;
+}
