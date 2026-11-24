@@ -1,0 +1,461 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "ieee80211.h"
+#include "lmac_types.h"
+#include "pp_types.h"
+#include "wdev_types.h"
+#include "wifi_log.h"
+#include "wifi_mac_reg.h"
+#include "wifi_osi.h"
+
+/* States of lmac_txq.state. */
+#define LMAC_TXQ_IDLE 0
+#define LMAC_TXQ_TXOP 2
+#define LMAC_TXQ_DONE 5
+
+/* lmac_txq.txop_index when the queue holds no hardware TXOP queue. */
+#define LMAC_TXOP_QUEUE_NONE 3
+#define LMAC_TXOP_QUEUE_NUM 3
+
+#define WIFI_ASSERT(cond, line) wifi_assert((cond), "lmac.c", __FUNCTION__, (line))
+
+extern void wifi_assert(int cond, const char *file, const char *func, int line) __attribute__((weak));
+extern int pp_post(uint32_t sig, uint32_t par);
+extern bool is_use_muedca(uint8_t ac);
+extern void rx11AXRate2AMPDULimit_update(uint32_t ac, uint32_t txop);
+extern void RC_SetBasicRate(uint16_t rate, uint32_t arg1);
+extern void rcAttach(void);
+extern uint32_t hal_now(void);
+extern void ppProcessLifeTime(struct esf_buf *eb, uint32_t now, uint32_t *lifetime);
+extern void ppEnqueueRxq(struct esf_buf *eb);
+void lmacDiscardMSDU(struct lmac_txq *txq, struct esf_buf *eb, uint8_t reason, bool next);
+extern void ets_delay_us(uint32_t us);
+extern void hal_mac_tx_set_cca(uint32_t cca);
+extern bool hal_mac_is_txq_valid(uint8_t ac);
+extern void hal_mac_set_txq_invalid(uint8_t ac);
+extern void hal_mac_txq_disable(uint8_t ac);
+extern void hal_mac_tx_clr_mplen(struct esf_buf *eb, uint8_t ac);
+extern uint32_t hal_mac_get_txq_state(uint32_t kind);
+extern void hal_mac_clr_txq_state(uint32_t kind, uint8_t ac);
+extern void esp_test_tx_count_timeout(uint8_t ac);
+extern void esp_test_tx_count_collision(uint8_t ac);
+extern void ppDirectRecycleAmpdu(void);
+extern void esf_buf_recycle(struct esf_buf *eb, uint32_t type);
+void lmacProcessCollision(uint8_t ac);
+void lmacDisableTransmit(uint8_t ac);
+void lmacStopTransmit(uint8_t ac);
+uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
+void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
+extern void lmacReleaseTxopQueue(uint8_t ac);
+extern void ppProcTxCallback(struct esf_buf *eb, uint32_t arg1);
+extern void ppEnqueueTxDone(struct esf_buf *eb);
+extern void ppProcTxDone(uint32_t arg0);
+extern void ppProcessTxQ(uint8_t ac);
+extern struct esf_buf *ppDequeueTxQ(uint8_t ac);
+extern void rcUpdateTxDone(struct trc *trc);
+extern bool trc_isTxAmpduOperational(struct trc *trc);
+extern void ppRegressAmpdu(struct esf_buf *eb, uint32_t arg1);
+extern void ppRecordBarRRC(uint8_t ac, uint8_t count);
+extern void ppResortTxAMPDU(uint8_t ac);
+extern void ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t *addr2, uint16_t seqno);
+extern void ppReSendBar(uint8_t tid, uint8_t ac);
+extern void lmac_record_txtime(struct esf_buf *eb);
+
+extern uint8_t offchan_tx_progress_in;
+extern uint8_t g_mesh_is_started;
+extern struct esf_buf *our_tx_eb;
+extern struct tx_rx_cxt *pTxRx;
+extern struct wifi_menuconfig g_wifi_menuconfig;
+
+void lmacTxDone(struct esf_buf *eb, bool next);
+
+uint8_t g_txop_queue_status[LMAC_TXOP_QUEUE_NUM] = {1, 1, 1};
+
+struct lmac_conf_mib lmacConfMib = {
+    .half24 = 0x100,
+    .long_ampdu = 1,
+    .short_ampdu = 1,
+};
+
+uint8_t txopstart_index = 5;
+
+static bool offchan_in_progress(void)
+{
+    return offchan_tx_progress_in;
+}
+
+bool lmacIsIdle(uint8_t ac)
+{
+    return our_instances_ptr[ac].state == LMAC_TXQ_IDLE;
+}
+
+bool lmacReachShortLimit(uint32_t count)
+{
+    return count >= lmacConfMib.short_retry_limit;
+}
+
+bool lmacReachLongLimit(uint32_t count)
+{
+    return count >= lmacConfMib.long_retry_limit;
+}
+
+bool lmacIsLongFrame(struct esf_buf *eb)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    int len = eb->payload_len + eb->prefix_len;
+
+    if ((txinfo->flags & PP_TXINFO_FLAG_HE) && txinfo->rts_threshold)
+        return (int)txinfo->rts_threshold < len;
+
+    return lmacConfMib.rts_threshold < len;
+}
+
+WIFI_IRAM_SECTION(2) void lmacProcessLongFrameSuccess(struct lmac_txq *txq)
+{
+    if ((txq->eb->txinfo->flags & PP_TXINFO_FLAG_HE) && is_use_muedca(txq->queue))
+        txq->cw = txq->mu_ecw_min;
+    else
+        txq->cw = txq->cwmin;
+    txq->long_retry = 0;
+}
+
+WIFI_IRAM_SECTION(3) void lmacProcessShortFrameSuccess(struct lmac_txq *txq)
+{
+    if ((txq->eb->txinfo->flags & PP_TXINFO_FLAG_HE) && is_use_muedca(txq->queue))
+        txq->cw = txq->mu_ecw_min;
+    else
+        txq->cw = txq->cwmin;
+    txq->short_retry = 0;
+}
+
+void lmacInitAc(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint16_t txop)
+{
+    struct lmac_txq *txq = &our_instances_ptr[ac];
+
+    txq->queue = ac;
+    txq->aifs = aifs;
+    txq->cwmin = cwmin;
+    txq->cwmax = cwmax;
+    txq->cw = cwmin;
+    txq->txop_limit = txop;
+    txq->short_retry = 0;
+    txq->long_retry = 0;
+    txq->state = LMAC_TXQ_IDLE;
+    txq->word32 = 0;
+    txq->word36 = 0;
+    txq->txop_count = 0;
+    txq->txop_index = LMAC_TXOP_QUEUE_NONE;
+    txq->mu_aifsn = aifs;
+    txq->mu_ecw_min = cwmin;
+    txq->mu_ecw_max = cwmax;
+    txq->mu_timer = 0;
+    rx11AXRate2AMPDULimit_update(ac, txop);
+}
+
+void lmacInit(void)
+{
+    lmacConfMib.half28 = 9;
+    lmacConfMib.word0 = 1536;
+    lmacConfMib.word4 = 1024;
+    lmacConfMib.word8 = 1024;
+    lmacConfMib.word12 = 512;
+    lmacConfMib.word16 = 512;
+    lmacConfMib.long_retry_limit = 32;
+    lmacConfMib.short_retry_limit = 32;
+    lmacConfMib.rts_threshold = 2346;
+    lmacConfMib.half24 = 256;
+    lmacConfMib.basic_rate = 0x015f;
+    lmacConfMib.half38 = 0x0fff;
+    lmacInitAc(2, 3, 4, 10, 0);
+    lmacInitAc(3, 7, 4, 10, 0);
+    lmacInitAc(1, 2, 3, 4, 3008);
+    lmacInitAc(0, 2, 2, 3, 1504);
+    lmacInitAc(4, 1, 0, 0, 0);
+    RC_SetBasicRate(lmacConfMib.basic_rate, 1);
+    rcAttach();
+}
+
+WIFI_IRAM_SECTION(7) struct lmac_txq *GetAccess(uint8_t ac)
+{
+    return &our_instances_ptr[ac];
+}
+
+void lmacEndRetryAMPDUFail(struct lmac_txq *txq, struct esf_buf *eb)
+{
+    struct esf_tx_info *txinfo;
+    struct ieee80211_frame *wh;
+
+    txq->state = LMAC_TXQ_IDLE;
+    if (trc_isTxAmpduOperational(eb->trc)) {
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+        if (eb->bit13)
+            wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+
+        ppRecordBarRRC(eb->txinfo->ac, 1);
+        txinfo = eb->txinfo;
+        if (!(txinfo->flags & PP_TXINFO_FLAG_BIT19)) {
+            ppResortTxAMPDU(txinfo->ac);
+        } else {
+            ppFillAMPDUBar(txinfo->tid, wh->i_addr1, wh->i_addr2, wh->i_seq >> 4);
+            ppReSendBar(eb->txinfo->tid, eb->txinfo->ac);
+        }
+    } else {
+        ppRegressAmpdu(eb, 1);
+    }
+    txq->byte19 = 8;
+}
+
+IRAM_SECTION(12) void lmacProcessCollisions(void)
+{
+    pp_post(24, 0);
+}
+
+IRAM_SECTION(13) void lmacProcessAllTxTimeout(void)
+{
+    pp_post(22, 0);
+}
+
+IRAM_SECTION(14) void lmacPostTxComplete(void)
+{
+    pp_post(23, 0);
+}
+
+IRAM_SECTION(15) void lmacProcessRxSucData(void)
+{
+    pp_post(25, 0);
+    wDevCtrl.word56++;
+}
+
+IRAM_SECTION(16) void lmacProcessModemStateRxBeacon(uint32_t raw)
+{
+    pp_post(32, raw);
+}
+
+WIFI_IRAM_SECTION(20) bool lmacMSDUAged(struct esf_buf *eb)
+{
+    uint32_t now = hal_now();
+    uint32_t lifetime;
+    uint32_t age;
+
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU)
+        lifetime = lmacConfMib.word0;
+    else
+        lifetime = lmacConfMib.word8;
+    lifetime <<= 10;
+    ppProcessLifeTime(eb, now, &lifetime);
+    age = now - eb->txinfo->timestamp;
+    if (age > lifetime)
+        return true;
+
+    return age > lifetime - 5120;
+}
+
+static void lmacDebugTxDrop(struct esf_buf *eb)
+{
+    struct esf_tx_info *txinfo;
+    int ac;
+
+    if (!eb)
+        return;
+
+    txinfo = eb->txinfo;
+    ac = txinfo->lmac_ac;
+    if (ac >= LMAC_TXQ_NUM)
+        return;
+
+    if (txinfo->byte6 >= lmacConfMib.short_retry_limit)
+        g_lmac_cnt.tx[ac].src++;
+    else if (txinfo->byte7 >= lmacConfMib.long_retry_limit)
+        g_lmac_cnt.tx[ac].lrc++;
+    else if (lmacMSDUAged(eb))
+        g_lmac_cnt.tx[ac].age++;
+    else
+        g_lmac_cnt.tx[ac].to++;
+}
+
+void dbg_cnt_lmac_drop(struct esf_buf *eb) __attribute__((alias("lmacDebugTxDrop")));
+
+int esp_wifi_internal_set_retry_counter(uint8_t short_limit, uint8_t long_limit)
+{
+    lmacConfMib.short_retry_limit = short_limit;
+    lmacConfMib.long_retry_limit = long_limit;
+
+    return 0;
+}
+
+int esp_wifi_internal_set_msdu_lifetime(uint32_t word16, uint32_t lifetime)
+{
+    lmacConfMib.word16 = word16;
+    lmacConfMib.word8 = lifetime;
+
+    return 0;
+}
+
+int esp_wifi_internal_get_mib(struct lmac_conf_mib *mib)
+{
+    if (!mib)
+        return 0x102;
+
+    memcpy(mib, &lmacConfMib, sizeof(lmacConfMib));
+
+    return 0;
+}
+
+int esp_wifi_internal_set_rts(const struct lmac_rts_config *config)
+{
+    if (!config)
+        return 0x102;
+
+    lmacConfMib.rts_threshold = config->threshold;
+    lmacConfMib.mpdu_retry = config->mpdu_retry;
+    lmacConfMib.long_ampdu = config->long_ampdu;
+    lmacConfMib.short_ampdu = config->short_ampdu;
+    WIFI_LOGI(24, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0),
+              "threshold: %d mpdu_retry: %d long_ampdu:%d short_ampdu:%d", config->threshold, config->mpdu_retry,
+              config->long_ampdu, config->short_ampdu);
+
+    return 0;
+}
+
+int esp_wifi_internal_get_rts(struct lmac_rts_config *config)
+{
+    if (!config)
+        return 0x102;
+
+    config->threshold = lmacConfMib.rts_threshold;
+    config->mpdu_retry = lmacConfMib.mpdu_retry;
+    config->long_ampdu = lmacConfMib.long_ampdu;
+    config->short_ampdu = lmacConfMib.short_ampdu;
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(25) void lmacAdjustTimestamp(struct esf_buf *eb)
+{
+    struct esf_tx_info *txinfo;
+    uint32_t now;
+    uint32_t limit;
+
+    if (g_mesh_is_started)
+        return;
+
+    txinfo = eb->txinfo;
+    if (txinfo->flags & BIT(5))
+        return;
+
+    now = WIFI_MAC_REG(0x600ad000);
+    if (txinfo->flags & PP_TXINFO_FLAG_AMPDU)
+        limit = (lmacConfMib.word0 - lmacConfMib.word4) << 10;
+    else
+        limit = (lmacConfMib.word8 - lmacConfMib.word12) << 10;
+    if (now - txinfo->timestamp > limit)
+        txinfo->timestamp = now - limit;
+}
+
+void lmac_update_tx_statistic(void)
+{
+}
+
+void lmacDiscardMSDU(struct lmac_txq *txq, struct esf_buf *eb, uint8_t reason, bool next)
+{
+    struct esf_buf *more;
+
+    if (txq->txop_index < LMAC_TXOP_QUEUE_NONE && eb->next) {
+        struct esf_buf *last;
+        struct tx_rx_ac *pending;
+
+        more = eb->next;
+        for (last = more; last->next; last = last->next)
+            ;
+
+        pending = &pTxRx->ac[eb->txinfo->ac];
+        last->next = pending->pending_head;
+        if (!last->next)
+            pending->pending_tail = &last->next;
+        pTxRx->ac[eb->txinfo->ac].pending_head = more;
+    }
+
+    while (1) {
+        uint8_t ac;
+
+        lmacDebugTxDrop(eb);
+        txq->word36++;
+        eb->txinfo->byte19 = reason;
+        ac = eb->txinfo->ac;
+        if ((eb->txinfo->flags & PP_TXINFO_FLAG_BITS6_M) == PP_TXINFO_FLAG_BIT7) {
+            lmacTxDone(eb, false);
+            eb = ppDequeueTxQ(ac);
+            if (!eb)
+                return;
+        } else {
+            lmacTxDone(eb, next);
+            return;
+        }
+    }
+}
+
+WIFI_IRAM_SECTION(8) void lmacDiscardAgedMSDU(struct lmac_txq *txq, struct esf_buf *eb, bool next)
+{
+    lmacDiscardMSDU(txq, eb, 4, next);
+}
+
+WIFI_IRAM_SECTION(9) void lmacRecycleMPDU(struct lmac_txq *txq, struct esf_buf *eb, bool next)
+{
+    txq->word32++;
+    eb->txinfo->byte19 = 1;
+    lmacTxDone(eb, next);
+}
+
+void lmacProcessTxseckiderr(struct lmac_txq *txq, uint8_t queue)
+{
+    if (txq->txop_index < LMAC_TXOP_QUEUE_NONE)
+        lmacProcessTxopQComplete(txq, queue);
+
+    lmacEndFrameExchangeSequence(txq, true, false);
+}
+
+void lmacRxDone(struct esf_buf *eb)
+{
+    ppEnqueueRxq(eb);
+    pp_post(17, 0);
+}
+
+struct lmac_txq *dbg_lmac_get_acs(void)
+{
+    return our_instances_ptr;
+}
+
+int lmac_stop_hw_txq(void)
+{
+    uint32_t ac;
+
+    WIFI_LOGI(30, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "lmac stop hw txq");
+    for (ac = 0; ac < LMAC_TXQ_NUM; ac++) {
+        if (our_instances_ptr[ac].state != LMAC_TXQ_IDLE) {
+            WIFI_LOGW(31, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "sw txq[%d] state(%d) is not idle", ac);
+            lmacStopTransmit(ac);
+        }
+    }
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(32) bool is_lmac_idle(void)
+{
+    uint32_t ac;
+
+    for (ac = 0; ac < LMAC_TXQ_NUM; ac++) {
+        if (!lmacIsIdle(ac))
+            return false;
+    }
+
+    return true;
+}
+
+void esp_wifi_set_11b_tx_plcp(uint8_t plcp46, uint8_t plcp45)
+{
+    lmacConfMib.plcp45 = plcp45;
+    lmacConfMib.plcp46 = plcp46;
+}
