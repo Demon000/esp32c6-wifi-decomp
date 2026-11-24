@@ -11,21 +11,21 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 10,libnet80211,ieee80211_mbssid,3,1712,289,111.0,98.0,0,esp-2022r1,esp32-reverse
 11,libpp,hal_ampdu,6,894,303,114.0,45.0,0,esp-2022r1,esp-wifi-drv
 12,libnet80211,ieee80211_crypto,11,3006,369,68.0,26.0,0,esp-2022r1,freebsd-net80211
-13,libpp,hal_pwr,55,988,386,22.0,6.0,0,esp-2022r1,esp32sim-c6
+13,libpp,hal_pwr,55,988,386,22.0,6.0,55,esp-2022r1,esp32sim-c6
 14,libnet80211,ieee80211_power,16,1620,508,53.0,37.5,0,esp-2022r1,freebsd-net80211
 15,libnet80211,ieee80211_regdomain,21,1610,572,52.0,24.0,0,esp-2022r1,freebsd-net80211
 16,libnet80211,ieee80211_input,25,7476,702,79.0,27.0,0,esp-2022r1,freebsd-net80211
 17,libnet80211,ieee80211,28,3144,904,91.0,32.5,0,esp-2022r1,freebsd-net80211 openbsd-net80211
-18,libpp,hal_mac,55,3192,991,150.0,10.0,0,esp-2022r1,esp32-open-mac esp32c6-open-mac esp32sim-c6
+18,libpp,hal_mac,55,3192,991,150.0,10.0,54,esp-2022r1,esp32-open-mac esp32c6-open-mac esp32sim-c6
 19,libpp,hal_mac_tx,32,7082,1226,144.0,23.5,28,esp-2022r1,esp32c6-open-mac esp32sim-c6
-20,libpp,hal_tsf,83,3648,1330,38.0,12.0,0,esp-2022r1,esp32sim-c6
+20,libpp,hal_tsf,83,3648,1330,38.0,12.0,83,esp-2022r1,esp32sim-c6
 21,libnet80211,ieee80211_sta,42,15448,1679,217.0,26.5,0,esp-2022r1,freebsd-net80211 open-esplibs
 22,libnet80211,ieee80211_hostap,35,14692,1772,252.0,39.0,0,esp-2022r1,freebsd-net80211 open-esplibs
 23,libnet80211,ieee80211_he,56,10322,2036,147.0,29.0,0,esp-2022r1,freebsd-net80211
 24,libnet80211,ieee80211_ht,54,12658,2043,131.0,30.0,0,esp-2022r1,freebsd-net80211
 25,libpp,trc,84,10154,2103,121.0,14.5,0,esp-2022r1,esp-wifi-drv
-26,libpp,lmac,63,10170,2158,133.0,28.0,0,esp-2022r1,esp32c6-open-mac
-27,libpp,wdev,77,12644,2204,120.0,18.0,0,esp-2022r1,esp-wifi-drv esp32-open-mac esp32sim-c6
+26,libpp,lmac,63,10170,2158,133.0,28.0,1,esp-2022r1,esp32c6-open-mac
+27,libpp,wdev,77,12644,2204,120.0,18.0,7,esp-2022r1,esp-wifi-drv esp32-open-mac esp32sim-c6
 28,libnet80211,ieee80211_scan,57,16620,2269,211.0,29.0,0,esp-2022r1,freebsd-net80211
 29,libnet80211,ieee80211_supplicant,121,7542,2435,101.0,12.0,0,esp-2022r1,openbsd-net80211
 30,libpp,pp,110,18944,2952,167.0,20.0,0,esp-2022r1,esp-wifi-drv esp32c6-open-mac freebsd-net80211
@@ -66,20 +66,20 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 65,libpp,test_hal_tx_statis,16,2422,585,64.0,36.5,0,esp-2022r1,
 66,libpp,pp_he,15,3236,601,107.0,34.0,0,esp-2022r1,
 67,libnet80211,wl_chm,25,2358,626,66.0,24.0,0,esp-2022r1,
-68,libpp,pp_debug,19,2182,673,198.0,2.0,0,esp-2022r1,
+68,libpp,pp_debug,19,2182,673,198.0,2.0,10,esp-2022r1,
 69,libnet80211,ieee80211_btwt,13,2916,677,186.0,44.0,0,esp-2022r1,
 70,libnet80211,wl_offchan,13,3506,688,100.0,61.0,0,esp-2022r1,
 71,libcoexist,coexist_scheme,26,3988,762,77.0,28.0,0,esp-2022r1,
 72,libnet80211,ieee80211_timer,37,2474,954,50.0,30.0,0,esp-2022r1,
 73,libnet80211,ieee80211_nvs,29,7060,981,90.0,33.0,0,esp-2022r1,
 74,libpp,pm_twt,30,4600,997,138.0,30.0,0,esp-2022r1,
-75,libpp,pm_beacon_offset,32,3830,1096,177.0,13.5,0,esp-2022r1,
-76,libpp,hal_mac_ctl,52,5332,1415,240.0,14.0,0,esp-2022r1,
-77,libpp,if_hwctrl,114,4060,1476,93.0,5.0,0,esp-2022r1,
+75,libpp,pm_beacon_offset,32,3830,1096,177.0,13.5,10,esp-2022r1,
+76,libpp,hal_mac_ctl,52,5332,1415,240.0,14.0,15,esp-2022r1,
+77,libpp,if_hwctrl,114,4060,1476,93.0,5.0,109,esp-2022r1,
 78,libnet80211,ieee80211_ftm,49,10468,1825,93.0,36.0,0,esp-2022r1,
 79,libnet80211,ieee80211_twt,44,11412,1963,113.0,44.5,0,esp-2022r1,
 80,libpp,hal_debug,63,18796,3985,384.0,45.0,0,esp-2022r1,
-81,libpp,pm,183,21600,5619,193.0,22.0,0,esp-2022r1,
+81,libpp,pm,183,21600,5619,193.0,22.0,12,esp-2022r1,
 82,libnet80211,ieee80211_api,276,32684,11205,91.0,44.0,0,esp-2022r1,
 83,libphy,phy_pbus,12,2010,642,135.0,54.5,0,unknown,esp32-reverse
 84,libphy,phy_reg,24,2522,680,99.0,18.0,0,unknown,esp32-reverse

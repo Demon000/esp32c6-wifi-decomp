@@ -7,10 +7,10 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 15 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 11 | 857 |
-| 3 | medium | 60 to 150 | 354 | 176802 | 7 | 261 |
-| 4 | large | 150 to 400 | 19 | 21794 | 0 | 10 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 306 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 72 | 857 |
+| 3 | medium | 60 to 150 | 354 | 176802 | 10 | 261 |
+| 4 | large | 150 to 400 | 19 | 21794 | 1 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
 
 269 functions (41698 bytes) come from objects whose compiler is not set up, and are ranked last.
@@ -31,21 +31,21 @@ orders whole objects by total score. Work with a specific reference
 | 10 | libnet80211/ieee80211_mbssid | 3 | 1712 | 289 | 0 | esp32-reverse |
 | 11 | libpp/hal_ampdu | 6 | 894 | 303 | 0 | esp-wifi-drv |
 | 12 | libnet80211/ieee80211_crypto | 11 | 3006 | 369 | 0 | freebsd-net80211 |
-| 13 | libpp/hal_pwr | 55 | 988 | 386 | 0 | esp32sim-c6 |
+| 13 | libpp/hal_pwr | 55 | 988 | 386 | 55 | esp32sim-c6 |
 | 14 | libnet80211/ieee80211_power | 16 | 1620 | 508 | 0 | freebsd-net80211 |
 | 15 | libnet80211/ieee80211_regdomain | 21 | 1610 | 572 | 0 | freebsd-net80211 |
 | 16 | libnet80211/ieee80211_input | 25 | 7476 | 702 | 0 | freebsd-net80211 |
 | 17 | libnet80211/ieee80211 | 28 | 3144 | 904 | 0 | freebsd-net80211 openbsd-net80211 |
-| 18 | libpp/hal_mac | 55 | 3192 | 991 | 0 | esp32-open-mac esp32c6-open-mac esp32sim-c6 |
+| 18 | libpp/hal_mac | 55 | 3192 | 991 | 54 | esp32-open-mac esp32c6-open-mac esp32sim-c6 |
 | 19 | libpp/hal_mac_tx | 32 | 7082 | 1226 | 28 | esp32c6-open-mac esp32sim-c6 |
-| 20 | libpp/hal_tsf | 83 | 3648 | 1330 | 0 | esp32sim-c6 |
+| 20 | libpp/hal_tsf | 83 | 3648 | 1330 | 83 | esp32sim-c6 |
 | 21 | libnet80211/ieee80211_sta | 42 | 15448 | 1679 | 0 | freebsd-net80211 open-esplibs |
 | 22 | libnet80211/ieee80211_hostap | 35 | 14692 | 1772 | 0 | freebsd-net80211 open-esplibs |
 | 23 | libnet80211/ieee80211_he | 56 | 10322 | 2036 | 0 | freebsd-net80211 |
 | 24 | libnet80211/ieee80211_ht | 54 | 12658 | 2043 | 0 | freebsd-net80211 |
 | 25 | libpp/trc | 84 | 10154 | 2103 | 0 | esp-wifi-drv |
-| 26 | libpp/lmac | 63 | 10170 | 2158 | 0 | esp32c6-open-mac |
-| 27 | libpp/wdev | 77 | 12644 | 2204 | 0 | esp-wifi-drv esp32-open-mac esp32sim-c6 |
+| 26 | libpp/lmac | 63 | 10170 | 2158 | 1 | esp32c6-open-mac |
+| 27 | libpp/wdev | 77 | 12644 | 2204 | 7 | esp-wifi-drv esp32-open-mac esp32sim-c6 |
 | 28 | libnet80211/ieee80211_scan | 57 | 16620 | 2269 | 0 | freebsd-net80211 |
 | 29 | libnet80211/ieee80211_supplicant | 121 | 7542 | 2435 | 0 | openbsd-net80211 |
 | 30 | libpp/pp | 110 | 18944 | 2952 | 0 | esp-wifi-drv esp32c6-open-mac freebsd-net80211 |
@@ -86,20 +86,20 @@ orders whole objects by total score. Work with a specific reference
 | 65 | libpp/test_hal_tx_statis | 16 | 2422 | 585 | 0 |  |
 | 66 | libpp/pp_he | 15 | 3236 | 601 | 0 |  |
 | 67 | libnet80211/wl_chm | 25 | 2358 | 626 | 0 |  |
-| 68 | libpp/pp_debug | 19 | 2182 | 673 | 0 |  |
+| 68 | libpp/pp_debug | 19 | 2182 | 673 | 10 |  |
 | 69 | libnet80211/ieee80211_btwt | 13 | 2916 | 677 | 0 |  |
 | 70 | libnet80211/wl_offchan | 13 | 3506 | 688 | 0 |  |
 | 71 | libcoexist/coexist_scheme | 26 | 3988 | 762 | 0 |  |
 | 72 | libnet80211/ieee80211_timer | 37 | 2474 | 954 | 0 |  |
 | 73 | libnet80211/ieee80211_nvs | 29 | 7060 | 981 | 0 |  |
 | 74 | libpp/pm_twt | 30 | 4600 | 997 | 0 |  |
-| 75 | libpp/pm_beacon_offset | 32 | 3830 | 1096 | 0 |  |
-| 76 | libpp/hal_mac_ctl | 52 | 5332 | 1415 | 0 |  |
-| 77 | libpp/if_hwctrl | 114 | 4060 | 1476 | 0 |  |
+| 75 | libpp/pm_beacon_offset | 32 | 3830 | 1096 | 10 |  |
+| 76 | libpp/hal_mac_ctl | 52 | 5332 | 1415 | 15 |  |
+| 77 | libpp/if_hwctrl | 114 | 4060 | 1476 | 109 |  |
 | 78 | libnet80211/ieee80211_ftm | 49 | 10468 | 1825 | 0 |  |
 | 79 | libnet80211/ieee80211_twt | 44 | 11412 | 1963 | 0 |  |
 | 80 | libpp/hal_debug | 63 | 18796 | 3985 | 0 |  |
-| 81 | libpp/pm | 183 | 21600 | 5619 | 0 |  |
+| 81 | libpp/pm | 183 | 21600 | 5619 | 12 |  |
 | 82 | libnet80211/ieee80211_api | 276 | 32684 | 11205 | 0 |  |
 | 83 | libphy/phy_pbus | 12 | 2010 | 642 | 0 | esp32-reverse |
 | 84 | libphy/phy_reg | 24 | 2522 | 680 | 0 | esp32-reverse |
