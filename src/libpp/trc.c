@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "lmac_types.h"
+#include "net80211_types.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "trc_types.h"
@@ -42,6 +43,7 @@ int read_hw_noisefloor(void);
 void hal_he_set_bf_report_rate(uint32_t he, uint32_t rate, uint32_t arg2, uint32_t arg3);
 void hal_he_set_ersu_ack_rate(uint32_t rate);
 uint8_t rssi_margin(uint8_t snr, uint8_t rate);
+void rcUpdateRate(struct trc *trc);
 
 uint32_t s_fix_rate_mask;
 uint32_t s_fix_rate[TRC_IF_NUM];
@@ -496,7 +498,7 @@ bool rcGetDefaultHigestRateIdx(struct trc *trc)
     return trc->byte134 == 2 || trc->byte134 == 4;
 }
 
-uint8_t rcGetHighestRateIdx(struct trc *trc, uint8_t max_rate, bool use_max_rate)
+uint8_t rcGetHighestRateIdx(struct trc *trc, uint8_t max_rate, uint8_t use_max_rate)
 {
     if (!use_max_rate)
         return rcGetDefaultHigestRateIdx(trc);
@@ -724,6 +726,56 @@ uint32_t TRC_AMPDU_PER_UP_THRESHOLD(struct trc *trc)
     default:
         return 121;
     }
+}
+
+WIFI_IRAM_SECTION(16) void rcGetSched(struct trc *trc, struct esf_tx_info *txinfo)
+{
+    if (!trc)
+        return;
+
+    if ((txinfo->flags & 0x02000008) == 8) {
+        txinfo->sched = trc->sched;
+        if (trc->half12 & TRC_FLAG_FIX_RATE_BIT0) {
+            txinfo->rate = trc->byte8;
+            return;
+        }
+        if (txinfo->flags & PP_TXINFO_FLAG_BIT1) {
+            txinfo->sched = trc->sched108;
+        } else if (!(trc->half12 & TRC_FLAG_BIT7)) {
+            rcUpdateRate(trc);
+        }
+    } else {
+        txinfo->sched = trc->sched104;
+        if (trc->half12 & TRC_FLAG_FIX_RATE_BIT1) {
+            txinfo->rate = trc->byte9;
+            return;
+        }
+        if (trc->half12 & TRC_FLAG_BIT7) {
+            if (!txinfo->ifidx) {
+                if (txinfo->word16_bit16) {
+                    txinfo->sched = &rcLoRaSchedTbl[1];
+                } else if (!txinfo->word16_bit17 || wl_is_ap_no_lr()) {
+                    txinfo->sched = &rc11BSchedTbl[3];
+                } else if (g_wifi_nvs->sta_lowrate) {
+                    txinfo->sched = &rcLoRaSchedTbl[1];
+                }
+            } else if (g_wifi_nvs->ap_lowrate) {
+                txinfo->sched = &rcLoRaSchedTbl[1];
+            }
+        } else if ((txinfo->flags & 0x00200800) && trc->byte134) {
+            txinfo->sched = &BasicOFDMSched;
+            if (trc->byte139)
+                txinfo->sched = rcLoRaSchedTbl;
+        }
+    }
+
+    txinfo->rate = txinfo->sched->series[0].rate;
+    if (txinfo->rate < 8)
+        txinfo->byte47 &= 0x87;
+    else if (txinfo->rate < 16)
+        txinfo->byte47 = (txinfo->byte47 & 0x87) | 8;
+    else if (txinfo->rate >= WIFI_PHY_RATE_LORA_250K)
+        txinfo->byte47 = (txinfo->byte47 & 0x87) | 0x50;
 }
 
 bool trc_NeedRTS(struct esf_buf *eb)
