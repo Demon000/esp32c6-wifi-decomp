@@ -5,8 +5,8 @@ A function matches when its section name, its bytes and its relocations equal
 the vendor's. A relocation against a local label is compared by the label's
 offset inside the function, and one against a section anchor in another
 section by that section's name, so label numbering does not matter. GCC
-numbers the sections of local statics such as __func__, __FUNCTION__ and
-CSWTCH across the whole file, so a single function is compared without
+numbers local statics such as __func__, __FUNCTION__ and CSWTCH, and their
+sections, across the whole file, so a single function is compared without
 that number; the whole-object comparison checks it.
 """
 import argparse
@@ -58,6 +58,8 @@ def functions(path):
                 name = target.name
                 if target['st_info']['type'] == 'STT_SECTION':
                     name = unnumbered(elf.get_section(target['st_shndx']).name)
+                elif target['st_info']['bind'] == 'STB_LOCAL' and target['st_info']['type'] == 'STT_OBJECT':
+                    name = re.sub(r'\.\d+$', '', name)
                 elif name.startswith('.L') and target['st_shndx'] == index:
                     name = f'.L+{target["st_value"] - start:#x}'
                 elif name.startswith('.L') and isinstance(target['st_shndx'], int):
