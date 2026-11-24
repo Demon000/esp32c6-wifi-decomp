@@ -63,6 +63,31 @@ void mac_tx_chan_offset_new(uint8_t offset)
         WIFI_MAC_REG_0400 &= ~3;
 }
 
+void ram_start_tx_tone_step(uint32_t enable0, int32_t step0, int32_t phase0,
+                            uint32_t enable1, int32_t step1, int32_t phase1)
+{
+    uint8_t encoded0 = -phase0;
+    uint8_t encoded1 = -phase1;
+
+    if (enable0 | enable1)
+        WIFI_PHY_TX_TONE_CTRL_REG &= ~3;
+    else
+        WIFI_PHY_TX_TONE_CTRL_REG |= 3;
+    WIFI_PHY_TX_TONE_STEP_REG = (WIFI_PHY_TX_TONE_STEP_REG & ~3) | (step0 & 3);
+    WIFI_PHY_TX_TONE_STEP_REG = (WIFI_PHY_TX_TONE_STEP_REG & ~12) | ((step1 << 2) & 12);
+    WIFI_PHY_TX_TONE0_REG = (WIFI_PHY_TX_TONE0_REG & 0xf0000000) |
+                            (((enable0 << 18) | (step0 >> 2) | (encoded0 << 10)) & 0x0fffffff);
+    WIFI_PHY_TX_TONE1_REG = (WIFI_PHY_TX_TONE1_REG & 0xf0000000) |
+                            (((enable1 << 18) | (step1 >> 2) | (encoded1 << 10)) & 0x0fffffff);
+}
+
+void ram_stop_tx_tone(void)
+{
+    WIFI_PHY_TX_TONE0_REG &= ~0x00040000;
+    WIFI_PHY_TX_TONE1_REG &= ~0x00040000;
+    WIFI_PHY_TX_TONE_CTRL_REG |= 3;
+}
+
 void phy_fft_scale_force(uint32_t force, uint32_t scale)
 {
     WIFI_PHY_FFT_CTRL_REG = (WIFI_PHY_FFT_CTRL_REG & ~WIFI_PHY_FFT_SCALE_M) | (scale << WIFI_PHY_FFT_SCALE_S);
