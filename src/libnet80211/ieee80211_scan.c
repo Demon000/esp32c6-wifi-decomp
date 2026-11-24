@@ -5,6 +5,7 @@
 
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "scan_types.h"
 #include "wifi_log.h"
@@ -44,12 +45,15 @@ uint16_t scannum;
 uint8_t connect_scan_flag;
 
 static uint8_t g_scan_chan_list[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
+static uint32_t s_owe_scan_flag;
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 bool ppCheckTxIdle(int arg);
 void scan_reset_default_app_params(void);
 int scan_set_default_params(wifi_scan_default_params_t *params);
 static void scan_next_channel(void);
+void wifi_gpio_debug(int gpio, int level);
+void wifi_scan_restore_random_mac(void);
 
 static void scan_enter_oper_channel(void *arg)
 {
@@ -59,6 +63,13 @@ static void scan_enter_oper_channel(void *arg)
 static void scan_inter_channel_timeout(void *arg)
 {
     ieee80211_timer_process(SCAN_TIMER_SIG, SCAN_TIMER_INTER_CHAN, arg);
+}
+
+static void scan_set_global_scan_times(const wifi_scan_default_params_t *params)
+{
+    scan_set_act_duration(params->scan_time.active.min, params->scan_time.active.max);
+    scan_set_pas_duration(params->scan_time.passive);
+    scan_set_home_chan_dwell_time(params->home_chan_dwell_time);
 }
 
 void ieee80211_scan_deattach(void)
@@ -104,6 +115,18 @@ void scan_set_current_scan_times(const wifi_scan_time_t *time, uint8_t home_chan
         g_scan->home_chan_dwell_time = home_chan_dwell_time;
     else if (home_chan_dwell_time > SCAN_HOME_CHAN_DWELL_MAX)
         g_scan->home_chan_dwell_time = SCAN_HOME_CHAN_DWELL_MAX;
+}
+
+void scan_reset_default_app_params(void)
+{
+    app_scan_params.scan_time.active.max = SCAN_DEFAULT_ACTIVE_MAX;
+    app_scan_params.scan_time.passive = SCAN_DEFAULT_PASSIVE;
+    app_scan_params.home_chan_dwell_time = SCAN_DEFAULT_HOME_CHAN_DWELL;
+    app_scan_params.scan_time.active.min = 0;
+    scan_set_global_scan_times(&app_scan_params);
+
+    SCAN_LOGD(3, "Reset scan defaults in ms : min,max,passive,chan_dwell :(%u,%u,%u,%u)",
+              0, SCAN_DEFAULT_ACTIVE_MAX, SCAN_DEFAULT_PASSIVE, SCAN_DEFAULT_HOME_CHAN_DWELL);
 }
 
 void ieee80211_scan_attach(struct ieee80211com *ic)
@@ -202,6 +225,29 @@ void scan_flush_all_tx_buf(bool transmit)
             ic_ebuf_recycle_tx(eb);
         }
     }
+}
+
+int scan_cancel(void)
+{
+    if (g_scan->byte70 & 1) {
+        SCAN_LOGD(26, "cancel previous scan, ss_state=0x%x, just_scan=%d", g_scan->byte70, g_scan->byte71);
+        g_scan->byte70 = 0;
+        g_scan->byte71 = 0;
+        chm_cancel_op();
+        g_osi_funcs_p->_timer_disarm(&g_scan->oper_chan_timer);
+        g_osi_funcs_p->_timer_disarm(&g_scan->inter_chan_timer);
+        scan_set_global_scan_times(&app_scan_params);
+        s_owe_scan_flag = 0;
+        g_scan->byte163 = 0;
+        if (!g_ic.ic_mesh)
+            return 0;
+        if (!g_scan->done_cb)
+            return 0;
+    } else if (!g_ic.ic_mesh) {
+        return 0;
+    }
+
+    return g_scan->done_cb ? 0 : -1;
 }
 
 void scan_add_bssid(const uint8_t *bssid)
@@ -400,6 +446,72 @@ void clear_bss_queue(void)
 
     scannum = 0;
     g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+}
+
+void scan_done(void *arg, int status)
+{
+    void (*done_cb)(void *, int) = g_scan->done_cb;
+
+    if (!g_ic.ic_vap[WIFI_IF_STA]) {
+        SCAN_LOGD(27, "sta is null");
+        return;
+    }
+
+    if (pm_offchan_is_waiting())
+        pm_offchan_execute_ready_cb(4);
+    chm_return_home_channel();
+    scan_flush_all_tx_buf(true);
+    chm_release_lock();
+
+    g_scan->byte70 &= ~(BIT(0) | BIT(2));
+    g_scan->byte71 = 0;
+    g_scan->byte163 = 0;
+    g_scan->byte68 = 2;
+    s_owe_scan_flag = 0;
+    g_scan->type = 0;
+    g_osi_funcs_p->_timer_disarm(&g_scan->inter_chan_timer);
+    g_osi_funcs_p->_timer_disarm(&g_scan->oper_chan_timer);
+    g_scan->done_cb = NULL;
+
+    WIFI_LOGD(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3),
+              "filter: set rx policy=%d", 4);
+    wifi_set_rx_policy(4);
+    scan_build_chan_list(0x100, 20);
+    scan_set_global_scan_times(&app_scan_params);
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    g_scan->scan_id |= BIT(7);
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    SCAN_LOGV(29, "scan_done: arg=%p, status=%d, cur_time=%d, scan_id=%d, scan state=%x",
+              arg, status, hal_now(), g_scan->scan_id, g_scan->byte70);
+
+    if (!g_ic.ic_mesh)
+        pm_on_channel();
+    wifi_gpio_debug(15, 1);
+
+    if (done_cb) {
+        if (g_scan->done_arg == &g_ic.bss_queue) {
+            SCAN_LOGV(30, "call scan_done cb, arg=%p");
+            struct scan_bss_queue *queue = g_scan->done_arg;
+
+            done_cb(queue->stqh_first, status);
+        } else {
+            SCAN_LOGV(31, "call scan_done cb, arg=%p");
+            done_cb(g_scan->done_arg, status);
+        }
+        clear_bss_queue();
+        if (connect_scan_flag == 1 && status == 0)
+            connect_scan_flag = false;
+    } else {
+        wifi_event_sta_scan_done_t event;
+
+        wifi_scan_restore_random_mac();
+        SCAN_LOGD(32, "Send scan done event: status=%d, apnum=%d", status, scannum);
+        event.number = scannum;
+        event.status = status;
+        event.scan_id = g_scan->scan_id;
+        wifi_event_post(WIFI_EVENT_SCAN_DONE, &event, sizeof(event));
+    }
 }
 
 void scan_enter_oper_channel_handler(void *arg, uint8_t status)
