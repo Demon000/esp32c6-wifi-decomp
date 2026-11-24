@@ -36,8 +36,14 @@ extern uint32_t complete_ena_tb_count;
 extern uint8_t esp_test_is_disable_edca[8];
 extern uint8_t esp_test_tx_statistics_aci_bitmap;
 
+int mac_tx_set_plcp0(struct lmac_txq *txq);
+int mac_tx_set_plcp1(struct lmac_txq *txq);
 int mac_tx_get_rts_rate(int rate);
 int mac_tx_set_mplen(struct esf_buf *eb, uint32_t queue, int first);
+int mac_tx_set_hesig(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
+int mac_tx_set_legacysig(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
+int mac_tx_set_txop_q(struct lmac_txq *txq);
+extern int mac_tx_set_pti(struct lmac_txq *txq);
 int mac_tx_set_len(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
 
 static uint32_t s_mplen_be_high_bitmap;
@@ -267,6 +273,58 @@ int mac_tx_set_plcp2(struct lmac_txq *txq)
         *plcp2 |= WIFI_TXQ_PLCP2_BIT4_M;
     else
         *plcp2 &= ~WIFI_TXQ_PLCP2_BIT4_M;
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(30) int hal_mac_tx_set_ppdu(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
+{
+    struct esf_buf *eb = txq->eb;
+
+    if ((uint32_t)eb->desc->buf & 3)
+        HAL_IPENCIL(31, 1093);
+
+    mac_tx_set_plcp0(txq);
+    mac_tx_set_plcp1(txq);
+    WIFI_TXQ_MPLEN_REG(txq->queue) &= ~WIFI_TXQ_MPLEN_SET_M;
+
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t rate = txinfo->rate;
+    int rts_rate = mac_tx_get_rts_rate(rate);
+    uint32_t rts_pwr = s_phy_get_max_pwr[rts_rate].pwr0 << WIFI_TXQ_TX_PWR_RTS_PWR0_S |
+                       s_phy_get_max_pwr[rts_rate].pwr1 << WIFI_TXQ_TX_PWR_RTS_PWR1_S;
+    uint8_t mcs_rate = rate - WIFI_PHY_RATE_MCS0_LGI;
+
+    if (mcs_rate >= WIFI_PHY_RATE_MCS_COUNT) {
+        mac_tx_set_legacysig(txq, cxt);
+        mac_tx_set_txop_q(txq);
+        uint32_t tx_pwr = s_phy_get_max_pwr[txinfo->rate].pwr0 | rts_pwr;
+
+        WIFI_TXQ_TX_PWR_REG(txq->queue) = tx_pwr;
+    } else {
+        if (txinfo->flags & PP_TXINFO_FLAG_HE)
+            mac_tx_set_hesig(txq, cxt);
+        else
+            mac_tx_set_htsig(txq, cxt);
+
+        rate = eb->txinfo->rate;
+
+        int8_t pwr0, pwr1;
+
+        if (rate > 25) {
+            pwr0 = s_phy_get_max_pwr[rate - 10].pwr0;
+            pwr1 = s_phy_get_max_pwr[rate - 10].pwr1;
+        } else {
+            pwr0 = s_phy_get_max_pwr[rate].pwr0;
+            pwr1 = s_phy_get_max_pwr[rate].pwr1;
+        }
+
+        uint32_t tx_pwr = pwr1 << WIFI_TXQ_TX_PWR_PWR1_S | (pwr0 | rts_pwr);
+
+        WIFI_TXQ_TX_PWR_REG(txq->queue) = tx_pwr;
+    }
+
+    mac_tx_set_pti(txq);
 
     return 0;
 }

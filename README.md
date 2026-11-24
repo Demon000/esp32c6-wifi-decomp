@@ -27,10 +27,12 @@ limit of 0.
 The vendor code never uses what GCC could prove about a callee in the same
 file: mac_tx_set_len() reloads memory after calling mac_tx_get_rts_rate(),
 which writes none, and mac_tx_set_txop_q() reloads a field after each call
-to hal_mac_fill_hwtxop(). `-flive-patching=inline-clone` reproduces this.
-So do `-flive-patching=inline-only-static` and `-fno-ipa-pure-const
--fno-ipa-modref`, and no matched function tells them apart yet, so the
-choice is a working hypothesis. `targets.json` holds the URLs, hashes and
+to hal_mac_fill_hwtxop(). `-flive-patching=inline-clone` reproduces this,
+and so does `-fno-ipa-pure-const -fno-ipa-modref`; no matched function
+tells these two apart yet, so the choice is a working hypothesis. The
+vendor did inline global functions (hal_mac_tx_set_ppdu() contains
+mac_tx_set_legacysig()), which rules out
+`-flive-patching=inline-only-static`. `targets.json` holds the URLs, hashes and
 flags.
 
 ## Setup

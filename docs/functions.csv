@@ -1190,7 +1190,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1189,2,libnet80211,ieee80211_regdomain,ieee80211_regdomain_update,7,52.0,344,20,1,0,4,2,0,0,64,.text.ieee80211_regdomain_update,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1190,3,libpp,wdev,wdevProcessRxSucDataAll,7,60.0,336,27,2,0,3,3,0,0,64,.wifislprxiram.26,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
 1191,3,libnet80211,ieee80211_output,ieee80211_mgmt_output,7,67.0,630,13,2,0,10,10,0,0,64,.text.ieee80211_mgmt_output,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
-1192,3,libpp,hal_mac_tx,hal_mac_tx_set_ppdu,7,71.0,378,28,1,0,9,9,0,0,48,.wifi0iram.30,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,False
+1192,3,libpp,hal_mac_tx,hal_mac_tx_set_ppdu,7,71.0,378,28,1,0,9,9,0,0,48,.wifi0iram.30,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 1193,3,libpp,hal_mac,hal_init,7,73.0,410,13,0,0,16,16,0,0,48,.text.hal_init,STB_GLOBAL,esp-2022r1,True,esp32-open-mac esp32c6-open-mac esp32sim-c6,False
 1194,3,libnet80211,ieee80211_ht,ht_recv_action_ba_addba_request,7,89.0,810,29,1,0,8,6,0,0,128,.text.ht_recv_action_ba_addba_request,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
 1195,3,libnet80211,ieee80211_hostap,ieee80211_hostap_attach,7,97.0,580,37,3,0,8,8,0,0,96,.text.ieee80211_hostap_attach,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False

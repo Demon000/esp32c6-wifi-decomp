@@ -137,6 +137,12 @@ union wifi_txq_htsig {
 #define WIFI_TXQ_REG_54B0_BITS7_S 7
 #define WIFI_TXQ_REG_54B0_BITS14_M 0x001fc000
 #define WIFI_TXQ_REG_54B0_BITS14_S 14
+/* Transmit power of a queue's frame: the s_phy_get_max_pwr entry of the
+ * data rate in the low half, the entry of the RTS rate in the high half. */
+#define WIFI_TXQ_TX_PWR_REG(q) WIFI_TXQ_SLOT_REG(0x600a54ac, q)
+#define WIFI_TXQ_TX_PWR_PWR1_S 8
+#define WIFI_TXQ_TX_PWR_RTS_PWR0_S 16
+#define WIFI_TXQ_TX_PWR_RTS_PWR1_S 24
 #define WIFI_TXQ_PLCP2_REG(q) WIFI_TXQ_SLOT_REG(0x600a54bc, q)
 #define WIFI_TXQ_PLCP2_BIT1_S 1
 #define WIFI_TXQ_PLCP2_BIT2_M 0x00000004
