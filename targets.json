@@ -1,0 +1,40 @@
+{
+  "toolchains": {
+    "esp-2022r1": {
+      "version": "GCC: (crosstool-NG esp-2022r1) 11.2.0",
+      "url": "https://github.com/espressif/crosstool-NG/releases/download/esp-2022r1/riscv32-esp-elf-gcc11_2_0-esp-2022r1-linux-amd64.tar.xz",
+      "sha256": "52710f804df4a033a2b621cc16cfa21023b42052819a51e35a2a164140bbf665",
+      "checksum_source": "https://raw.githubusercontent.com/espressif/esp-idf/v5.0/tools/tools.json",
+      "directory": "toolchain/esp-2022r1",
+      "prefix": "riscv32-esp-elf/bin/riscv32-esp-elf-"
+    }
+  },
+  "cflags": ["-Os", "-march=rv32imc", "-mabi=ilp32", "-ffunction-sections", "-fdata-sections", "-Iinclude"],
+  "libraries": {
+    "libpp": {
+      "url": "https://raw.githubusercontent.com/espressif/esp-hosted-linux/477d5e5a3931b6a549a8a82c5cb3ce934018badc/esp/esp_driver/lib/esp32c6/libpp.a",
+      "sha256": "526f31b3449da11ec07538698f1e27f769e18a025a8ff9a8b37af0d89215928f",
+      "toolchain": "esp-2022r1"
+    },
+    "libnet80211": {
+      "url": "https://raw.githubusercontent.com/espressif/esp-hosted-linux/477d5e5a3931b6a549a8a82c5cb3ce934018badc/esp/esp_driver/lib/esp32c6/libnet80211.a",
+      "sha256": "3b9e00cbc2b05f2721de139fa4ad6673996f0ae0f44cec98d6ed5a025b8cc61f",
+      "toolchain": "esp-2022r1"
+    },
+    "libcore": {
+      "url": "https://raw.githubusercontent.com/espressif/esp-hosted-linux/477d5e5a3931b6a549a8a82c5cb3ce934018badc/esp/esp_driver/lib/esp32c6/libcore.a",
+      "sha256": "97e6c2a508474c3fa8a6c3d40b182a00a0781bd12fc1d8a04de6d9e4d1edb5dc",
+      "toolchain": "esp-2022r1"
+    },
+    "libcoexist": {
+      "url": "https://raw.githubusercontent.com/espressif/esp-coex-lib/ddc56fa524a38df3098d2f36475fbe3eefe9b4f4/esp32c6/libcoexist.a",
+      "sha256": "86b40f13090563c026cf531e8173260778f6e236791aa540b0cf82ce86d2dca7",
+      "toolchain": "esp-2022r1"
+    },
+    "libphy": {
+      "url": "https://raw.githubusercontent.com/espressif/esp-phy-lib/5695f4f38108658bc4a33e4712c1ebcb34911434/esp32c6/libphy.a",
+      "sha256": "5ebda577864f5e90a34d90317360a5957d6c5ba133446461d697d65297caf04e",
+      "toolchain": null
+    }
+  }
+}
