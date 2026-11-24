@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "ieee80211.h"
 #include "pm_types.h"
 #include "pp_api.h"
 #include "wifi_osi.h"
@@ -13,13 +14,6 @@
 
 /* The highest BSSID index of a nontransmitted BSSID, as in Linux. */
 #define IEEE80211_MBSSID_INDEX_MAX 46
-
-/* An element as the Linux cfg80211 struct element. */
-struct ieee80211_elem {
-    uint8_t id;
-    uint8_t datalen;
-    uint8_t data[];
-};
 
 /* Walk the elements of a buffer as for_each_element() of Linux. */
 #define for_each_elem(elem, start, len)                                                          \

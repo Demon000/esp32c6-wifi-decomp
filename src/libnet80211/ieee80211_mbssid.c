@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "esp_wifi_api.h"
+#include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "wifi_log.h"
@@ -11,13 +12,6 @@
 
 #define IEEE80211_ELEMID_MULTIPLE_BSSID 71
 #define IEEE80211_ELEMID_NONTX_BSSID_CAP 83
-
-/* An element as the Linux cfg80211 struct element. */
-struct ieee80211_elem {
-    uint8_t id;
-    uint8_t datalen;
-    uint8_t data[];
-};
 
 const struct ieee80211_elem *ieee80211_find_elem(uint8_t eid, const uint8_t *ies, int len);
 void hal_he_set_multi_bssid(uint8_t max_indicator, uint8_t index, uint8_t bssid_lsb);

@@ -109,3 +109,10 @@ struct ieee80211_country_ie {
         uint8_t maxtxpwr;
     } band[];
 };
+
+/* An element as the Linux cfg80211 struct element. */
+struct ieee80211_elem {
+    uint8_t id;
+    uint8_t datalen;
+    uint8_t data[];
+};
