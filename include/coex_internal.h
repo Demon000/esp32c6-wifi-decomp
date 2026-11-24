@@ -25,7 +25,54 @@ struct coex_param {
     uint32_t event_duration[5];
 };
 
-struct coex_schm_env;
+/* The timer of the ESP32-C6 ROM, as ets_sys.h of ESP-IDF declares it. */
+typedef void ETSTimerFunc(void *timer_arg);
+
+typedef struct _ETSTIMER_ {
+    struct _ETSTIMER_ *timer_next;
+    uint32_t timer_expire;
+    uint32_t timer_period;
+    ETSTimerFunc *timer_func;
+    void *timer_arg;
+} ETSTimer;
+
+/* One phase of a coexistence scheme: its share of the period in percent
+ * and three flag bytes. A phase with wifi set calls the Wi-Fi callback of
+ * the scheduler when it starts, a phase with byte2 or byte3 set the BT
+ * callback. */
+struct coex_schm_phase {
+    uint8_t percent;
+    uint8_t wifi;
+    uint8_t byte2;
+    uint8_t byte3;
+};
+
+struct coex_schm {
+    uint8_t phase_num;
+    uint8_t period;
+    struct coex_schm_phase phases[];
+};
+
+/* The state of the scheduler. The status words hold the bits that
+ * coex_schm_status_bit_set() sets for each coex_schm_st_type_t. */
+struct coex_schm_env {
+    const struct coex_schm *scheme;
+    uint8_t phase_idx;
+    uint16_t wifi_st;
+    uint16_t ble_st;
+    uint16_t bt_st;
+    uint32_t interval;
+    void *semphr;
+    void (*bt_cb)(int arg);
+    uint8_t wifi_channel_primary;
+    uint8_t wifi_channel_secondary;
+    void (*wifi_channel_change_cb)(uint8_t primary, uint8_t secondary);
+    ETSTimer timer;
+    void (*wifi_cb)(int arg);
+    uint16_t external_coex_st;
+    uint8_t flexible_period;
+    uint16_t i154_st;
+};
 
 extern struct coex_env coex_env;
 extern uint8_t coex_pti_tab[COEX_EVENT_NUM];
@@ -33,11 +80,11 @@ extern struct coex_param g_coex_param;
 extern struct coex_schm_env coex_schm_env;
 
 esp_err_t coex_schm_init(void);
-void coex_schm_status_bit_set(uint32_t type, uint32_t status);
-void coex_schm_status_bit_clear(uint32_t type, uint32_t status);
+int coex_schm_status_bit_set(uint32_t type, uint32_t status);
+int coex_schm_status_bit_clear(uint32_t type, uint32_t status);
 uint32_t coex_schm_status_bitmap_get(void);
 int coex_schm_lock(void);
-void coex_schm_unlock(void);
+int coex_schm_unlock(void);
 
 esp_err_t coex_rom_osi_funcs_init(void);
 
@@ -57,7 +104,7 @@ struct coex_rom_funcs {
     void (*timer_enable)(uint8_t timer);
     void (*timer_disable)(uint8_t timer);
     int (*schm_lock)(void);
-    void (*schm_unlock)(void);
+    int (*schm_unlock)(void);
     bool (*timer_tick_get)(uint32_t us, uint32_t *ticks);
     uint32_t (*schm_status_bitmap_get)(void);
 };

@@ -66,6 +66,12 @@ typedef enum {
 } esp_coex_status_type_t;
 
 typedef enum {
+    COEX_SCHM_CALLBACK_TYPE_WIFI = 0,
+    COEX_SCHM_CALLBACK_TYPE_BT,
+    COEX_SCHM_CALLBACK_TYPE_I154,
+} coex_schm_callback_type_t;
+
+typedef enum {
     COEX_SCHM_ST_TYPE_WIFI = 0,
     COEX_SCHM_ST_TYPE_BLE,
     COEX_SCHM_ST_TYPE_BT,
