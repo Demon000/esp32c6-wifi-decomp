@@ -52,7 +52,6 @@ IRAM_SECTION(4) void hal_wdev_timer_target_enable(uint32_t timer, bool enable)
     }
 }
 
-
 void hal_disable_softap_tsf(void)
 {
     WIFI_PWR_TSF_CONF0_REG(1) &= ~(WIFI_PWR_TSF_EN_M | WIFI_PWR_TSF_BIT30_M);
@@ -195,7 +194,6 @@ WIFI_SLP_IRAM_SECTION(11) uint64_t hal_get_time_to_sta_next_tbtt(void)
     return (tbtt - lo + interval * 1024) & WIFI_PWR_TBTT_START_M;
 }
 
-
 WIFI_SLP_IRAM_SECTION(12) uint32_t hal_is_sta_tsf_active(void)
 {
     return WIFI_REG_GET_FIELD(WIFI_PWR_REG_00C, WIFI_PWR_STA_TSF_ACTIVE);
@@ -278,7 +276,6 @@ WIFI_SLP_IRAM_SECTION(15) bool tsf_hal_is_tsf_enabled(uint32_t tsf)
 
     return false;
 }
-
 
 WIFI_SLP_IRAM_SECTION(16) void tsf_hal_set_modem_wakeup_early_time(uint32_t early_time)
 {

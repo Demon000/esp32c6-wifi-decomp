@@ -67,7 +67,6 @@ int mac_tx_set_duration(struct lmac_txq *txq)
     return 0;
 }
 
-
 WIFI_EXTRA_IRAM_SECTION(2) int mac_tx_set_pti(struct lmac_txq *txq)
 {
     struct esf_buf *eb = txq->eb;
@@ -215,7 +214,6 @@ void mac_txrx_init(void)
     WIFI_MAC_RX_CTRL_REG &= ~WIFI_MAC_RX_EN_M;
 }
 
-
 int hal_mac_rx_set_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int bit16)
 {
     if (ifidx >= WIFI_MAC_RX_POLICY_NUM)
@@ -252,8 +250,6 @@ int hal_mac_rx_set_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int b
 
     return 0;
 }
-
-
 
 void hal_mac_set_rxq_policy(uint32_t ifidx, bool enable)
 {
@@ -488,7 +484,6 @@ WIFI_IRAM_SECTION(14) void hal_mac_deinit_twt_tx(void)
         }
     }
 }
-
 
 WIFI_IRAM_SECTION(15) void hal_mac_deinit_twt_rx(void)
 {

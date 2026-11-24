@@ -7,7 +7,6 @@
 #include "wifi_mac_reg.h"
 #include "wifi_phy_rate.h"
 
-
 /* A failed internal check logs the function and the vendor's source line. */
 #define HAL_IPENCIL(n, line) \
     WIFI_LOGW(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
