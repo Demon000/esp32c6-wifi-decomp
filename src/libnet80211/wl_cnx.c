@@ -16,6 +16,9 @@
 #define CNX_LOGD(n, format, ...) \
     WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
 
+#define CNX_ASSERT_LOGE(n, format, ...) \
+    WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), format, ##__VA_ARGS__)
+
 #define IEEE80211_NODE_AUTH 0x0001
 
 #define CNX_TIMER_SIG 7
@@ -35,9 +38,10 @@
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 void ieee80211_sta_new_state(struct ieee80211com *ic, int state, int arg);
 void cnx_do_handoff(void);
-uint64_t hal_get_tsf_time(uint32_t tsf);
 bool pm_is_twt_start(void);
 int ieee80211_setup_rateset(uint8_t *rs, const uint8_t *rates, const uint8_t *xrates, int flags);
+int cnx_obss_scan(void);
+void cnx_obss_scan_done_cb(void *arg, int status);
 
 static uint8_t join_deny_flag = JOIN_DENY_STACONNECTED_EVENT;
 
@@ -62,6 +66,67 @@ bool cnx_csa_fn(void *arg)
     return true;
 }
 
+bool cnx_can_do_obss_scan(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (!(g_ic.word580 & 1)) {
+        WIFI_LOGD(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan is disabled");
+    } else if (!vap) {
+        WIFI_LOGD(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan stop: sta not start");
+    } else if (vap->iv_state != IEEE80211_S_RUN) {
+        WIFI_LOGD(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "obss scan stop: sta state %d not run", vap->iv_state);
+    } else if (!vap->iv_bss) {
+        WIFI_LOGD(8, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan stop: sta not connect to ap");
+    } else {
+        return true;
+    }
+
+    return false;
+}
+
+int cnx_obss_scan(void)
+{
+    int ret = 0;
+
+    if (cnx_can_do_obss_scan()) {
+        scan_cancel();
+        scan_remove_probe_ssid(0);
+        scan_add_probe_ssid(1, NULL, 0, 2);
+        scan_remove_bssid();
+        scan_set_act_duration(0, 120);
+        ret = scan_start(0x10f, 0, cnx_obss_scan_done_cb, &g_ic.bss_queue);
+        if (ret) {
+            WIFI_LOGD(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan: start failed, ret=%d", ret);
+            ret = -1;
+        } else {
+            WIFI_LOGD(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan: start obss scan success");
+        }
+    } else {
+        WIFI_LOGD(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan: can't do obss scan");
+    }
+
+    return ret;
+}
+
+void cnx_obss_scan_timeout(void *arg)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (!vap) {
+        WIFI_LOGD(102, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan stop: sta not start");
+    } else if (vap->iv_state != IEEE80211_S_RUN) {
+        WIFI_LOGD(103, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "obss scan stop: sta state %d not run", vap->iv_state);
+    } else if (!vap->iv_bss) {
+        WIFI_LOGD(104, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan stop: sta not connect to ap");
+    } else {
+        WIFI_LOGI(105, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "obss scan timeout: scan begin");
+        cnx_obss_scan();
+    }
+}
+
 void cnx_auth_timeout(void *arg)
 {
     ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_AUTH, NULL);
@@ -82,6 +147,17 @@ void cnx_assoc_timeout_process(void)
 {
     CNX_LOGD(31, "assoc timeout");
     ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 1024);
+}
+
+void cnx_handshake_timeout_process(void)
+{
+    CNX_LOGD(32, "handshake timeout t=%x", hal_now());
+    if (g_ic.wpa2_ent_state == 1) {
+        g_ic.wpa2_ent_state = 0;
+        if (g_ic.wpa2_cb && g_ic.wpa2_cb->wpa2_deinit)
+            g_ic.wpa2_cb->wpa2_deinit();
+    }
+    ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 0xcc00);
 }
 
 bool wl_is_ap_no_lr(void)
@@ -110,6 +186,17 @@ void cnx_connect_next_ap_timeout_process(void)
     cnx_do_handoff();
 }
 
+void cnx_rc_update_age(struct ieee80211_node *ni, int age, int op)
+{
+    if (op == 0) {
+        ni->ni_rc_age = age;
+        return;
+    }
+
+    if (op == 1)
+        ni->ni_rc_age += age;
+}
+
 void cnx_update_bss(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp,
                     const struct ieee80211_frame *wh)
 {
@@ -120,6 +207,30 @@ void cnx_update_bss(struct ieee80211_node *ni, const struct ieee80211_scanparams
 uint64_t esp_mesh_get_tsf_time(void)
 {
     return hal_get_tsf_time(0);
+}
+
+WIFI_IRAM_SECTION(89) bool cnx_node_is_existing(const struct ieee80211_node *node)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+
+    if (!vap) {
+        CNX_ASSERT_LOGE(90, "%s %d\n", "wl_cnx.c", 2822);
+        while (1)
+            ;
+    }
+
+    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = vap->iv_aid_node[aid];
+        else
+            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+
+        if (ni == node)
+            return true;
+    }
+
+    return false;
 }
 
 bool cnx_is_any_node_connected(void)
@@ -218,3 +329,13 @@ WIFI_SLP_RX_IRAM_SECTION(117) uint16_t sta_get_beacon_timeout(void)
     return g_wifi_nvs->sta_inactive_time;
 }
 
+void sta_twt_null_data_max_retry_times_reached(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (vap && vap->iv_bss && vap->iv_state == IEEE80211_S_RUN) {
+        WIFI_LOGW(118, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "itwt null data max retry times reached, disconnect");
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 1024);
+    }
+}
