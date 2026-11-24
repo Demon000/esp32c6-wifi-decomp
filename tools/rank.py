@@ -39,7 +39,8 @@ def matched_functions():
             continue
         theirs = match.functions(original)
         ours = match.functions(match.compile_source(source))
-        done |= {name for name, function in ours.items() if theirs.get(name) == function}
+        done |= {(source.parent.name, source.stem, name) for name, function in ours.items()
+                 if theirs.get(name) == function}
     return done
 
 
@@ -162,7 +163,7 @@ def main():
                              WEIGHTS['calls'] * len(row['calls']), 1)
         row['level'] = depth(row['function'])
         row['vendor_callees'] = sum(callee in defined for callee in row['calls'])
-        row['matched'] = row['function'] in done
+        row['matched'] = (row['library'], row['object'], row['function']) in done
         row['tier'] = tier(row['score'])
         row['linked'] = '' if linked is None else row['function'] in linked
         refs = set(object_references(row['library'], row['object']))
