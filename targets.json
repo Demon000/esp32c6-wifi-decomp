@@ -16,7 +16,16 @@
     "-msmall-data-limit=0",
     "-ffunction-sections",
     "-fdata-sections",
-    "-flive-patching=inline-clone",
+    "-fno-ipa-pta",
+    "-fno-ipa-reference",
+    "-fno-ipa-ra",
+    "-fno-ipa-icf-functions",
+    "-fno-ipa-bit-cp",
+    "-fno-ipa-vrp",
+    "-fno-ipa-pure-const",
+    "-fno-ipa-reference-addressable",
+    "-fno-ipa-stack-alignment",
+    "-fno-ipa-modref",
     "-Iinclude"
   ],
   "libraries": {
