@@ -20,9 +20,8 @@
 
 extern void coex_dbg_output(int evt, coex_gpio_debug_sig_t sig);
 
-/* Both are static in the vendor object and not decompiled yet. */
-void coex_schm_status_change(void);
-int coex_schm_change_phase(int restart);
+static void coex_schm_status_change(void);
+static int coex_schm_change_phase(int restart);
 
 COEX_SCHM_WEAK const struct coex_schm coex_schm_all_default = {
     2, 1, { { 40, 0x03, 0x00, 0x00 }, { 60, 0x00, 0x00, 0x00 } },
