@@ -14,10 +14,18 @@
  * from bit 31, and mac_tx_set_htsig() copies bit 22 to the HT-SIG
  * aggregation bit. mac_tx_set_txop_q() copies bit 8 to the queue's
  * protection enable, which hal_he_set_tx_protection() also sets. */
+#define PP_TXINFO_FLAG_BIT1 0x00000002
 #define PP_TXINFO_FLAG_BITS6_M 0x000000c0
 #define PP_TXINFO_FLAG_BIT7 0x00000080
 #define PP_TXINFO_FLAG_PROTECTION 0x00000100
+#define PP_TXINFO_FLAG_BIT10 0x00000400
 #define PP_TXINFO_FLAG_BIT14 0x00004000
+#define PP_TXINFO_FLAG_BIT18 0x00040000
+#define PP_TXINFO_FLAG_BIT19_S 19
+#define PP_TXINFO_FLAG_BIT19 0x00080000
+#define PP_TXINFO_FLAG_BIT20 0x00100000
+#define PP_TXINFO_FLAG_BIT24 0x01000000
+#define PP_TXINFO_FLAG_BIT30 0x40000000
 #define PP_TXINFO_FLAG_AMPDU_S 22
 #define PP_TXINFO_FLAG_AMPDU 0x00400000
 #define PP_TXINFO_FLAG_HE 0x80000000
@@ -45,13 +53,31 @@ struct esf_tx_info {
     uint8_t : 4;
     uint8_t format : 3;
     uint8_t : 1;
-    uint8_t pad48[16];
+    uint32_t : 3;
+    uint32_t txop_duration_rts_threshold : 10;
+    uint32_t bit13 : 1;
+    uint32_t : 18;
+    uint32_t rts_threshold;
+    uint8_t pad56[8];
     uint64_t timeout;
+};
+
+/* The first word of what esf_dma_desc.buf points to. Its low 14 bits are
+ * the frame length that mac_tx_set_len() and mac_tx_set_htsig() take, and
+ * mac_tx_set_plcp0() logs bit 24 as "single". */
+union esf_buf_head {
+    struct {
+        uint32_t len : 14;
+        uint32_t : 10;
+        uint32_t single : 1;
+        uint32_t : 7;
+    };
+    uint32_t word;
 };
 
 struct esf_dma_desc {
     uint32_t ctrl;
-    uint32_t *buf;
+    union esf_buf_head *buf;
     struct esf_dma_desc *next;
 };
 
@@ -66,10 +92,11 @@ struct esf_buf {
     uint8_t byte27;
     uint8_t pad28[6];
     uint16_t half34;
-    uint32_t seqno : 12;
-    uint32_t : 4;
-    uint32_t ampdu_count : 8;
-    uint32_t : 8;
+    uint16_t seqno : 12;
+    uint16_t bit12 : 1;
+    uint16_t : 3;
+    uint8_t ampdu_count;
+    uint8_t byte39;
     uint8_t pad40[4];
     struct trc *trc;
     struct esf_buf *next;

@@ -25,6 +25,8 @@ extern uint8_t hal_he_get_mplen_addr_start(uint32_t queue);
 extern int hal_he_get_mplen_addr_end(uint32_t queue, uint8_t arg);
 extern void dbg_hal_check_clr_mplen_bitmap(struct esf_buf *eb, uint32_t queue, uint32_t *txq_bitmap,
                                            uint32_t be_high_bitmap);
+extern void hal_he_set_tx_protection(uint32_t queue, uint32_t enable, uint32_t bit13,
+                                     uint32_t txop_duration_rts_threshold, uint32_t rts_threshold);
 extern struct lmac_txq *GetAccess(uint32_t queue);
 extern uint32_t wifi_he_get_hetb_tid_bitmap(void);
 extern int is_use_muedca(uint32_t queue);
@@ -82,10 +84,63 @@ int8_t hal_get_tx_min_pwr(void)
     return (WIFI_TX_MIN_PWR_REG >> WIFI_TX_MIN_PWR_S) | WIFI_TX_MIN_PWR_SIGN;
 }
 
+WIFI_IRAM_SECTION(2) int mac_tx_set_plcp0(struct lmac_txq *txq)
+{
+    struct esf_buf *eb = txq->eb;
+    union esf_buf_head *head = eb->desc->buf;
+    union wifi_txq_plcp0 plcp0 = { .val = 0 };
+
+    plcp0.desc = (uint32_t)eb->desc;
+    plcp0.bit20 = 0;
+    plcp0.bit21 = 1;
+    plcp0.bit22 = 1;
+    plcp0.bit23 = 0;
+    plcp0.format = 0;
+    plcp0.bits27 = 0;
+    plcp0.start = 0;
+
+    uint32_t flags = eb->txinfo->flags;
+
+    if (!(flags & (PP_TXINFO_FLAG_BIT10 | PP_TXINFO_FLAG_BIT1)) &&
+        (flags & (PP_TXINFO_FLAG_BIT30 | PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19)) != PP_TXINFO_FLAG_AMPDU) {
+        if (flags & PP_TXINFO_FLAG_BIT20) {
+            plcp0.format = 3;
+        } else {
+            plcp0.format = ((flags >> PP_TXINFO_FLAG_BIT19_S) & 1) + 1;
+            if (flags & PP_TXINFO_FLAG_HE) {
+                if (flags & PP_TXINFO_FLAG_BIT30) {
+                    if (eb->ampdu_count != 1)
+                        HAL_IPENCIL(3, 210);
+                    plcp0.format = eb->bit12 ? 5 : 1;
+                } else {
+                    plcp0.format = 2;
+                }
+            }
+        }
+    }
+
+    WIFI_TXQ_PLCP0_REG(txq->queue) = plcp0.val;
+
+    if (!(eb->txinfo->flags & PP_TXINFO_FLAG_HE) &&
+        (eb->txinfo->txop_duration_rts_threshold || eb->txinfo->rts_threshold)) {
+        WIFI_LOGW(4, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(0),
+                  "(tx)unexpected, non-he, txop_duration_rts_threshold:%d(unit:32us), rts_threshold:%d(bytes), "
+                  "seqno:%d, ampdu_count:%d, ampdu:%d, single:%d, ",
+                  eb->txinfo->txop_duration_rts_threshold, eb->txinfo->rts_threshold, eb->seqno, eb->ampdu_count,
+                  (eb->txinfo->flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18)) != 0, head->single);
+        HAL_IPENCIL(5, 262);
+    }
+
+    hal_he_set_tx_protection(txq->queue, (eb->txinfo->flags & PP_TXINFO_FLAG_PROTECTION) != 0, eb->txinfo->bit13,
+                             eb->txinfo->txop_duration_rts_threshold, eb->txinfo->rts_threshold);
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(6) int mac_tx_set_plcp1(struct lmac_txq *txq)
 {
     struct esf_buf *eb = txq->eb;
-    uint32_t *frame = eb->desc->buf;
+    union esf_buf_head *frame = eb->desc->buf;
     union wifi_txq_plcp1 plcp1 = { .val = 0 };
     struct esf_tx_info *txinfo = eb->txinfo;
     uint8_t rate = txinfo->rate;
@@ -101,7 +156,7 @@ WIFI_IRAM_SECTION(6) int mac_tx_set_plcp1(struct lmac_txq *txq)
     plcp1.keyslot = txinfo->keyslot;
     plcp1.rate = rate >= WIFI_PHY_RATE_LORA_250K ? mcs_rate : rate;
     if (mcs_rate >= WIFI_PHY_RATE_MCS_COUNT)
-        plcp1.len = *frame;
+        plcp1.len = frame->word;
     if ((flags & PP_TXINFO_FLAG_BIT14) && txinfo->bit18 && !(flags & PP_TXINFO_FLAG_HE))
         plcp1.bit29 = 1;
 
@@ -125,7 +180,7 @@ WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt
 
     uint32_t ac = eb->txinfo->ac;
     uint32_t ampdu = (eb->txinfo->flags >> PP_TXINFO_FLAG_AMPDU_S) & 1;
-    uint32_t *frame = eb->desc->buf;
+    union esf_buf_head *frame = eb->desc->buf;
     union wifi_txq_htsig htsig = { .val = 0 };
     uint16_t half130 = 0;
 
@@ -146,7 +201,7 @@ WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt
     if (ampdu)
         htsig.length = cxt->ac[ac].word36;
     else
-        htsig.length = *frame & WIFI_TXQ_TXLEN_LEN_M;
+        htsig.length = frame->len;
     htsig.smoothing = 1;
     htsig.not_sounding = 1;
     htsig.reserved = 1;
@@ -409,7 +464,7 @@ WIFI_IRAM_SECTION(36) void hal_mac_fill_hwtxop(struct esf_buf *eb, int txop, int
     volatile uint32_t *entry = &WIFI_TXOP_ENTRY_REG(txop, index);
 
     *entry = (*entry & ~WIFI_TXOP_ENTRY_DESC_M) | ((uint32_t)eb->desc & WIFI_TXOP_ENTRY_DESC_M);
-    *entry = (*entry & WIFI_TXOP_ENTRY_DESC_M) | (*eb->desc->buf << WIFI_TXOP_ENTRY_LEN_S);
+    *entry = (*entry & WIFI_TXOP_ENTRY_DESC_M) | (eb->desc->buf->word << WIFI_TXOP_ENTRY_LEN_S);
 }
 
 WIFI_IRAM_SECTION(37) int mac_tx_set_txop_q(struct lmac_txq *txq)

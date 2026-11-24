@@ -856,7 +856,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 855,3,libnet80211,ieee80211_crypto,ieee80211_crypto_bip_verify_with_key,1,61.0,598,21,2,0,4,1,0,0,80,.text.ieee80211_crypto_bip_verify_with_key,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
 856,3,libnet80211,wl_cnx,cnx_validate_owe_bss,1,61.0,280,29,2,0,4,3,0,0,48,.text.cnx_validate_owe_bss,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
 857,3,libpp,trc,rc_disable_trc,1,62.0,148,40,2,0,2,1,0,0,32,.text.rc_disable_trc,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,False
-858,3,libpp,hal_mac_tx,mac_tx_set_plcp0,1,63.0,394,33,3,0,2,2,0,0,48,.wifi0iram.2,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,False
+858,3,libpp,hal_mac_tx,mac_tx_set_plcp0,1,63.0,394,33,3,0,2,2,0,0,48,.wifi0iram.2,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 859,3,libpp,wdev,wDev_BeaconMemory_Init,1,63.0,134,50,0,0,3,2,0,0,16,.text.wDev_BeaconMemory_Init,STB_WEAK,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
 860,3,libpp,hal_mac_tx,mac_tx_set_txop_q,1,64.0,262,45,2,0,1,1,0,0,32,.wifi0iram.37,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 861,3,libpp,trc,rc_enable_trc,1,64.0,260,33,2,0,5,2,0,0,32,.text.rc_enable_trc,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,False

@@ -92,6 +92,20 @@ union wifi_txq_mplen {
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
 #define WIFI_TXQ_PLCP0_BIT22_M 0x00400000
 
+union wifi_txq_plcp0 {
+    struct {
+        uint32_t desc : 20;
+        uint32_t bit20 : 1;
+        uint32_t bit21 : 1;
+        uint32_t bit22 : 1;
+        uint32_t bit23 : 1;
+        uint32_t format : 3;
+        uint32_t bits27 : 3;
+        uint32_t start : 2;
+    };
+    uint32_t val;
+};
+
 /* Per transmit queue registers, 116 bytes apart, queue 0 highest. */
 #define WIFI_TXQ_SLOT_REG(base, q) WIFI_MAC_REG((base) + (q) * -116)
 #define WIFI_TXQ_PLCP1_REG(q) WIFI_TXQ_SLOT_REG(0x600a5488, q)

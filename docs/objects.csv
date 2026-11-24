@@ -17,7 +17,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 16,libnet80211,ieee80211_input,25,7476,702,79.0,27.0,0,esp-2022r1,freebsd-net80211
 17,libnet80211,ieee80211,28,3144,904,91.0,32.5,0,esp-2022r1,freebsd-net80211 openbsd-net80211
 18,libpp,hal_mac,55,3192,991,150.0,10.0,0,esp-2022r1,esp32-open-mac esp32c6-open-mac esp32sim-c6
-19,libpp,hal_mac_tx,32,7082,1226,144.0,23.5,26,esp-2022r1,esp32c6-open-mac esp32sim-c6
+19,libpp,hal_mac_tx,32,7082,1226,144.0,23.5,27,esp-2022r1,esp32c6-open-mac esp32sim-c6
 20,libpp,hal_tsf,83,3648,1330,38.0,12.0,0,esp-2022r1,esp32sim-c6
 21,libnet80211,ieee80211_sta,42,15448,1679,217.0,26.5,0,esp-2022r1,freebsd-net80211 open-esplibs
 22,libnet80211,ieee80211_hostap,35,14692,1772,252.0,39.0,0,esp-2022r1,freebsd-net80211 open-esplibs

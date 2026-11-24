@@ -13,8 +13,9 @@ enum wifi_log_level {
 };
 
 /* Module 1 is ESP-IDF's WIFI_LOG_MODULE_WIFI and the one libnet80211 passes.
- * libpp passes 6, which ESP-IDF does not define. */
+ * libpp passes 6 and sometimes 5, which ESP-IDF does not define. */
 #define WIFI_LOG_MODULE_WIFI 1
+#define WIFI_LOG_MODULE_5 5
 #define WIFI_LOG_MODULE_PP 6
 
 /* Submodules are bit masks. ESP-IDF names only the low four bits. */
