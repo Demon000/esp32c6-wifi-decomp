@@ -82,6 +82,7 @@ touches it. It keeps only the functions that match and writes
 `--help` lists the options for register names and interrupt registers.
 
     python3 tools/fieldrefs.py <symbol>
+    python3 tools/insert.py <src/library/object.c> <function.c>...
     python3 tools/callsig.py <function>...
 
 `callsig.py` estimates how many arguments the callers in the vendor
@@ -89,6 +90,8 @@ objects pass to a function, and whether they use its result. Use it for
 the prototypes of functions that no header or log describes.
 `fieldrefs.py` lists, for each offset of a global, the vendor functions that
 load or store it, which helps to name the fields of a structure.
+`insert.py` puts a function from its own file into a source at its place in
+the vendor order, replacing an existing definition of the same name.
 
     python3 tools/draft.py <library>/<object>
     python3 tools/try.py [--diff] <source.c> <function> <variant.c>...
