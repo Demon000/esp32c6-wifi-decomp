@@ -10,7 +10,7 @@
 
 /* A failed internal check logs the function and the vendor's source line. */
 #define HAL_IPENCIL(n, line) \
-    WIFI_LOGW(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
+    WIFI_LOGW(n, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
 
 struct phy_max_pwr {
     int8_t pwr0;
@@ -177,7 +177,7 @@ WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt
     uint32_t bit14 = eb->txinfo->flags & PP_TXINFO_FLAG_BIT14;
 
     if (!trc && !bit14) {
-        WIFI_LOGW(10, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "<trc>invalid trc:%p, eb:%p, tx_desc:%p", trc, eb,
+        WIFI_LOGW(10, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "<trc>invalid trc:%p, eb:%p, tx_desc:%p", trc, eb,
                   eb->txinfo);
         HAL_IPENCIL(11, 523);
         return 0;
@@ -344,7 +344,7 @@ WIFI_IRAM_SECTION(22) int mac_tx_set_hesig(struct lmac_txq *txq, struct tx_rx_cx
     struct trc *trc = eb->trc;
 
     if (!trc && !(eb->txinfo->flags & PP_TXINFO_FLAG_BIT14)) {
-        WIFI_LOGW(23, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "<trc>invalid trc:%p, eb:%p, tx_desc:%p", trc, eb,
+        WIFI_LOGW(23, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "<trc>invalid trc:%p, eb:%p, tx_desc:%p", trc, eb,
                   eb->txinfo);
         HAL_IPENCIL(24, 862);
         return 0;
@@ -364,7 +364,7 @@ WIFI_IRAM_SECTION(22) int mac_tx_set_hesig(struct lmac_txq *txq, struct tx_rx_cx
     sig_a1.reserved = 1;
 
     if (!eb->txinfo->gi_ltf) {
-        WIFI_LOGW(25, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "(he)unexpected gi_ltf, gi_ltf_size:%d, seqno:%d",
+        WIFI_LOGW(25, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(he)unexpected gi_ltf, gi_ltf_size:%d, seqno:%d",
                   eb->txinfo->gi_ltf, eb->seqno);
         HAL_IPENCIL(26, 909);
     }
@@ -398,7 +398,7 @@ WIFI_IRAM_SECTION(22) int mac_tx_set_hesig(struct lmac_txq *txq, struct tx_rx_cx
     WIFI_TXQ_HESIG_A2_REG(queue) = a2;
 
     if (cxt->ac[ac].ht40_eof_num != 1) {
-        WIFI_LOGW(27, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6),
+        WIFI_LOGW(27, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
                   "(he)unexpected, seqno:%d, ampdu_count:%d, ht40_len:%d, ht20_len:%d, ht20_eof_num:%d, "
                   "ht40_eof_num:%d",
                   eb->seqno, eb->ampdu_count, eb->payload_len + eb->prefix_len, cxt->ac[ac].ht20_len,

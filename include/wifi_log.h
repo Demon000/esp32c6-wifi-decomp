@@ -12,11 +12,12 @@ enum wifi_log_level {
     WIFI_LOG_VERBOSE,
 };
 
-/* Module 1 is ESP-IDF's WIFI_LOG_MODULE_WIFI and the one libnet80211 passes.
- * libpp passes 6 and sometimes 5, which ESP-IDF does not define. */
+/* Module 1 is ESP-IDF's WIFI_LOG_MODULE_WIFI and the one libnet80211 passes
+ * most often. libpp passes 6 and sometimes 5, and some functions of
+ * libnet80211 pass 6 as well. ESP-IDF defines neither. */
 #define WIFI_LOG_MODULE_WIFI 1
 #define WIFI_LOG_MODULE_5 5
-#define WIFI_LOG_MODULE_PP 6
+#define WIFI_LOG_MODULE_6 6
 
 /* Submodules are bit masks. ESP-IDF names only the low four bits. */
 #define WIFI_LOG_SUBMODULE(bit) (1u << (bit))
@@ -47,7 +48,7 @@ void wifi_log(uint32_t module, uint32_t submodule, enum wifi_log_level level, co
 /* A failed internal check in libpp logs the function and the vendor's source
  * line. */
 #define WIFI_IPENCIL(n, line) \
-    WIFI_LOGW(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
+    WIFI_LOGW(n, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", __func__, line)
 
 #define WIFI_LOGD(n, module, submodule, format, ...) \
     WIFI_LOG_AT(n, WIFI_LOG_DEBUG, "debug", module, submodule, format, ##__VA_ARGS__)

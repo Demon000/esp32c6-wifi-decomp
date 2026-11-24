@@ -55,7 +55,7 @@ enum pm_disconnected_state {
 #define PM_ASSERT(n, cond, line)                                                             \
     do {                                                                                     \
         if (!(cond)) {                                                                       \
-            WIFI_LOGE(n, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "%s %d", "pm.c", line);       \
+            WIFI_LOGE(n, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "%s %d", "pm.c", line);       \
             while (1)                                                                        \
                 ;                                                                            \
         }                                                                                    \
@@ -632,7 +632,7 @@ void pm_offchan_execute_ready_cb(int status)
     if (!g_offchan_ready_cb)
         return;
 
-    WIFI_LOGD(33, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "Executing offchan operation %p", g_offchan_ready_cb);
+    WIFI_LOGD(33, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "Executing offchan operation %p", g_offchan_ready_cb);
 
     cb = g_offchan_ready_cb;
     g_offchan_ready_cb = NULL;
@@ -1117,7 +1117,7 @@ int pm_offchan_ready_or_defer(pm_offchan_ready_cb_t cb, void *ctx)
     if (g_pm.state)
         return 0;
 
-    WIFI_LOGE(32, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "failed to send NULL frame");
+    WIFI_LOGE(32, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "failed to send NULL frame");
     pm_on_channel();
 
     return 2;
@@ -1146,7 +1146,7 @@ void pm_on_coex_start(void)
     pm_update_by_connectionless_status();
 
     if (!g_pm.sleep_type) {
-        WIFI_LOGI(67, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE,
+        WIFI_LOGI(67, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
                   "Coexist!!! Wi-Fi station would only keep waked when available\n");
         g_pm.byte1068 = 0;
     }

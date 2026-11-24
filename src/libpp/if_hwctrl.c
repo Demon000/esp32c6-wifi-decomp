@@ -319,7 +319,7 @@ void ic_set_vif(uint8_t ifidx, int op, const uint8_t *addr, uint8_t byte6, bool 
             ic_disable_sniffer();
         }
     } else {
-        WIFI_LOGE(7, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "set vif: invalid index=%d", ifidx);
+        WIFI_LOGE(7, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "set vif: invalid index=%d", ifidx);
     }
 }
 
@@ -393,7 +393,7 @@ int esp_mesh_set_6m_rate(bool is_6m)
 
 void ic_bb_check_noise_init(void)
 {
-    WIFI_LOGI(8, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "bb noise check init");
+    WIFI_LOGI(8, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "bb noise check init");
     g_osi_funcs_p->_set_isr(9, bb_intr_handl, NULL);
     g_osi_funcs_p->_ints_on(0x200);
 }
@@ -546,7 +546,7 @@ int ic_stop_hw_txq(void)
 
 int ic_stop_sw_txq(void)
 {
-    WIFI_LOGI(10, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "stop sw txq");
+    WIFI_LOGI(10, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "stop sw txq");
     pp_stop_sw_txq();
 
     return 0;

@@ -60,7 +60,7 @@ int test_rx_process_complete_noeb(const struct wdev_rx_ctrl *rx_ctrl, uint32_t i
         esp_test_rx_statistics[idx]->mu_noeb += nblks;
         break;
     case RX_BB_FORMAT_HE_TB:
-        WIFI_LOGW(2, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(21), "(rx)unexpected cur_bb_format:%d",
+        WIFI_LOGW(2, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(21), "(rx)unexpected cur_bb_format:%d",
                   RX_BB_FORMAT_HE_TB);
         break;
     default:
@@ -110,7 +110,7 @@ int test_rx_process_complete_retry(const struct wdev_rx_ctrl *rx_ctrl, uint32_t 
         stats->mu_retry += retry;
         break;
     case RX_BB_FORMAT_HE_TB:
-        WIFI_LOGW(3, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(21), "(rx)unexpected cur_bb_format:%d",
+        WIFI_LOGW(3, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(21), "(rx)unexpected cur_bb_format:%d",
                   RX_BB_FORMAT_HE_TB);
         break;
     default:
@@ -148,7 +148,7 @@ int esp_test_rx_process_complete(struct esf_dma_desc *desc, uint32_t tid, uint32
                                                    (wh->i_fc[1] & IEEE80211_FC1_MORE_FRAG) >> 2);
             }
         } else {
-            WIFI_LOGW(4, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "(links)unexpected, i:%d, nblks:%d", i, nblks);
+            WIFI_LOGW(4, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(links)unexpected, i:%d, nblks:%d", i, nblks);
         }
     }
 
@@ -165,7 +165,7 @@ int esp_test_clr_rx_statistics(uint32_t tid)
         memset(esp_test_rx_statistics[1], 0, sizeof(esp_test_rx_statistics_t));
     } else {
         if (tid != 0 && tid != 7) {
-            WIFI_LOGW(5, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14), "(statis)invalid tid:%d, only accept 0, 7 or 8",
+            WIFI_LOGW(5, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14), "(statis)invalid tid:%d, only accept 0, 7 or 8",
                       tid);
             return -1;
         }
@@ -188,7 +188,7 @@ int esp_test_get_rx_statistics(uint32_t tid, esp_test_rx_statistics_t *rx_stats)
     else if (tid == 7)
         memcpy(rx_stats, esp_test_rx_statistics[1], sizeof(*rx_stats));
     else
-        WIFI_LOGW(6, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14),
+        WIFI_LOGW(6, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14),
                   "(test)invalid tid:%d(only accepts 0 and 7), rx_stats:%p", tid, rx_stats);
 
     return 0;

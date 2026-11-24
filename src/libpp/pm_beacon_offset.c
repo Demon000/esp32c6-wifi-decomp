@@ -173,14 +173,14 @@ WIFI_SLP_RX_IRAM_SECTION(6) void pm_beacon_offset_sample_start(void)
     pm_beacon_offset_reset();
     count = g_pm.beacon_interval >> 10;
     if (count > 255) {
-        WIFI_LOGI(7, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "bcn sample terminated due to too large beacon interval");
+        WIFI_LOGI(7, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "bcn sample terminated due to too large beacon interval");
         return;
     }
 
     len = count * sizeof(uint16_t);
     s_pm_beacon_offset.samples = g_osi_funcs_p->_malloc(len);
     if (!s_pm_beacon_offset.samples) {
-        WIFI_LOGE(8, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "m f bcn sample");
+        WIFI_LOGE(8, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "m f bcn sample");
         return;
     }
 
@@ -249,7 +249,7 @@ int pm_funcs_init(void)
 {
     ptr_beacon_offset_funcs = g_osi_funcs_p->_calloc_internal(1, sizeof(*ptr_beacon_offset_funcs));
     if (!ptr_beacon_offset_funcs) {
-        WIFI_LOGE(20, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "alloc pm_beacon_offset fail\n");
+        WIFI_LOGE(20, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "alloc pm_beacon_offset fail\n");
         return ESP_ERR_NO_MEM;
     }
 

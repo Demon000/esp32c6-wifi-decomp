@@ -43,9 +43,9 @@ void esp_test_clr_hw_statistics(void);
 
 void dbg_read_wdevdelay(void)
 {
-    WIFI_LOGW(10, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "WDEVDELAY:0x%x, WDEV_RXCCK_DELAY:%d",
+    WIFI_LOGW(10, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVDELAY:0x%x, WDEV_RXCCK_DELAY:%d",
               WIFI_MAC_HE_MAC_DELAY1_REG, (WIFI_MAC_HE_MAC_DELAY1_REG >> 10) & 0x7ff);
-    WIFI_LOGW(11, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "WDEVDELAY1:0x%x, WDEV_TXCCK_DELAY:%d",
+    WIFI_LOGW(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVDELAY1:0x%x, WDEV_TXCCK_DELAY:%d",
               WIFI_MAC_HE_MAC_DELAY0_REG, (WIFI_MAC_HE_MAC_DELAY0_REG >> 10) & 0x7ff);
 }
 
@@ -85,18 +85,18 @@ void dbg_dump_trig_nfrp_user(const struct he_trig_nfrp_user *user)
 void dbg_dump_musigb_non_mimo(uint32_t idx, const esp_wifi_mu_sigb_user_non_mimo_t *user)
 {
     if (user->sta_id == 2046) {
-        WIFI_LOGW(14, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14), "[%d]non-mu mimo, sta_id:%4d", idx, user->sta_id);
+        WIFI_LOGW(14, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14), "[%d]non-mu mimo, sta_id:%4d", idx, user->sta_id);
         return;
     }
 
-    WIFI_LOGW(15, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14),
+    WIFI_LOGW(15, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14),
               "[%d]sta_id:%4d, nsts:%d, beamformed:%d, mcs:%d, dcm:%d, coding:%d(non-mu mimo)", idx, user->sta_id,
               user->nsts, user->beamformed, user->he_mcs, user->dcm, user->coding);
 }
 
 void dbg_dump_musigb_mimo(uint32_t idx, const esp_wifi_mu_sigb_user_mimo_t *user)
 {
-    WIFI_LOGW(16, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14),
+    WIFI_LOGW(16, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14),
               "[%d]sta_id:%4d, spatial_config:%d, mcs:%d, rsvd:%d, coding:%d(mimo)0x%x", idx, user->sta_id,
               user->spatial_config, user->he_mcs, user->rsvd, user->coding, *(const uint32_t *)user);
 }
@@ -143,10 +143,10 @@ void dbg_tb_ignore_cca_enable(bool enable)
 {
     if (!enable) {
         WIFI_MAC_HE_CTRL_REG |= WIFI_MAC_TB_IGNORE_CCA_M;
-        WIFI_LOGW(101, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "tb care CCA and NAV");
+        WIFI_LOGW(101, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "tb care CCA and NAV");
     } else {
         WIFI_MAC_HE_CTRL_REG &= ~WIFI_MAC_TB_IGNORE_CCA_M;
-        WIFI_LOGW(102, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "tb ignore CCA and NAV");
+        WIFI_LOGW(102, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "tb ignore CCA and NAV");
     }
 }
 
@@ -197,7 +197,7 @@ void dbg_disable_report_cbf(bool disable)
     else
         WIFI_MAC_REG_0C78 |= WIFI_MAC_HE_BEAM_ENA_M;
 
-    WIFI_LOGW(127, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "(cbf)WDEV_HE_BEAM_ENA:%d",
+    WIFI_LOGW(127, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(cbf)WDEV_HE_BEAM_ENA:%d",
               (WIFI_MAC_REG_0C78 >> WIFI_MAC_HE_BEAM_ENA_S) & 1);
 }
 

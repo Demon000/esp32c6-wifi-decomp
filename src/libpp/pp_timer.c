@@ -167,7 +167,7 @@ WIFI_SLP_IRAM_SECTION(3) int pp_timer_do_process(struct pp_timer_msg *msg)
     uint8_t i;
 
     if (!msg) {
-        WIFI_LOGW(4, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "timer e\n");
+        WIFI_LOGW(4, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "timer e\n");
         return 0;
     }
 
@@ -181,7 +181,7 @@ WIFI_SLP_IRAM_SECTION(3) int pp_timer_do_process(struct pp_timer_msg *msg)
     }
 
     if (i >= PP_TIMER_NUM) {
-        WIFI_LOGW(5, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "no timer handle\n");
+        WIFI_LOGW(5, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "no timer handle\n");
         g_osi_funcs_p->_free(msg);
         return 0;
     }

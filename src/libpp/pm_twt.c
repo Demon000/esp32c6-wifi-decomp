@@ -224,7 +224,7 @@ void pm_enable_twt_keep_alive_timer(uint32_t time, int flow_id)
         return;
 
     if (g_pm_twt.keep_alive_timer_enabled) {
-        WIFI_LOGW(18, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "(itwt) pm itwt keep alive timer is already enabled");
+        WIFI_LOGW(18, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "(itwt) pm itwt keep alive timer is already enabled");
         return;
     }
 

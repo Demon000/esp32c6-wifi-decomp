@@ -1120,7 +1120,7 @@ int net80211_funcs_init(void)
 
     net80211_funcs = g_osi_funcs_p->_calloc_internal(1, sizeof(*net80211_funcs));
     if (!net80211_funcs) {
-        WIFI_LOGE(3, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "alloc net80211 funcs fail\n");
+        WIFI_LOGE(3, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "alloc net80211 funcs fail\n");
         return ESP_ERR_NO_MEM;
     }
 
@@ -1383,12 +1383,12 @@ esp_err_t esp_wifi_ftm_initiate_session(wifi_ftm_initiator_cfg_t *cfg)
         return ESP_ERR_INVALID_ARG;
 
     if (g_wifi_nvs->mode == WIFI_MODE_AP) {
-        WIFI_LOGE(9, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(1), "FTM initiator needs Station mode!");
+        WIFI_LOGE(9, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(1), "FTM initiator needs Station mode!");
         return ESP_ERR_NOT_SUPPORTED;
     }
 
     if (!ftm_is_initiator_supported()) {
-        WIFI_LOGE(10, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(1), "FTM Initiator mode not supported!");
+        WIFI_LOGE(10, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(1), "FTM Initiator mode not supported!");
         return ESP_ERR_NOT_SUPPORTED;
     }
 

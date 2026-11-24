@@ -411,7 +411,7 @@ uint8_t rcGet11AXHighestRateIdx(uint8_t max_rate)
     case 17:
         return 9;
     default:
-        WIFI_LOGE(4, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+        WIFI_LOGE(4, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
                   "rcGet11AXHighestRateIdx: invalid max rate=%d", max_rate);
         return 0;
     }
@@ -439,7 +439,7 @@ uint8_t rcGet11NHighestRateIdx(uint8_t max_rate)
     case 13:
         return 8;
     default:
-        WIFI_LOGE(5, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+        WIFI_LOGE(5, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
                   "rcGet11NHighestRateIdx: invalid max rate=%d", max_rate);
         return 0;
     }
@@ -465,7 +465,7 @@ uint8_t rcGet11GHighestRateIdx(uint8_t max_rate)
     case 12:
         return 7;
     default:
-        WIFI_LOGE(6, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+        WIFI_LOGE(6, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
                   "rcGet11GHighestRateIdx: invalid max rate=%d", max_rate);
         return 0;
     }
@@ -483,7 +483,7 @@ uint8_t rcGet11BHighestRateIdx(uint8_t max_rate)
     case 2:
         return 3;
     default:
-        WIFI_LOGE(7, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9),
+        WIFI_LOGE(7, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
                   "rcGet11BHighestRateIdx: invalid max rate=%d", max_rate);
         return 0;
     }
@@ -805,7 +805,7 @@ void rc_disable_trc(uint8_t ifidx, const uint8_t *addr, uint8_t index)
         return;
     }
 
-    WIFI_LOGW(26, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "rm mis");
+    WIFI_LOGW(26, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "rm mis");
 }
 
 void rc_disable_trc_by_interface(uint8_t ifidx)
@@ -892,7 +892,7 @@ int trc_init(void *config)
     g_per_conn_trc[TRC_DEFAULT_INDEX(0)] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct trc));
     g_per_conn_trc[TRC_DEFAULT_INDEX(1)] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct trc));
     if (!g_per_conn_trc[TRC_DEFAULT_INDEX(0)] || !g_per_conn_trc[TRC_DEFAULT_INDEX(1)]) {
-        WIFI_LOGE(28, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9), "trc init fail, no mem");
+        WIFI_LOGE(28, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9), "trc init fail, no mem");
         return 257;
     }
 
@@ -950,7 +950,7 @@ void trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p)
     else if (ifidx == 1)
         trc_set_default_sched(ap, p2p);
     else
-        WIFI_LOGW(29, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9), "invalid interface!");
+        WIFI_LOGW(29, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9), "invalid interface!");
 }
 
 int trc_deinit(void)
@@ -996,7 +996,7 @@ struct trc *rc_enable_trc(uint8_t ifidx, const uint8_t *addr, uint8_t index, uin
     if (!trc) {
         trc = g_per_conn_trc[index] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct trc));
         if (!trc) {
-            WIFI_LOGE(25, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(9), "rc_enable_trc fail, no mem");
+            WIFI_LOGE(25, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9), "rc_enable_trc fail, no mem");
             return NULL;
         }
     } else {

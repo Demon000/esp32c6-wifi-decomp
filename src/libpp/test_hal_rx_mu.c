@@ -72,7 +72,7 @@ int esp_test_rx_parse_mu(void *arg, const struct wdev_rx_ctrl *rx_ctrl)
 esp_err_t esp_test_get_rx_mu_statistics(esp_test_rx_mu_statistics_t *mu_stats)
 {
     if (!mu_stats || !esp_test_rx_mu_statistics) {
-        WIFI_LOGW(30, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14), "(statis)mu_stats:%p%s", mu_stats,
+        WIFI_LOGW(30, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14), "(statis)mu_stats:%p%s", mu_stats,
                   !esp_test_rx_mu_statistics ? "(rx mu statistics is not enabled)" : "");
         return ESP_FAIL;
     }

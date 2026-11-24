@@ -19,7 +19,7 @@ struct esp_test_muedca_para esp_test_muedca_paras[ESP_WIFI_ACI_MAX];
 int esp_test_set_muedca_paras(uint32_t aci, const struct esp_test_muedca_para *paras)
 {
     if (aci > ESP_WIFI_ACI_BK) {
-        WIFI_LOGW(2, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14), "invalid aci:%d", aci);
+        WIFI_LOGW(2, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14), "invalid aci:%d", aci);
         return -1;
     }
 
@@ -31,7 +31,7 @@ int esp_test_set_muedca_paras(uint32_t aci, const struct esp_test_muedca_para *p
 int esp_test_get_muedca_paras(uint32_t aci, struct esp_test_muedca_para *paras)
 {
     if (!paras) {
-        WIFI_LOGW(3, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(14), "paras NULL");
+        WIFI_LOGW(3, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14), "paras NULL");
         return -1;
     }
 

@@ -13,7 +13,7 @@
 #define PM_COEX_ASSERT(n, cond, line)                                                        \
     do {                                                                                     \
         if (!(cond)) {                                                                       \
-            WIFI_LOGE(n, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "%s %d", "pm_coex.c", line);  \
+            WIFI_LOGE(n, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "%s %d", "pm_coex.c", line);  \
             while (1)                                                                        \
                 ;                                                                            \
         }                                                                                    \
@@ -43,7 +43,7 @@ void pm_coex_set_reconnect_policy(void)
         return;
 
     g_pm.byte1069 = false;
-    WIFI_LOGI(3, WIFI_LOG_MODULE_PP, PM_LOG_SUBMODULE, "Coexist: Wi-Fi connect fail, apply reconnect coex policy\n");
+    WIFI_LOGI(3, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "Coexist: Wi-Fi connect fail, apply reconnect coex policy\n");
 }
 
 WIFI_SLP_RX_IRAM_SECTION(4) uint8_t pm_coex_schm_overall_period_get(void)

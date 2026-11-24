@@ -18,7 +18,7 @@
 #define ESF_BUF_STATIC 2
 
 #define ESF_BUF_LOGE(n, format, ...) \
-    WIFI_LOGE(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(10), format, ##__VA_ARGS__)
+    WIFI_LOGE(n, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(10), format, ##__VA_ARGS__)
 
 /* The buffer pool of one esf_buf type in g_eb_list_desc. esf_buf_statis_dump()
  * prints type, max and alloc. */

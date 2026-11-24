@@ -9,7 +9,7 @@
 
 #define WIFI_DRAM_SECTION(n) __attribute__((section(".dram1." #n)))
 
-#define DBG_LOGI(n, format, ...) WIFI_LOGI(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(19), format, ##__VA_ARGS__)
+#define DBG_LOGI(n, format, ...) WIFI_LOGI(n, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(19), format, ##__VA_ARGS__)
 
 #define WIFI_GPIO_DEBUG_MAX_EVENT 18
 #define DBG_PERF_THROUGHPUT_PERIOD_US 8000000
@@ -165,7 +165,7 @@ void dbg_perf_throughput_cal(uint32_t len)
     s_total += len;
     if (now - s_t_old >= DBG_PERF_THROUGHPUT_PERIOD_US) {
         s_t_old = now;
-        WIFI_LOGI(35, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "%d", s_total);
+        WIFI_LOGI(35, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "%d", s_total);
         s_total = 0;
     }
 }

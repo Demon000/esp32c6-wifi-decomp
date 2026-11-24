@@ -311,7 +311,7 @@ int esp_wifi_internal_set_rts(const struct lmac_rts_config *config)
     lmacConfMib.mpdu_retry = config->mpdu_retry;
     lmacConfMib.long_ampdu = config->long_ampdu;
     lmacConfMib.short_ampdu = config->short_ampdu;
-    WIFI_LOGI(24, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0),
+    WIFI_LOGI(24, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0),
               "threshold: %d mpdu_retry: %d long_ampdu:%d short_ampdu:%d", config->threshold, config->mpdu_retry,
               config->long_ampdu, config->short_ampdu);
 
@@ -430,10 +430,10 @@ int lmac_stop_hw_txq(void)
 {
     uint32_t ac;
 
-    WIFI_LOGI(30, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "lmac stop hw txq");
+    WIFI_LOGI(30, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "lmac stop hw txq");
     for (ac = 0; ac < LMAC_TXQ_NUM; ac++) {
         if (our_instances_ptr[ac].state != LMAC_TXQ_IDLE) {
-            WIFI_LOGW(31, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "sw txq[%d] state(%d) is not idle", ac);
+            WIFI_LOGW(31, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "sw txq[%d] state(%d) is not idle", ac);
             lmacStopTransmit(ac);
         }
     }

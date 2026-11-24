@@ -388,7 +388,7 @@ int wDev_IndicateCtrlFrame(uint16_t fc, struct esf_dma_desc *last, uint8_t nbloc
     uint32_t csi_len;
 
     if (nblocks != 1) {
-        WIFI_LOGW(16, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(5), "rx control blocks=%d", nblocks);
+        WIFI_LOGW(16, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "rx control blocks=%d", nblocks);
         return 1;
     }
 
@@ -620,13 +620,13 @@ int wdev_set_promis_ctrl_pkt(bool enable)
 int wdev_set_promis(bool enable)
 {
     if (enable) {
-        WIFI_LOGI(13, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "ic_enable_sniffer");
+        WIFI_LOGI(13, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "ic_enable_sniffer");
         wDevCtrl.sniffer_mode = 1;
         hal_sniffer_enable();
         wdev_set_promis_misc_pkt(true);
         wdev_set_promis_ctrl_pkt(true);
     } else {
-        WIFI_LOGI(14, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "ic_disable_sniffer");
+        WIFI_LOGI(14, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "ic_disable_sniffer");
         wDevCtrl.sniffer_mode = 0;
         hal_sniffer_disable();
         wdev_set_promis_misc_pkt(false);
@@ -826,7 +826,7 @@ WIFI_SLP_RX_IRAM_SECTION(29) void wDev_ProcessBeaconMemoryRxSuc(struct esf_dma_d
     uint8_t rx_state;
 
     if (nblocks != 1) {
-        WIFI_LOGW(30, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(5), "rx beacon blocks=%d", nblocks);
+        WIFI_LOGW(30, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "rx beacon blocks=%d", nblocks);
         return;
     }
 
@@ -884,7 +884,7 @@ void wDev_Rxbuf_Deinit(void)
         desc = next;
     }
     wDevCtrl.rx_base = NULL;
-    WIFI_LOGI(39, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "Deinit lldesc rx mblock:%d", count);
+    WIFI_LOGI(39, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Deinit lldesc rx mblock:%d", count);
     if (wDevCtrl.rx_desc_space) {
         g_osi_funcs_p->_free(wDevCtrl.rx_desc_space);
         wDevCtrl.rx_desc_space = NULL;
@@ -903,14 +903,14 @@ int wDev_Rxbuf_Init(uint32_t num)
 
     wDevCtrl.rx_desc_space = g_osi_funcs_p->_zalloc_internal(space_size);
     if (!wDevCtrl.rx_desc_space) {
-        WIFI_LOGE(34, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "Failed to init rx desc space, buffer number=%d", num);
+        WIFI_LOGE(34, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Failed to init rx desc space, buffer number=%d", num);
         return 0x101;
     }
 
     if (g_wifi_menuconfig.csi_enable)
         pTxRx->word1024 = 0x8a4;
 
-    WIFI_LOGI(35, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "Init static rx buffer size: %d (rxctrl:%d, csi:%d)",
+    WIFI_LOGI(35, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init static rx buffer size: %d (rxctrl:%d, csi:%d)",
               pTxRx->word1024, WDEV_RX_CTRL_LEN, 512);
     desc = wDevCtrl.rx_desc_space;
     size = pTxRx->word1024 + 4;
@@ -920,7 +920,7 @@ int wDev_Rxbuf_Init(uint32_t num)
         void *buf = g_osi_funcs_p->_malloc_internal(size);
 
         if (!buf) {
-            WIFI_LOGW(33, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "malloc buffer fail");
+            WIFI_LOGW(33, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "malloc buffer fail");
             goto out;
         }
 
@@ -940,11 +940,11 @@ int wDev_Rxbuf_Init(uint32_t num)
     wDevCtrl.rx_base = head.next;
 
 out:
-    WIFI_LOGI(36, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "Init static rx buffer num: %d", i);
-    WIFI_LOGI(37, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "Init dynamic rx buffer num: %d",
+    WIFI_LOGI(36, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init static rx buffer num: %d", i);
+    WIFI_LOGI(37, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init dynamic rx buffer num: %d",
               g_wifi_menuconfig.dynamic_rx_buf_num);
     if ((uint32_t)i < num) {
-        WIFI_LOGE(38, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "Expected to init %d rx buffer, actual is %d", num, i);
+        WIFI_LOGE(38, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Expected to init %d rx buffer, actual is %d", num, i);
         wDev_Rxbuf_Deinit();
         return 0x101;
     }
@@ -1180,7 +1180,7 @@ static void wDevProcessDirtyBuf(struct esf_dma_desc *desc)
     uint32_t *end = (uint32_t *)((uint8_t *)desc->buf + desc->size);
 
     if (*end != WDEV_RX_BUF_MAGIC && desc->size != 0xffc) {
-        WIFI_LOGE(52, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(5), "dirty buf %08x: %08x, %08x: %08x\n", buf, *buf, end,
+        WIFI_LOGE(52, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "dirty buf %08x: %08x, %08x: %08x\n", buf, *buf, end,
                   *end);
         WDEV_ASSERT(0, 0xdad);
     }

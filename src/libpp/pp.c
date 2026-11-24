@@ -16,7 +16,7 @@
 /* The vendor's assertion: it logs the file and line, then hangs. */
 #define PP_ASSERT_FAIL(n, line)                                                                          \
     do {                                                                                                 \
-        WIFI_LOGE(n, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(11), "%s %u\n", "pp.c", line);               \
+        WIFI_LOGE(n, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "%s %u\n", "pp.c", line);               \
         while (1)                                                                                        \
             ;                                                                                            \
     } while (0)
@@ -501,7 +501,7 @@ void ppAssembleMicHdr(struct ieee80211_frame *wh, uint8_t *hdr)
 void ppClearRxFragment(void)
 {
     if (s_fragment.eb) {
-        WIFI_LOGI(22, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(5), "clear rx fragment\n");
+        WIFI_LOGI(22, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "clear rx fragment\n");
         ppRecycleRxPkt(s_fragment.eb);
         s_fragment.eb = NULL;
     }

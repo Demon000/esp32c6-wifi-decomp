@@ -61,7 +61,7 @@ void esp_test_disable_tx_statistics(esp_wifi_aci_t aci)
 esp_err_t esp_test_enable_tx_statistics(esp_wifi_aci_t aci)
 {
     if (aci > ESP_WIFI_ACI_BK) {
-        WIFI_LOGW(2, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(10), "(statis)invalid aci:%d", aci);
+        WIFI_LOGW(2, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(10), "(statis)invalid aci:%d", aci);
         return ESP_ERR_INVALID_ARG;
     }
 

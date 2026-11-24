@@ -101,13 +101,13 @@ WIFI_IRAM_SECTION(4) void dbg_hal_check_clr_mplen_bitmap(struct esf_buf *eb, uin
         line = 119;
 
     if (line && eb) {
-        WIFI_LOGW(7, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6),
+        WIFI_LOGW(7, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
                   "(clr)line:%d, ac:%d, txq_bitmap_idx:%d, high:0x%x(%d), be:0x%x(%d), vo:0x%x(%d), vi:0x%x(%d), "
                   "bk:0x%x(%d)",
                   line, ac, idx, be_high_bitmap, __builtin_popcount(be_high_bitmap), txq_bitmap[0],
                   __builtin_popcount(txq_bitmap[0]), txq_bitmap[1], __builtin_popcount(txq_bitmap[1]), txq_bitmap[2],
                   __builtin_popcount(txq_bitmap[2]), txq_bitmap[3], __builtin_popcount(txq_bitmap[3]));
-        WIFI_LOGW(8, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6),
+        WIFI_LOGW(8, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
                   "first-eb:%p(ampdu_count:%d, seqno:%d, msdu_len:%d, sosf:%d, eof:%d)", eb, eb->ampdu_count,
                   eb->seqno, eb->msdu_len, eb->desc->sosf, eb->last_desc->eof);
     }
@@ -147,7 +147,7 @@ WIFI_IRAM_SECTION(9) void dbg_hal_check_set_mplen_bitmap(struct esf_buf *eb, uin
         if (__builtin_popcount(txq_bitmap[idx]) == 32)
             WIFI_IPENCIL(14, 163);
     } else if (wifi_he_get_hetb_tid_bitmap() == 1 && __builtin_popcount(be_high_bitmap) == 32) {
-        WIFI_LOGW(15, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6),
+        WIFI_LOGW(15, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
                   "(set)unexpected, ac:%d mplen_be_high_bitmap:0x%x(%d), mplen_txq_bitmap[%d]:0x%x(%d), "
                   "eb->ampdu_count:%d",
                   ac, be_high_bitmap, 32, ac, txq_bitmap[idx], __builtin_popcount(txq_bitmap[idx]), eb->ampdu_count);
