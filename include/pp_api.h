@@ -1,0 +1,137 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "pp_types.h"
+
+/* Functions of libpp that the decompiled objects call across object
+ * boundaries. Where no header or log names the parameters, their number
+ * comes from the call sites, estimated with tools/callsig.py. */
+
+struct trc;
+struct esf_buf;
+
+struct esf_buf *esf_buf_alloc(void *data, uint32_t type, uint32_t len);
+void esf_buf_recycle(struct esf_buf *eb, uint32_t type);
+void ppRecycleRxPkt(void *pkt);
+int ppClearAlldataTxq_ifx(uint8_t ifidx);
+void ppRegisterTxCallback(void *cb, uint32_t id);
+void ppRegisterRxCallback(void *cb, uint32_t ifidx);
+void pp_timer_register_post_cb(void *cb);
+void pp_register_michael_mic_failure_cb(void *cb);
+void ppRegisterTxDoneUserActionCallback(void *cb);
+int ppRegisterPromisRxCallback(void *cb);
+void pp_register_config_cb(void *cb);
+void pm_register_pm_tx_null_cb(void *cb);
+void pp_register_net80211_tx_cb(void *cb);
+void pp_register_timer_cb(void *cb);
+int ppTxPkt(void *pkt, int arg);
+int pp_post(uint32_t sig, uint32_t par);
+int ppTxqEmpty(uint8_t ifidx);
+void *ppGetTaskHdl(void);
+void ppSetInterface(uint8_t ifidx, bool enable);
+void ppSetBarRate(uint8_t rate);
+int pp_attach(void *config);
+void pp_deattach(void);
+int pp_create_task(void);
+void pp_delete_task(void);
+void pp_stop_sw_txq(void);
+
+void wdev_set_promis(bool enable);
+void wdev_set_promis_filter(const void *filter);
+void wdev_get_promis_filter(void *filter);
+void wdev_set_promis_ctrl_filter(const void *filter);
+void wdev_get_promis_ctrl_filter(void *filter);
+void wdev_set_csi_rx_cb(void *cb, void *ctx);
+bool wdev_is_mgmt_hwdecr_enabled(uint8_t ifidx);
+void wdev_ftm_set_callbacks(void *cb0, void *cb1, void *cb2);
+void *wdev_mac_retention_context_get(void);
+uint32_t wDev_Get_Next_TBTT(void);
+uint32_t wDev_Get_Next_BcnOffset(void);
+void wDev_Reset_TBTT(void);
+void wDev_Set_Beacon_Int(uint32_t interval, uint8_t ifidx);
+void wDev_SetCurChannel(void *channel);
+void wDev_Crypto_Disable(uint32_t ifidx);
+void wDev_Insert_KeyEntry(uint8_t alg, uint8_t ifidx, uint8_t keyidx, const uint8_t *addr, uint32_t keyslot,
+                          const uint8_t *key, uint8_t keylen, uint32_t arg7, uint8_t arg8);
+void wDev_remove_KeyEntry(uint32_t keyslot);
+void wDev_remove_KeyEntry_all_cnx(uint8_t ifidx);
+int wDev_Rxbuf_Init(void *config);
+void wDev_Rxbuf_Deinit(void);
+void wDev_ProcessFiq(void *arg);
+
+void hal_agreement_add_rx_ba(void *ba, uint8_t ifidx, uint32_t arg2, uint32_t arg3, uint32_t arg4, uint32_t arg5);
+void hal_agreement_del_rx_ba(void *ba);
+void hal_agreement_clr_rx_ba(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
+void hal_crypto_get_key_entry(uint32_t keyslot, uint32_t arg1, uint32_t arg2, void *entry);
+bool hal_crypto_is_key_valid(uint32_t keyslot);
+void hal_mac_set_addr(uint32_t ifidx, const uint8_t *addr);
+void hal_mac_set_bssid(uint32_t n, const uint8_t *bssid);
+int hal_mac_rx_set_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int bit16);
+void hal_mac_set_rxq_policy(uint32_t ifidx, bool enable);
+int hal_mac_set_csi(bool enable);
+int hal_mac_set_csi_filter(const void *config);
+int hal_mac_init(void);
+int hal_mac_deinit(void);
+void hal_init(void);
+void hal_deinit(void);
+uint32_t hal_random(void);
+uint32_t hal_is_sta_tsf_active(void);
+void hal_set_sta_tsf(uint32_t lo, uint32_t hi);
+void hal_set_sta_light_sleep_wake_ahead_time(uint32_t wake_ahead_time);
+void hal_rx_disable_bssid_check(uint32_t ifidx);
+void hal_rx_enable_bssid_check(uint32_t ifidx);
+void hal_he_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer);
+
+void lmacInit(void);
+bool lmacIsIdle(uint8_t ac);
+void lmacSetAcParam(uint32_t ac, uint32_t aifs, uint32_t cwmin, uint32_t cwmax, uint32_t txop);
+void lmacSetMuEDCAParam(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer);
+void lmac_stop_hw_txq(uint8_t ac);
+
+struct trc *rc_get_trc(void *addr);
+struct trc *rc_get_trc_by_index(uint32_t index);
+struct trc *rc_enable_trc(uint8_t ifidx, void *addr, uint8_t phymode, uint8_t arg3);
+void rc_disable_trc(uint8_t ifidx, void *addr, uint8_t arg2);
+void rc_disable_trc_by_interface(uint8_t ifidx);
+void rc_set_fix_rate(uint32_t rate);
+uint32_t rc_get_fix_rate(void);
+void *rc_get_default_sched(void);
+void *rc_get_G6M_sched(void);
+void rcUpdateAMPDUParam(struct trc *trc, uint8_t ampdu, uint8_t density, uint8_t factor);
+void rcUpdatePhyMode(struct trc *trc, int8_t rssi, uint8_t phymode, uint8_t arg3, uint8_t arg4);
+void trc_init(void *config);
+void trc_deinit(void);
+void trc_onAmpduOp(struct trc *trc, uint32_t op, uint32_t tid);
+void trc_set_per_pkt_rate(uint32_t ifidx, uint32_t rate);
+void trc_update_ifx_phy_mode(uint8_t ifidx);
+void trc_update_def_rate(uint32_t ifidx, uint32_t rate, uint32_t arg2);
+uint32_t trc_get_espnow_rate(uint8_t ifidx);
+uint32_t trc_get_80211_tx_rate(uint8_t ifidx);
+void trc_get_80211_tx_rate_config(uint8_t ifidx, void *config);
+void trc_set_80211_tx_rate(uint8_t ifidx, uint32_t rate);
+void trc_set_80211_tx_rate_config(uint8_t ifidx, const void *config);
+
+void pm_attach(void);
+void pm_deattach(void);
+bool pm_is_open(void);
+bool pm_is_twt_start(void);
+void pm_force_scan_unlock(void);
+void pm_scale_listen_interval(void);
+void pm_enable_sta_disconnected_power_management(bool enable);
+void pm_update_tsf_tick_interval(uint32_t interval);
+void pm_update_modem_sleep_default_params(void *params);
+void pm_update_light_sleep_default_params(void *params);
+void pm_set_sleep_min_active_time(uint32_t time);
+void pm_set_keep_alive_time(uint32_t time);
+uint32_t pm_get_keep_alive_time(void);
+void pm_set_sleep_wait_broadcast_data_time(uint32_t time);
+void pm_beacon_monitor_configure(void *config);
+void pm_modem_state_configure(void *config);
+void pm_light_sleep_configure(void *config);
+
+void wifi_set_rx_policy(uint8_t policy);
+void wifi_nvs_set_sta_listen_interval(uint32_t interval);
+void he_get_min_subframe_len(uint8_t format, uint8_t gi_ltf, uint8_t rate, uint8_t dcm);
+uint32_t get_estimated_batime(uint8_t mcs);

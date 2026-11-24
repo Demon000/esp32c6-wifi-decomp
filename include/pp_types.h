@@ -137,10 +137,17 @@ struct esf_buf {
 /* The rate control context of a frame (esf_buf.trc). Only the fields
  * hal_mac_tx reads are recovered. */
 struct trc {
-    uint8_t pad0[130];
+    uint8_t pad0[3];
+    uint8_t rssi;
+    uint8_t pad4[126];
     uint16_t half130;
     uint8_t pad132[2];
     uint8_t byte134;
+    uint8_t pad135[4];
+    uint8_t byte139;
+    uint8_t pad140;
+    uint8_t byte141;
+    uint8_t byte142;
 };
 
 /* One entry of our_instances, as returned by GetAccess(). */

@@ -35,5 +35,14 @@ void wifi_log(uint32_t module, uint32_t submodule, enum wifi_log_level level, co
         wifi_log(module, submodule, level, wlog_format, ##__VA_ARGS__);                   \
     } while (0)
 
+#define WIFI_LOGE(n, module, submodule, format, ...) \
+    WIFI_LOG_AT(n, WIFI_LOG_ERROR, "error", module, submodule, format, ##__VA_ARGS__)
+
 #define WIFI_LOGW(n, module, submodule, format, ...) \
     WIFI_LOG_AT(n, WIFI_LOG_WARNING, "warning", module, submodule, format, ##__VA_ARGS__)
+
+#define WIFI_LOGI(n, module, submodule, format, ...) \
+    WIFI_LOG_AT(n, WIFI_LOG_INFO, "info", module, submodule, format, ##__VA_ARGS__)
+
+#define WIFI_LOGD(n, module, submodule, format, ...) \
+    WIFI_LOG_AT(n, WIFI_LOG_DEBUG, "debug", module, submodule, format, ##__VA_ARGS__)
