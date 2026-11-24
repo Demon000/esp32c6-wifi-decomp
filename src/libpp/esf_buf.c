@@ -36,7 +36,7 @@ extern void *g_wifi_global_lock;
 
 struct esf_buf *esf_buf_alloc_dynamic(struct esf_buf_list_desc *desc, uint32_t len, void *data);
 
-uint8_t eb_space[240];
+struct esf_buf eb_space[4];
 struct esf_buf_list_desc g_eb_list_desc[ESF_BUF_TYPE_NUM] = {
     [1] = { .txinfo_flags = 0x2000, .type = 1, .prefix_len = 40, .max = 32 },
     [2] = { .type = 2, .prefix_len = 8, .max = 32 },
@@ -49,7 +49,7 @@ struct esf_buf_list_desc g_eb_list_desc[ESF_BUF_TYPE_NUM] = {
     [9] = { .txinfo_flags = 0x2000, .type = 9, .prefix_len = 40 },
     [10] = { .txinfo_flags = 0x2000, .type = 10, .prefix_len = 40, .max = 2 },
 };
-DRAM_SECTION(2) uint8_t eb_txdesc_space[288];
+DRAM_SECTION(2) struct esf_tx_info eb_txdesc_space[4];
 
 void *esf_buf_alloc_dynamic_default_handler(uint8_t type)
 {
@@ -136,6 +136,88 @@ void esf_buf_setdown(void)
 {
     for (int type = 1; type < ESF_BUF_TYPE_NUM; type++)
         esf_buf_free_static(type);
+}
+
+int esf_buf_setup(uint32_t static_tx_num)
+{
+    struct esf_tx_info *txinfo;
+    struct esf_buf *eb;
+    int ret;
+
+    memset(eb_txdesc_space, 0, sizeof(eb_txdesc_space));
+    memset(eb_space, 0, sizeof(eb_space));
+    g_eb_list_desc[7].max = g_wifi_menuconfig.dynamic_rx_buf_num;
+    if (!g_eb_list_desc[7].max)
+        g_eb_list_desc[7].max = 64;
+    WIFI_LOGI(10, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init data frame dynamic rx buffer num: %d",
+              g_eb_list_desc[7].max);
+
+    if (!g_wifi_menuconfig.rx_mgmt_buf_type) {
+        g_eb_list_desc[8].max = g_wifi_menuconfig.rx_mgmt_buf_num;
+        if (!g_eb_list_desc[8].max)
+            g_eb_list_desc[8].max = 10;
+        ret = esf_buf_setup_static(8, g_eb_list_desc[8].max, 500);
+        if (ret)
+            goto failed;
+        WIFI_LOGI(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init static rx mgmt buffer num: %d",
+                  g_eb_list_desc[8].max);
+    } else {
+        g_eb_list_desc[8].max = g_wifi_menuconfig.rx_mgmt_buf_num;
+        if (!g_eb_list_desc[8].max)
+            g_eb_list_desc[8].max = 10;
+        WIFI_LOGI(12, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init dynamic rx mgmt buffer num: %d",
+                  g_eb_list_desc[8].max);
+    }
+
+    g_eb_list_desc[3].max = g_wifi_menuconfig.mgmt_sbuf_num;
+    if (!g_eb_list_desc[3].max)
+        g_eb_list_desc[3].max = 32;
+    WIFI_LOGI(13, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init management short buffer num: %d",
+              g_eb_list_desc[3].max);
+
+    if (!g_wifi_menuconfig.tx_buf_type) {
+        g_eb_list_desc[1].max = g_wifi_menuconfig.static_tx_buf_num;
+        if (!g_eb_list_desc[1].max)
+            g_eb_list_desc[1].max = 32;
+        ret = esf_buf_setup_static(1, static_tx_num, 1600 - g_eb_list_desc[1].prefix_len);
+        if (ret)
+            goto failed;
+        WIFI_LOGI(14, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init static tx buffer num: %d", static_tx_num);
+    } else {
+        g_eb_list_desc[1].max = g_wifi_menuconfig.dynamic_tx_buf_num;
+        if (!g_eb_list_desc[1].max)
+            g_eb_list_desc[1].max = 32;
+        WIFI_LOGI(15, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init dynamic tx buffer num: %d",
+                  g_eb_list_desc[1].max);
+    }
+
+    if (config_is_cache_tx_buf_enabled()) {
+        ret = esf_buf_setup_static(9, g_wifi_menuconfig.cache_tx_buf_num, 1600 - g_eb_list_desc[9].prefix_len);
+        if (ret)
+            goto failed;
+        WIFI_LOGI(16, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init tx cache buffer num: %d",
+                  g_wifi_menuconfig.cache_tx_buf_num);
+    }
+    g_eb_list_desc[10].max = 2;
+    ret = esf_buf_setup_static(10, 2, 600);
+    if (ret)
+        goto failed;
+
+    WIFI_LOGI(17, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "Init static tx FG buffer num: %d", 2);
+    txinfo = eb_txdesc_space;
+    eb = eb_space;
+    do {
+        eb->txinfo = txinfo;
+        eb->type = ESF_BUF_TYPE_STATIC_TX_FG;
+        txinfo++;
+        esf_buf_recycle(eb);
+        eb++;
+    } while (txinfo != eb_txdesc_space + 4);
+    return 0;
+
+failed:
+    esf_buf_setdown();
+    return ret;
 }
 
 void esf_buf_statis_dump(void)
