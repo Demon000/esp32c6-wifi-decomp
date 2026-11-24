@@ -48,7 +48,10 @@
 #define IEEE80211_HTC_RXMCS32 0x00400000
 #define IEEE80211_HTC_TXUNEQUAL 0x00800000
 #define IEEE80211_NODE_HT 0x0040
+#define IEEE80211_NODE_HTCOMPAT 0x0080
 #define IEEE80211_NODE_AMPDU 0x0c00
+#define IEEE80211_NODE_SGI20 0x008000
+#define IEEE80211_NODE_SGI40 0x010000
 #define IEEE80211_NODE_AMSDU_TX 0x00080000
 
 /* The receive reordering state of one TID, as BSD's ieee80211_rx_ampdu. */
@@ -300,6 +303,52 @@ void ieee80211_ht_node_init(struct ieee80211_node *ni)
         ni->ni_flags |= IEEE80211_NODE_AMPDU;
     if (vap->iv_flags_ht & IEEE80211_FHT_AMSDU_TX)
         ni->ni_flags |= IEEE80211_NODE_AMSDU_TX;
+}
+
+void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    NET80211_ASSERT(59, ni && ie, "ieee80211_ht.c", 2082);
+
+    if (ie[0] == IEEE80211_ELEMID_VENDOR) {
+        ni->ni_flags |= IEEE80211_NODE_HTCOMPAT;
+        ie += 4;
+    } else if (g_ic.sta_pairwise_cipher != 1) {
+        ni->ni_flags |= IEEE80211_NODE_HT;
+    }
+
+    ni->ni_htcap = ie[2] | (ie[3] << 8);
+    ni->ni_htparam = ie[4];
+
+    struct ieee80211vap *vap = ni->ni_vap;
+
+    ni->ni_flags &= ~(IEEE80211_NODE_SGI20 | IEEE80211_NODE_SGI40);
+    if ((ni->ni_htcap & IEEE80211_HTCAP_SHORTGI20) && (vap->iv_flags_ht & IEEE80211_FHT_SHORTGI20))
+        ni->ni_flags |= IEEE80211_NODE_SGI20;
+    if ((ni->ni_htcap & IEEE80211_HTCAP_SHORTGI40) && (vap->iv_flags_ht & IEEE80211_FHT_SHORTGI40))
+        ni->ni_flags |= IEEE80211_NODE_SGI40;
+
+    uint32_t rx_mcs = ie[5];
+    struct {
+        uint8_t mcs;
+        uint8_t rate;
+    } rates[8] = {
+        {7, 130}, {6, 117}, {5, 104}, {4, 78},
+        {3, 52}, {2, 39}, {1, 26}, {0, 13},
+    };
+    uint8_t rate = 0;
+
+    if (rx_mcs <= 128)
+        ni->byte755 = 1;
+    for (uint8_t i = 0; i < 8; i++) {
+        if ((rx_mcs >> (7 - i)) & 1) {
+            if (i == 0 && (ni->ni_flags & (IEEE80211_NODE_SGI20 | IEEE80211_NODE_SGI40)))
+                rate = 144;
+            else
+                rate = rates[i].rate;
+            break;
+        }
+    }
+    ni->byte750 = rate;
 }
 
 uint8_t *ieee80211_add_htcap(uint8_t *frm, struct ieee80211_node *ni)
