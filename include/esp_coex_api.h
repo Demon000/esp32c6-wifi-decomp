@@ -97,4 +97,30 @@ typedef enum {
     COEX_GPIO_DEBUG_SIG_NEGA,
 } coex_gpio_debug_sig_t;
 
+typedef enum {
+    EXTERN_COEX_WIRE_1 = 0,
+    EXTERN_COEX_WIRE_2,
+    EXTERN_COEX_WIRE_3,
+    EXTERN_COEX_WIRE_4,
+    EXTERN_COEX_WIRE_NUM,
+} external_coex_wire_t;
+
+typedef enum {
+    EXTERN_COEX_PTI_MID = 0,
+    EXTERN_COEX_PTI_HIGH,
+    EXTERN_COEX_PTI_NUM,
+} esp_coex_pti_level_t;
+
+typedef enum {
+    EXTERNAL_COEX_LEADER_ROLE = 0,
+    EXTERNAL_COEX_FOLLOWER_ROLE = 2,
+    EXTERNAL_COEX_UNKNOWN_ROLE,
+} esp_extern_coex_work_mode_t;
+
+typedef struct {
+    esp_extern_coex_work_mode_t work_mode;
+    uint8_t delay_us;
+    bool is_high_valid;
+} esp_external_coex_advance_t;
+
 extern coex_adapter_funcs_t *g_coa_funcs_p;
