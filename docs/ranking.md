@@ -7,8 +7,8 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 340 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 99 | 857 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 346 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 111 | 857 |
 | 3 | medium | 60 to 150 | 354 | 176802 | 12 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 3 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
@@ -62,7 +62,7 @@ orders whole objects by total score. Work with a specific reference
 | 41 | libpp/pp_he_ctrl | 3 | 276 | 92 | 0 |  |
 | 42 | libnet80211/test | 2 | 310 | 95 | 0 |  |
 | 43 | libpp/hal_sniffer | 5 | 334 | 98 | 0 |  |
-| 44 | libcoexist/coexist_param | 3 | 390 | 100 | 0 |  |
+| 44 | libcoexist/coexist_param | 3 | 390 | 100 | 3 |  |
 | 45 | libpp/hal_test | 5 | 316 | 110 | 0 |  |
 | 46 | libcore/misc_nvs | 4 | 346 | 117 | 0 |  |
 | 47 | libcoexist/external_coex | 8 | 264 | 141 | 8 |  |
@@ -79,7 +79,7 @@ orders whole objects by total score. Work with a specific reference
 | 58 | libnet80211/ieee80211_ie_vendor | 8 | 910 | 368 | 0 |  |
 | 59 | libnet80211/ieee80211_mesh_quick | 7 | 1244 | 372 | 0 |  |
 | 60 | libnet80211/ieee80211_action_vendor | 13 | 2118 | 388 | 0 |  |
-| 61 | libcoexist/coexist_core | 15 | 1012 | 417 | 0 |  |
+| 61 | libcoexist/coexist_core | 15 | 1012 | 417 | 15 |  |
 | 62 | libpp/esf_buf | 12 | 2466 | 419 | 0 |  |
 | 63 | libcoexist/coexist_api | 34 | 1196 | 463 | 34 |  |
 | 64 | libpp/test_hal_rx_mu | 15 | 4106 | 546 | 0 |  |
