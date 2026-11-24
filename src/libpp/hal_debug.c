@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "esp_private/esp_wifi_he_types_private.h"
+#include "esp_private/esp_wifi_he_private.h"
 #include "esp_wifi.h"
 #include "esp_wifi_he_types.h"
 
@@ -103,6 +104,17 @@ void dbg_dump_musigb_mimo(uint32_t idx, const esp_wifi_mu_sigb_user_mimo_t *user
               user->spatial_config, user->he_mcs, user->rsvd, user->coding, *(const uint32_t *)user);
 }
 
+void dbg_read_internal_txba(void)
+{
+    WIFI_LOGW(18, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+              "WDEVTXBA, ta[0x%lx, 0x%lx], tid:%ld, ssc:0x%lx, ssn:%ld, bitmap(high:0x%lx, low:0x%lx)",
+              WIFI_MAC_TXBA_TA_LO_REG, WIFI_MAC_TXBA_TA_HI_REG,
+              WIFI_REG_GET_FIELD(WIFI_MAC_TXBA_SSC_REG, WIFI_MAC_TXBA_TID),
+              WIFI_MAC_TXBA_SSC_REG & WIFI_MAC_TXBA_SSC_M,
+              (WIFI_MAC_TXBA_SSC_REG & WIFI_MAC_TXBA_SSC_M) >> 4,
+              WIFI_MAC_TXBA_BITMAP_HI_REG, WIFI_MAC_TXBA_BITMAP_LO_REG);
+}
+
 int8_t get_immediate_response_txtime(uint8_t rate)
 {
     switch (rate) {
@@ -115,6 +127,18 @@ int8_t get_immediate_response_txtime(uint8_t rate)
     default:
         return -1;
     }
+}
+
+void dbg_dump_txq_txinfo(uint32_t queue)
+{
+    WIFI_LOGW(48, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "WDEVTXQ_TXINFO(%d):0x%x, BA:%d, ACK:%d, ACK_TID:%d, LAST_TX_IS_TB:%d, TB_PACK_SENT:%d",
+              queue, WIFI_TXQ_TB_STATUS(queue).val,
+              WIFI_REG_GET_FIELD(WIFI_TXQ_TB_ACK(queue).val, WIFI_TXQ_BA),
+              WIFI_REG_GET_FIELD(WIFI_TXQ_TB_ACK(queue).val, WIFI_TXQ_ACK),
+              WIFI_REG_GET_FIELD(WIFI_TXQ_TB_ACK(queue).val, WIFI_TXQ_ACK_TID),
+              WIFI_REG_GET_FIELD(WIFI_TXQ_TB_STATUS(queue).val, WIFI_TXQ_LAST_TB),
+              WIFI_REG_GET_FIELD(WIFI_TXQ_TB_STATUS(queue).val, WIFI_TXQ_TB_SENT));
 }
 
 uint32_t get_txtb_sym_num(void)
@@ -141,6 +165,19 @@ void dbg_read_nav_misc(void)
 {
 }
 
+void dbg_read_color_collision(void)
+{
+    WIFI_LOGW(73, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(0),
+              "RX_HE_BSS_COLOR_MAPHI:0x%x, RX_HE_BSS_COLOR_MAPLO:0x%x",
+              WIFI_MAC_COLOR_BITMAP_HI_REG, WIFI_MAC_COLOR_BITMAP_LO_REG);
+    WIFI_LOGW(74, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(0),
+              "RX_HE_BSS_COLOR_CONF:0x%x, THRESHOLD:%d times, TIMEOUT_SEC:%d, IND:%d, COLOR_BITMAP_CLR:%d",
+              WIFI_MAC_REG_0048, WIFI_REG_GET_FIELD(WIFI_MAC_REG_0048, WIFI_MAC_COLOR_THRESHOLD),
+              WIFI_REG_GET_FIELD(WIFI_MAC_REG_0048, WIFI_MAC_COLOR_TIMEOUT_SEC),
+              WIFI_REG_GET_FIELD(WIFI_MAC_REG_0048, WIFI_MAC_COLOR_IND),
+              WIFI_MAC_REG_0048 & WIFI_MAC_COLOR_BITMAP_CLR_M);
+}
+
 void dbg_tb_ignore_cca_enable(bool enable)
 {
     if (!enable) {
@@ -150,6 +187,18 @@ void dbg_tb_ignore_cca_enable(bool enable)
         WIFI_MAC_HE_CTRL_REG &= ~WIFI_MAC_TB_IGNORE_CCA_M;
         WIFI_LOGW(102, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "tb ignore CCA and NAV");
     }
+}
+
+void dbg_read_muedca_timer(uint8_t ac)
+{
+    WIFI_LOGW(113, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "WDEVMUEDCA_TIMER(%d):0x%x, aifs:%d, timer:%d(8TU), cur_count:%d(8TU), en:%d, reach:%d, reset:%d",
+              ac, WIFI_MAC_MUEDCA_REG(ac), WIFI_REG_GET_FIELD(WIFI_MAC_MUEDCA_REG(ac), WIFI_MAC_MUEDCA_AIFSN),
+              WIFI_MAC_MUEDCA_REG(ac) & WIFI_MAC_MUEDCA_TIMER_M,
+              WIFI_REG_GET_FIELD(WIFI_MAC_MUEDCA_REG(ac), WIFI_MAC_MUEDCA_CUR_COUNT),
+              (WIFI_MAC_MUEDCA_REG(ac) & WIFI_MAC_MUEDCA_EN_M) >> 8,
+              (WIFI_MAC_MUEDCA_REG(ac) & WIFI_MAC_MUEDCA_BIT18_M) >> 18,
+              (WIFI_MAC_MUEDCA_REG(ac) & WIFI_MAC_MUEDCA_TIMER_RESET_M) >> 9);
 }
 
 esp_err_t esp_test_get_hw_tb_statistics(esp_test_hw_tb_statistics_t *hw_tb_stats)
@@ -203,6 +252,19 @@ void dbg_disable_report_cbf(bool disable)
               (WIFI_MAC_REG_0C78 >> WIFI_MAC_HE_BEAM_ENA_S) & 1);
 }
 
+float esp_test_get_bfr_avgsnr(void)
+{
+    int raw_snr = WIFI_MAC_BFR_AVGSNR_REG & WIFI_MAC_BFR_AVGSNR_M;
+    const char *prefix = raw_snr == 127 ? ">=" : "";
+    float snr = (raw_snr + 88.0f) * 0.25f;
+
+    WIFI_LOGW(128, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "Average SNR, addr:0x%8x, stream[0]:%s%0.2f dB(0x%02x)",
+              &WIFI_MAC_BFR_AVGSNR_REG, prefix, snr, raw_snr);
+
+    return snr;
+}
+
 uint32_t hal_get_dump_ctrl_frame_cfg(uint32_t ifidx)
 {
     return WIFI_MAC_RX_FILTER_REG(ifidx) >> WIFI_MAC_RX_FILTER_CTRL_S;
@@ -216,4 +278,3 @@ void print_isr_regs(void)
                WIFI_MAC_INT_ST_REG, WIFI_MAC_REG_0C44, WIFI_MAC_INT_ENA_REG, WIFI_MAC_REG_0C34, WIFI_MAC_REG_0C30,
                WIFI_MAC_REG_0C2C, WIFI_PWR_INT_ST_REG, WIFI_PWR_INT_RAW_REG, WIFI_PWR_INT_ENA_REG);
 }
-

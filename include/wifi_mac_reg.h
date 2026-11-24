@@ -298,6 +298,10 @@ union wifi_txq_tb_status {
     uint32_t val;
 };
 #define WIFI_TXQ_TB_STATUS(q) WIFI_TXQ_SLOT(union wifi_txq_tb_status, 0x600a54d0, q)
+#define WIFI_TXQ_TB_SENT_S 13
+#define WIFI_TXQ_TB_SENT_V 0x7f
+#define WIFI_TXQ_LAST_TB_S 20
+#define WIFI_TXQ_LAST_TB_V 0x1
 
 union wifi_txq_tb_ack {
     struct {
@@ -310,6 +314,12 @@ union wifi_txq_tb_ack {
     uint32_t val;
 };
 #define WIFI_TXQ_TB_ACK(q) WIFI_TXQ_SLOT(union wifi_txq_tb_ack, 0x600a54e0, q)
+#define WIFI_TXQ_ACK_TID_S 16
+#define WIFI_TXQ_ACK_TID_V 0xf
+#define WIFI_TXQ_ACK_S 20
+#define WIFI_TXQ_ACK_V 0x1
+#define WIFI_TXQ_BA_S 21
+#define WIFI_TXQ_BA_V 0x1
 
 /* Completion state of a queue: error in bits 0 to 7, match in 8 to 11, state
  * from bit 12, with the PMD word holding the same layout for non-TB frames. */
@@ -582,6 +592,24 @@ union wifi_txq_tb_last {
 #define WIFI_MAC_COLOR_BITMAP_HI_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x044)
 #define WIFI_MAC_REG_0048 WIFI_MAC_REG(WIFI_MAC_BASE + 0x048)
 #define WIFI_MAC_COLOR_BITMAP_CLR_M 0x00000001
+#define WIFI_MAC_COLOR_IND_S 1
+#define WIFI_MAC_COLOR_IND_V 0x1
+#define WIFI_MAC_COLOR_TIMEOUT_SEC_S 2
+#define WIFI_MAC_COLOR_TIMEOUT_SEC_V 0x3f
+#define WIFI_MAC_COLOR_THRESHOLD_S 8
+#define WIFI_MAC_COLOR_THRESHOLD_V 0xf
+
+#define WIFI_MAC_TXBA_BITMAP_HI_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x2b8)
+#define WIFI_MAC_TXBA_BITMAP_LO_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x2bc)
+#define WIFI_MAC_TXBA_TA_LO_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x2c0)
+#define WIFI_MAC_TXBA_TA_HI_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x2c4)
+#define WIFI_MAC_TXBA_SSC_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x2c8)
+#define WIFI_MAC_TXBA_TID_S 16
+#define WIFI_MAC_TXBA_TID_V 0xf
+#define WIFI_MAC_TXBA_SSC_M 0x0000ffff
+
+#define WIFI_MAC_BFR_AVGSNR_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0x1f94)
+#define WIFI_MAC_BFR_AVGSNR_M 0x000000ff
 
 #define WIFI_MAC_REG_009C WIFI_MAC_REG(WIFI_MAC_BASE + 0x09c)
 #define WIFI_MAC_REG_00A0 WIFI_MAC_REG(WIFI_MAC_BASE + 0x0a0)
@@ -663,6 +691,8 @@ union wifi_txq_tb_last {
 #define WIFI_MAC_MUEDCA_TIMER_V 0xff
 #define WIFI_MAC_MUEDCA_TIMER_S 0
 #define WIFI_MAC_MUEDCA_TIMER_RESET_M 0x00000200
+#define WIFI_MAC_MUEDCA_CUR_COUNT_S 10
+#define WIFI_MAC_MUEDCA_CUR_COUNT_V 0xff
 #define WIFI_MAC_TID_BITMAP_REG WIFI_MAC_REG(WIFI_MAC_BASE + 0xdb4)
 #define WIFI_MAC_TID_BITMAP_M 0x001fe000
 #define WIFI_MAC_TID_BITMAP_V 0xff
