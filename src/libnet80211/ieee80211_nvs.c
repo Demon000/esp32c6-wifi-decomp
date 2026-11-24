@@ -1,5 +1,6 @@
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "net80211_api.h"
@@ -10,6 +11,8 @@
 
 #define NVS_LOGW(n, format, ...) \
     WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), format, ##__VA_ARGS__)
+
+#define WIFI_NVS_DEFAULT_SSID_LEN 10
 
 /* The item IDs that wifi_nvs_cfg_init() gives the NVS keys. */
 #define WIFI_NVS_AP_CHAN 0x1a
@@ -37,6 +40,7 @@ struct wifi_nvs *g_wifi_nvs = &s_wifi_nvs;
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_regdomain_check_ap_channel(uint8_t chan);
 uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band);
+int wifi_nvs_load(int restore);
 
 int wifi_nvs_cfg_item_init(const char *key, unsigned index, unsigned type, unsigned len,
                           int min, int max, uint32_t default_value, void *data)
@@ -463,6 +467,22 @@ struct wifi_nvs *wifi_nvs_get(void)
     return g_wifi_nvs;
 }
 
+void ieee80211_nvs_set_default_ssid(const uint8_t *mac)
+{
+    struct wifi_nvs *nvs;
+
+    if (!mac)
+        return;
+
+    nvs = g_wifi_nvs;
+    if (nvs->ap_ssid.len != 0 && nvs->ap_ssid.len != UINT32_MAX)
+        return;
+
+    memset(&nvs->ap_ssid, 0, sizeof(nvs->ap_ssid));
+    sprintf((char *)nvs->ap_ssid.ssid, "ESP_%02X%02X%02X", mac[3], mac[4], mac[5]);
+    g_wifi_nvs->ap_ssid.len = WIFI_NVS_DEFAULT_SSID_LEN;
+}
+
 int wifi_nvs_set(int id, uint32_t value, bool commit)
 {
     struct wifi_nvs_cfg_item *item;
@@ -544,6 +564,16 @@ int ieee80211_adjust_2nd_chan(void)
     }
 
     return wifi_nvs_set(WIFI_NVS_AP_SNDCHAN, nvs->ap_second_chan, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+}
+
+void wifi_set_default_ssid(void)
+{
+    struct wifi_nvs *nvs = g_wifi_nvs;
+
+    memset(&nvs->ap_ssid, 0, sizeof(nvs->ap_ssid));
+    sprintf((char *)nvs->ap_ssid.ssid, "ESP_%02X%02X%02X", g_ic.ap_macaddr[3], g_ic.ap_macaddr[4],
+            g_ic.ap_macaddr[5]);
+    g_wifi_nvs->ap_ssid.len = WIFI_NVS_DEFAULT_SSID_LEN;
 }
 
 int wifi_nvs_validate_ap_password(void)
@@ -690,6 +720,12 @@ int wifi_nvs_validate_lr_info(void)
         nvs->lorate = 0;
     }
 
+    return 0;
+}
+
+int wifi_nvs_restore(void)
+{
+    wifi_nvs_load(1);
     return 0;
 }
 
