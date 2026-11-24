@@ -35,3 +35,23 @@ void ram_bb_bss_cbw40(uint32_t offset)
     }
     WIFI_PHY_CHANNEL_OFFSET_REG &= ~WIFI_PHY_CHANNEL_OFFSET_M;
 }
+
+void chan14_mic_cfg(uint8_t enable)
+{
+    if (enable == 1) {
+        WIFI_PHY_REG_7400 = (WIFI_PHY_REG_7400 & ~0x6000) | 0x2000;
+        phy_set_most_tpw(phy_param.byte36);
+    } else {
+        WIFI_PHY_REG_7400 |= 0x6000;
+        phy_set_most_tpw(phy_param.byte6);
+    }
+}
+
+void chan14_mic_enable(uint8_t enable, int8_t power)
+{
+    phy_param.byte38 = enable;
+    if (!enable)
+        chan14_mic_cfg(0);
+    else
+        phy_param.byte36 = power > 48 ? 48 : power;
+}
