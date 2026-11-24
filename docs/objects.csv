@@ -94,7 +94,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 93,libpp,pm_twt,30,4600,3000,1068.0,45.0,23,esp-2022r1,
 94,libphy,phy_tx_cal,14,5722,3427,607.0,217.0,0,esp-gcc8.2-reconstructed,
 95,libphy,phy_rx_cal,20,5606,3573,850.0,103.0,0,esp-gcc8.2-reconstructed,
-96,libnet80211,ieee80211_nvs,29,7060,5011,2618.0,40.0,20,esp-2022r1,
+96,libnet80211,ieee80211_nvs,29,7060,5011,2618.0,40.0,24,esp-2022r1,
 97,libnet80211,ieee80211_twt,44,11412,6511,593.0,109.5,16,esp-2022r1,
 98,libnet80211,ieee80211_ftm,49,10468,7137,757.0,85.0,28,esp-2022r1,
 99,libpp,hal_debug,63,18796,8762,1086.0,95.0,52,esp-2022r1,

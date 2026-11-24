@@ -7,11 +7,11 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1012 | 607 |
-| 2 | small with branches | 20 to 60 | 699 | 45750 | 618 | 487 |
+| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1013 | 607 |
+| 2 | small with branches | 20 to 60 | 699 | 45750 | 620 | 487 |
 | 3 | medium | 60 to 150 | 727 | 103596 | 511 | 491 |
 | 4 | large | 150 to 400 | 430 | 156630 | 132 | 334 |
-| 5 | state machine | 400 and over | 120 | 129350 | 3 | 94 |
+| 5 | state machine | 400 and over | 120 | 129350 | 4 | 94 |
 
 0 functions (0 bytes) come from objects whose compiler is not set up, and are ranked last.
 
@@ -114,7 +114,7 @@ orders whole objects by total score. Work with a specific reference
 | 93 | libpp/pm_twt | 30 | 4600 | 3000 | 23 |  |
 | 94 | libphy/phy_tx_cal | 14 | 5722 | 3427 | 0 |  |
 | 95 | libphy/phy_rx_cal | 20 | 5606 | 3573 | 0 |  |
-| 96 | libnet80211/ieee80211_nvs | 29 | 7060 | 5011 | 20 |  |
+| 96 | libnet80211/ieee80211_nvs | 29 | 7060 | 5011 | 24 |  |
 | 97 | libnet80211/ieee80211_twt | 44 | 11412 | 6511 | 16 |  |
 | 98 | libnet80211/ieee80211_ftm | 49 | 10468 | 7137 | 28 |  |
 | 99 | libpp/hal_debug | 63 | 18796 | 8762 | 52 |  |
