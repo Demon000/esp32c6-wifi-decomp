@@ -969,7 +969,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 968,2,libnet80211,ieee80211_regdomain,ieee80211_regdomain_check_ap_channel,2,49.0,78,21,3,0,4,4,0,0,16,.text.ieee80211_regdomain_check_ap_channel,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 969,2,libnet80211,ieee80211_proto,ieee80211_muedca_updateparams,2,50.0,134,43,0,0,1,1,0,0,16,.text.ieee80211_muedca_updateparams,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 970,2,libpp,wdev,wDevCheckBlockError,2,53.0,192,27,2,0,2,2,0,0,48,.wifislprxiram.53,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,False
-971,2,libpp,hal_mac_tx,mac_tx_set_htsig,2,56.0,576,34,2,0,2,2,0,0,32,.wifi0iram.9,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,False
+971,2,libpp,hal_mac_tx,mac_tx_set_htsig,2,56.0,576,34,2,0,2,2,0,0,32,.wifi0iram.9,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 972,2,libnet80211,ieee80211_ioctl,wifi_set_auto_connect_process,2,56.0,112,31,3,0,3,3,0,0,16,.text.wifi_set_auto_connect_process,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
 973,2,libnet80211,ieee80211_ioctl,wifi_sta_change_mac_internal,2,58.0,272,22,3,0,4,3,0,0,48,.text.wifi_sta_change_mac_internal,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 974,2,libnet80211,ieee80211_sta,sta_rx_csa,2,58.0,612,29,1,0,3,3,0,0,64,.text.sta_rx_csa,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False

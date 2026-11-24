@@ -44,6 +44,14 @@
 #define WIFI_TXQ_CONF_TIMEOUT_M 0x00000fff
 #define WIFI_TXQ_CONF_TIMEOUT_S 0
 
+#define WIFI_TXQ_CONF0_REG(q) WIFI_MAC_REG(0x600a4d60 - (q) * 16)
+#define WIFI_TXQ_CONF0_BITS0_M 0x000003ff
+#define WIFI_TXQ_CONF0_BITS0_S 0
+#define WIFI_TXQ_CONF0_BITS10_M 0x000ffc00
+#define WIFI_TXQ_CONF0_BITS10_S 10
+#define WIFI_TXQ_CONF0_BITS20_M 0x3ff00000
+#define WIFI_TXQ_CONF0_BITS20_S 20
+
 #define WIFI_TXQ_PLCP0_REG(q) WIFI_MAC_REG(0x600a4d6c - (q) * 16)
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
 
@@ -65,6 +73,33 @@ union wifi_txq_plcp1 {
     };
     uint32_t val;
 };
+/* The HT-SIG fields of IEEE 802.11 (HT-SIG1 in the low 24 bits, the
+ * first 8 bits of HT-SIG2 above them). */
+#define WIFI_TXQ_HTSIG_REG(q) WIFI_TXQ_SLOT_REG(0x600a5494, q)
+
+union wifi_txq_htsig {
+    struct {
+        uint32_t mcs : 7;
+        uint32_t cbw40 : 1;
+        uint32_t length : 16;
+        uint32_t smoothing : 1;
+        uint32_t not_sounding : 1;
+        uint32_t reserved : 1;
+        uint32_t aggregation : 1;
+        uint32_t stbc : 2;
+        uint32_t fec_coding : 1;
+        uint32_t short_gi : 1;
+    };
+    uint32_t val;
+};
+
+#define WIFI_TXQ_REG_54B0(q) WIFI_TXQ_SLOT_REG(0x600a54b0, q)
+#define WIFI_TXQ_REG_54B0_BITS0_M 0x0000007f
+#define WIFI_TXQ_REG_54B0_BITS0_S 0
+#define WIFI_TXQ_REG_54B0_BITS7_M 0x00003f80
+#define WIFI_TXQ_REG_54B0_BITS7_S 7
+#define WIFI_TXQ_REG_54B0_BITS14_M 0x001fc000
+#define WIFI_TXQ_REG_54B0_BITS14_S 14
 #define WIFI_TXQ_PLCP2_REG(q) WIFI_TXQ_SLOT_REG(0x600a54bc, q)
 #define WIFI_TXQ_PLCP2_BIT1_S 1
 #define WIFI_TXQ_PLCP2_BIT2_M 0x00000004

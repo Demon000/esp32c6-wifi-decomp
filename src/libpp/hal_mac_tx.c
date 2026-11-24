@@ -97,6 +97,71 @@ WIFI_IRAM_SECTION(6) int mac_tx_set_plcp1(struct lmac_txq *txq)
     return 0;
 }
 
+WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
+{
+    struct esf_buf *eb = txq->eb;
+    struct trc *trc = eb->trc;
+    uint32_t bit14 = eb->txinfo->flags & PP_TXINFO_FLAG_BIT14;
+
+    if (!trc && !bit14) {
+        WIFI_LOGW(10, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(6), "<trc>invalid trc:%p, eb:%p, tx_desc:%p", trc, eb,
+                  eb->txinfo);
+        HAL_IPENCIL(11, 523);
+        return 0;
+    }
+
+    uint32_t ac = eb->txinfo->ac;
+    uint32_t ampdu = (eb->txinfo->flags >> PP_TXINFO_FLAG_AMPDU_S) & 1;
+    uint32_t *frame = eb->desc->buf;
+    union wifi_txq_htsig htsig = { .val = 0 };
+    uint16_t half130 = 0;
+
+    if (trc) {
+        half130 = trc->half130;
+        htsig.cbw40 = (uint8_t)(trc->byte134 - 4) < 2;
+    }
+    if (bit14) {
+        if (eb->txinfo->bit18)
+            htsig.cbw40 = 1;
+        else
+            htsig.cbw40 = 0;
+    }
+
+    uint8_t rate = eb->txinfo->rate;
+
+    htsig.mcs = rate > WIFI_PHY_RATE_MCS9_LGI ? rate - WIFI_PHY_RATE_MCS0_SGI : rate - WIFI_PHY_RATE_MCS0_LGI;
+    if (ampdu)
+        htsig.length = cxt->ac[ac].word36;
+    else
+        htsig.length = *frame & WIFI_TXQ_TXLEN_LEN_M;
+    htsig.smoothing = 1;
+    htsig.not_sounding = 1;
+    htsig.reserved = 1;
+    htsig.aggregation = ampdu;
+    htsig.short_gi = rate >= WIFI_PHY_RATE_MCS0_SGI;
+
+    WIFI_TXQ_HTSIG_REG(txq->queue) = htsig.val;
+
+    if (ampdu && eb->payload_len + eb->prefix_len == cxt->ac[ac].word36 && cxt->ac[ac].byte33 != 1)
+        HAL_IPENCIL(12, 567);
+
+    volatile uint32_t *reg_54b0 = &WIFI_TXQ_REG_54B0(txq->queue);
+
+    WIFI_SET_FIELD(*reg_54b0, WIFI_TXQ_REG_54B0_BITS0, eb->txinfo->byte42);
+    WIFI_SET_FIELD(*reg_54b0, WIFI_TXQ_REG_54B0_BITS7, eb->txinfo->byte46);
+    WIFI_SET_FIELD(*reg_54b0, WIFI_TXQ_REG_54B0_BITS14, eb->txinfo->byte42);
+
+    volatile uint32_t *conf0 = &WIFI_TXQ_CONF0_REG(txq->queue);
+
+    WIFI_SET_FIELD(*conf0, WIFI_TXQ_CONF0_BITS0, half130);
+    WIFI_SET_FIELD(*conf0, WIFI_TXQ_CONF0_BITS10, half130);
+    WIFI_SET_FIELD(*conf0, WIFI_TXQ_CONF0_BITS20, half130);
+
+    mac_tx_set_len(txq, cxt);
+
+    return 0;
+}
+
 int mac_tx_set_plcp2(struct lmac_txq *txq)
 {
     volatile uint32_t *plcp2 = &WIFI_TXQ_PLCP2_REG(txq->queue);

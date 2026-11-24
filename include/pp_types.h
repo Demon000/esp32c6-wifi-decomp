@@ -11,9 +11,11 @@
 #define PP_TXINFO_FORMAT_HE_TB 3
 
 /* Bits of esf_tx_info.flags. mac_tx_set_plcp1() selects the HE signal mode
- * from bit 31. */
+ * from bit 31, and mac_tx_set_htsig() copies bit 22 to the HT-SIG
+ * aggregation bit. */
 #define PP_TXINFO_FLAG_BIT14 0x00004000
-#define PP_TXINFO_FLAG_BIT22 0x00400000
+#define PP_TXINFO_FLAG_AMPDU_S 22
+#define PP_TXINFO_FLAG_AMPDU 0x00400000
 #define PP_TXINFO_FLAG_HE 0x80000000
 
 /* The per-frame transmit descriptor the vendor calls txinfo, 0x48 bytes. */
@@ -32,7 +34,10 @@ struct esf_tx_info {
     uint32_t ifidx : 1;
     uint32_t ac : 4;
     uint32_t : 8;
-    uint8_t pad20[27];
+    uint8_t pad20[22];
+    uint8_t byte42;
+    uint8_t pad43[3];
+    uint8_t byte46;
     uint8_t : 4;
     uint8_t format : 3;
     uint8_t : 1;
@@ -59,9 +64,18 @@ struct esf_buf {
     uint32_t ampdu_count : 8;
     uint32_t : 8;
     uint8_t pad40[4];
-    void *trc;
+    struct trc *trc;
     struct esf_buf *next;
     struct esf_tx_info *txinfo;
+};
+
+/* The rate control context of a frame (esf_buf.trc). Only the fields
+ * hal_mac_tx reads are recovered. */
+struct trc {
+    uint8_t pad0[130];
+    uint16_t half130;
+    uint8_t pad132[2];
+    uint8_t byte134;
 };
 
 /* One entry of our_instances, as returned by GetAccess(). */
@@ -86,7 +100,9 @@ struct tx_rx_ac {
     uint8_t pad8[24];
     uint8_t byte32;
     uint8_t byte33;
-    uint8_t pad34[18];
+    uint8_t pad34[2];
+    uint32_t word36;
+    uint8_t pad40[12];
 };
 
 /* The context pTxRx points to. pp.o uses fields past 1 KB, which are not
