@@ -91,15 +91,31 @@ def evaluate(insns):
     A load is ('load', width, address, index) and gives bits ('r', index, bit).
     A store is ('store', width, address, bits). Arguments give bits ('a', n, bit).
     """
-    regs = {'zero': const_bits(0)}
+    regs = {'zero': const_bits(0), 'sp': Sym('__sp', 0)}
     for n in range(8):
         regs[f'a{n}'] = [('a', n, i) for i in range(32)]
+    for name in ['ra'] + [f's{n}' for n in range(12)]:
+        regs[name] = [('s', name, i) for i in range(32)]
     accesses = []
+    stack = {}
+    written = set()
+    pending_call = None
 
     def get(r):
         if r not in regs:
             raise Unsupported(f'read of {r}')
         return regs[r]
+
+    def call(target):
+        nargs = 0
+        while f'a{nargs}' in written:
+            nargs += 1
+        index = len(accesses)
+        accesses.append(('call', target, [regs[f'a{n}'] for n in range(nargs)]))
+        for r in [f'a{n}' for n in range(8)] + [f't{n}' for n in range(7)]:
+            regs.pop(r, None)
+        regs['a0'] = [('c', index, i) for i in range(32)]
+        written.clear()
 
     def address(base, off, sym):
         if sym:
@@ -118,8 +134,27 @@ def evaluate(insns):
         for kind, target in relocs:
             if kind in ('R_RISCV_HI20', 'R_RISCV_LO12_I', 'R_RISCV_LO12_S'):
                 sym = target
+            elif kind == 'R_RISCV_CALL' and mnem == 'auipc':
+                pending_call = target
             else:
                 raise Unsupported(kind)
+        sources = ops[1:] if mnem not in ('sw', 'sh', 'sb') else ops
+        for op in sources:
+            m = re.match(r'^(?:-?\d+\()?(a[0-7])\)?$', op)
+            if m:
+                written.discard(m[1])
+        if ops and mnem not in ('sw', 'sh', 'sb') and re.match(r'^a[0-7]$', ops[0]):
+            written.add(ops[0])
+        if mnem == 'auipc':
+            if not pending_call:
+                raise Unsupported('auipc')
+            continue
+        if mnem in ('jalr', 'jr') and pending_call:
+            call(pending_call)
+            pending_call = None
+            if mnem == 'jr':
+                return accesses, None
+            continue
         if mnem == 'ret':
             return accesses, regs.get('a0')
         if mnem == 'lui':
@@ -143,6 +178,11 @@ def evaluate(insns):
         elif mnem in ('lw', 'lh', 'lhu', 'lb', 'lbu'):
             m = re.match(r'(-?\d+)\((\w+)\)', ops[1])
             addr = address(get(m[2]), int(m[1]), sym)
+            if isinstance(addr, Sym) and addr.name == '__sp':
+                if addr.offset not in stack or mnem != 'lw':
+                    raise Unsupported('stack read')
+                regs[ops[0]] = stack[addr.offset]
+                continue
             index = len(accesses)
             accesses.append(('load', mnem, addr, index))
             width = {'w': 32, 'h': 16, 'b': 8}[mnem[1]]
@@ -152,9 +192,15 @@ def evaluate(insns):
         elif mnem in ('sw', 'sh', 'sb'):
             m = re.match(r'(-?\d+)\((\w+)\)', ops[1])
             value = get(ops[0])
+            addr = address(get(m[2]), int(m[1]), sym)
+            if isinstance(addr, Sym) and addr.name == '__sp':
+                if mnem != 'sw':
+                    raise Unsupported('narrow stack store')
+                stack[addr.offset] = value
+                continue
             if isinstance(value, Sym):
                 raise Unsupported('stores an address')
-            accesses.append(('store', mnem, address(get(m[2]), int(m[1]), sym), value))
+            accesses.append(('store', mnem, addr, value))
         else:
             raise Unsupported(mnem)
     raise Unsupported('no return')
@@ -233,9 +279,24 @@ def classify(accesses, a0):
     used = set()
     statements = []
     for access in accesses:
+        if access[0] == 'call':
+            args = []
+            for bits in access[2]:
+                value = bits_const(bits) if not isinstance(bits, Sym) else None
+                if value is not None:
+                    args.append(('const', value))
+                elif not isinstance(bits, Sym) and all(b == ('a', bits[0][1], i) for i, b in enumerate(bits)
+                                                       if isinstance(bits[0], tuple)) and bits[0][0] == 'a':
+                    args.append(('arg', bits[0][1]))
+                else:
+                    raise Unsupported('call argument')
+            statements.append(('call', access[1], args))
+            continue
         if access[0] != 'store':
             continue
         _, mnem, addr, bits = access
+        if any(isinstance(b, tuple) and b[0] in ('s', 'c') for b in bits):
+            raise Unsupported('stores a saved or returned value')
         if mnem != 'sw' or not isinstance(addr, int):
             raise Unsupported('narrow or global store')
         own = {b[1] for b in bits if isinstance(b, tuple) and b[0] == 'r'}
@@ -283,15 +344,21 @@ def classify(accesses, a0):
                 raise Unsupported('field from a shifted argument')
             statements.append(('field', addr, start, width, args.pop(), len(argbits)))
             continue
-        if ones:
+        if ones and zeros:
+            statements.append(('rmw', addr, sum(1 << i for i in ones | zeros), sum(1 << i for i in ones)))
+        elif ones:
             statements.append(('set', addr, sum(1 << i for i in ones)))
-        if zeros:
+        elif zeros:
             statements.append(('clear', addr, sum(1 << i for i in zeros)))
     for index, load in loads.items():
         if index in used:
             continue
         if a0 is None:
             raise Unsupported('unused read')
+    if any(a[0] == 'call' for a in accesses):
+        if len(used) != len(loads):
+            raise Unsupported('unused read')
+        return statements, None
     if not any(s for s in statements) or not [a for a in accesses if a[0] == 'store']:
         if a0 is None:
             raise Unsupported('nothing returned')
@@ -364,6 +431,7 @@ class Names:
         self.used_blocks = {}
         self.fields = {}
         self.headers = {'wifi_mac_reg.h'}
+        self.calls = set()
 
     def block(self, addr):
         for name, base, size in self.blocks:
@@ -381,6 +449,8 @@ class Names:
         digits = max(3, len(f'{size - 1:x}'))
         name = self.registers.get(addr) or f'{block}_REG_{off:0{digits}X}'
         self.used_blocks[block] = base
+        if block + '_BASE' in self.known_bases:
+            self.headers.add(self.known_bases[block + '_BASE'])
         self.used_registers[name] = (addr, f'{block}_BASE + 0x{off:0{digits}x}')
         return name
 
@@ -414,8 +484,29 @@ class Names:
 def spellings(function, section, bind, statements, result, names, prefix, nargs):
     """Yield candidate C texts for one function."""
     lines = []
+    named = sum(1 for st in statements if st[0] in ('set', 'clear', 'rmw', 'field', 'write_field'))
     for statement in statements:
         kind, addr = statement[0], statement[1]
+        if kind in ('set', 'clear', 'rmw') and (named > 1 or kind == 'rmw'):
+            reg = names.register(addr)
+            if kind == 'set':
+                lines.append([f'{reg} |= {statement[2]:#010x};'])
+            elif kind == 'clear':
+                lines.append([f'{reg} &= ~{statement[2]:#010x};', f'{reg} &= {~statement[2] & 0xffffffff:#010x};'])
+            else:
+                lines.append([f'{reg} = ({reg} & ~{statement[2]:#010x}) | {statement[3]:#010x};',
+                              f'{reg} = ({reg} & {~statement[2] & 0xffffffff:#010x}) | {statement[3]:#010x};'])
+            continue
+        if kind == 'call':
+            args = []
+            for arg in statement[2]:
+                if arg[0] == 'const':
+                    args.append(f'{arg[1]:#x}' if arg[1] > 9 else str(arg[1]))
+                else:
+                    args.append(f'arg{arg[1]}' if nargs > 1 else 'value')
+            names.calls.add(statement[1])
+            lines.append([f'{statement[1]}({", ".join(args)});'])
+            continue
         if kind in ('set', 'clear'):
             field, reg = names.field(field_name(function, prefix, kind), addr, statement[2])
             lines.append([f'{reg} |= {field}_M;' if kind == 'set' else f'{reg} &= ~{field}_M;'])
@@ -476,6 +567,7 @@ def spellings(function, section, bind, statements, result, names, prefix, nargs)
 
 def argument_count(statements, result):
     args = [s[4] for s in statements if s[0] in ('field', 'write_field')]
+    args += [a[1] for s in statements if s[0] == 'call' for a in s[2] if a[0] == 'arg']
     return max(args) + 1 if args else 0
 
 
@@ -520,7 +612,7 @@ def header_text(names):
 
 def known_names(directory, skip):
     """Read the registers and their _M fields defined in the headers, keyed by address."""
-    bases, registers, fields = {}, {}, {}
+    bases, registers, fields, base_headers = {}, {}, {}, {}
     for path in sorted(directory.glob('*.h')):
         if path.name == skip:
             continue
@@ -529,6 +621,7 @@ def known_names(directory, skip):
             m = re.match(r'#define (\w+_BASE) (0x[0-9a-fA-F]+)$', line)
             if m:
                 bases[m[1]] = int(m[2], 16)
+                base_headers.setdefault(m[1], path.name)
                 continue
             m = re.match(r'#define (\w+) WIFI_MAC_REG\((?:(\w+_BASE) \+ )?(0x[0-9a-fA-F]+)\)$', line)
             if m:
@@ -541,7 +634,7 @@ def known_names(directory, skip):
                 fields.setdefault((current, int(m[2], 16)), (m[1], path.name))
             elif line.startswith('#define') and '_V ' not in line and '_S ' not in line:
                 current = None
-    return registers, fields, set(bases)
+    return registers, fields, base_headers
 
 
 def main():
@@ -552,6 +645,7 @@ def main():
     parser.add_argument('--register', action='append', default=[], help='0xADDR=NAME')
     parser.add_argument('--interrupts', default='', help='0xADDR,... of registers that share interrupt bits')
     parser.add_argument('--write', action='store_true')
+    parser.add_argument('--show', action='append', default=[], help='print the first spelling of a function')
     args = parser.parse_args()
     library, name = args.object.split('/')
     original = ROOT / 'build' / 'orig' / library / f'{name}.o'
@@ -574,6 +668,9 @@ def main():
         except Unsupported as error:
             plans.append((function, []))
             print(f'skip {function}: {error}', file=sys.stderr)
+    for function, candidates in plans:
+        if function in args.show and candidates:
+            print(candidates[0])
     header = header_text(names)
     fresh = lambda: Names(blocks, registers, shared, *known_names(ROOT / 'include', f'{name}_reg.h'))
     kept = {}
@@ -588,7 +685,9 @@ def main():
         pending = [(f, c[attempt]) for f, c in plans if f not in kept and attempt < len(c)]
         if not pending:
             break
-        source = ['#include <stdint.h>', '', f'#include "{name}_reg.h"', ''] + [t for _, t in pending]
+        defined = {f for f, _ in plans}
+        externs = [f'extern void {c}();' for c in sorted(names.calls - defined)]
+        source = ['#include <stdint.h>', '', f'#include "{name}_reg.h"', ''] + externs + [''] + [t for _, t in pending]
         trial.write_text('\n'.join(source))
         ours = match.functions(match.compile_source(trial))
         for function, text in pending:
@@ -612,7 +711,9 @@ def main():
             texts[function] = list(spellings(function, section, bind, statements, result, names, args.prefix,
                                              nargs))[kept[function]]
     header_path.write_text(header_text(names))
+    defined = {f for f, _ in plans}
     body = ['#include <stdint.h>', '', f'#include "{name}_reg.h"', '']
+    body += [f'extern void {c}();' for c in sorted(names.calls - defined)] + ['']
     body += [texts[f] for f, _ in plans if f in kept]
     target.write_text('\n'.join(body))
 
