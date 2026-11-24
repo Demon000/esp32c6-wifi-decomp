@@ -7,7 +7,9 @@ offset inside the function, and one against a section anchor in another
 section by that section's name, so label numbering does not matter. GCC
 numbers local statics such as __func__, __FUNCTION__ and CSWTCH, and their
 sections, across the whole file, so a single function is compared without
-that number; the whole-object comparison checks it.
+that number. A string literal sits in the merged string section of the
+first function that uses it, so a reference to one is compared by the
+string itself. The whole-object comparison checks names and layout.
 """
 import argparse
 import difflib
@@ -34,6 +36,19 @@ def unnumbered(section):
     return re.sub(r'^(\.(?:rodata|data|bss)\.[A-Za-z_]\w*)\.\d+$', r'\1', section)
 
 
+def merged_string(elf, target, addend):
+    """The string a relocation points to in a mergeable string section, or None."""
+    if not isinstance(target['st_shndx'], int):
+        return None
+    section = elf.get_section(target['st_shndx'])
+    if section['sh_flags'] & 0x30 != 0x30:
+        return None
+    where = (0 if target['st_info']['type'] == 'STT_SECTION' else target['st_value']) + addend
+    data = section.data()
+    end = data.find(b'\0', where)
+    return data[where:end if end >= 0 else len(data)]
+
+
 def functions(path):
     with path.open('rb') as handle:
         elf = ELFFile(handle)
@@ -56,6 +71,11 @@ def functions(path):
                     continue
                 target = symtab.get_symbol(relocation['r_info_sym'])
                 name = target.name
+                addend = relocation.entry.get('r_addend', 0)
+                text = merged_string(elf, target, addend)
+                if text is not None:
+                    entries.append((offset - start, relocation['r_info_type'], f'str:{text!r}', 0))
+                    continue
                 if target['st_info']['type'] == 'STT_SECTION':
                     name = unnumbered(elf.get_section(target['st_shndx']).name)
                 elif target['st_info']['bind'] == 'STB_LOCAL' and target['st_info']['type'] == 'STT_OBJECT':
@@ -65,8 +85,7 @@ def functions(path):
                 elif name.startswith('.L') and isinstance(target['st_shndx'], int):
                     where = unnumbered(elf.get_section(target['st_shndx']).name)
                     name = f'.L@{where}+{target["st_value"]:#x}'
-                entries.append((offset - start, relocation['r_info_type'], name,
-                                relocation.entry.get('r_addend', 0)))
+                entries.append((offset - start, relocation['r_info_type'], name, addend))
             result[symbol.name] = {
                 'section': section.name,
                 'bytes': section.data()[start:start + size],
