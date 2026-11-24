@@ -22,7 +22,16 @@ Each vendor object records its compiler in `.comment`. The flags that
 reproduce it are `-Os -march=rv32imc -mabi=ilp32 -msmall-data-limit=0
 -ffunction-sections -fdata-sections`. No vendor object has a small data
 section, although many hold variables of a few bytes, hence the small data
-limit of 0. `targets.json` holds the URLs, hashes and flags.
+limit of 0.
+
+The vendor code never uses what GCC could prove about a callee in the same
+file: mac_tx_set_len() reloads memory after calling mac_tx_get_rts_rate(),
+which writes none, and mac_tx_set_txop_q() reloads a field after each call
+to hal_mac_fill_hwtxop(). `-flive-patching=inline-clone` reproduces this.
+So do `-flive-patching=inline-only-static` and `-fno-ipa-pure-const
+-fno-ipa-modref`, and no matched function tells them apart yet, so the
+choice is a working hypothesis. `targets.json` holds the URLs, hashes and
+flags.
 
 ## Setup
 

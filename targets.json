@@ -16,6 +16,7 @@
     "-msmall-data-limit=0",
     "-ffunction-sections",
     "-fdata-sections",
+    "-flive-patching=inline-clone",
     "-Iinclude"
   ],
   "libraries": {
