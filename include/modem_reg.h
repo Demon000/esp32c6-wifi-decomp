@@ -65,4 +65,47 @@
 #define COEX_PTI_OFFSET_V 0xf
 #define COEX_PTI_OFFSET_S 0
 
+/* External coexistence, undocumented. The PTI register holds the PTI of
+ * each request level in four bit fields; the follower mode sets the three
+ * fields above bit 16. */
+#define EXT_COEX_PTI_REG WIFI_MAC_REG(DR_REG_MODEM_LPCON_BASE + 0x49c)
+#define EXT_COEX_BITS30_M 0xc0000000
+#define EXT_COEX_MODE_M 0x30000000
+#define EXT_COEX_MODE_V 0x3
+#define EXT_COEX_MODE_S 28
+#define EXT_COEX_BITS24_M 0x0f000000
+#define EXT_COEX_BITS24_V 0xf
+#define EXT_COEX_BITS24_S 24
+#define EXT_COEX_BITS20_M 0x00f00000
+#define EXT_COEX_BITS20_V 0xf
+#define EXT_COEX_BITS20_S 20
+#define EXT_COEX_BITS16_M 0x000f0000
+#define EXT_COEX_BITS16_V 0xf
+#define EXT_COEX_BITS16_S 16
+#define EXT_COEX_PTI3_M 0x0000f000
+#define EXT_COEX_PTI3_V 0xf
+#define EXT_COEX_PTI3_S 12
+#define EXT_COEX_PTI2_M 0x00000f00
+#define EXT_COEX_PTI2_V 0xf
+#define EXT_COEX_PTI2_S 8
+#define EXT_COEX_PTI1_M 0x000000f0
+#define EXT_COEX_PTI1_V 0xf
+#define EXT_COEX_PTI1_S 4
+#define EXT_COEX_PTI0_M 0x0000000f
+#define EXT_COEX_PTI0_V 0xf
+#define EXT_COEX_PTI0_S 0
+#define EXT_COEX_CONF_REG WIFI_MAC_REG(DR_REG_MODEM_LPCON_BASE + 0x4a0)
+#define EXT_COEX_SYNC_M 0x000ffc00
+#define EXT_COEX_SYNC_V 0x3ff
+#define EXT_COEX_SYNC_S 10
+#define EXT_COEX_EN_M 0x00000200
+#define EXT_COEX_DELAY_M 0x000001fe
+#define EXT_COEX_DELAY_V 0xff
+#define EXT_COEX_DELAY_S 1
+#define EXT_COEX_HIGH_VALID_M 0x00000001
+#define EXT_COEX_CONF1_REG WIFI_MAC_REG(DR_REG_MODEM_LPCON_BASE + 0x4a4)
+#define EXT_COEX_CONF1_EN_M 0x00004000
+#define COEX_REG_4D0 WIFI_MAC_REG(DR_REG_MODEM_LPCON_BASE + 0x4d0)
+#define COEX_REG_4D0_BITS0_M 0x0000000f
+
 #define MODEM_REG_901C WIFI_MAC_REG(0x600a901c)
