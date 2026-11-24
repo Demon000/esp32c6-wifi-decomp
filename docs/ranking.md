@@ -10,7 +10,7 @@ orders whole objects by total score. Work with a specific reference
 | 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1013 | 607 |
 | 2 | small with branches | 20 to 60 | 699 | 45750 | 620 | 487 |
 | 3 | medium | 60 to 150 | 727 | 103596 | 511 | 491 |
-| 4 | large | 150 to 400 | 430 | 156630 | 132 | 334 |
+| 4 | large | 150 to 400 | 430 | 156630 | 133 | 334 |
 | 5 | state machine | 400 and over | 120 | 129350 | 4 | 94 |
 
 0 functions (0 bytes) come from objects whose compiler is not set up, and are ranked last.
@@ -54,7 +54,7 @@ orders whole objects by total score. Work with a specific reference
 | 33 | libnet80211/wl_cnx | 80 | 19606 | 12853 | 27 | open-esplibs |
 | 34 | libpp/pp | 110 | 18944 | 13249 | 75 | esp-wifi-drv esp32c6-open-mac freebsd-net80211 |
 | 35 | libnet80211/ieee80211_output | 88 | 21210 | 15052 | 40 | freebsd-net80211 |
-| 36 | libnet80211/ieee80211_ioctl | 222 | 31450 | 22265 | 172 | freebsd-net80211 |
+| 36 | libnet80211/ieee80211_ioctl | 222 | 31450 | 22265 | 173 | freebsd-net80211 |
 | 37 | libcoexist/coexist_dbg | 6 | 54 | 27 | 6 |  |
 | 38 | libnet80211/ieee80211_rfid | 6 | 94 | 48 | 6 |  |
 | 39 | libpp/if_hecfg | 2 | 146 | 92 | 2 |  |

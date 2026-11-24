@@ -34,7 +34,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 33,libnet80211,wl_cnx,80,19606,12853,1206.0,84.0,27,esp-2022r1,open-esplibs
 34,libpp,pp,110,18944,13249,1117.0,36.0,75,esp-2022r1,esp-wifi-drv esp32c6-open-mac freebsd-net80211
 35,libnet80211,ieee80211_output,88,21210,15052,1227.0,80.5,40,esp-2022r1,freebsd-net80211
-36,libnet80211,ieee80211_ioctl,222,31450,22265,2073.0,34.5,172,esp-2022r1,freebsd-net80211
+36,libnet80211,ieee80211_ioctl,222,31450,22265,2073.0,34.5,173,esp-2022r1,freebsd-net80211
 37,libcoexist,coexist_dbg,6,54,27,9.0,4.0,6,esp-2022r1,
 38,libnet80211,ieee80211_rfid,6,94,48,16.0,7.0,6,esp-2022r1,
 39,libpp,if_hecfg,2,146,92,58.0,46.0,2,esp-2022r1,
