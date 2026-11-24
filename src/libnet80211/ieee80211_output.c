@@ -346,6 +346,58 @@ uint8_t *ieee80211_add_probe_req_ies(uint8_t *frm, struct ieee80211com *ic)
     return frm;
 }
 
+uint8_t *ieee80211_add_wme_param(uint8_t *frm)
+{
+    struct wme_info {
+        uint8_t id;
+        uint8_t len;
+        uint8_t oui[3];
+        uint8_t type;
+        uint8_t subtype;
+        uint8_t version;
+        uint8_t qos_info;
+    };
+    struct wme_ac_params {
+        uint8_t byte0;
+        uint8_t acm;
+        uint8_t aifsn;
+        uint8_t logcwmin;
+        uint8_t logcwmax;
+        uint8_t txop_limit;
+        uint8_t byte6;
+    };
+    static const struct wme_info param = {
+        .id = 221,
+        .len = 24,
+        .oui = {0x00, 0x50, 0xf2},
+        .type = 2,
+        .subtype = 1,
+        .version = 1,
+    };
+    static const struct wme_ac_params s_ac_param[4] = {
+        {0, 0, 3, 4, 10, 0, 0},
+        {1, 0, 7, 4, 10, 0, 0},
+        {2, 0, 2, 3, 4, 94, 0},
+        {3, 0, 2, 2, 3, 47, 0},
+    };
+
+    memcpy(frm, &param, sizeof(param));
+    frm += offsetof(struct wme_info, qos_info);
+    *frm++ = 4;
+    *frm++ = 0;
+    for (uint8_t i = 0; i < 4; i++) {
+        const struct wme_ac_params *ac = &s_ac_param[i];
+
+        *frm++ = (i << 5) | ((ac->acm << 4) & 0x10) | (ac->aifsn & 0x0f);
+        *frm++ = (ac->logcwmax << 4) | (ac->logcwmin & 0x0f);
+        frm[0] = ac->txop_limit;
+        frm[1] = 0;
+        frm += 2;
+    }
+
+    return frm;
+}
+
 uint8_t *ieee80211_add_dh_param(uint8_t *frm)
 {
     uint8_t *dh_ie = g_ic.wpa_cb->owe_build_dhie(OWE_DH_GROUP);
