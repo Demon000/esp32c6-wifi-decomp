@@ -8,6 +8,7 @@
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_types.h"
 #include "wifi_log.h"
 
 #define HE_FILE "ieee80211_he.c"
@@ -22,6 +23,7 @@
 #define IEEE80211_ELEMID_EXT_HE_OPERATION 36
 #define IEEE80211_ELEMID_EXT_MU_EDCA 38
 #define IEEE80211_ELEMID_EXT_BSS_COLOR_CHANGE 42
+#define IEEE80211_ELEMID_EXT_UL_MU_POWER_CAP 60
 
 #define IEEE80211_ACTION_CAT_WNM 10
 #define IEEE80211_ACTION_WNM_EVENT_REPORT 1
@@ -57,9 +59,6 @@ void hal_he_reset_muedca_timer(uint8_t aci_bitmap);
 void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
 void hal_he_set_uora_parameter(const uint8_t *ocw_range);
 int8_t hal_get_tx_min_pwr(void);
-int8_t hal_get_tx_pwr(uint32_t rate, uint32_t arg1);
-uint64_t hal_get_tsf_time(uint32_t tsf);
-bool ieee80211_sta_is_connected(void);
 struct ieee80211_node *ieee80211_search_node(int ifidx, const uint8_t *data, int *err);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 void ieee80211_parse_hecap(struct ieee80211_node *ni, const uint8_t *ie);
@@ -82,6 +81,22 @@ extern uint8_t g_phy_cap_rx_stbc;
 struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
+
+struct he_ulmu_power_cap {
+    uint32_t eid : 8;
+    uint32_t len : 8;
+    uint32_t extension : 8;
+    uint32_t mcs1 : 8;
+    uint32_t mcs2 : 8;
+    uint32_t mcs3 : 8;
+    uint32_t mcs4 : 8;
+    uint32_t mcs5 : 8;
+    uint32_t mcs6 : 8;
+    uint32_t mcs7 : 8;
+    uint32_t mcs8 : 8;
+    uint32_t mcs9 : 8;
+    uint16_t reserved;
+} __attribute__((packed));
 
 int cnx_sta_color_change_fn(void *arg)
 {
@@ -228,6 +243,44 @@ void esp_wifi_set_bmfmee_nsts(bool he, uint8_t bmfmee_sts)
         s_phy_cap_bmfmee_sts = bmfmee_sts;
 }
 
+uint8_t *ieee80211_add_ulmu_pwrcap(uint8_t *frm, struct ieee80211_node *ni)
+{
+    NET80211_ASSERT(7, ni, HE_FILE, 515);
+
+    struct phy_max_pwr power = {-1, -1};
+    struct phy_max_pwr reference = {-1, -1};
+    struct he_ulmu_power_cap cap = {0};
+
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS0_LGI, &reference);
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS1_LGI, &power);
+    cap.mcs1 = reference.pwr0 - power.pwr0;
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS2_LGI, &power);
+    cap.mcs2 = reference.pwr0 - power.pwr0;
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS3_LGI, &power);
+    cap.mcs3 = reference.pwr0 - power.pwr0;
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS4_LGI, &power);
+    cap.mcs4 = reference.pwr0 - power.pwr0;
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS5_LGI, &power);
+    cap.mcs5 = reference.pwr0 - power.pwr0;
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS6_LGI, &power);
+    cap.mcs6 = reference.pwr0 - power.pwr0;
+    phy_get_max_pwr(WIFI_PHY_RATE_MCS7_LGI, &power);
+    cap.mcs7 = reference.pwr0 - power.pwr0;
+    if (g_wifi_nvs->he_mcs9 == 1) {
+        phy_get_max_pwr(WIFI_PHY_RATE_MCS8_LGI, &power);
+        cap.mcs8 = reference.pwr0 - power.pwr0;
+        phy_get_max_pwr(WIFI_PHY_RATE_MCS9_LGI, &power);
+        cap.mcs9 = reference.pwr0 - power.pwr0;
+    }
+
+    cap.eid = IEEE80211_ELEMID_EXTN;
+    cap.len = 12;
+    cap.extension = IEEE80211_ELEMID_EXT_UL_MU_POWER_CAP;
+    memcpy(frm, &cap, sizeof(cap));
+
+    return frm + frm[1] + 2;
+}
+
 uint8_t *ieee80211_add_power_cap(uint8_t *frm, struct ieee80211_node *ni)
 {
     NET80211_ASSERT(8, ni, HE_FILE, 607);
@@ -285,6 +338,37 @@ void ieee80211_setup_he_rates(void)
 {
 }
 
+int ieee80211_event_report_bsscolor_collision(struct ieee80211_node *ni)
+{
+    struct wnm_event_report_bsscolor ev;
+    uint64_t bitmap;
+
+    if (!ni)
+        return 1;
+
+    bitmap = hal_mac_color_get_bitmap();
+    if (!bitmap) {
+        WIFI_LOGW(36, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                  "(color)collision detected by mistake, color_bitmap:0x%08llx", bitmap);
+        return 0;
+    }
+
+    memset(&ev, 0, sizeof(ev));
+    ev.category = IEEE80211_ACTION_CAT_WNM;
+    ev.action = IEEE80211_ACTION_WNM_EVENT_REPORT;
+    ev.dialog_token = 0;
+    ev.eid = IEEE80211_ELEMID_EVENT_REPORT;
+    ev.len = 19;
+    ev.event_token = 0;
+    ev.event_type = IEEE80211_EVENT_BSS_COLOR_COLLISION;
+    ev.event_status = 0;
+    ev.tsf = hal_get_tsf_time(0);
+    ev.bitmap = bitmap;
+    hal_mac_color_clr_bitmap();
+
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_WNM, IEEE80211_ACTION_WNM_EVENT_REPORT, &ev);
+}
+
 int ieee80211_event_report_bsscolor_inuse(struct ieee80211_node *ni)
 {
     struct wnm_event_report_bsscolor ev;
@@ -305,6 +389,67 @@ int ieee80211_event_report_bsscolor_inuse(struct ieee80211_node *ni)
     ev.bitmap = 0;
 
     return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_WNM, IEEE80211_ACTION_WNM_EVENT_REPORT, &ev);
+}
+
+void bsscolor_event_dump(const struct wnm_event_report_bsscolor *ev, const char *path)
+{
+    WIFI_LOGW(37, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "%s", path);
+    WIFI_LOGW(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Category           :%d", ev->category);
+    WIFI_LOGW(39, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "WNM Action         :%d", ev->action);
+    WIFI_LOGW(40, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "DialogToken        :%d", ev->dialog_token);
+    WIFI_LOGW(41, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Event Report Elements:");
+    WIFI_LOGW(42, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Element ID         :%d", ev->eid);
+    WIFI_LOGW(43, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Length             :%d", ev->len);
+    WIFI_LOGW(44, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Event Token        :%d", ev->event_token);
+    WIFI_LOGW(45, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Event Type         :%d", ev->event_type);
+    WIFI_LOGW(46, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Event Report Status:%d", ev->event_status);
+    WIFI_LOGW(47, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Event TSF          :0x%llx", ev->tsf);
+    WIFI_LOGW(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "Event Report       :0x%llx", ev->bitmap);
+}
+
+int he_send_action_bsscolor_collision(struct ieee80211_node *ni, int category, int action, void *arg)
+{
+    uint8_t *frm = NULL;
+    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame),
+                                                    sizeof(struct wnm_event_report_bsscolor), ni);
+
+    if (!eb) {
+        WIFI_LOGW(49, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "malloc size:%d fail",
+                  sizeof(struct wnm_event_report_bsscolor));
+        return 1;
+    }
+
+    memcpy(frm, arg, sizeof(struct wnm_event_report_bsscolor));
+    if (ni->byte764)
+        eb->txinfo->flags |= 1;
+    frm += sizeof(struct wnm_event_report_bsscolor);
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    eb->payload_len = sizeof(struct wnm_event_report_bsscolor);
+
+    return ht_action_output(ni, eb);
+}
+
+int he_send_action_bsscolor_inuse(struct ieee80211_node *ni, int category, int action, void *arg)
+{
+    uint8_t *frm = NULL;
+    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame),
+                                                    sizeof(struct wnm_event_report_bsscolor), ni);
+
+    if (!eb) {
+        WIFI_LOGW(50, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "malloc size:%d fail",
+                  sizeof(struct wnm_event_report_bsscolor));
+        return 1;
+    }
+
+    memcpy(frm, arg, sizeof(struct wnm_event_report_bsscolor));
+    bsscolor_event_dump((const struct wnm_event_report_bsscolor *)frm, "TX Path");
+    if (ni->byte764)
+        eb->txinfo->flags |= 1;
+    frm += sizeof(struct wnm_event_report_bsscolor);
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    eb->payload_len = sizeof(struct wnm_event_report_bsscolor);
+
+    return ht_action_output(ni, eb);
 }
 
 int he_send_action_event_bsscolor(struct ieee80211_node *ni, int category, int action, void *arg)
