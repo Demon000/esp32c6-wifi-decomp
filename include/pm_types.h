@@ -309,3 +309,5 @@ struct pm_cnt {
     uint64_t waket;
     uint64_t totalt;
 };
+
+typedef int (*pm_tx_null_cb_t)(bool sleep, bool mcs, uint32_t arg2);

@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "pp_api.h"
 #include "pp_types.h"
 #include "trc_types.h"
 #include "wifi_log.h"
@@ -29,14 +30,6 @@ struct trc_ctl {
     uint32_t mask;
     uint8_t byte24;
     uint8_t byte25;
-};
-
-/* wifi_tx_rate_config_t of ESP-IDF. */
-struct wifi_tx_rate_config {
-    uint32_t phymode;
-    uint32_t rate;
-    bool ersu;
-    bool dcm;
 };
 
 /* The part of lmacConfMib that trc_NeedRTS() reads. */

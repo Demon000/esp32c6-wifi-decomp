@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "pm_types.h"
+#include "pp_api.h"
 #include "wifi_mac_reg.h"
 #include "wifi_pwr_reg.h"
 

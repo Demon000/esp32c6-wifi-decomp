@@ -1,5 +1,7 @@
 #include <stdint.h>
 
+#include "pp_api.h"
+
 /* One entry per PHY rate of the ROM table our_controls_ptr points to.
  * duration_factor is the airtime of one bit in microseconds, scaled by 2^18. */
 struct rc_control {

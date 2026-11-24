@@ -4,6 +4,7 @@
 
 #include "ieee80211.h"
 #include "lmac_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
@@ -22,7 +23,6 @@
 #define WIFI_ASSERT(cond, line) wifi_assert((cond), "lmac.c", __FUNCTION__, (line))
 
 extern void wifi_assert(int cond, const char *file, const char *func, int line) __attribute__((weak));
-extern int pp_post(uint32_t sig, uint32_t par);
 extern bool is_use_muedca(uint8_t ac);
 extern void rx11AXRate2AMPDULimit_update(uint32_t ac, uint32_t txop);
 extern void RC_SetBasicRate(uint16_t rate, uint32_t arg1);
@@ -42,7 +42,6 @@ extern void hal_mac_clr_txq_state(uint32_t kind, uint8_t ac);
 extern void esp_test_tx_count_timeout(uint8_t ac);
 extern void esp_test_tx_count_collision(uint8_t ac);
 extern void ppDirectRecycleAmpdu(void);
-extern void esf_buf_recycle(struct esf_buf *eb, uint32_t type);
 void lmacProcessCollision(uint8_t ac);
 void lmacDisableTransmit(uint8_t ac);
 void lmacStopTransmit(uint8_t ac);

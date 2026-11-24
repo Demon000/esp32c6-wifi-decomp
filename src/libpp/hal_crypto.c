@@ -2,16 +2,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
-
-/* The key slot description wDev_Insert_KeyEntry() passes. */
-struct hal_crypto_key_entry {
-    uint8_t ifidx;
-    uint8_t alg;
-    uint8_t keyidx;
-    uint8_t addr[6];
-};
 
 union hal_crypto_key_conf {
     struct {

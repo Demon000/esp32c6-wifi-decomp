@@ -5,6 +5,7 @@
 #include "esp_wifi_api.h"
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
+#include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"

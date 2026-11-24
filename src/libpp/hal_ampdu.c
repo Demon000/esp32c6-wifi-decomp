@@ -1,5 +1,6 @@
 #include <stdint.h>
 
+#include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 

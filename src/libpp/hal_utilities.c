@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_phy_rate.h"
 

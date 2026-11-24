@@ -1,5 +1,6 @@
 #include <stdint.h>
 
+#include "pp_api.h"
 #include "wifi_mac_reg.h"
 
 uint32_t hal_mac_rx_get_end_state(void)

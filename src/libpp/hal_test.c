@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "esp_wifi_he_types.h"
+#include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 

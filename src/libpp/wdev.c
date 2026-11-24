@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "ieee80211.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "regdma_types.h"
 #include "wdev_types.h"
@@ -22,13 +23,6 @@
 #define WIFI_PROMIS_FILTER_MASK_MISC 0x08
 #define WIFI_PROMIS_FILTER_MASK_DATA_MPDU 0x10
 #define WIFI_PROMIS_FILTER_MASK_DATA_AMPDU 0x20
-
-enum wifi_promiscuous_pkt_type {
-    WIFI_PKT_MGMT,
-    WIFI_PKT_CTRL,
-    WIFI_PKT_DATA,
-    WIFI_PKT_MISC,
-};
 
 /* Interrupt events of hal_mac_interrupt_get_event(), named after the
  * handlers wDev_ProcessFiq() calls for them. */
@@ -130,13 +124,6 @@ struct wdev_ndpa {
     uint32_t : 24;
 };
 
-typedef void (*wdev_csi_rx_cb_t)(void *ctx, void *info);
-typedef void (*wdev_ftm_t1t4_cb_t)(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4,
-                                   uint32_t arg5, uint32_t arg6, uint32_t arg7);
-typedef void (*wdev_ftm_t2t3_cb_t)(const uint8_t *addr, uint8_t dialog_token, uint64_t t2, uint64_t t3, int8_t rssi,
-                                   uint32_t arg7);
-typedef void (*wdev_ftm_set_t1t4_cb_t)(void *arg);
-
 extern void wifi_assert(int cond, const char *file, const char *func, int line) __attribute__((weak));
 extern void ets_delay_us(uint32_t us);
 extern void hal_beacon_ie_crc_set(uint32_t crc);
@@ -215,8 +202,6 @@ extern uint8_t rc11NSchedTbl[];
 extern uint8_t rc11BSchedTbl[];
 extern uint8_t BasicOFDMSched[];
 extern uint8_t trc_ctl[];
-extern uint8_t g_pm_cfg[];
-extern uint8_t g_pm[];
 extern uint8_t g_txop_queue_status[];
 extern uint8_t g_pm_cnt[];
 extern void *lmacConfMib_ptr;
@@ -243,11 +228,8 @@ void wDev_ProcessBeaconMemoryRxSuc(struct esf_dma_desc *last, uint8_t nblocks);
 void wDev_IndicateBeaconMemoryFrame(bool single, uint16_t fc, struct esf_dma_desc *last, uint32_t nblocks,
                                     uint32_t timestamp);
 void wDev_SnifferRxData(struct esf_dma_desc *last, uint8_t nblocks, uint8_t rx_state);
-struct esf_buf *esf_buf_alloc(void *data, uint32_t type, uint32_t len);
 void lmacRxDone(struct esf_buf *eb);
 void wDev_ProcessRxSucData(struct esf_dma_desc *last, uint16_t nblocks);
-
-int pp_post(uint32_t sig, uint32_t par);
 
 static uint32_t s_promis_ctrl_filter WIFI_DRAM_SECTION(2);
 

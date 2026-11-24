@@ -1,5 +1,6 @@
 #include <stdint.h>
 
+#include "pp_api.h"
 #include "wifi_pwr_reg.h"
 #include "pm_types.h"
 

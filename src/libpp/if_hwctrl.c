@@ -23,14 +23,6 @@ struct if_ctrl {
     uint8_t gtk_alg;
 };
 
-/* What hal_crypto_get_key_entry() fills in for a key slot. */
-struct hal_crypto_key_entry {
-    uint8_t alg;
-    uint8_t byte1;
-    uint8_t byte2;
-    uint8_t addr[6];
-};
-
 /* The RTS threshold in bytes of each HE MCS, for SU and ER SU PPDUs, with
  * and without DCM, for each of the three GI and LTF types. DCM allows MCS
  * 0, 1, 3 and 4 in SU and MCS 0 and 1 in ER SU. */
@@ -115,15 +107,15 @@ void ic_set_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr,
     wDev_Insert_KeyEntry(alg, ifidx, keyidx, addr, keyslot, key, keylen, arg7, arg8);
 }
 
-int ic_get_key(uint8_t *alg, uint32_t *byte1, uint32_t *byte2, uint8_t *addr, uint8_t keyslot, uint32_t arg5,
-               uint8_t arg6)
+int ic_get_key(uint8_t *ifidx, uint32_t *alg, uint32_t *keyidx, uint8_t *addr, uint8_t keyslot, void *key,
+               uint8_t keylen)
 {
     struct hal_crypto_key_entry entry = { 0 };
 
-    hal_crypto_get_key_entry(keyslot, arg5, arg6, &entry);
+    hal_crypto_get_key_entry(keyslot, key, keylen, &entry);
+    *ifidx = entry.ifidx;
     *alg = entry.alg;
-    *byte1 = entry.byte1;
-    *byte2 = entry.byte2;
+    *keyidx = entry.keyidx;
     memcpy(addr, entry.addr, sizeof(entry.addr));
 
     return 0;
@@ -219,7 +211,7 @@ bool ic_register_promis_rx_cb(void *cb)
     return ppRegisterPromisRxCallback(cb) != 0;
 }
 
-void ic_register_csi_rx_cb(void *cb, void *ctx)
+void ic_register_csi_rx_cb(wdev_csi_rx_cb_t cb, void *ctx)
 {
     wdev_set_csi_rx_cb(cb, ctx);
 }
@@ -239,7 +231,7 @@ bool ic_is_mgmt_hwdecr_enabled(uint8_t ifidx)
     return wdev_is_mgmt_hwdecr_enabled(ifidx);
 }
 
-bool ic_register_pm_tx_null_cb(void *cb)
+bool ic_register_pm_tx_null_cb(pm_tx_null_cb_t cb)
 {
     if (!cb)
         return false;
@@ -261,9 +253,9 @@ void ic_register_timer_cb(void *cb)
         pp_register_timer_cb(cb);
 }
 
-void ic_register_ftm_callbacks(void *cb0, void *cb1, void *cb2)
+void ic_register_ftm_callbacks(wdev_ftm_t1t4_cb_t t1t4, wdev_ftm_t2t3_cb_t t2t3, wdev_ftm_set_t1t4_cb_t set_t1t4)
 {
-    wdev_ftm_set_callbacks(cb0, cb1, cb2);
+    wdev_ftm_set_callbacks(t1t4, t2t3, set_t1t4);
 }
 
 int ic_pp_post(uint32_t sig, uint32_t par)
@@ -349,9 +341,9 @@ uint32_t ic_get_next_bcnoffset(void)
     return wDev_Get_Next_BcnOffset();
 }
 
-void ic_del_rx_ba(void *ba)
+void ic_del_rx_ba(uint32_t idx)
 {
-    hal_agreement_del_rx_ba(ba);
+    hal_agreement_del_rx_ba(idx);
 }
 
 void ic_reset_rx_ba(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3)
@@ -359,9 +351,9 @@ void ic_reset_rx_ba(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3)
     hal_agreement_clr_rx_ba(arg0, arg1, arg2, arg3);
 }
 
-void ic_add_rx_ba(uint8_t ifidx, void *ba, uint32_t arg2, uint32_t arg3, uint32_t arg4, uint32_t arg5)
+void ic_add_rx_ba(uint8_t ifidx, uint32_t idx, const uint8_t *ta, uint32_t tid, uint32_t ssn, uint32_t win)
 {
-    hal_agreement_add_rx_ba(ba, ifidx, arg2, arg3, arg4, arg5);
+    hal_agreement_add_rx_ba(idx, ifidx, ta, tid, ssn, win);
 }
 
 void ic_reset_tbtt(void)
@@ -369,9 +361,9 @@ void ic_reset_tbtt(void)
     wDev_Reset_TBTT();
 }
 
-void ic_del_key_all(uint8_t ifidx)
+void ic_del_key_all(uint32_t ifidx, uint32_t keep)
 {
-    wDev_remove_KeyEntry_all_cnx(ifidx);
+    wDev_remove_KeyEntry_all_cnx(ifidx, keep);
 }
 
 void ic_del_key(uint32_t keyslot)
@@ -384,7 +376,7 @@ void ic_set_ac_param(uint32_t ac, uint32_t aifs, uint32_t cwmin, uint32_t cwmax,
     lmacSetAcParam(ac, aifs, cwmin, cwmax, txop);
 }
 
-void ic_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer)
+void ic_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint8_t timer)
 {
     lmacSetMuEDCAParam(ac, aifsn, ecw_min, ecw_max, timer);
     hal_he_set_ac_muedca_param(ac, aifsn, ecw_min, ecw_max, timer);
@@ -424,7 +416,7 @@ int ic_deinit(void)
     return 0;
 }
 
-int ic_init(void *rxbuf_config, void *pp_config, void *trc_config)
+int ic_init(uint32_t rx_buf_num, void *pp_config, void *trc_config)
 {
     trc_init(trc_config);
     lmacInit();
@@ -432,7 +424,7 @@ int ic_init(void *rxbuf_config, void *pp_config, void *trc_config)
     int ret = pp_attach(pp_config);
 
     if (ret == 0)
-        ret = wDev_Rxbuf_Init(rxbuf_config);
+        ret = wDev_Rxbuf_Init(rx_buf_num);
 
     if (ret == 0) {
         pm_attach();
@@ -475,9 +467,9 @@ void ic_disable_rx(void)
     WIFI_MAC_RX_CTRL_REG &= ~WIFI_MAC_RX_EN_M;
 }
 
-void ic_set_beacon_int(uint32_t interval, uint8_t ifidx)
+void ic_set_beacon_int(uint32_t interval)
 {
-    wDev_Set_Beacon_Int(interval, ifidx);
+    wDev_Set_Beacon_Int(interval);
 }
 
 void ic_set_mac(uint32_t ifidx, const uint8_t *addr)
@@ -497,7 +489,7 @@ void ic_set_bssid(uint32_t n, const uint8_t *bssid)
     hal_mac_set_bssid(n, bssid);
 }
 
-void ic_set_current_channel(void *channel)
+void ic_set_current_channel(const uint8_t *channel)
 {
     if (channel)
         wDev_SetCurChannel(channel);
@@ -555,9 +547,9 @@ int ic_trc_update_ifx_phy_mode(uint8_t ifidx, uint8_t phymode)
     return trc_update_ifx_phy_mode(ifidx, phymode);
 }
 
-void ic_stop_hw_txq(uint8_t ac)
+int ic_stop_hw_txq(void)
 {
-    lmac_stop_hw_txq(ac);
+    return lmac_stop_hw_txq();
 }
 
 int ic_stop_sw_txq(void)
@@ -612,11 +604,11 @@ WIFI_SLP_RX_IRAM_SECTION(12) int ic_mac_deinit(void)
     return 0;
 }
 
-int ic_csi_set_config(const uint32_t *config)
+int ic_csi_set_config(const wifi_csi_acquire_config_t *config)
 {
     hal_mac_set_csi_filter(config);
 
-    if (*config & BIT(12)) {
+    if (config->dump_ack_en) {
         WIFI_MAC_REG_00F8 |= BIT(29);
         WIFI_MAC_REG_00FC |= BIT(29);
     } else {
@@ -653,19 +645,19 @@ WIFI_SLP_IRAM_SECTION(13) void ic_update_light_sleep_wake_ahead_time(uint32_t ti
         hal_set_sta_light_sleep_wake_ahead_time(g_pm.word44 + g_pm.word48);
 }
 
-void ic_update_tsf_tick_interval(uint32_t interval)
+void ic_update_tsf_tick_interval(void)
 {
-    pm_update_tsf_tick_interval(interval);
+    pm_update_tsf_tick_interval();
 }
 
-void ic_update_modem_sleep_default_params(void *params)
+void ic_update_modem_sleep_default_params(void)
 {
-    pm_update_modem_sleep_default_params(params);
+    pm_update_modem_sleep_default_params();
 }
 
-void ic_update_light_sleep_default_params(void *params)
+void ic_update_light_sleep_default_params(int min_freq_mhz, int max_freq_mhz)
 {
-    pm_update_light_sleep_default_params(params);
+    pm_update_light_sleep_default_params(min_freq_mhz, max_freq_mhz);
 }
 
 void ic_set_sleep_min_active_time(uint32_t time)
@@ -688,7 +680,7 @@ void ic_set_sleep_wait_broadcast_data_time(uint32_t time)
     pm_set_sleep_wait_broadcast_data_time(time);
 }
 
-void ic_beacon_monitor_configure(void *config)
+void ic_beacon_monitor_configure(const wifi_beacon_monitor_config_t *config)
 {
     pm_beacon_monitor_configure(config);
 }
@@ -705,19 +697,19 @@ void ic_beacon_offset_set_rx_beacon_standard(void)
         ptr_beacon_offset_funcs->set_rx_beacon_standard();
 }
 
-void ic_modem_state_configure(void *config)
+void ic_modem_state_configure(bool enable)
 {
-    pm_modem_state_configure(config);
+    pm_modem_state_configure(enable);
 }
 
-void ic_light_sleep_configure(void *config)
+void ic_light_sleep_configure(bool enable)
 {
-    pm_light_sleep_configure(config);
+    pm_light_sleep_configure(enable);
 }
 
-void *ic_mac_retention_context_get(void)
+const void *ic_mac_retention_context_get(int *count)
 {
-    return wdev_mac_retention_context_get();
+    return wdev_mac_retention_context_get(count);
 }
 
 void ic_update_listen_interval(uint32_t interval)
@@ -757,7 +749,7 @@ uint32_t ic_get_80211_tx_rate(uint8_t ifidx)
     return trc_get_80211_tx_rate(ifidx);
 }
 
-void ic_get_80211_tx_rate_config(uint8_t ifidx, void *config)
+void ic_get_80211_tx_rate_config(uint8_t ifidx, struct wifi_tx_rate_config *config)
 {
     trc_get_80211_tx_rate_config(ifidx, config);
 }
@@ -767,7 +759,7 @@ void ic_set_80211_tx_rate(uint8_t ifidx, uint32_t rate)
     trc_set_80211_tx_rate(ifidx, rate);
 }
 
-void ic_set_80211_tx_rate_config(uint8_t ifidx, const void *config)
+void ic_set_80211_tx_rate_config(uint8_t ifidx, const struct wifi_tx_rate_config *config)
 {
     trc_set_80211_tx_rate_config(ifidx, config);
 }

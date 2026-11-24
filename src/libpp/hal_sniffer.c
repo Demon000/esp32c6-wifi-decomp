@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "pp_api.h"
 #include "wifi_mac_reg.h"
 
 /* WIFI_PROMIS_FILTER_MASK_FCSFAIL of ESP-IDF esp_wifi_types_generic.h. */

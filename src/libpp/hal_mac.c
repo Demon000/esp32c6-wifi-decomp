@@ -3,6 +3,7 @@
 
 #include "ieee80211.h"
 #include "pm_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
 #include "wifi_mac_reg.h"
@@ -41,7 +42,6 @@ extern void hal_timer_update_by_rtc(bool enable, uint32_t cycle_time);
 extern void wDev_reset_bcnSendTick(void);
 extern uint32_t pm_get_tx_blocks_retention_mask(void);
 extern bool pm_is_waked(void);
-extern bool pm_is_twt_start(void);
 extern void lmacDisableTransmit(uint8_t queue);
 extern void ets_delay_us(uint32_t us);
 extern void hal_mac_rate_autoack_init(void);

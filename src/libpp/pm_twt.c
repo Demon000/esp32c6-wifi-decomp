@@ -3,6 +3,7 @@
 
 #include "esp_wifi_twt_types.h"
 #include "pm_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"

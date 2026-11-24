@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_pwr_reg.h"
@@ -30,25 +31,6 @@ struct lmac_cnt {
     uint32_t rx_mgmt;
     uint32_t rx_ctrl;
     uint16_t rx_frag;
-};
-
-/* The power save counters that dbg_lmac_ps_statis_dump() prints. */
-struct pm_cnt {
-    uint32_t tbtt;
-    uint32_t beacon;
-    uint32_t timset;
-    uint32_t dtimset;
-    uint32_t tbttdrm;
-    uint32_t actto;
-    uint32_t txwake;
-    uint32_t null1;
-    uint32_t null0;
-    uint32_t bcndly;
-    uint32_t sleep;
-    uint32_t wake;
-    uint64_t sleept;
-    uint64_t waket;
-    uint64_t totalt;
 };
 
 extern void esf_buf_statis_dump(void);

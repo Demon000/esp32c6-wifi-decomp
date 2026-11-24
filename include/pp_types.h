@@ -342,3 +342,10 @@ enum hal_txq_state_kind {
     HAL_TXQ_STATE_COMPLETE = 2,
 };
 
+/* The key slot description wDev_Insert_KeyEntry() passes. */
+struct hal_crypto_key_entry {
+    uint8_t ifidx;
+    uint8_t alg;
+    uint8_t keyidx;
+    uint8_t addr[6];
+};

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "pm_types.h"
+#include "pp_api.h"
 #include "wifi_osi.h"
 
 #define IEEE80211_ELEMID_TIM 5

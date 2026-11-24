@@ -4,6 +4,7 @@
 
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
@@ -66,7 +67,6 @@ enum pm_disconnected_state {
 #define IEEE80211_TIM_DTIM_COUNT 2
 #define IEEE80211_TIM_DTIM_PERIOD 3
 
-typedef int (*pm_tx_null_cb_t)(bool sleep, bool mcs, uint32_t arg2);
 typedef void (*pm_offchan_ready_cb_t)(void *ctx, uint8_t status);
 
 /* The callbacks of the ESP-MESH quick module. */
@@ -89,7 +89,6 @@ void wdev_mac_sleep_init(void);
 void wdev_mac_sleep_deinit(void);
 void noise_check_loop(int arg0, int arg1);
 int read_hw_noisefloor(void);
-bool pm_is_twt_start(void);
 bool pm_is_twt_send_null(void);
 struct trc *ic_get_trc(uint32_t index);
 void rcGetSched(struct trc *trc, struct esf_tx_info *txinfo);

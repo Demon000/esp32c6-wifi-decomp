@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "pp_api.h"
 #include "wifi_mac_reg.h"
 
 /* The CSI dump configuration of the test interface. A negative field

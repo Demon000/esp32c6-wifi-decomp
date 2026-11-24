@@ -5,6 +5,7 @@
 #include "esp_wifi_api.h"
 #include "esp_wifi_he_types.h"
 #include "ieee80211.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
