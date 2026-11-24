@@ -1,0 +1,5470 @@
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "chm_types.h"
+#include "esp_wifi_api.h"
+#include "ieee80211.h"
+#include "net80211_api.h"
+#include "pp_types.h"
+#include "net80211_types.h"
+#include "wdev_types.h"
+#include "wifi_mac_reg.h"
+#include "wifi_pwr_reg.h"
+#include "wifi_phy_rate.h"
+#include "wifi_log.h"
+#include "wifi_osi.h"
+
+/* The argument of the channel queries that run in the Wi-Fi task. */
+struct wifi_chan_query {
+    wifi_interface_t ifx;
+    uint8_t aid;
+    uint8_t *bw;
+    uint8_t *primary;
+    uint8_t *second;
+};
+
+struct wifi_band_chan_query {
+    wifi_interface_t ifx;
+    wifi_band_t band;
+    uint8_t *primary;
+    uint8_t *second;
+};
+
+struct wifi_sta_aid_query {
+    const uint8_t *mac;
+    uint16_t *aid;
+};
+
+struct mesh_parent_candidate {
+    uint32_t word0;
+    uint32_t word4;
+};
+
+/* The duty cycle of a mesh device as the Wi-Fi task exchanges it, 16 bytes. */
+struct mesh_ps_duty_cycle {
+    uint8_t type;
+    uint8_t duty;
+    uint8_t pad2[14];
+};
+
+/* esp_mesh_ps_duty of ieee80211_mesh_quick.o, as far as this object reads it. */
+struct mesh_ps_duty {
+    uint8_t type;
+    uint8_t duty;
+};
+
+#define MESH_PS_NETWORK_DUTY_MASTER 0x80
+
+struct wifi_ftm_report_query {
+    void *report;
+    uint8_t num_entries;
+};
+
+struct wifi_netstack_buf_cb {
+    wifi_netstack_buf_ref_cb_t ref;
+    wifi_netstack_buf_free_cb_t free;
+};
+
+/* The wifi_appie of esp_wifi_driver.h. */
+struct wifi_appie {
+    uint16_t ie_len;
+    uint8_t ie_data[];
+};
+
+struct wifi_inactive_time {
+    wifi_interface_t ifx;
+    uint16_t *sec;
+};
+
+struct wifi_send_auth_req {
+    uint8_t ifx;
+    uint8_t *bssid;
+    uint8_t algo;
+    uint8_t seq;
+    uint32_t status;
+};
+
+struct wifi_send_assoc_req {
+    uint8_t ifx;
+    uint8_t *bssid;
+    uint8_t type;
+    uint8_t status;
+};
+
+enum wifi_init_state {
+    WIFI_INIT_STATE_DEINIT = 1,
+    WIFI_INIT_STATE_INITIALIZING = 2,
+    WIFI_INIT_STATE_DONE = 3,
+    WIFI_INIT_STATE_DEINITIALIZING = 4,
+};
+
+/* byte8 of a WIFI_IOCTL_IPC request. ieee80211_ioctl() returns at once for
+ * WIFI_IPC_ASYNC and the Wi-Fi task frees the copied configuration. */
+enum {
+    WIFI_IPC_SYNC = 1,
+    WIFI_IPC_ASYNC = 2,
+};
+
+#define WLAN_AUTH_FT 2
+#define WLAN_AUTH_SAE 3
+
+#define IEEE80211_FC0_SUBTYPE_AUTH 0xb0
+
+#define FLOW_ID_ALL 8
+
+/* The phymode of the stored configuration that selects the long range mode. */
+#define WIFI_NVS_PHYMODE_LR 4
+
+/* Bits of g_ic.byte476 that esp_wifi_config_11b_rate() sets. */
+#define IC_STA_11B_RATE_DISABLED 0x10
+#define IC_AP_11B_RATE_DISABLED 0x20
+
+/* iv_phymode values up to this one are 11b, 11g and 11n. */
+#define IEEE80211_PHYMODE_MAX_LEGACY_HT 4
+
+#define WIFI_STA_MIN_INACTIVE_TIME 3
+#define WIFI_AP_MIN_INACTIVE_TIME 10
+
+#define WIFI_NVS_STA_INACTIVE_TIME 85
+#define WIFI_NVS_AP_INACTIVE_TIME 86
+
+static int s_wifi_init_state = WIFI_INIT_STATE_DEINIT;
+bool s_wifi_stop_in_progress;
+void *s_wifi_api_lock;
+
+const char *g_wifi_osi_funcs_md5 = "25e898e";
+const char *g_wifi_crypto_funcs_md5 = "233f839";
+const char *g_wifi_type_md5 = "56b5fed";
+const char *g_esp_wifi_md5 = "3fe89fd";
+const char *g_esp_wifi_he_md5 = "6253add";
+const char *g_wifi_he_type_md5 = "47fd1b7";
+
+uint32_t g_wifi_event_mask = 1;
+int esp_wifi_cert_tx_ltf = -1;
+int esp_wifi_cert_tx_gi = -1;
+int esp_wifi_cert_tx_ersu;
+bool g_esp_wifi_cmw500_stbc_rx_test_enabled;
+const char *WIFI_MESH_EVENT = "WIFI_MESH_EVENT";
+
+extern const char *WIFI_EVENT;
+extern bool g_mesh_is_root;
+extern void *g_intr_lock_mux;
+extern void *g_wifi_global_lock;
+extern void *mac_list_lock;
+
+int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
+int wifi_station_get_config_local(wifi_sta_config_t *config);
+esp_err_t wifi_softap_get_config(wifi_config_t *conf);
+struct wifi_nvs *wifi_nvs_get(void);
+int ieee80211_regdomain_check_channel(uint8_t chan, int second);
+uint8_t chm_get_snd_chan_mode(uint8_t chan);
+int ieee80211_ioctl_init(void);
+void ieee80211_ioctl_deinit(void);
+int ic_create_wifi_task(void);
+void ic_delete_wifi_task(void);
+int misc_nvs_init(void);
+int misc_nvs_deinit(void);
+int wifi_menuconfig_init(const wifi_init_config_t *config);
+
+bool current_task_is_wifi_task(void);
+int wifi_nvs_set(int id, uint32_t value, bool commit);
+void ieee80211_sta_new_state(struct ieee80211com *ic, int state, int arg);
+void cnx_assoc_timeout(void *arg);
+
+static bool s_net80211_data_init;
+
+extern struct wifi_nvs s_wifi_nvs;
+extern uint8_t gScanStruct[];
+extern void *g_scan;
+extern struct chm_context gChmCxt;
+extern struct chm_context *g_chm;
+extern struct ieee80211com *g_ic_ptr;
+extern struct hmac_cnt *g_hmac_cnt_ptr;
+extern uint8_t s_tx_cacheq[];
+extern void *g_tx_cacheq_ptr;
+extern bool g_mac_sleep_en;
+extern bool *g_mac_sleep_en_ptr;
+extern void *g_esp_mesh_quick_funcs_ptr;
+extern int g_mesh_init_ps_type;
+extern int *g_mesh_init_ps_type_ptr;
+extern bool g_mesh_is_started;
+extern bool *g_mesh_is_started_ptr;
+extern bool *g_mesh_is_root_ptr;
+extern int g_mesh_topology;
+extern int *g_mesh_topology_ptr;
+
+const char *esp_net80211_rom_version_get(void);
+void ieee80211_register_hostap_timer(void);
+int pm_funcs_init(void);
+void pm_funcs_deinit(void);
+int wdev_funcs_init(uint64_t feature_caps);
+void wdev_funcs_deinit(void);
+int wifi_init_process(struct ieee80211_ioctl_req *req);
+int wifi_deinit_process(struct ieee80211_ioctl_req *req);
+int wifi_set_mode_process(struct ieee80211_ioctl_req *req);
+int wifi_ftm_start_initiator_process(struct ieee80211_ioctl_req *req);
+int wifi_restart_process(struct ieee80211_ioctl_req *req);
+int wifi_start_process(struct ieee80211_ioctl_req *req);
+int wifi_connect_process(struct ieee80211_ioctl_req *req);
+int wifi_disconnect_process(struct ieee80211_ioctl_req *req);
+int wifi_deauth_sta_process(struct ieee80211_ioctl_req *req);
+int wifi_scan_start_process(struct ieee80211_ioctl_req *req);
+int wifi_scan_stop_process(struct ieee80211_ioctl_req *req);
+int wifi_set_scan_params_process(struct ieee80211_ioctl_req *req);
+int wifi_get_scan_params_process(struct ieee80211_ioctl_req *req);
+uint16_t scan_get_apnum(void);
+int wifi_get_ap_list_process(struct ieee80211_ioctl_req *req);
+int wifi_get_ap_record_process(struct ieee80211_ioctl_req *req);
+int wifi_clear_ap_list_process(struct ieee80211_ioctl_req *req);
+int wifi_set_config_process(struct ieee80211_ioctl_req *req);
+int wifi_get_sta_list_process(struct ieee80211_ioctl_req *req);
+int wifi_configure_wake_interval_process(struct ieee80211_ioctl_req *req);
+int wifi_set_ps_process(struct ieee80211_ioctl_req *req);
+int pm_get_sleep_type(void);
+int wifi_get_protocol_process(struct ieee80211_ioctl_req *req);
+int wifi_get_protocols_process(struct ieee80211_ioctl_req *req);
+int wifi_set_bw_process(struct ieee80211_ioctl_req *req);
+int wifi_get_bw_process(struct ieee80211_ioctl_req *req);
+int wifi_set_channel_process(struct ieee80211_ioctl_req *req);
+int wifi_set_home_channel_process(struct ieee80211_ioctl_req *req);
+int wifi_get_channel_process(struct ieee80211_ioctl_req *req);
+int wifi_get_home_channel_process(struct ieee80211_ioctl_req *req);
+int wifi_set_country(struct ieee80211_ioctl_req *req);
+int wifi_get_country(struct ieee80211_ioctl_req *req);
+int wifi_set_mac_process(struct ieee80211_ioctl_req *req);
+int wifi_softap_set_obss_overlap_process(struct ieee80211_ioctl_req *req);
+int wifi_get_ap_info_process(struct ieee80211_ioctl_req *req);
+int wifi_set_promis_filter_process(struct ieee80211_ioctl_req *req);
+int wifi_set_promis_ctrl_filter_process(struct ieee80211_ioctl_req *req);
+int wifi_set_promis_process(struct ieee80211_ioctl_req *req);
+int wifi_set_rxcb_process(struct ieee80211_ioctl_req *req);
+int wifi_set_auto_connect_process(struct ieee80211_ioctl_req *req);
+int wifi_restore_process(struct ieee80211_ioctl_req *req);
+int wifi_set_vnd_ie_process(struct ieee80211_ioctl_req *req);
+int wifi_set_vnd_ie_cb_process(struct ieee80211_ioctl_req *req);
+int wifi_set_vnd_ie_cb_with_ret_process(struct ieee80211_ioctl_req *req);
+int wifi_set_max_tpw(struct ieee80211_ioctl_req *req);
+int wifi_set_event_mask(struct ieee80211_ioctl_req *req);
+int8_t phy_get_most_tpw(void);
+int wifi_set_csi(struct ieee80211_ioctl_req *req);
+int wifi_csi_set_config(struct ieee80211_ioctl_req *req);
+int wifi_set_fix_rate_process(struct ieee80211_ioctl_req *req);
+void ic_register_csi_rx_cb(wifi_csi_cb_t cb, void *ctx);
+int ic_get_fix_rate(wifi_interface_t ifx, uint8_t *enable, uint32_t *rate);
+
+extern void *wifi_sta_rx_probe_req;
+
+int wifi_ipc_process(struct ieee80211_ioctl_req *req);
+int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
+int wifi_set_log_mod_process(struct ieee80211_ioctl_req *req);
+void pm_mac_sleep_init(void);
+void pm_mac_sleep_deinit(void);
+void ic_modem_state_configure(bool require_modem_state);
+void ic_light_sleep_configure(bool light_sleep_enable);
+void *ic_mac_retention_context_get(int *config_size);
+
+int wifi_internal_ioctl_process(struct ieee80211_ioctl_req *req);
+int wifi_configure_wake_window_process(struct ieee80211_ioctl_req *req);
+int wifi_force_wakeup_process(struct ieee80211_ioctl_req *req);
+int wifi_on_coex_start_process(void *arg);
+int wifi_on_coex_schm_phase_process(void *arg);
+int wifi_coex_pwr_process(struct ieee80211_ioctl_req *req);
+
+int wifi_sample_beacon_process(struct ieee80211_ioctl_req *req);
+int wifi_tbtt_quick_wake_configure_process(struct ieee80211_ioctl_req *req);
+int wifi_update_tsf_tick_interval_process(struct ieee80211_ioctl_req *req);
+int wifi_update_listen_interval_process(struct ieee80211_ioctl_req *req);
+bool ic_is_sta_tsf_active(void);
+void ic_update_light_sleep_wake_ahead_time(uint32_t time);
+void ic_update_modem_sleep_default_params(void);
+void ic_update_light_sleep_default_params(int min_freq_mhz, int max_freq_mhz);
+void ic_set_sleep_min_active_time(uint32_t min_active_time);
+void ic_set_keep_alive_time(uint32_t keep_alive_time);
+void ic_beacon_monitor_configure(void *config);
+void ic_set_sleep_wait_broadcast_data_time(uint32_t time);
+
+int ic_beacon_offset_configure(void *config);
+int ic_beacon_offset_set_rx_beacon_standard(uint32_t standard);
+int esp_wifi_get_negotiated_bw_local(struct wifi_chan_query *query);
+int esp_wifi_ap_get_sta_aid_local(struct wifi_sta_aid_query *query);
+
+int wifi_get_tsf_time_process(struct ieee80211_ioctl_req *req);
+int wifi_disable_pmf_config_process(struct ieee80211_ioctl_req *req);
+esp_err_t ic_register_pp_tx_done_cb(void *cb);
+int esp_wifi_get_inactive_time_local(struct wifi_inactive_time *arg);
+void dbg_lmac_statis_dump(uint32_t modules);
+void dbg_hmac_statis_dump(uint32_t modules);
+struct chm_chan *chm_get_current_channel(void);
+void register_chipv7_phy_init_param(uint8_t *init_data);
+void chip_v7_set_chan_misc(int8_t chan);
+
+int wifi_mesh_assoc_expire_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_router_bssid_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_router_bssid_get_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_set_beacon_interval_progress(struct ieee80211_ioctl_req *req);
+
+int wifi_ap_remove_sta_node_process(struct ieee80211_ioctl_req *req);
+int wifi_mesh_sta_disassoc_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_ie_init_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_ie_deinit_progress(struct ieee80211_ioctl_req *req);
+esp_err_t esp_wifi_scan_get_cur_ap_info(int type, void *info);
+esp_err_t esp_wifi_scan_get_cur_ap_record(int type, void *arg1, void *arg2);
+
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
+int wifi_mesh_ie_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_ie_get_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_roots_ie_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_roots_ie_get_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_root_conflicts_set_progress(struct ieee80211_ioctl_req *req);
+
+int wifi_mesh_parent_monitor_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_parent_monitor_get_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_ie_crypto_funcs_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_ie_crypto_key_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_parent_candidate_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_parent_candidate_clear_progress(struct ieee80211_ioctl_req *req);
+
+int wifi_mesh_parent_candidate_get_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_rssi_threshold_set_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_rssi_threshold_get_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_is_roots_found_progress(struct ieee80211_ioctl_req *req);
+int wifi_mesh_switch_channel_progress(struct ieee80211_ioctl_req *req);
+
+int wifi_mesh_ps_duty_cycle_set_process(struct ieee80211_ioctl_req *req);
+int wifi_mesh_ps_duty_cycle_get_process(struct ieee80211_ioctl_req *req);
+int wifi_mesh_ps_duty_ext_get_process(struct ieee80211_ioctl_req *req);
+int wifi_mesh_act_duty_signaling_process(struct ieee80211_ioctl_req *req);
+
+extern struct mesh_ps_duty esp_mesh_ps_duty;
+int wifi_set_band_process(struct ieee80211_ioctl_req *req);
+int wifi_set_band_mode_process(struct ieee80211_ioctl_req *req);
+int wifi_enable_bss_color_collision_detection_process(struct ieee80211_ioctl_req *req);
+int wifi_csi_get_config(struct ieee80211_ioctl_req *req);
+wifi_band_t chm_get_current_band(void);
+
+int wifi_cert_set_tx_mcs_process(struct ieee80211_ioctl_req *req);
+int wifi_cert_set_tx_bcc_process(struct ieee80211_ioctl_req *req);
+int wifi_cert_set_tx_ltf_process(struct ieee80211_ioctl_req *req);
+int wifi_cert_set_tx_gi_process(struct ieee80211_ioctl_req *req);
+int wifi_cert_set_tx_nss_process(struct ieee80211_ioctl_req *req);
+int wifi_cert_set_tx_ersu_process(struct ieee80211_ioctl_req *req);
+int wifi_cert_set_power_save_process(struct ieee80211_ioctl_req *req);
+
+int wifi_set_rx_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_get_rx_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_clr_rx_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_get_rx_mu_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_clr_rx_mu_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_set_tx_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_get_tx_tb_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_clr_tx_tb_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_get_tx_statistics_process(struct ieee80211_ioctl_req *req);
+int wifi_clr_tx_statistics_process(struct ieee80211_ioctl_req *req);
+
+extern uint8_t esp_test_tx_statistics_aci_bitmap;
+int wifi_sta_twt_config_process(struct ieee80211_ioctl_req *req);
+int wifi_set_dynamic_cs_process(struct ieee80211_ioctl_req *req);
+int wifi_set_partial_ru_max_txpwr_process(struct ieee80211_ioctl_req *req);
+int wifi_get_partial_ru_max_txpwr_process(struct ieee80211_ioctl_req *req);
+
+int wifi_sta_itwt_teardown_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_itwt_get_flow_id_status_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_itwt_suspend_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_itwt_send_probe_req_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_itwt_set_target_wake_time_offset_process(struct ieee80211_ioctl_req *req);
+uint32_t hal_now(void);
+int wifi_set_protocol_process(struct ieee80211_ioctl_req *req);
+void ic_set_bar_rate(uint8_t rate);
+void ic_trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p);
+void ic_set_80211_tx_rate(uint8_t ifidx, uint32_t rate);
+uint8_t *ieee80211_add_ie_vendor_esp_head(uint8_t *frm, uint32_t type, uint32_t version, uint32_t len);
+void sta_sae_send_auth(struct ieee80211_node *ni, uint8_t seq);
+int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, uint32_t arg);
+int esp_wifi_sta_get_negotiated_phymode_local(wifi_phy_mode_t *phymode);
+int wifi_sta_btwt_setup_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_btwt_teardown_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_btwt_get_info_process(struct ieee80211_ioctl_req *req);
+uint8_t wifi_sta_get_btwt_num(void);
+int wifi_set_htc_omc_process(struct ieee80211_ioctl_req *req);
+int wifi_softap_add_color_change_announcement_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_reset_muedca_timer_process(struct ieee80211_ioctl_req *req);
+int wifi_sta_set_bss_color_collision_detection_process(struct ieee80211_ioctl_req *req);
+
+extern int esp_wifi_cert_tx_mcs;
+extern int esp_wifi_cert_tx_bcc;
+extern int esp_wifi_cert_tx_nss;
+extern bool g_mesh_root_conflicts_allowed;
+extern bool g_wifi_improve_contention_ability;
+extern void *mesh_rxcb;
+extern int map_assoc_expire;
+extern uint32_t g_log_level;
+extern uint32_t g_log_mod[6];
+void ic_get_promis_filter(wifi_promiscuous_filter_t *filter);
+void ic_get_promis_ctrl_filter(wifi_promiscuous_filter_t *filter);
+void ic_register_promis_rx_cb(wifi_promiscuous_cb_t cb);
+esp_err_t esp_wifi_stop(void);
+int ieee80211_regdomain_get_country_info(const char *country, wifi_country_t *info, uint8_t *max_chan);
+bool ftm_is_initiator_supported(void);
+esp_err_t ftm_validate_initiator_config(wifi_ftm_initiator_cfg_t *cfg);
+void cnx_node_is_existing(void);
+void cnx_node_search(void);
+void chm_is_at_home_channel(void);
+void ieee80211_copy_eb_header(void);
+void ieee80211_output_process(void);
+void ieee80211_output_pending_eb(void);
+void wifi_is_started(void);
+void ieee80211_search_node(void);
+void ieee80211_recycle_cache_eb(void);
+void ieee80211_classify(void);
+void ieee80211_output_raw_process(void);
+void ieee80211_encap_esfbuf(void);
+void ieee80211_pwrsave(void);
+void ieee80211_is_tx_allowed(void);
+void ieee80211_crypto_encap(void);
+void ieee80211_align_eb(void);
+void ieee80211_ampdu_request(void);
+void ieee80211_set_tx_desc(void);
+void sta_input(void);
+void ieee80211_ampdu_reorder(void);
+void ieee80211_crypto_decap(void);
+void ieee80211_decap(void);
+void sta_rx_eapol(void);
+void ieee80211_decap_amsdu(void);
+void sta_bip_check(void);
+void sta_recv_mgmt(void);
+void sta_recv_ctl(void);
+void ampdu_dispatch(void);
+void hostap_input(void);
+void ampdu_dispatch_as_many_as_possible(void);
+void ampdu_dispatch_movement(void);
+void ampdu_dispatch_all(void);
+void ampdu_dispatch_upto(void);
+void ieee80211_ampdu_start_age_timer(void);
+void ic_reset_rx_ba(void);
+void ieee80211_set_tx_pti(void);
+void wifi_rf_phy_enable(void);
+void wifi_rf_phy_disable(void);
+void wifi_softap_cur_max_ap_bss_num(void);
+void ieee80211_gettid(void);
+void ieee80211_encap_esfbuf_htc(void);
+void hal_he_set_ersu(void);
+void sta_reset_beacon_timeout(void);
+void wifi_process_bsscolor_collision(void);
+void wifi_create_softap(void);
+void wifi_destroy_softap(void);
+void wifi_softap_start(void);
+void wifi_softap_stop(void);
+void wifi_softap_set_config(void);
+
+/* Functions of this object that are not decompiled yet. */
+esp_err_t esp_wifi_set_protocol(wifi_interface_t ifx, uint8_t protocol_bitmap);
+esp_err_t esp_wifi_vnd_lora_enable(wifi_interface_t ifx);
+int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
+esp_err_t esp_mesh_set_active_duty_cycle(int dev_duty, int dev_duty_type);
+int64_t esp_wifi_get_tsf_time(wifi_interface_t interface);
+esp_err_t esp_wifi_send_assoc_internal(uint8_t ifx, uint8_t *bssid, uint8_t type, uint8_t status);
+void wifi_assert(int cond, const char *file, const char *func, uint32_t line);
+int esp_wifi_band_get_config_channel_local(struct wifi_band_chan_query *query);
+esp_err_t esp_wifi_get_bandwidth(wifi_interface_t ifx, wifi_bandwidth_t *bw);
+esp_err_t esp_wifi_get_bandwidths(wifi_interface_t ifx, wifi_bandwidths_t *bw);
+int esp_wifi_get_config_channel_local(struct wifi_chan_query *query);
+int esp_wifi_get_negotiated_channel_local(struct wifi_chan_query *query);
+esp_err_t esp_wifi_get_protocol(wifi_interface_t ifx, uint8_t *protocol_bitmap);
+esp_err_t esp_wifi_get_protocols(wifi_interface_t ifx, wifi_protocols_t *protocols);
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *number, wifi_ap_record_t *ap_records);
+int esp_wifi_set_inactive_time_local(struct wifi_inactive_time *arg);
+int wifi_send_assoc_internal_process(struct wifi_send_assoc_req *req);
+int wifi_softap_get_station_num(uint16_t *num);
+bool wifi_station_ap_check(int n);
+
+#define WIFI_MODE_HAS_STA(mode) ((mode) == WIFI_MODE_STA || (mode) == WIFI_MODE_APSTA)
+#define WIFI_MODE_HAS_AP(mode) ((mode) == WIFI_MODE_AP || (mode) == WIFI_MODE_APSTA)
+
+void ftm_initiator_end_session_local(void);
+int ftm_initiator_get_report_local(void *report, uint8_t num_entries);
+int ftm_responder_set_offset(int16_t offset);
+int ieee80211_reg_netstack_buf_cb(wifi_netstack_buf_ref_cb_t ref, wifi_netstack_buf_free_cb_t free);
+void esp_wifi_deauthenticate_internal(uint8_t reason_code);
+
+static struct ieee80211_node *wifi_ap_node_by_aid(struct ieee80211vap *vap, uint8_t aid)
+{
+    if (aid <= IEEE80211_AID_NODE_MAX)
+        return vap->iv_aid_node[aid];
+
+    return vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+}
+
+int esp_wifi_get_negotiated_channel_local(struct wifi_chan_query *query)
+{
+    wifi_interface_t ifx = query->ifx;
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    uint8_t *primary;
+    uint8_t *second;
+    struct wifi_nvs *nvs;
+    wifi_mode_t mode;
+    uint8_t aid;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_INVALID_ARG;
+
+    aid = query->aid;
+    nvs = g_wifi_nvs;
+    if (!aid || aid > nvs->ap_max_connection)
+        return ESP_ERR_INVALID_ARG;
+
+    primary = query->primary;
+    second = query->second;
+    mode = nvs->mode;
+    if (ifx == WIFI_IF_STA) {
+        if (!WIFI_MODE_HAS_STA(mode))
+            return ESP_ERR_INVALID_ARG;
+
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+        if (!vap)
+            return ESP_ERR_WIFI_NOT_STARTED;
+
+        if (!vap->iv_bss)
+            return ESP_ERR_WIFI_NOT_CONNECT;
+
+        *primary = vap->iv_bss->ni_chan;
+        *second = vap->iv_bss->ni_second_chan;
+
+        return ESP_OK;
+    }
+
+    if (ifx != WIFI_IF_AP || !WIFI_MODE_HAS_AP(mode))
+        return ESP_ERR_INVALID_ARG;
+
+    vap = g_ic.ic_vap[WIFI_IF_AP];
+    if (!vap)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ni = wifi_ap_node_by_aid(vap, aid);
+    if (!ni || !ni->ni_associd)
+        return ESP_ERR_WIFI_NOT_CONNECT;
+
+    *primary = ni->ni_chan;
+    *second = ni->ni_second_chan;
+
+    return ESP_OK;
+}
+
+int esp_wifi_get_negotiated_bw_local(struct wifi_chan_query *query)
+{
+    uint8_t *bw = query->bw;
+    wifi_interface_t ifx = query->ifx;
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    struct wifi_nvs *nvs;
+    wifi_mode_t mode;
+    uint8_t second;
+    uint8_t chan;
+    uint8_t aid;
+
+    if (!bw)
+        return ESP_ERR_INVALID_ARG;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_INVALID_ARG;
+
+    aid = query->aid;
+    nvs = g_wifi_nvs;
+    if (!aid || aid > nvs->ap_max_connection)
+        return ESP_ERR_INVALID_ARG;
+
+    mode = nvs->mode;
+    if (ifx == WIFI_IF_STA) {
+        if (!WIFI_MODE_HAS_STA(mode))
+            return ESP_ERR_INVALID_ARG;
+
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+        if (!vap)
+            return ESP_ERR_WIFI_NOT_STARTED;
+
+        ni = vap->iv_bss;
+        if (!ni)
+            return ESP_ERR_WIFI_NOT_CONNECT;
+
+        chan = ni->ni_chan;
+        second = ni->ni_second_chan;
+        if (second == WIFI_SECOND_CHAN_NONE)
+            *bw = WIFI_BW20;
+        else if ((second == WIFI_SECOND_CHAN_ABOVE && chan >= 1 && chan <= 9) ||
+                 (second == WIFI_SECOND_CHAN_BELOW && chan >= 5 && chan <= 13))
+            *bw = WIFI_BW40;
+    } else {
+        if (ifx != WIFI_IF_AP || !WIFI_MODE_HAS_AP(mode))
+            return ESP_ERR_INVALID_ARG;
+
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+        if (!vap)
+            return ESP_ERR_WIFI_NOT_STARTED;
+
+        ni = wifi_ap_node_by_aid(vap, aid);
+        if (!ni || !ni->ni_associd)
+            return ESP_ERR_WIFI_NOT_CONNECT;
+
+        chan = ni->ni_chan;
+        second = ni->ni_second_chan;
+        if (second == WIFI_SECOND_CHAN_NONE)
+            *bw = WIFI_BW20;
+        else if ((second == WIFI_SECOND_CHAN_ABOVE && chan >= 1 && chan <= 9) ||
+                 (second == WIFI_SECOND_CHAN_BELOW && chan >= 5 && chan <= 13))
+            *bw = WIFI_BW40;
+    }
+
+    return ESP_OK;
+}
+
+int esp_wifi_sta_get_aid_local(uint16_t *aid)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+
+    if (vap) {
+        if (vap->iv_bss)
+            *aid = IEEE80211_AID(vap->iv_bss->ni_associd);
+    } else {
+        *aid = 0;
+    }
+
+    return ESP_OK;
+}
+
+int esp_wifi_sta_get_negotiated_phymode_local(wifi_phy_mode_t *phymode)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_node *ni;
+
+    if (!vap)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ni = vap->iv_bss;
+    if (!ni)
+        return ESP_ERR_WIFI_NOT_CONNECT;
+
+    switch (ni->ni_phymode) {
+    case 4:
+        *phymode = WIFI_PHY_MODE_LR;
+        break;
+    case 1:
+        *phymode = WIFI_PHY_MODE_11B;
+        break;
+    case 2:
+        *phymode = WIFI_PHY_MODE_11G;
+        break;
+    case 3:
+        if ((ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE && ni->ni_chan >= 1 && ni->ni_chan <= 9) ||
+            (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW && ni->ni_chan >= 5 && ni->ni_chan <= 13))
+            *phymode = WIFI_PHY_MODE_HT40;
+        else
+            *phymode = WIFI_PHY_MODE_HT20;
+        break;
+    case 7:
+        *phymode = WIFI_PHY_MODE_HE20;
+        break;
+    default:
+        break;
+    }
+
+    return ESP_OK;
+}
+
+void esp_wifi_ftm_end_session_local(void)
+{
+    ftm_initiator_end_session_local();
+}
+
+int esp_wifi_ftm_get_report_local(struct wifi_ftm_report_query *query)
+{
+    return ftm_initiator_get_report_local(query->report, query->num_entries);
+}
+
+int esp_wifi_ftm_resp_set_offset_local(int16_t *offset_cm)
+{
+    return ftm_responder_set_offset(*offset_cm);
+}
+
+int esp_wifi_internal_reg_netstack_buf_cb_local(struct wifi_netstack_buf_cb *cb)
+{
+    ieee80211_reg_netstack_buf_cb(cb->ref, cb->free);
+
+    return ESP_OK;
+}
+
+int esp_wifi_send_deauth_local(uint8_t *reason)
+{
+    esp_wifi_deauthenticate_internal(*reason);
+
+    return ESP_OK;
+}
+
+int esp_wifi_ap_get_sta_aid_local(struct wifi_sta_aid_query *query)
+{
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    struct ieee80211_node *ni;
+    struct ieee80211vap *vap;
+    wifi_mode_t mode = nvs->mode;
+    uint8_t aid;
+
+    if (!WIFI_MODE_HAS_AP(mode))
+        return ESP_ERR_WIFI_MODE;
+
+    vap = g_ic.ic_vap[WIFI_IF_AP];
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    for (aid = 1; aid <= nvs->ap_max_connection; aid++) {
+        ni = wifi_ap_node_by_aid(vap, aid);
+        if (ni && ni->ni_associd && !memcmp(query->mac, ni->ni_macaddr, IEEE80211_ADDR_LEN)) {
+            *query->aid = aid;
+            break;
+        }
+    }
+
+    if (aid == nvs->ap_max_connection + 1)
+        return ESP_ERR_NOT_FOUND;
+
+    return ESP_OK;
+}
+
+int wifi_get_init_state(void)
+{
+    return s_wifi_init_state;
+}
+
+bool wifi_is_stop_in_progress(void)
+{
+    return s_wifi_stop_in_progress;
+}
+
+int wifi_api_lock(void)
+{
+    if (!s_wifi_api_lock) {
+        if (!g_osi_funcs_p)
+            return ESP_ERR_WIFI_NOT_INIT;
+
+        s_wifi_api_lock = g_osi_funcs_p->_recursive_mutex_create();
+        if (!s_wifi_api_lock)
+            return ESP_ERR_NO_MEM;
+    }
+
+    if (!current_task_is_wifi_task())
+        g_osi_funcs_p->_mutex_lock(s_wifi_api_lock);
+
+    return ESP_OK;
+}
+
+int wifi_api_unlock(void)
+{
+    if (!current_task_is_wifi_task() && s_wifi_api_lock)
+        g_osi_funcs_p->_mutex_unlock(s_wifi_api_lock);
+
+    return ESP_OK;
+}
+
+bool wifi_init_completed(void)
+{
+    if (wifi_api_lock())
+        return false;
+
+    if (s_wifi_init_state != WIFI_INIT_STATE_DONE) {
+        wifi_api_unlock();
+        return false;
+    }
+
+    wifi_api_unlock();
+
+    return true;
+}
+
+int esp_wifi_get_inactive_time_local(struct wifi_inactive_time *arg)
+{
+    wifi_interface_t ifx;
+    uint16_t *sec;
+    struct wifi_nvs *nvs;
+    wifi_mode_t mode;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ifx = arg->ifx;
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs = g_wifi_nvs;
+    sec = arg->sec;
+    mode = nvs->mode;
+    if (ifx == WIFI_IF_STA && WIFI_MODE_HAS_STA(mode))
+        *sec = nvs->sta_inactive_time;
+    else if (ifx == WIFI_IF_AP && WIFI_MODE_HAS_AP(mode))
+        *sec = nvs->ap_inactive_time;
+    else
+        return ESP_ERR_INVALID_ARG;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_get_mode(wifi_mode_t *mode)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!mode)
+        return ESP_ERR_INVALID_ARG;
+
+    wifi_api_lock();
+    *mode = g_wifi_nvs->mode;
+    wifi_api_unlock();
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_get_mac(wifi_interface_t ifx, uint8_t mac[6])
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!mac)
+        return ESP_ERR_INVALID_ARG;
+
+    wifi_api_lock();
+    wifi_get_macaddr(ifx, mac);
+    wifi_api_unlock();
+
+    return ESP_OK;
+}
+
+int wifi_station_get_config(wifi_sta_config_t *config)
+{
+    return wifi_station_get_config_local(config);
+}
+
+bool wifi_softap_cacl_mac(uint8_t *ap_mac, const uint8_t *sta_mac)
+{
+    if (!ap_mac || !sta_mac)
+        return false;
+
+    memcpy(ap_mac, sta_mac, 5);
+    ap_mac[5] = sta_mac[5] + 1;
+
+    return true;
+}
+
+esp_err_t esp_wifi_sta_get_rssi(int *rssi)
+{
+    struct ieee80211vap *vap;
+
+    if (!rssi)
+        return ESP_ERR_INVALID_ARG;
+
+    wifi_api_lock();
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (vap && vap->iv_bss) {
+        *rssi = vap->iv_bss->ni_rssi;
+        wifi_api_unlock();
+        return ESP_OK;
+    }
+
+    wifi_api_unlock();
+
+    return ESP_FAIL;
+}
+
+int wifi_register_user_ie_manufacturer_recv_cb(void *cb)
+{
+    if (!cb)
+        return -1;
+
+    g_ic.ic_user_ie_manufacturer_recv_cb = cb;
+
+    return 0;
+}
+
+void wifi_unregister_user_ie_manufacturer_recv_cb(void)
+{
+    g_ic.ic_user_ie_manufacturer_recv_cb = NULL;
+}
+
+struct wifi_appie *wifi_get_user_ie(int type)
+{
+    switch (type) {
+    case 0:
+        return g_ic.ic_user_ie[0];
+    case 1:
+        return g_ic.ic_user_ie[1];
+    case 2:
+        return g_ic.ic_user_ie[2];
+    case 3:
+        return g_ic.ic_user_ie[3];
+    case 4:
+        return g_ic.ic_user_ie[4];
+    default:
+        return NULL;
+    }
+}
+
+int wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second)
+{
+    int valid = ieee80211_regdomain_check_channel(chan, second);
+    uint8_t mode;
+
+    if (!valid || second > WIFI_SECOND_CHAN_BELOW)
+        return 0;
+
+    mode = chm_get_snd_chan_mode(chan);
+    if (second == WIFI_SECOND_CHAN_NONE)
+        return valid;
+
+    if (!mode)
+        return 0;
+
+    if (second == WIFI_SECOND_CHAN_BELOW)
+        return (mode >> 1) & 1;
+
+    return mode & 1;
+}
+
+int wifi_deinit_in_caller_task(void)
+{
+    ieee80211_ioctl_deinit();
+    ic_delete_wifi_task();
+    misc_nvs_deinit();
+
+    if (g_intr_lock_mux) {
+        g_osi_funcs_p->_spin_lock_delete(g_intr_lock_mux);
+        g_intr_lock_mux = NULL;
+    }
+
+    if (mac_list_lock) {
+        g_osi_funcs_p->_mutex_delete(mac_list_lock);
+        mac_list_lock = NULL;
+    }
+
+    return ESP_OK;
+}
+
+int wifi_init_in_caller_task(const wifi_init_config_t *config)
+{
+    int ret;
+
+    if (!g_intr_lock_mux) {
+        g_intr_lock_mux = g_osi_funcs_p->_spin_lock_create();
+        if (!g_intr_lock_mux)
+            goto no_mem;
+    }
+
+    if (!g_wifi_global_lock) {
+        g_wifi_global_lock = g_osi_funcs_p->_recursive_mutex_create();
+        if (!g_wifi_global_lock) {
+            WIFI_LOGW(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "init failed to wifi global lock");
+            goto no_mem;
+        }
+    }
+
+    if (!mac_list_lock) {
+        mac_list_lock = g_osi_funcs_p->_mutex_create();
+        if (!mac_list_lock)
+            goto no_mem;
+    }
+
+    ret = wifi_menuconfig_init(config);
+    if (ret)
+        goto fail;
+
+    ret = misc_nvs_init();
+    if (ret)
+        goto fail;
+
+    ret = ic_create_wifi_task();
+    if (ret)
+        goto fail;
+
+    ret = ieee80211_ioctl_init();
+    if (ret)
+        goto fail;
+
+    return ret;
+
+no_mem:
+    ret = ESP_ERR_NO_MEM;
+fail:
+    wifi_deinit_in_caller_task();
+
+    return ret;
+}
+
+bool wifi_osi_ready(void)
+{
+    return g_osi_funcs_p != NULL;
+}
+
+esp_err_t wifi_osi_funcs_register(wifi_osi_funcs_t *funcs)
+{
+    if (g_osi_funcs_p)
+        return ESP_OK;
+
+    if (!funcs) {
+        printf("OS adapter function is NULL\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (funcs->_version != ESP_WIFI_OS_ADAPTER_VERSION) {
+        printf("OS adapter function version error! Version %d is expected, but it is %x\n",
+               ESP_WIFI_OS_ADAPTER_VERSION, funcs->_version);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (funcs->_magic != ESP_WIFI_OS_ADAPTER_MAGIC) {
+        printf("OS adapter function magic error! Magic %d is expected, but it is %x\n",
+               ESP_WIFI_OS_ADAPTER_MAGIC, funcs->_magic);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    g_osi_funcs_p = funcs;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_osi_funcs_md5_check(const char *md5)
+{
+    if (!md5)
+        return ESP_OK;
+
+    if (strncmp(g_wifi_osi_funcs_md5, md5, strlen(g_wifi_osi_funcs_md5))) {
+        printf("Invalid OSI esp_wifi_os_adapter.h md5, internal: %s, idf: %s\n", g_wifi_osi_funcs_md5, md5);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_crypto_funcs_md5_check(const char *md5)
+{
+    if (!md5)
+        return ESP_OK;
+
+    if (strncmp(g_wifi_crypto_funcs_md5, md5, strlen(g_wifi_crypto_funcs_md5))) {
+        printf("Invalid WiFi esp_wifi_crypto_types.h md5, internal: %s, idf: %s\n", g_wifi_crypto_funcs_md5, md5);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_wifi_type_md5_check(const char *md5)
+{
+    if (!md5)
+        return ESP_OK;
+
+    if (strncmp(g_wifi_type_md5, md5, strlen(g_wifi_type_md5))) {
+        printf("Invalid WiFi esp_wifi_types.h md5, internal: %s, idf: %s\n", g_wifi_type_md5, md5);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_esp_wifi_md5_check(const char *md5)
+{
+    if (!md5)
+        return ESP_OK;
+
+    if (strncmp(g_esp_wifi_md5, md5, strlen(g_esp_wifi_md5))) {
+        printf("Invalid WiFi esp_wifi.h md5, internal: %s, idf: %s\n", g_esp_wifi_md5, md5);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_esp_wifi_he_md5_check(const char *md5)
+{
+    if (!md5)
+        return ESP_OK;
+
+    if (strncmp(g_esp_wifi_he_md5, md5, strlen(g_esp_wifi_he_md5))) {
+        printf("Invalid WiFi esp_wifi_he.h md5, internal: %s, idf: %s\n", g_esp_wifi_he_md5, md5);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_wifi_he_type_md5_check(const char *md5)
+{
+    if (!md5)
+        return ESP_OK;
+
+    if (strncmp(g_wifi_he_type_md5, md5, strlen(g_wifi_he_type_md5))) {
+        printf("Invalid WiFi esp_wifi_he_types.h md5, internal: %s, idf: %s\n", g_wifi_he_type_md5, md5);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
+}
+
+int wifi_ant_update_empty_func(void)
+{
+    return 0;
+}
+
+void net80211_data_ptr_init(void)
+{
+    if (s_net80211_data_init)
+        return;
+
+    g_wifi_nvs = &s_wifi_nvs;
+    g_scan = gScanStruct;
+    g_chm = &gChmCxt;
+    g_ic_ptr = &g_ic;
+    g_hmac_cnt_ptr = &g_hmac_cnt;
+    g_tx_cacheq_ptr = s_tx_cacheq;
+    g_mac_sleep_en_ptr = &g_mac_sleep_en;
+    g_esp_mesh_quick_funcs_ptr = &esp_mesh_quick_funcs;
+    g_mesh_init_ps_type_ptr = &g_mesh_init_ps_type;
+    g_mesh_is_started_ptr = &g_mesh_is_started;
+    g_mesh_is_root_ptr = &g_mesh_is_root;
+    g_mesh_topology_ptr = &g_mesh_topology;
+    s_net80211_data_init = true;
+}
+
+void net80211_softap_funcs_init(void)
+{
+    ieee80211_register_hostap_timer();
+
+    net80211_funcs->_hostap_input = hostap_input;
+    net80211_funcs->_wifi_create_softap = wifi_create_softap;
+    net80211_funcs->_wifi_destroy_softap = wifi_destroy_softap;
+    net80211_funcs->_wifi_softap_start = wifi_softap_start;
+    net80211_funcs->_wifi_softap_stop = wifi_softap_stop;
+    net80211_funcs->_wifi_softap_set_config = wifi_softap_set_config;
+    net80211_funcs->_wifi_softap_get_config = wifi_softap_get_config;
+    net80211_funcs->_wifi_softap_cur_max_ap_bss_num = wifi_softap_cur_max_ap_bss_num;
+}
+
+int net80211_funcs_init(void)
+{
+    printf("net80211 rom version: %s\n", esp_net80211_rom_version_get());
+    net80211_data_ptr_init();
+
+    net80211_funcs = g_osi_funcs_p->_calloc_internal(1, sizeof(*net80211_funcs));
+    if (!net80211_funcs) {
+        WIFI_LOGE(3, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(0), "alloc net80211 funcs fail\n");
+        return ESP_ERR_NO_MEM;
+    }
+
+    net80211_funcs->_cnx_node_is_existing = cnx_node_is_existing;
+    net80211_funcs->_cnx_node_search = cnx_node_search;
+    net80211_funcs->_chm_is_at_home_channel = chm_is_at_home_channel;
+    net80211_funcs->_ieee80211_copy_eb_header = ieee80211_copy_eb_header;
+    net80211_funcs->_ieee80211_output_process = ieee80211_output_process;
+    net80211_funcs->_ieee80211_output_pending_eb = ieee80211_output_pending_eb;
+    net80211_funcs->_ieee80211_recycle_cache_eb = ieee80211_recycle_cache_eb;
+    net80211_funcs->_wifi_is_started = wifi_is_started;
+    net80211_funcs->_ieee80211_search_node = ieee80211_search_node;
+    net80211_funcs->_ieee80211_classify = ieee80211_classify;
+    net80211_funcs->_ieee80211_output_raw_process = ieee80211_output_raw_process;
+    net80211_funcs->_ic_ebuf_alloc = ic_ebuf_alloc;
+    net80211_funcs->_ic_ebuf_recycle_tx = ic_ebuf_recycle_tx;
+    net80211_funcs->_ieee80211_encap_esfbuf = ieee80211_encap_esfbuf;
+    net80211_funcs->_ieee80211_pwrsave = ieee80211_pwrsave;
+    net80211_funcs->_ieee80211_is_tx_allowed = ieee80211_is_tx_allowed;
+    net80211_funcs->_wifi_get_macaddr = wifi_get_macaddr;
+    net80211_funcs->_ieee80211_crypto_encap = ieee80211_crypto_encap;
+    net80211_funcs->_ieee80211_align_eb = ieee80211_align_eb;
+    net80211_funcs->_ieee80211_ampdu_request = ieee80211_ampdu_request;
+    net80211_funcs->word80 = NULL;
+    net80211_funcs->_ieee80211_set_tx_desc = ieee80211_set_tx_desc;
+    net80211_funcs->_sta_input = sta_input;
+    net80211_funcs->_ieee80211_ampdu_reorder = ieee80211_ampdu_reorder;
+    net80211_funcs->_ieee80211_crypto_decap = ieee80211_crypto_decap;
+    net80211_funcs->_ieee80211_decap = ieee80211_decap;
+    net80211_funcs->_sta_rx_eapol = sta_rx_eapol;
+    net80211_funcs->_ieee80211_decap_amsdu = ieee80211_decap_amsdu;
+    net80211_funcs->_ic_ebuf_recycle_rx = ic_ebuf_recycle_rx;
+    net80211_funcs->_sta_bip_check = sta_bip_check;
+    net80211_funcs->_sta_recv_mgmt = sta_recv_mgmt;
+    net80211_funcs->_sta_recv_ctl = sta_recv_ctl;
+    net80211_funcs->_ampdu_dispatch = ampdu_dispatch;
+    net80211_funcs->_ampdu_dispatch_as_many_as_possible = ampdu_dispatch_as_many_as_possible;
+    net80211_funcs->_ampdu_dispatch_movement = ampdu_dispatch_movement;
+    net80211_funcs->_ampdu_dispatch_all = ampdu_dispatch_all;
+    net80211_funcs->_ampdu_dispatch_upto = ampdu_dispatch_upto;
+    net80211_funcs->_ieee80211_ampdu_start_age_timer = ieee80211_ampdu_start_age_timer;
+    net80211_funcs->_ic_reset_rx_ba = ic_reset_rx_ba;
+    net80211_funcs->_ieee80211_set_tx_pti = ieee80211_set_tx_pti;
+    net80211_funcs->_esp_wifi_get_mode = esp_wifi_get_mode;
+    net80211_funcs->_wifi_rf_phy_enable = wifi_rf_phy_enable;
+    net80211_funcs->_wifi_rf_phy_disable = wifi_rf_phy_disable;
+    net80211_funcs->_wifi_log = wifi_log;
+    net80211_funcs->_ieee80211_gettid = ieee80211_gettid;
+    net80211_funcs->_esp_wifi_get_mac = esp_wifi_get_mac;
+    net80211_funcs->_ieee80211_encap_esfbuf_htc = ieee80211_encap_esfbuf_htc;
+    net80211_funcs->_hal_he_set_ersu = hal_he_set_ersu;
+    net80211_funcs->_sta_reset_beacon_timeout = sta_reset_beacon_timeout;
+    net80211_funcs->_wifi_process_bsscolor_collision = wifi_process_bsscolor_collision;
+    net80211_softap_funcs_init();
+
+    return ESP_OK;
+}
+
+int net80211_funcs_deinit(void)
+{
+    if (net80211_funcs) {
+        g_osi_funcs_p->_free(net80211_funcs);
+        net80211_funcs = NULL;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_init_internal(const wifi_init_config_t *config)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!config) {
+        printf("config is NULL\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    ret = wifi_osi_funcs_register(config->osi_funcs);
+    if (ret)
+        return ret;
+
+    ret = wifi_api_lock();
+    if (ret)
+        return ret;
+
+    if (s_wifi_init_state != WIFI_INIT_STATE_DEINIT) {
+        if (s_wifi_init_state == WIFI_INIT_STATE_DONE) {
+            wifi_api_unlock();
+            return ret;
+        }
+
+        if (s_wifi_init_state == WIFI_INIT_STATE_INITIALIZING) {
+            wifi_api_unlock();
+            WIFI_LOGW(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "init: init is in progress");
+            return ESP_ERR_WIFI_INIT_STATE;
+        } else if (s_wifi_init_state == WIFI_INIT_STATE_DEINITIALIZING) {
+            wifi_api_unlock();
+            WIFI_LOGW(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "init: deinit is in progress");
+            return ESP_ERR_WIFI_INIT_STATE;
+        }
+
+        wifi_api_unlock();
+        return ret;
+    }
+
+    ret = pm_funcs_init();
+    if (ret)
+        goto fail;
+
+    ret = wdev_funcs_init(config->feature_caps);
+    if (ret)
+        goto fail;
+
+    ret = net80211_funcs_init();
+    if (ret)
+        goto fail;
+
+    s_wifi_init_state = WIFI_INIT_STATE_INITIALIZING;
+    wifi_api_unlock();
+
+    ret = wifi_init_in_caller_task(config);
+    if (ret)
+        goto fail;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req) {
+        ret = ESP_ERR_NO_MEM;
+        goto fail;
+    }
+
+    req->cmd = WIFI_IOCTL_INIT;
+    req->process = wifi_init_process;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = (void *)config;
+    ret = ieee80211_ioctl(req);
+    if (ret)
+        goto fail;
+
+    wifi_api_lock();
+    s_wifi_init_state = WIFI_INIT_STATE_DONE;
+    wifi_api_unlock();
+
+    return ret;
+
+fail:
+    wifi_deinit_in_caller_task();
+    wifi_api_lock();
+    wdev_funcs_deinit();
+    pm_funcs_deinit();
+    net80211_funcs_deinit();
+    s_wifi_init_state = WIFI_INIT_STATE_DEINIT;
+    wifi_api_unlock();
+
+    return ret;
+}
+
+esp_err_t esp_wifi_deinit_internal(void)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    ret = wifi_api_lock();
+    if (ret)
+        return ret;
+
+    if (g_ic.ic_wifi_state > WIFI_STATE_INIT) {
+        wifi_api_unlock();
+        WIFI_LOGE(6, WIFI_LOG_MODULE_WIFI, 3, "wifi deinit internal: wifi not stop");
+        return ESP_ERR_WIFI_NOT_STOPPED;
+    }
+
+    if (s_wifi_init_state != WIFI_INIT_STATE_DONE) {
+        if (s_wifi_init_state == WIFI_INIT_STATE_DEINIT) {
+            wifi_api_unlock();
+            return ESP_ERR_WIFI_NOT_INIT;
+        }
+
+        if (s_wifi_init_state == WIFI_INIT_STATE_INITIALIZING) {
+            wifi_api_unlock();
+            WIFI_LOGW(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "deinit: init is in progress");
+            return ESP_ERR_WIFI_INIT_STATE;
+        }
+
+        if (s_wifi_init_state == WIFI_INIT_STATE_DEINITIALIZING) {
+            wifi_api_unlock();
+            WIFI_LOGW(8, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "deinit: deinit is in progress");
+            return ESP_ERR_WIFI_INIT_STATE;
+        }
+
+        wifi_api_unlock();
+        return ret;
+    }
+
+    s_wifi_init_state = WIFI_INIT_STATE_DEINITIALIZING;
+    wifi_api_unlock();
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req) {
+        ret = ESP_ERR_NO_MEM;
+        goto fail;
+    }
+
+    req->process = wifi_deinit_process;
+    req->cmd = WIFI_IOCTL_DEINIT;
+    ret = ieee80211_ioctl(req);
+    if (ret)
+        goto fail;
+
+    wifi_deinit_in_caller_task();
+    wifi_api_lock();
+    wdev_funcs_deinit();
+    pm_funcs_deinit();
+    net80211_funcs_deinit();
+    s_wifi_init_state = WIFI_INIT_STATE_DEINIT;
+    wifi_api_unlock();
+
+    return ret;
+
+fail:
+    wifi_api_lock();
+    s_wifi_init_state = WIFI_INIT_STATE_DONE;
+    wifi_api_unlock();
+
+    return ret;
+}
+
+esp_err_t esp_wifi_set_mode(wifi_mode_t mode)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_mode_process;
+    req->cmd = WIFI_IOCTL_SET_MODE;
+    req->byte8 = mode;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_ftm_initiate_session(wifi_ftm_initiator_cfg_t *cfg)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!cfg)
+        return ESP_ERR_INVALID_ARG;
+
+    if (g_wifi_nvs->mode == WIFI_MODE_AP) {
+        WIFI_LOGE(9, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(1), "FTM initiator needs Station mode!");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    if (!ftm_is_initiator_supported()) {
+        WIFI_LOGE(10, WIFI_LOG_MODULE_PP, WIFI_LOG_SUBMODULE(1), "FTM Initiator mode not supported!");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    ret = ftm_validate_initiator_config(cfg);
+    if (ret)
+        return ret;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_FTM_START_INITIATOR;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = cfg;
+    req->process = wifi_ftm_start_initiator_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_restart(void)
+{
+    struct ieee80211_ioctl_req *req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_restart_process;
+    req->cmd = WIFI_IOCTL_RESTART;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_start(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_start_process;
+    req->cmd = WIFI_IOCTL_START;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_connect_internal(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_connect_process;
+    req->cmd = WIFI_IOCTL_CONNECT;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_disconnect_internal(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_disconnect_process;
+    req->cmd = WIFI_IOCTL_DISCONNECT;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_clear_fast_connect(void)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_deauth_sta(uint16_t aid)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_DEAUTH_STA;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = aid;
+    req->process = wifi_deauth_sta_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_promiscuous_scan_start(const wifi_scan_config_t *config, bool block)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (config) {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + sizeof(*config));
+        if (!req)
+            return ESP_ERR_NO_MEM;
+
+        req->cmd = WIFI_IOCTL_SCAN_START;
+        req->process = wifi_scan_start_process;
+        req->byte8 = 0;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.value = block;
+        memcpy(&req->extra, config, sizeof(*config));
+
+        return ieee80211_ioctl(req);
+    } else {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (!req)
+            return ESP_ERR_NO_MEM;
+
+        req->cmd = WIFI_IOCTL_SCAN_START;
+        req->process = wifi_scan_start_process;
+        req->byte8 = 1;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.value = block;
+        req->extra.ptr = NULL;
+
+        return ieee80211_ioctl(req);
+    }
+}
+
+esp_err_t esp_wifi_scan_stop(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_scan_stop_process;
+    req->cmd = WIFI_IOCTL_SCAN_STOP;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_scan_parameters(const wifi_scan_default_params_t *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (config) {
+        /* The copy is as long as a wifi_scan_config_t, longer than *config. */
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + sizeof(wifi_scan_config_t));
+        if (!req)
+            return ESP_ERR_NO_MEM;
+
+        req->cmd = WIFI_IOCTL_SET_SCAN_PARAMS;
+        req->process = wifi_set_scan_params_process;
+        req->byte8 = 0;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.value = 0;
+        memcpy(&req->extra, config, sizeof(wifi_scan_config_t));
+
+        return ieee80211_ioctl(req);
+    } else {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (!req)
+            return ESP_ERR_NO_MEM;
+
+        req->cmd = WIFI_IOCTL_SET_SCAN_PARAMS;
+        req->process = wifi_set_scan_params_process;
+        req->byte8 = 1;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.value = 0;
+        req->extra.ptr = NULL;
+
+        return ieee80211_ioctl(req);
+    }
+}
+
+esp_err_t esp_wifi_get_scan_parameters(wifi_scan_default_params_t *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!config)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_SCAN_PARAMS;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->extra.ptr = config;
+    req->process = wifi_get_scan_params_process;
+    req->arg.value = 0;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_scan_get_ap_num(uint16_t *number)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!number)
+        return ESP_ERR_INVALID_ARG;
+
+    wifi_api_lock();
+    *number = scan_get_apnum();
+    wifi_api_unlock();
+    WIFI_LOGV(23, WIFI_LOG_MODULE_WIFI, 11, "get ap num=%d", *number);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_scan_get_ap_record(wifi_ap_record_t *ap_record)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!ap_record)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_AP_RECORD;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->extra.ptr = ap_record;
+    req->process = wifi_get_ap_record_process;
+    req->arg.value = 0;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_clear_ap_list(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_clear_ap_list_process;
+    req->cmd = WIFI_IOCTL_CLEAR_AP_LIST;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_config(wifi_interface_t interface, wifi_config_t *conf)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (interface >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!conf)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + sizeof(*conf));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_CONFIG;
+    req->process = wifi_set_config_process;
+    req->byte8 = interface;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = 0;
+    memcpy(&req->extra, conf, sizeof(*conf));
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_config(wifi_interface_t interface, wifi_config_t *conf)
+{
+    esp_err_t (*softap_get_config)(wifi_config_t *conf);
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (interface >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!conf)
+        return ESP_ERR_INVALID_ARG;
+
+    if (interface == WIFI_IF_STA)
+        return wifi_station_get_config_local(&conf->sta);
+
+    softap_get_config = net80211_funcs->_wifi_softap_get_config;
+    if (!softap_get_config)
+        return ESP_ERR_INVALID_ARG;
+
+    return softap_get_config(conf);
+}
+
+esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t *sta)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!sta)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_STA_LIST;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->extra.ptr = sta;
+    req->process = wifi_get_sta_list_process;
+    req->arg.value = 0;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_connectionless_module_set_wake_interval(uint16_t wake_interval)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_CONFIGURE_WAKE_INTERVAL;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = wake_interval;
+    req->process = wifi_configure_wake_interval_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_ps(wifi_ps_type_t type)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (type <= WIFI_PS_MAX_MODEM) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->process = wifi_set_ps_process;
+            req->cmd = WIFI_IOCTL_SET_PS;
+            req->byte8 = type;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+esp_err_t esp_wifi_get_ps(wifi_ps_type_t *type)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!type)
+        return ESP_ERR_INVALID_ARG;
+
+    *type = pm_get_sleep_type();
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_config_11b_rate(wifi_interface_t ifx, bool disable)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state > WIFI_STATE_INIT) {
+        WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, 3, "should be called before wifi start");
+        return ESP_FAIL;
+    }
+
+    if (ifx > WIFI_IF_AP) {
+        WIFI_LOGW(34, WIFI_LOG_MODULE_WIFI, 3, "invalid interface");
+        return ESP_FAIL;
+    }
+
+    if (disable) {
+        if (ifx == WIFI_IF_STA) {
+            WIFI_LOGI(35, WIFI_LOG_MODULE_WIFI, 3, "disable sta 11b rate");
+            g_ic.byte476 |= IC_STA_11B_RATE_DISABLED;
+        } else {
+            WIFI_LOGI(36, WIFI_LOG_MODULE_WIFI, 3, "disable ap 11b rate");
+            g_ic.byte476 |= IC_AP_11B_RATE_DISABLED;
+        }
+    } else {
+        if (ifx == WIFI_IF_STA) {
+            WIFI_LOGI(37, WIFI_LOG_MODULE_WIFI, 3, "enable sta 11b rate");
+            g_ic.byte476 &= ~IC_STA_11B_RATE_DISABLED;
+        } else {
+            WIFI_LOGI(38, WIFI_LOG_MODULE_WIFI, 3, "enable ap 11b rate");
+            g_ic.byte476 &= ~IC_AP_11B_RATE_DISABLED;
+        }
+    }
+
+    ic_set_bar_rate(disable);
+    ic_trc_update_def_rate(1, ifx, disable);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_config_80211_tx_rate(wifi_interface_t ifx, enum wifi_phy_rate rate)
+{
+    struct ieee80211vap *vap;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx > WIFI_IF_AP) {
+        WIFI_LOGW(39, WIFI_LOG_MODULE_WIFI, 3, "invalid interface");
+        return ESP_FAIL;
+    }
+
+    if (rate >= WIFI_PHY_RATE_MAX) {
+        WIFI_LOGW(40, WIFI_LOG_MODULE_WIFI, 3, "invalid rate");
+        return ESP_FAIL;
+    }
+
+    if (rate == WIFI_PHY_RATE_LORA_250K || rate == WIFI_PHY_RATE_LORA_500K) {
+        if (ifx == WIFI_IF_STA ? !g_wifi_nvs->sta_lowrate : !g_wifi_nvs->ap_lowrate) {
+            WIFI_LOGW(41, WIFI_LOG_MODULE_WIFI, 3, "invalid rate, need change phy mode to LR");
+            return ESP_FAIL;
+        }
+    }
+
+    if (ifx == WIFI_IF_AP)
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+    else
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap)
+        return ESP_FAIL;
+
+    if (vap->iv_phymode > IEEE80211_PHYMODE_MAX_LEGACY_HT) {
+        WIFI_LOGW(42, WIFI_LOG_MODULE_WIFI, 3,
+                  "This API is not supported in 11a/11ac/11ax mode, please use esp_wifi_config_80211_tx() instead");
+        return ESP_FAIL;
+    }
+
+    ic_set_80211_tx_rate(ifx, rate);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_bandwidth(wifi_interface_t ifx, wifi_bandwidth_t bw)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (g_wifi_nvs->band_mode == WIFI_BAND_MODE_AUTO) {
+        WIFI_LOGE(57, WIFI_LOG_MODULE_WIFI, 3, "can not set wifi Bandwidth under WiFi band mode WIFI_BAND_MODE_AUTO, "
+                  "please use esp_wifi_set_bandwidths instead");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_BW;
+    req->process = wifi_set_bw_process;
+    req->byte8 = ifx;
+    req->byte9 = g_wifi_nvs->band_mode == WIFI_BAND_MODE_2G_ONLY ? bw : 0;
+    req->byte10 = g_wifi_nvs->band_mode == WIFI_BAND_MODE_5G_ONLY ? bw : 0;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_bandwidths(wifi_interface_t ifx, wifi_bandwidths_t *bw)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!bw)
+        return ESP_ERR_INVALID_ARG;
+
+    if (bw->ghz_5g) {
+        WIFI_LOGE(59, WIFI_LOG_MODULE_WIFI, 3, "5G is not supported, can not set wifi bandwidth of 5G band");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_BW;
+    req->process = wifi_set_bw_process;
+    req->byte8 = ifx;
+    req->byte9 = g_wifi_nvs->band_mode & WIFI_BAND_MODE_2G_ONLY ? bw->ghz_2g : 0;
+    req->byte10 = g_wifi_nvs->band_mode & WIFI_BAND_MODE_5G_ONLY ? bw->ghz_5g : 0;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_channel(uint8_t primary, wifi_second_chan_t second)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT && !g_ic.ic_promis)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_channel_process;
+    req->cmd = WIFI_IOCTL_SET_CHANNEL;
+    req->byte8 = primary;
+    req->byte9 = second;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_home_channel(uint8_t primary, wifi_second_chan_t second)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT && !g_ic.ic_promis)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_home_channel_process;
+    req->cmd = WIFI_IOCTL_SET_HOME_CHANNEL;
+    req->byte8 = primary;
+    req->byte9 = second;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_channel(uint8_t *primary, wifi_second_chan_t *second)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!primary || !second)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_CHANNEL;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = primary;
+    req->extra.ptr = second;
+    req->process = wifi_get_channel_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_home_channel(uint8_t *primary, wifi_second_chan_t *second)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!primary || !second)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_HOME_CHANNEL;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = primary;
+    req->extra.ptr = second;
+    req->process = wifi_get_home_channel_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_country(const wifi_country_t *country)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_COUNTRY;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = (void *)country;
+    req->process = wifi_set_country;
+    req->extra.ptr = NULL;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_country_code(const char *country, bool ieee80211d_enabled)
+{
+    struct ieee80211_ioctl_req *req;
+    wifi_country_t cfg = {0};
+    uint8_t max_chan;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ieee80211_regdomain_get_country_info(country, &cfg, &max_chan) < 0)
+        return ESP_ERR_INVALID_ARG;
+
+    memcpy(cfg.cc, country, sizeof(cfg.cc));
+    cfg.nchan = max_chan + 1 - cfg.schan;
+    cfg.policy = ieee80211d_enabled ? WIFI_COUNTRY_POLICY_AUTO : WIFI_COUNTRY_POLICY_MANUAL;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_COUNTRY;
+    req->process = wifi_set_country;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = &cfg;
+    req->extra.ptr = NULL;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_country(wifi_country_t *country)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!country)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_COUNTRY;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = country;
+    req->process = wifi_get_country;
+    req->extra.ptr = NULL;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_country_code(char *country)
+{
+    struct ieee80211_ioctl_req *req;
+    wifi_country_t cfg;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!country)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->cmd = WIFI_IOCTL_GET_COUNTRY;
+        req->arg.ptr = &cfg;
+        req->process = wifi_get_country;
+        req->byte8 = 0;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->extra.ptr = NULL;
+        ret = ieee80211_ioctl(req);
+    } else {
+        ret = ESP_ERR_NO_MEM;
+    }
+
+    memcpy(country, cfg.cc, sizeof(cfg.cc));
+
+    return ret;
+}
+
+esp_err_t esp_wifi_set_mac(wifi_interface_t ifx, const uint8_t mac[6])
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!mac)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + 6);
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_MAC;
+    req->process = wifi_set_mac_process;
+    req->byte8 = ifx;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = 0;
+    memcpy(&req->extra, mac, 6);
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_softap_set_obss_overlap(bool overlap)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_softap_set_obss_overlap_process;
+    req->cmd = WIFI_IOCTL_SOFTAP_SET_OBSS_OVERLAP;
+    req->byte8 = overlap;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *ap_info)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!ap_info)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_AP_INFO;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->extra.ptr = ap_info;
+    req->process = wifi_get_ap_info_process;
+    req->arg.value = 0;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_promiscuous_filter(const wifi_promiscuous_filter_t *filter)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (filter) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_SET_PROMIS_FILTER;
+            req->process = wifi_set_promis_filter_process;
+            req->byte8 = 0;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.ptr = (void *)filter;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+esp_err_t esp_wifi_get_promiscuous_filter(wifi_promiscuous_filter_t *filter)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!filter)
+        return ESP_ERR_INVALID_ARG;
+
+    ic_get_promis_filter(filter);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_promiscuous_ctrl_filter(const wifi_promiscuous_filter_t *filter)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (filter) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_SET_PROMIS_CTRL_FILTER;
+            req->process = wifi_set_promis_ctrl_filter_process;
+            req->byte8 = 0;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.ptr = (void *)filter;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+esp_err_t esp_wifi_get_promiscuous_ctrl_filter(wifi_promiscuous_filter_t *filter)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!filter)
+        return ESP_ERR_INVALID_ARG;
+
+    ic_get_promis_ctrl_filter(filter);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_promiscuous(bool en)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (en) {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->process = wifi_set_promis_process;
+            req->cmd = WIFI_IOCTL_SET_PROMIS;
+            req->byte8 = true;
+            ieee80211_ioctl(req);
+        }
+    } else {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->process = wifi_set_promis_process;
+            req->cmd = WIFI_IOCTL_SET_PROMIS;
+            req->byte8 = false;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_promiscuous_rx_cb(wifi_promiscuous_cb_t cb)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ic_register_promis_rx_cb(cb);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_get_promiscuous(bool *en)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!en)
+        return ESP_ERR_INVALID_ARG;
+
+    *en = g_ic.ic_promis == 1;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_storage(wifi_storage_t storage)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (storage > WIFI_STORAGE_RAM)
+        return ESP_ERR_INVALID_ARG;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    g_ic.ic_storage = storage;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_reg_rxcb(wifi_interface_t ifx, wifi_rxcb_t fn)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_RXCB;
+    req->byte8 = ifx;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = fn;
+    req->process = wifi_set_rxcb_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_internal_set_sta_ip(void)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    g_ic.ic_sta_ip = true;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_auto_connect(bool en)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_auto_connect_process;
+    req->cmd = WIFI_IOCTL_SET_AUTO_CONNECT;
+    req->byte8 = en;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_auto_connect(bool *en)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!en)
+        return ESP_ERR_INVALID_ARG;
+
+    *en = g_wifi_nvs->auto_connect != 0;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_restore(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    esp_wifi_stop();
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_restore_process;
+    req->cmd = WIFI_IOCTL_RESTORE;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_vendor_ie(bool enable, wifi_vendor_ie_type_t type, wifi_vendor_ie_id_t idx, const void *vnd_ie)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_VND_IE;
+    req->byte8 = enable;
+    req->byte9 = type;
+    req->byte10 = idx;
+    req->arg.ptr = (void *)vnd_ie;
+    req->process = wifi_set_vnd_ie_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_vendor_ie_cb(esp_vendor_ie_cb_t cb, void *ctx)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_VND_IE_CB;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = cb;
+    req->extra.ptr = ctx;
+    req->process = wifi_set_vnd_ie_cb_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_vendor_ie_with_ret_cb(esp_vendor_ie_cb_with_ret_t cb, void *ctx)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_VND_IE_CB_WITH_RET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = cb;
+    req->extra.ptr = ctx;
+    req->process = wifi_set_vnd_ie_cb_with_ret_process;
+
+    return ieee80211_ioctl(req);
+}
+
+int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size)
+{
+    int ret = g_osi_funcs_p->_event_post(WIFI_EVENT, event_id, event_data, event_data_size,
+                                         OSI_FUNCS_TIME_BLOCKING);
+
+    if (ret)
+        WIFI_LOGE(60, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), "failed to post WiFi event=%d ret=%d", event_id,
+                  ret);
+
+    return ret;
+}
+
+int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size)
+{
+    int ret = g_osi_funcs_p->_event_post(WIFI_MESH_EVENT, event_id, event_data, event_data_size,
+                                         OSI_FUNCS_TIME_BLOCKING);
+
+    if (ret)
+        WIFI_LOGE(61, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), "failed to post event=%d ret=%d", event_id, ret);
+
+    return ret;
+}
+
+esp_err_t esp_wifi_vnd_lora_disable(wifi_interface_t ifx)
+{
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    if (g_ic.ic_lora_ie[WIFI_IF_STA] && ifx == WIFI_IF_STA) {
+        g_osi_funcs_p->_free(g_ic.ic_lora_ie[WIFI_IF_STA]);
+        g_ic.ic_lora_ie[WIFI_IF_STA] = NULL;
+    } else if (g_ic.ic_lora_ie[WIFI_IF_AP] && ifx == WIFI_IF_AP) {
+        g_osi_funcs_p->_free(g_ic.ic_lora_ie[WIFI_IF_AP]);
+        g_ic.ic_lora_ie[WIFI_IF_AP] = NULL;
+        g_ic.byte540 = ifx;
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_max_tx_power(int8_t power)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (power < 8 || power > 84)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_max_tpw;
+    req->cmd = WIFI_IOCTL_SET_MAX_TPW;
+    req->byte8 = power;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_max_tx_power(int8_t *power)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!power)
+        return ESP_ERR_INVALID_ARG;
+
+    *power = phy_get_most_tpw();
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_event_mask(uint32_t mask)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_EVENT_MASK;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = mask;
+    req->process = wifi_set_event_mask;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_event_mask(uint32_t *mask)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!mask)
+        return ESP_ERR_INVALID_ARG;
+
+    *mask = g_wifi_event_mask;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_csi(bool en)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT && !g_ic.ic_promis)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!g_wifi_menuconfig.csi_enable) {
+        WIFI_LOGE(62, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "CSI not enabled in menuconfig!");
+        return ESP_FAIL;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_csi;
+    req->cmd = WIFI_IOCTL_SET_CSI;
+    req->byte8 = en;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_csi_config(const wifi_csi_config_t *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT && !g_ic.ic_promis)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!config)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!g_wifi_menuconfig.csi_enable)
+        return ESP_FAIL;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + sizeof(*config));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_CSI_SET_CONFIG;
+    req->process = wifi_csi_set_config;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = 0;
+    memcpy(&req->extra, config, sizeof(*config));
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_csi_rx_cb(wifi_csi_cb_t cb, void *ctx)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ic_register_csi_rx_cb(cb, ctx);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_set_fix_rate(wifi_interface_t ifx, bool en, enum wifi_phy_rate rate)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_FIX_RATE;
+    req->byte8 = ifx;
+    req->byte9 = en;
+    req->byte10 = 0;
+    req->arg.value = rate;
+    req->process = wifi_set_fix_rate_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_internal_get_fix_rate(wifi_interface_t ifx, uint8_t *en, uint32_t *rate)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!rate || !en)
+        return ESP_ERR_INVALID_ARG;
+
+    return ic_get_fix_rate(ifx, en, rate);
+}
+
+esp_err_t esp_wifi_set_sta_rx_probe_req(void *cb)
+{
+    wifi_sta_rx_probe_req = cb;
+
+    return ESP_OK;
+}
+
+int esp_wifi_ipc_internal(wifi_ipc_config_t *cfg, bool sync)
+{
+    struct ieee80211_ioctl_req *req;
+    wifi_ipc_config_t *copy;
+    int ret;
+
+    if (!cfg || !cfg->fn)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (sync) {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (!req)
+            return ESP_ERR_NO_MEM;
+
+        req->cmd = WIFI_IOCTL_IPC;
+        req->process = wifi_ipc_process;
+        req->byte8 = WIFI_IPC_SYNC;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.ptr = cfg;
+        req->extra.ptr = NULL;
+
+        return ieee80211_ioctl(req);
+    }
+
+    copy = g_osi_funcs_p->_wifi_zalloc(sizeof(*copy));
+    if (!copy)
+        return ESP_ERR_NO_MEM;
+
+    memcpy(copy, cfg, sizeof(*copy));
+    if (cfg->arg_size && cfg->arg) {
+        copy->arg = g_osi_funcs_p->_wifi_zalloc(cfg->arg_size);
+        if (!copy->arg) {
+            g_osi_funcs_p->_free(copy);
+            return ESP_ERR_NO_MEM;
+        }
+
+        memcpy(copy->arg, cfg->arg, cfg->arg_size);
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req) {
+        ret = ESP_ERR_NO_MEM;
+        goto fail;
+    }
+
+    req->cmd = WIFI_IOCTL_IPC;
+    req->process = wifi_ipc_process;
+    req->byte8 = WIFI_IPC_ASYNC;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = copy;
+    req->extra.ptr = NULL;
+    ret = ieee80211_ioctl(req);
+    if (!ret)
+        return ESP_OK;
+
+fail:
+    WIFI_LOGE(63, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "wifi ipc: failed to post wifi task");
+    if (cfg->arg_size && cfg->arg)
+        g_osi_funcs_p->_free(copy->arg);
+    g_osi_funcs_p->_free(copy);
+
+    return ret;
+}
+
+esp_err_t esp_wifi_ftm_end_session(void)
+{
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_ftm_end_session_local;
+    cfg.arg = NULL;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_ftm_get_report(void *report, uint8_t num_entries)
+{
+    struct wifi_ftm_report_query query;
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!report)
+        return ESP_ERR_INVALID_ARG;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_ftm_get_report_local;
+    query.report = report;
+    query.num_entries = num_entries;
+    cfg.arg = &query;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_ftm_resp_set_offset(int16_t offset_cm)
+{
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_ftm_resp_set_offset_local;
+    cfg.arg = &offset_cm;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_send_auth_internal(uint8_t ifx, uint8_t *bssid, uint8_t algo, uint8_t seq, uint32_t status)
+{
+    struct wifi_send_auth_req req;
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (ifx == WIFI_IF_AP)
+        return ESP_ERR_INVALID_ARG;
+
+    if (ifx != WIFI_IF_STA)
+        return ESP_FAIL;
+
+    cfg.fn = (wifi_ipc_fn_t)wifi_send_auth_internal_process;
+    req.ifx = ifx;
+    req.algo = algo;
+    req.seq = seq;
+    req.status = status;
+    cfg.arg = &req;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_internal_set_mac_sleep(bool enable)
+{
+    if (!g_osi_funcs_p->_env_is_chip())
+        g_mac_sleep_en = enable;
+
+    if (enable)
+        pm_mac_sleep_init();
+    else
+        pm_mac_sleep_deinit();
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_modem_state_configure(bool require_modem_state)
+{
+    ic_modem_state_configure(require_modem_state);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_light_sleep_configure(bool light_sleep_enable)
+{
+    ic_light_sleep_configure(light_sleep_enable);
+
+    return ESP_OK;
+}
+
+void *esp_wifi_internal_mac_retention_context_get(int *config_size)
+{
+    return ic_mac_retention_context_get(config_size);
+}
+
+esp_err_t esp_wifi_internal_set_log_level(uint32_t level)
+{
+    if (level > 7)
+        return ESP_FAIL;
+
+    g_log_level = level;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_set_log_mod(uint32_t module, uint32_t submodule, bool enable)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_LOG_MOD;
+    req->byte8 = module;
+    req->byte9 = submodule;
+    req->byte10 = enable;
+    req->process = wifi_set_log_mod_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_internal_get_log(uint32_t *log_level, uint32_t *log_mod)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    *log_level = g_log_level;
+    memcpy(log_mod, g_log_mod, sizeof(g_log_mod));
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_ioctl(int cmd, void *cfg)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!cfg)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_INTERNAL_IOCTL;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = cmd;
+    req->extra.ptr = cfg;
+    req->process = wifi_internal_ioctl_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_internal_configure_wake_window(wifi_interface_t ifx, uint32_t wake_window)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (wake_window) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + sizeof(wake_window));
+        if (req) {
+            req->cmd = WIFI_IOCTL_CONFIGURE_WAKE_WINDOW;
+            req->process = wifi_configure_wake_window_process;
+            req->byte8 = ifx;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.value = 0;
+            memcpy(&req->extra, &wake_window, sizeof(wake_window));
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+esp_err_t esp_wifi_force_wakeup_acquire(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->process = wifi_force_wakeup_process;
+        req->cmd = WIFI_IOCTL_FORCE_WAKEUP;
+        req->byte8 = true;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_force_wakeup_release(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->process = wifi_force_wakeup_process;
+        req->cmd = WIFI_IOCTL_FORCE_WAKEUP;
+        req->byte8 = false;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_on_coex_start(void)
+{
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    cfg.fn = wifi_on_coex_start_process;
+    cfg.arg = NULL;
+    cfg.arg_size = 0;
+    esp_wifi_ipc_internal(&cfg, false);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_on_coex_schm_phase(void)
+{
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    cfg.fn = wifi_on_coex_schm_phase_process;
+    cfg.arg = NULL;
+    cfg.arg_size = 0;
+    esp_wifi_ipc_internal(&cfg, false);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_coex_pwr_configure(bool enabled)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->process = wifi_coex_pwr_process;
+        req->cmd = WIFI_IOCTL_COEX_PWR;
+        req->byte8 = enabled;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_beacon_offset_sample_beacon(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->process = wifi_sample_beacon_process;
+        req->cmd = WIFI_IOCTL_SAMPLE_BEACON;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_tbtt_quick_wake_configure(bool enable)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->process = wifi_tbtt_quick_wake_configure_process;
+        req->cmd = WIFI_IOCTL_TBTT_QUICK_WAKE_CONFIGURE;
+        req->byte8 = enable;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+bool esp_wifi_internal_is_tsf_active(void)
+{
+    return ic_is_sta_tsf_active();
+}
+
+WIFI_SLP_IRAM_SECTION(64) void esp_wifi_internal_update_light_sleep_wake_ahead_time(uint32_t time)
+{
+    ic_update_light_sleep_wake_ahead_time(time);
+}
+
+esp_err_t esp_wifi_update_tsf_tick_interval(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_update_tsf_tick_interval_process;
+    req->cmd = WIFI_IOCTL_UPDATE_TSF_TICK_INTERVAL;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_update_listen_interval(uint32_t interval)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_UPDATE_LISTEN_INTERVAL;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = interval;
+    req->process = wifi_update_listen_interval_process;
+
+    return ieee80211_ioctl(req);
+}
+
+void esp_wifi_internal_update_modem_sleep_default_params(void)
+{
+    ic_update_modem_sleep_default_params();
+}
+
+void esp_wifi_internal_update_light_sleep_default_params(int min_freq_mhz, int max_freq_mhz)
+{
+    ic_update_light_sleep_default_params(min_freq_mhz, max_freq_mhz);
+}
+
+void esp_wifi_set_sleep_min_active_time(uint32_t min_active_time)
+{
+    ic_set_sleep_min_active_time(min_active_time);
+}
+
+void esp_wifi_set_keep_alive_time(uint32_t keep_alive_time)
+{
+    ic_set_keep_alive_time(keep_alive_time);
+}
+
+void esp_wifi_beacon_monitor_configure(void *config)
+{
+    ic_beacon_monitor_configure(config);
+}
+
+void esp_wifi_set_sleep_wait_broadcast_data_time(uint32_t time)
+{
+    ic_set_sleep_wait_broadcast_data_time(time);
+}
+
+esp_err_t esp_wifi_beacon_offset_configure(void *config)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ic_beacon_offset_configure(config);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_beacon_offset_set_rx_beacon_standard(uint32_t standard)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    ic_beacon_offset_set_rx_beacon_standard(standard);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_reg_netstack_buf_cb(wifi_netstack_buf_ref_cb_t ref, wifi_netstack_buf_free_cb_t free)
+{
+    struct wifi_netstack_buf_cb cb = {
+        .ref = ref,
+        .free = free,
+    };
+    wifi_ipc_config_t cfg;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_internal_reg_netstack_buf_cb_local;
+    cfg.arg = &cb;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_internal_get_config_channel(wifi_interface_t ifx, uint8_t *primary, uint8_t *second)
+{
+    wifi_ipc_config_t cfg;
+    struct wifi_chan_query query;
+
+    query.ifx = ifx;
+    query.aid = 0;
+    query.bw = NULL;
+    query.primary = primary;
+    query.second = second;
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_get_config_channel_local;
+    cfg.arg = &query;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_internal_band_get_config_channel(wifi_band_t band, wifi_interface_t ifx, uint8_t *primary,
+                                                     uint8_t *second)
+{
+    struct wifi_band_chan_query query;
+    wifi_ipc_config_t cfg;
+
+    query.ifx = ifx;
+    query.band = band;
+    query.primary = primary;
+    query.second = second;
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_band_get_config_channel_local;
+    cfg.arg = &query;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_internal_issue_disconnect(uint8_t reason_code)
+{
+    wifi_ipc_config_t cfg;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_send_deauth_local;
+    cfg.arg = &reason_code;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_improve_contention_ability(bool enable)
+{
+    g_wifi_improve_contention_ability = enable;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_get_negotiated_channel(wifi_interface_t ifx, uint8_t aid, uint8_t *primary,
+                                                   uint8_t *second)
+{
+    wifi_ipc_config_t cfg;
+    struct wifi_chan_query query;
+
+    query.ifx = ifx;
+    query.aid = aid;
+    query.bw = NULL;
+    query.primary = primary;
+    query.second = second;
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_get_negotiated_channel_local;
+    cfg.arg = &query;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_internal_get_negotiated_bandwidth(wifi_interface_t ifx, uint8_t aid, uint8_t *bw)
+{
+    wifi_ipc_config_t cfg;
+    struct wifi_chan_query query;
+
+    query.ifx = ifx;
+    query.aid = aid;
+    query.bw = bw;
+    query.primary = NULL;
+    query.second = NULL;
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_get_negotiated_bw_local;
+    cfg.arg = &query;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_ap_get_sta_aid(const uint8_t mac[6], uint16_t *aid)
+{
+    struct wifi_sta_aid_query query;
+    wifi_ipc_config_t cfg;
+
+    if (!mac || !aid)
+        return ESP_ERR_INVALID_ARG;
+
+    query.mac = mac;
+    query.aid = aid;
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_ap_get_sta_aid_local;
+    cfg.arg = &query;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_sta_get_aid(uint16_t *aid)
+{
+    wifi_ipc_config_t cfg;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_sta_get_aid_local;
+    cfg.arg = aid;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_sta_get_negotiated_phymode(wifi_phy_mode_t *phymode)
+{
+    wifi_ipc_config_t cfg;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_sta_get_negotiated_phymode_local;
+    cfg.arg = phymode;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_set_tx_done_cb(void *cb)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    return ic_register_pp_tx_done_cb(cb);
+}
+
+esp_err_t esp_wifi_set_inactive_time(wifi_interface_t ifx, uint16_t sec)
+{
+    struct wifi_inactive_time arg;
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    arg.ifx = ifx;
+    arg.sec = &sec;
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_set_inactive_time_local;
+    cfg.arg = &arg;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_get_inactive_time(wifi_interface_t ifx, uint16_t *sec)
+{
+    struct wifi_inactive_time arg;
+    wifi_ipc_config_t cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!sec)
+        return ESP_ERR_INVALID_ARG;
+
+    cfg.fn = (wifi_ipc_fn_t)esp_wifi_get_inactive_time_local;
+    arg.ifx = ifx;
+    arg.sec = sec;
+    cfg.arg = &arg;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_statis_dump(uint32_t modules)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    dbg_lmac_statis_dump(modules);
+    dbg_hmac_statis_dump(modules);
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_set_spp_amsdu(wifi_interface_t ifidx, bool spp_cap, bool spp_req)
+{
+    uint16_t attr;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state > WIFI_STATE_INIT)
+        return ESP_ERR_INVALID_STATE;
+
+    if (ifidx >= WIFI_IF_MAX)
+        return ESP_ERR_INVALID_ARG;
+
+    attr = spp_req << 11 | spp_cap << 10;
+    if (ifidx == WIFI_IF_STA)
+        g_ic.spp_attr[WIFI_IF_STA] = attr;
+    else if (ifidx == WIFI_IF_AP)
+        g_ic.spp_attr[WIFI_IF_AP] = attr;
+    else
+        return ESP_ERR_INVALID_ARG;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_disable_pmf_config(wifi_interface_t ifx)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_disable_pmf_config_process;
+    req->cmd = WIFI_IOCTL_DISABLE_PMF_CONFIG;
+    req->byte8 = ifx;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_phy_apply_phy_init_data(uint8_t *init_data)
+{
+    struct chm_chan *chan = chm_get_current_channel();
+
+    register_chipv7_phy_init_param(init_data);
+    chip_v7_set_chan_misc(chan->chan);
+
+    return ESP_OK;
+}
+
+void esp_wifi_mesh_reg_rxcb(void *cb)
+{
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    mesh_rxcb = cb;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+}
+
+esp_err_t esp_mesh_set_ap_assoc_expire(int seconds)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (seconds >= 10) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_MESH_ASSOC_EXPIRE_SET;
+            req->process = wifi_mesh_assoc_expire_set_progress;
+            req->byte8 = 0;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.value = seconds;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+int esp_mesh_get_ap_assoc_expire(void)
+{
+    return map_assoc_expire;
+}
+
+esp_err_t esp_mesh_set_router_bssid(const uint8_t *router_bssid)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!router_bssid)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_ROUTER_BSSID_SET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = (void *)router_bssid;
+    req->process = wifi_mesh_router_bssid_set_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_get_router_bssid(uint8_t *router_bssid)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!router_bssid)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_ROUTER_BSSID_GET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = router_bssid;
+    req->process = wifi_mesh_router_bssid_get_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_beacon_interval(int *interval)
+{
+    struct wifi_nvs *nvs;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!interval)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs = wifi_nvs_get();
+    if (!nvs)
+        return ESP_ERR_INVALID_ARG;
+
+    *interval = nvs->beacon_interval;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_beacon_interval(int interval)
+{
+    struct ieee80211_ioctl_req *req;
+    struct wifi_nvs *nvs;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (interval < 100 || interval > 60000)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs = wifi_nvs_get();
+    if (nvs && nvs->beacon_interval == interval)
+        return ESP_OK;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_SET_BEACON_INTERVAL;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = interval;
+    req->process = wifi_mesh_set_beacon_interval_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_map_deauth(const uint8_t *mac, uint8_t reason)
+{
+    struct ieee80211_ioctl_req *req;
+    uint8_t addr[IEEE80211_ADDR_LEN];
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (mac)
+        memcpy(addr, mac, IEEE80211_ADDR_LEN);
+    else
+        memcpy(addr, ieee80211_ethbroadcast, IEEE80211_ADDR_LEN);
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_AP_REMOVE_STA_NODE;
+    req->process = wifi_ap_remove_sta_node_process;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = reason;
+    req->arg.ptr = addr;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_sta_disassoc(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_mesh_sta_disassoc_progress;
+    req->cmd = WIFI_IOCTL_MESH_STA_DISASSOC;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_scan_get_ap_ie_len(int *len)
+{
+    return esp_wifi_scan_get_cur_ap_info(!g_mesh_topology ? 1 : 16, len);
+}
+
+esp_err_t esp_mesh_scan_get_ap_record(void *ap_record, void *buffer)
+{
+    return esp_wifi_scan_get_cur_ap_record(!g_mesh_topology ? 1 : 16, ap_record, buffer);
+}
+
+esp_err_t esp_wifi_vnd_mesh_init(void *config, void *arg, uint8_t type)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!config || !arg)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_IE_INIT;
+    req->byte8 = type;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = config;
+    req->extra.ptr = arg;
+    req->process = wifi_mesh_ie_init_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_vnd_mesh_deinit(void *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!config)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_IE_DEINIT;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = config;
+    req->process = wifi_mesh_ie_deinit_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_vnd_mesh_set(const void *ie, const void *ext)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!ie)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!g_ic.ic_mesh)
+        return ESP_FAIL;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_IE_SET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = (void *)ie;
+    req->extra.ptr = (void *)ext;
+    req->process = wifi_mesh_ie_set_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_vnd_mesh_get(void *ie, void *ext)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!ie)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!g_ic.ic_mesh)
+        return ESP_FAIL;
+
+    memset(ie, 0, 58);
+    if (ext)
+        memset(ext, 0, 4);
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_IE_GET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = ie;
+    req->extra.ptr = ext;
+    req->process = wifi_mesh_ie_get_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_vnd_roots_set(const void *roots)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!roots)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_ROOTS_IE_SET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = (void *)roots;
+    req->process = wifi_mesh_roots_ie_set_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_vnd_roots_get(void *roots)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!roots)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_ROOTS_IE_GET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = roots;
+    req->process = wifi_mesh_roots_ie_get_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_allow_root_conflicts(bool allowed)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (allowed) {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->process = wifi_mesh_root_conflicts_set_progress;
+            req->cmd = WIFI_IOCTL_MESH_ROOT_CONFLICTS_SET;
+            req->byte8 = true;
+            ieee80211_ioctl(req);
+        }
+    } else {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->process = wifi_mesh_root_conflicts_set_progress;
+            req->cmd = WIFI_IOCTL_MESH_ROOT_CONFLICTS_SET;
+            req->byte8 = false;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ESP_OK;
+}
+
+bool esp_mesh_is_root_conflicts_allowed(void)
+{
+    return g_mesh_root_conflicts_allowed;
+}
+
+esp_err_t esp_mesh_set_parent_monitor_config(const void *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!config)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PARENT_MONITOR_SET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = (void *)config;
+    req->process = wifi_mesh_parent_monitor_set_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_get_parent_monitor_config(void *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!config)
+        return ESP_ERR_INVALID_ARG;
+
+    memset(config, 0, 2);
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PARENT_MONITOR_GET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = config;
+    req->process = wifi_mesh_parent_monitor_get_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_set_ie_crypto_funcs_internal(const void *crypto_funcs)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_IE_CRYPTO_FUNCS_SET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = (void *)crypto_funcs;
+    req->process = wifi_mesh_ie_crypto_funcs_set_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_set_ie_crypto_key_internal(const char *key, uint8_t len)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!key)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_IE_CRYPTO_KEY_SET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = len;
+    req->arg.ptr = (void *)key;
+    req->process = wifi_mesh_ie_crypto_key_set_progress;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_set_parent_candidate(const uint8_t *bssid, uint32_t arg1, uint32_t arg2)
+{
+    struct ieee80211_ioctl_req *req;
+    struct mesh_parent_candidate candidate;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (bssid) {
+        candidate.word0 = arg1;
+        candidate.word4 = arg2;
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_MESH_PARENT_CANDIDATE_SET;
+            req->process = wifi_mesh_parent_candidate_set_progress;
+            req->byte8 = 0;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.ptr = (void *)bssid;
+            req->extra.ptr = &candidate;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+esp_err_t esp_mesh_clear_parent_candidate(void)
+{
+    struct ieee80211_ioctl_req *req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+
+    if (req) {
+        req->process = wifi_mesh_parent_candidate_clear_progress;
+        req->cmd = WIFI_IOCTL_MESH_PARENT_CANDIDATE_CLEAR;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_mesh_get_parent_candidate(void * candidate)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (candidate) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_MESH_PARENT_CANDIDATE_GET;
+            req->process = wifi_mesh_parent_candidate_get_progress;
+            req->byte8 = 0;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.ptr = candidate;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+esp_err_t esp_mesh_set_rssi_threshold_internal(const void * threshold)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (threshold) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_MESH_RSSI_THRESHOLD_SET;
+            req->process = wifi_mesh_rssi_threshold_set_progress;
+            req->byte8 = 0;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.ptr = (void *)threshold;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+esp_err_t esp_mesh_get_rssi_threshold_internal(void * threshold)
+{
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    ret = ESP_ERR_INVALID_ARG;
+    if (threshold) {
+        ret = ESP_OK;
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_MESH_RSSI_THRESHOLD_GET;
+            req->process = wifi_mesh_rssi_threshold_get_progress;
+            req->byte8 = 0;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.ptr = threshold;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return ret;
+}
+
+bool esp_mesh_is_roots_found(void)
+{
+    struct ieee80211_ioctl_req *req;
+    bool found = false;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->cmd = WIFI_IOCTL_MESH_IS_ROOTS_FOUND;
+        req->process = wifi_mesh_is_roots_found_progress;
+        req->byte8 = 0;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.ptr = &found;
+        ieee80211_ioctl(req);
+    }
+
+    return found;
+}
+
+wifi_storage_t esp_mesh_get_storage(void)
+{
+    return g_ic.ic_storage;
+}
+
+esp_err_t esp_mesh_switch_channel_internal(uint8_t chan, wifi_second_chan_t second)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_mesh_switch_channel_progress;
+    req->cmd = WIFI_IOCTL_MESH_SWITCH_CHANNEL;
+    req->byte8 = chan;
+    req->byte9 = second;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_get_active_duty_cycle(int *dev_duty, int *dev_duty_type)
+{
+    struct mesh_ps_duty_cycle cfg;
+    struct ieee80211_ioctl_req *req;
+    esp_err_t ret;
+
+    if (!dev_duty && !dev_duty_type)
+        return ESP_OK;
+
+    memset(&cfg, 0, sizeof(cfg));
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PS_DUTY_CYCLE_GET;
+    req->process = wifi_mesh_ps_duty_cycle_get_process;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = NULL;
+    req->extra.ptr = &cfg;
+    ret = ieee80211_ioctl(req);
+    if (ret)
+        return ret;
+
+    if (dev_duty)
+        *dev_duty = cfg.duty;
+    if (dev_duty_type)
+        *dev_duty_type = cfg.type;
+
+    return ret;
+}
+
+esp_err_t esp_mesh_set_network_duty_internal(void *duty, void *arg)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!duty)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PS_DUTY_CYCLE_SET;
+    req->process = wifi_mesh_ps_duty_cycle_set_process;
+    req->byte8 = 0;
+    req->byte9 = 1;
+    req->byte10 = 0;
+    req->arg.ptr = arg;
+    req->extra.ptr = duty;
+
+    return ieee80211_ioctl(req);
+}
+
+int esp_mesh_get_running_active_duty_cycle(void)
+{
+    struct ieee80211_ioctl_req *req;
+    uint8_t duty = 0;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->cmd = WIFI_IOCTL_MESH_PS_DUTY_CYCLE_GET;
+        req->process = wifi_mesh_ps_duty_cycle_get_process;
+        req->byte8 = 0;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.ptr = &duty;
+        req->extra.ptr = NULL;
+        ieee80211_ioctl(req);
+    }
+
+    return duty;
+}
+
+esp_err_t esp_mesh_ps_get_ext_duty(void *ext)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!ext)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PS_DUTY_EXT_GET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = ext;
+    req->process = wifi_mesh_ps_duty_ext_get_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_ps_duty_signaling(int fwd_times)
+{
+    static uint32_t token;
+    struct ieee80211_ioctl_req *req;
+
+    token++;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_ACT_DUTY_SIGNALING;
+    req->process = wifi_mesh_act_duty_signaling_process;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = fwd_times + 1;
+    req->arg.value = token;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_non_mesh_connections(int num)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+
+    if (vap && vap->iv_aid_node[0])
+        vap->iv_aid_node[0]->ni_non_mesh_connections = num;
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_band(wifi_band_t band)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (band != WIFI_BAND_2G && band != WIFI_BAND_5G)
+        return ESP_ERR_INVALID_ARG;
+
+    if (g_wifi_nvs->band_mode == WIFI_BAND_MODE_2G_ONLY) {
+        if (band == WIFI_BAND_5G)
+            return ESP_ERR_INVALID_ARG;
+    } else if (g_wifi_nvs->band_mode == WIFI_BAND_MODE_5G_ONLY) {
+        if (band == WIFI_BAND_2G)
+            return ESP_ERR_INVALID_ARG;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_band_process;
+    req->cmd = WIFI_IOCTL_SET_BAND;
+    req->byte8 = band;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_band(wifi_band_t *band)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!band)
+        return ESP_ERR_INVALID_ARG;
+
+    wifi_api_lock();
+    *band = chm_get_current_band();
+    wifi_api_unlock();
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_set_band_mode(wifi_band_mode_t band_mode)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (band_mode < WIFI_BAND_MODE_2G_ONLY || band_mode > WIFI_BAND_MODE_AUTO) {
+        WIFI_LOGE(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "Can not support band mode %d", band_mode);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (band_mode & WIFI_BAND_MODE_5G_ONLY) {
+        WIFI_LOGE(69, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "This chip only support 2.4G band mode");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_band_mode_process;
+    req->cmd = WIFI_IOCTL_SET_BAND_MODE;
+    req->byte8 = band_mode;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_band_mode(wifi_band_mode_t *band_mode)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!band_mode)
+        return ESP_ERR_INVALID_ARG;
+
+    wifi_api_lock();
+    *band_mode = g_wifi_nvs->band_mode;
+    wifi_api_unlock();
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_enable_bsscolor_collision_detection(wifi_interface_t ifx, bool enable)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (ifx != WIFI_IF_STA)
+        return ESP_ERR_WIFI_IF;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_enable_bss_color_collision_detection_process;
+    req->cmd = WIFI_IOCTL_ENABLE_BSS_COLOR_COLLISION_DETECTION;
+    req->byte8 = ifx;
+    req->byte9 = enable;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_csi_config(wifi_csi_config_t *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT && !g_ic.ic_promis)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!config)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_CSI_GET_CONFIG;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->extra.ptr = config;
+    req->process = wifi_csi_get_config;
+    req->arg.value = 0;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_cert_set_mcs(int value)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT) {
+        esp_wifi_cert_tx_mcs = value;
+        return ESP_OK;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_cert_set_tx_mcs_process;
+    req->cmd = WIFI_IOCTL_CERT_SET_TX_MCS;
+    req->byte8 = value;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_cert_set_bcc(int value)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT) {
+        esp_wifi_cert_tx_bcc = value;
+        return ESP_OK;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_cert_set_tx_bcc_process;
+    req->cmd = WIFI_IOCTL_CERT_SET_TX_BCC;
+    req->byte8 = value;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_cert_set_ltf(float value)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT) {
+        esp_wifi_cert_tx_ltf = value / 3.2;
+        return ESP_OK;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_cert_set_tx_ltf_process;
+    req->cmd = WIFI_IOCTL_CERT_SET_TX_LTF;
+    req->byte8 = value * 10;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_cert_set_gi(float value)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT) {
+        esp_wifi_cert_tx_gi = value / 0.8;
+        return ESP_OK;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_cert_set_tx_gi_process;
+    req->cmd = WIFI_IOCTL_CERT_SET_TX_GI;
+    req->byte8 = value * 10;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_cert_set_nss(int value)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT) {
+        esp_wifi_cert_tx_nss = value;
+        return ESP_OK;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_cert_set_tx_nss_process;
+    req->cmd = WIFI_IOCTL_CERT_SET_TX_NSS;
+    req->byte8 = value;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_cert_set_ersu(int value)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT) {
+        esp_wifi_cert_tx_ersu = value;
+        return ESP_OK;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_cert_set_tx_ersu_process;
+    req->cmd = WIFI_IOCTL_CERT_SET_TX_ERSU;
+    req->byte8 = value;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_internal_set_cmw500_stbc_rx_test(bool enable)
+{
+    g_esp_wifi_cmw500_stbc_rx_test_enabled = enable;
+    if (enable)
+        WIFI_LOGW(70, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "Enable sta RX STBC test with CMW500(AP), excluding sta 11b rates");
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_cert_powersave(bool enable)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_cert_set_power_save_process;
+    req->cmd = WIFI_IOCTL_CERT_SET_POWER_SAVE;
+    req->byte8 = enable;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_itwt_teardown(int flow_id)
+{
+    struct ieee80211_ioctl_req *req;
+    struct ieee80211vap *vap;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    if (!vap->iv_bss)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    if (flow_id < 0 || flow_id > FLOW_ID_ALL) {
+        WIFI_LOGE(80, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                  "(itwt)teardown, expect FLOW_ID_ALL or [0, 7], invalid flow_id:%d", flow_id);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_sta_itwt_teardown_process;
+    req->cmd = WIFI_IOCTL_STA_ITWT_TEARDOWN;
+    req->byte8 = flow_id;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_itwt_get_flow_id_status(int *flow_id_bitmap)
+{
+    struct ieee80211_ioctl_req *req;
+    struct ieee80211vap *vap;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    if (!vap->iv_bss)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_STA_ITWT_GET_FLOW_ID_STATUS;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = flow_id_bitmap;
+    req->process = wifi_sta_itwt_get_flow_id_status_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_itwt_send_probe_req(int timeout_ms)
+{
+    struct ieee80211_ioctl_req *req;
+    struct ieee80211vap *vap;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    if (!vap->iv_bss)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    if (!vap->iv_bss->byte908) {
+        WIFI_LOGE(81, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "(itwt)not setup");
+        return ESP_FAIL;
+    }
+
+    vap->iv_itwt_probe_time = hal_now();
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_STA_ITWT_SEND_PROBE_REQ;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = timeout_ms;
+    req->process = wifi_sta_itwt_send_probe_req_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_itwt_set_target_wake_time_offset(int offset_us)
+{
+    struct ieee80211_ioctl_req *req;
+    struct ieee80211vap *vap;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    if (!vap->iv_bss)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    if (offset_us < 0 || offset_us > 102400) {
+        WIFI_LOGE(82, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "(itwt)expect [0, 102400]us, offset_us:%d",
+                  offset_us);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_STA_ITWT_SET_TARGET_WAKE_TIME_OFFSET;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = offset_us;
+    req->process = wifi_sta_itwt_set_target_wake_time_offset_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t wifi_sta_itwt_suspend(int flow_id, int next_twt_size, int type, uint32_t suspend_time_ms)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (next_twt_size < 0 || next_twt_size > 3) {
+        WIFI_LOGE(83, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "(itwt)expect [0, 3], invalid next_twt_size:%d",
+                  next_twt_size);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_STA_ITWT_SUSPEND;
+    req->process = wifi_sta_itwt_suspend_process;
+    req->byte8 = flow_id;
+    req->byte9 = next_twt_size;
+    req->byte10 = type;
+    req->arg.value = suspend_time_ms;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_itwt_suspend(int flow_id, int suspend_time_ms)
+{
+    struct ieee80211vap *vap;
+    bool all;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    if (!vap->iv_bss)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    if (vap->iv_bss->byte1112) {
+        WIFI_LOGE(84, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                  "Connected AP does not support the reception of TWT Information frames\n");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    if (flow_id < 0 || flow_id > FLOW_ID_ALL) {
+        WIFI_LOGE(85, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                  "(itwt)suspend, expect FLOW_ID_ALL or [0, 7], invalid flow_id:%d", flow_id);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (suspend_time_ms < 0) {
+        WIFI_LOGE(86, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "(itwt)invalid suspend_time_ms:%d",
+                  suspend_time_ms);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    all = flow_id == FLOW_ID_ALL;
+
+    return wifi_sta_itwt_suspend(flow_id, suspend_time_ms ? 3 : 0, all, suspend_time_ms);
+}
+
+esp_err_t esp_wifi_sta_btwt_setup(void *config)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!config)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!g_ic.ic_vap[WIFI_IF_STA])
+        return ESP_ERR_WIFI_CONN;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_STA_BTWT_SETUP;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = config;
+    req->process = wifi_sta_btwt_setup_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_btwt_teardown(uint8_t btwt_id)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (btwt_id > 32) {
+        WIFI_LOGW(87, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "(btwt)teardown, expect [0, 32], invalid btwt_id:%d",
+                  btwt_id);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_sta_btwt_teardown_process;
+    req->cmd = WIFI_IOCTL_STA_BTWT_TEARDOWN;
+    req->byte8 = btwt_id;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_get_btwt_num(uint8_t *btwt_number)
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!btwt_number)
+        return ESP_ERR_INVALID_ARG;
+
+    wifi_api_lock();
+    *btwt_number = wifi_sta_get_btwt_num();
+    wifi_api_unlock();
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_sta_btwt_get_info(uint8_t btwt_number, void *btwt_info)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!btwt_number || !btwt_info)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_STA_BTWT_GET_INFO;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = btwt_number;
+    req->arg.ptr = btwt_info;
+    req->process = wifi_sta_btwt_get_info_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_htc_omc(const void *om)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!om)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + 4);
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_HTC_OMC;
+    req->process = wifi_set_htc_omc_process;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.value = 0;
+    memcpy(&req->extra, om, 4);
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_enable_rx_statistics(uint8_t type, bool enable)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_rx_statistics_process;
+    req->cmd = WIFI_IOCTL_SET_RX_STATISTICS;
+    req->byte8 = type;
+    req->byte9 = enable;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_rx_statistics(uint8_t type, void *stats)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_RX_STATISTICS;
+    req->byte8 = type;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = stats;
+    req->process = wifi_get_rx_statistics_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_clr_rx_statistics(uint8_t type)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_clr_rx_statistics_process;
+    req->cmd = WIFI_IOCTL_CLR_RX_STATISTICS;
+    req->byte8 = type;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_rx_mu_statistics(void *stats)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_RX_MU_STATISTICS;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = stats;
+    req->process = wifi_get_rx_mu_statistics_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_clr_rx_mu_statistics(void)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_clr_rx_mu_statistics_process;
+    req->cmd = WIFI_IOCTL_CLR_RX_MU_STATISTICS;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_enable_tx_statistics(uint8_t type, bool enable)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_set_tx_statistics_process;
+    req->cmd = WIFI_IOCTL_SET_TX_STATISTICS;
+    req->byte8 = type;
+    req->byte9 = enable;
+
+    return ieee80211_ioctl(req);
+}
+
+uint8_t esp_wifi_get_tx_statistics_ena_acibitmap(void)
+{
+    return esp_test_tx_statistics_aci_bitmap;
+}
+
+esp_err_t esp_wifi_get_tx_tb_statistics(uint8_t type, void *stats)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_TX_TB_STATISTICS;
+    req->byte8 = type;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = stats;
+    req->process = wifi_get_tx_tb_statistics_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_clr_tx_tb_statistics(uint8_t type)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_clr_tx_tb_statistics_process;
+    req->cmd = WIFI_IOCTL_CLR_TX_TB_STATISTICS;
+    req->byte8 = type;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_tx_statistics(uint8_t aci, void *tx_stats, void *tx_fail)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_TX_STATISTICS;
+    req->byte8 = aci;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = tx_stats;
+    req->extra.ptr = tx_fail;
+    req->process = wifi_get_tx_statistics_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_clr_tx_statistics(uint8_t type)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_clr_tx_statistics_process;
+    req->cmd = WIFI_IOCTL_CLR_TX_STATISTICS;
+    req->byte8 = type;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_softap_add_color_change_announcement(uint8_t color)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (color > 63)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_softap_add_color_change_announcement_process;
+    req->cmd = WIFI_IOCTL_SOFTAP_ADD_COLOR_CHANGE_ANNOUNCEMENT;
+    req->byte8 = color;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_reset_muedca_timer(uint8_t aci_bitmap)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!WIFI_MODE_HAS_STA(g_wifi_nvs->mode))
+        return ESP_ERR_INVALID_STATE;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_sta_reset_muedca_timer_process;
+    req->cmd = WIFI_IOCTL_STA_RESET_MUEDCA_TIMER;
+    req->byte8 = aci_bitmap;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_set_bss_color_collision_detection(bool enable, uint8_t threshold)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!WIFI_MODE_HAS_STA(g_wifi_nvs->mode))
+        return ESP_ERR_INVALID_STATE;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->process = wifi_sta_set_bss_color_collision_detection_process;
+    req->cmd = WIFI_IOCTL_STA_SET_BSS_COLOR_COLLISION_DETECTION;
+    req->byte8 = enable;
+    req->byte9 = threshold;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_sta_twt_config(void *config)
+{
+    struct ieee80211_ioctl_req *req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_STA_TWT_CONFIG;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = config;
+    req->process = wifi_sta_twt_config_process;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_set_dynamic_cs(bool enabled)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->process = wifi_set_dynamic_cs_process;
+        req->cmd = WIFI_IOCTL_SET_DYNAMIC_CS;
+        req->byte8 = enabled;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+bool esp_wifi_eb_tx_status_success_internal(void *eb)
+{
+    struct esf_buf *buf = eb;
+
+    if (!wifi_init_completed())
+        return true;
+
+    if (!buf)
+        return false;
+
+    return buf->txinfo->byte19 == 1;
+}
+
+uint32_t esp_wifi_internal_get_mac_clock_time(void)
+{
+    return WIFI_PWR_NOW_REG;
+}
+
+esp_err_t esp_wifi_register_80211_tx_cb(void (*fn)(const void *tx_info))
+{
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    g_ic.ic_80211_tx_cb = fn;
+
+    return ESP_OK;
+}
+
+uint32_t esp_wifi_get_eb_data_len(void *eb_buf)
+{
+    struct esf_buf *eb = eb_buf;
+
+    if (!eb)
+        return 0;
+
+    return eb->payload_len + eb->prefix_len;
+}
+
+uint8_t *esp_wifi_get_eb_data(void *eb_buf)
+{
+    struct esf_buf *eb = eb_buf;
+
+    if (!eb)
+        return NULL;
+
+    return (uint8_t *)eb->desc->buf;
+}
+
+esp_err_t esp_wifi_internal_set_partial_ru_max_tx_pwr(uint8_t type, int8_t power)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->process = wifi_set_partial_ru_max_txpwr_process;
+        req->cmd = WIFI_IOCTL_SET_PARTIAL_RU_MAX_TXPWR;
+        req->byte8 = type;
+        req->byte9 = power;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_internal_get_partial_ru_max_tx_pwr(uint8_t type, int8_t *power)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->cmd = WIFI_IOCTL_GET_PARTIAL_RU_MAX_TXPWR;
+        req->process = wifi_get_partial_ru_max_txpwr_process;
+        req->byte8 = type;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.ptr = power;
+        ieee80211_ioctl(req);
+    }
+
+    return ESP_OK;
+}
