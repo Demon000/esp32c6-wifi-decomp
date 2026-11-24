@@ -1,6 +1,8 @@
 #include <stdint.h>
 
+#include "esp_private/esp_wifi_he_types_private.h"
 #include "esp_wifi_he_types.h"
+
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wifi_log.h"

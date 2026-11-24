@@ -2,27 +2,16 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "esp_wifi_api.h"
+#include "esp_private/esp_wifi_he_types_private.h"
+#include "esp_wifi.h"
 #include "esp_wifi_he_types.h"
+
 #include "ieee80211.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
-
-/* The values of cur_bb_format in the receive control header, as
- * rxformat2str() names them. */
-enum rx_bb_format {
-    RX_BB_FORMAT_11B,
-    RX_BB_FORMAT_11G,
-    RX_BB_FORMAT_HT,
-    RX_BB_FORMAT_VHT,
-    RX_BB_FORMAT_HE_SU,
-    RX_BB_FORMAT_HE_MU,
-    RX_BB_FORMAT_HE_ERSU,
-    RX_BB_FORMAT_HE_TB,
-};
 
 /* The rx_state values that esp_test_rx_error_occurs_t counts. */
 #define RX_STATE_SAME_BITMAP 0xc6

@@ -1,8 +1,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_coex_i154.h"
+#include "esp_coexist.h"
+#include "private/esp_coexist_adapter.h"
+#include "private/esp_coexist_debug.h"
+#include "private/esp_coexist_internal.h"
+
 #include "coex_internal.h"
-#include "esp_coex_api.h"
 
 /* The external request and grant status bits of the coexistence scheduler. */
 #define EXT_COEX_ST_REQUEST 0x1

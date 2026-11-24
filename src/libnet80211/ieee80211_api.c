@@ -3,8 +3,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_private/wifi.h"
+#include "esp_wifi.h"
+
 #include "chm_types.h"
-#include "esp_wifi_api.h"
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "pp_types.h"
@@ -48,8 +50,6 @@ struct mesh_ps_duty_cycle {
     uint8_t duty;
     uint8_t pad2[14];
 };
-
-#define MESH_PS_NETWORK_DUTY_MASTER 0x80
 
 struct wifi_ftm_report_query {
     void *report;
@@ -100,8 +100,6 @@ enum {
 
 #define IEEE80211_FC0_SUBTYPE_AUTH 0xb0
 
-#define FLOW_ID_ALL 8
-
 /* The phymode of the stored configuration that selects the long range mode. */
 #define WIFI_NVS_PHYMODE_LR 4
 
@@ -136,7 +134,6 @@ int esp_wifi_cert_tx_ersu;
 bool g_esp_wifi_cmw500_stbc_rx_test_enabled;
 const char *WIFI_MESH_EVENT = "WIFI_MESH_EVENT";
 
-extern const char *WIFI_EVENT;
 extern bool g_mesh_is_root;
 extern void *g_intr_lock_mux;
 extern void *g_wifi_global_lock;
@@ -427,7 +424,6 @@ int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
 esp_err_t esp_mesh_set_active_duty_cycle(int dev_duty, int dev_duty_type);
 int64_t esp_wifi_get_tsf_time(wifi_interface_t interface);
 esp_err_t esp_wifi_send_assoc_internal(uint8_t ifx, uint8_t *bssid, uint8_t type, uint8_t status);
-void wifi_assert(int cond, const char *file, const char *func, uint32_t line);
 int esp_wifi_band_get_config_channel_local(struct wifi_band_chan_query *query);
 esp_err_t esp_wifi_get_bandwidth(wifi_interface_t ifx, wifi_bandwidth_t *bw);
 esp_err_t esp_wifi_get_bandwidths(wifi_interface_t ifx, wifi_bandwidths_t *bw);
@@ -1876,7 +1872,7 @@ esp_err_t esp_wifi_config_11b_rate(wifi_interface_t ifx, bool disable)
     return ESP_OK;
 }
 
-esp_err_t esp_wifi_config_80211_tx_rate(wifi_interface_t ifx, enum wifi_phy_rate rate)
+esp_err_t esp_wifi_config_80211_tx_rate(wifi_interface_t ifx, wifi_phy_rate_t rate)
 {
     struct ieee80211vap *vap;
 
@@ -2731,7 +2727,7 @@ esp_err_t esp_wifi_set_csi_rx_cb(wifi_csi_cb_t cb, void *ctx)
     return ESP_OK;
 }
 
-esp_err_t esp_wifi_internal_set_fix_rate(wifi_interface_t ifx, bool en, enum wifi_phy_rate rate)
+esp_err_t esp_wifi_internal_set_fix_rate(wifi_interface_t ifx, bool en, wifi_phy_rate_t rate)
 {
     struct ieee80211_ioctl_req *req;
 
@@ -2865,7 +2861,7 @@ esp_err_t esp_wifi_ftm_end_session(void)
     return esp_wifi_ipc_internal(&cfg, true);
 }
 
-esp_err_t esp_wifi_ftm_get_report(void *report, uint8_t num_entries)
+esp_err_t esp_wifi_ftm_get_report(wifi_ftm_report_entry_t *report, uint8_t num_entries)
 {
     struct wifi_ftm_report_query query;
     wifi_ipc_config_t cfg;
@@ -2965,7 +2961,7 @@ void *esp_wifi_internal_mac_retention_context_get(int *config_size)
     return ic_mac_retention_context_get(config_size);
 }
 
-esp_err_t esp_wifi_internal_set_log_level(uint32_t level)
+esp_err_t esp_wifi_internal_set_log_level(wifi_log_level_t level)
 {
     if (level > 7)
         return ESP_FAIL;
@@ -2975,7 +2971,7 @@ esp_err_t esp_wifi_internal_set_log_level(uint32_t level)
     return ESP_OK;
 }
 
-esp_err_t esp_wifi_internal_set_log_mod(uint32_t module, uint32_t submodule, bool enable)
+esp_err_t esp_wifi_internal_set_log_mod(wifi_log_module_t module, uint32_t submodule, bool enable)
 {
     struct ieee80211_ioctl_req *req;
 
@@ -2995,7 +2991,7 @@ esp_err_t esp_wifi_internal_set_log_mod(uint32_t module, uint32_t submodule, boo
     return ieee80211_ioctl(req);
 }
 
-esp_err_t esp_wifi_internal_get_log(uint32_t *log_level, uint32_t *log_mod)
+esp_err_t esp_wifi_internal_get_log(wifi_log_level_t *log_level, uint32_t *log_mod)
 {
     if (!wifi_init_completed())
         return ESP_ERR_WIFI_NOT_INIT;
@@ -3006,7 +3002,7 @@ esp_err_t esp_wifi_internal_get_log(uint32_t *log_level, uint32_t *log_mod)
     return ESP_OK;
 }
 
-esp_err_t esp_wifi_internal_ioctl(int cmd, void *cfg)
+esp_err_t esp_wifi_internal_ioctl(int cmd, wifi_ioctl_config_t *cfg)
 {
     struct ieee80211_ioctl_req *req;
 
@@ -3263,7 +3259,7 @@ void esp_wifi_set_keep_alive_time(uint32_t keep_alive_time)
     ic_set_keep_alive_time(keep_alive_time);
 }
 
-void esp_wifi_beacon_monitor_configure(void *config)
+void esp_wifi_beacon_monitor_configure(wifi_beacon_monitor_config_t *config)
 {
     ic_beacon_monitor_configure(config);
 }
@@ -3434,7 +3430,7 @@ esp_err_t esp_wifi_sta_get_negotiated_phymode(wifi_phy_mode_t *phymode)
     return esp_wifi_ipc_internal(&cfg, true);
 }
 
-esp_err_t esp_wifi_set_tx_done_cb(void *cb)
+esp_err_t esp_wifi_set_tx_done_cb(wifi_tx_done_cb_t cb)
 {
     if (!wifi_init_completed())
         return ESP_ERR_WIFI_NOT_INIT;
@@ -5361,12 +5357,12 @@ uint32_t esp_wifi_internal_get_mac_clock_time(void)
     return WIFI_PWR_NOW_REG;
 }
 
-esp_err_t esp_wifi_register_80211_tx_cb(void (*fn)(const void *tx_info))
+esp_err_t esp_wifi_register_80211_tx_cb(esp_wifi_80211_tx_done_cb_t cb)
 {
     if (!wifi_init_completed())
         return ESP_ERR_WIFI_NOT_INIT;
 
-    g_ic.ic_80211_tx_cb = fn;
+    g_ic.ic_80211_tx_cb = cb;
 
     return ESP_OK;
 }

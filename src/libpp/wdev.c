@@ -2,10 +2,12 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_private/sleep_retention.h"
+#include "soc/regdma.h"
+
 #include "ieee80211.h"
 #include "pp_api.h"
 #include "pp_types.h"
-#include "regdma_types.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -16,13 +18,6 @@
 #define WDEV_ASSERT(cond, line) wifi_assert((cond), "wdev.c", __FUNCTION__, (line))
 
 #define WDEV_RX_BUF_MAGIC 0xdeadbeef
-
-#define WIFI_PROMIS_FILTER_MASK_MGMT 0x01
-#define WIFI_PROMIS_FILTER_MASK_CTRL 0x02
-#define WIFI_PROMIS_FILTER_MASK_DATA 0x04
-#define WIFI_PROMIS_FILTER_MASK_MISC 0x08
-#define WIFI_PROMIS_FILTER_MASK_DATA_MPDU 0x10
-#define WIFI_PROMIS_FILTER_MASK_DATA_AMPDU 0x20
 
 /* Interrupt events of hal_mac_interrupt_get_event(), named after the
  * handlers wDev_ProcessFiq() calls for them. */
@@ -100,6 +95,8 @@ struct wdev_csi_info {
     uint16_t rx_seq;
 };
 
+_Static_assert(sizeof(struct wdev_csi_info) == sizeof(wifi_csi_info_t), "wdev_csi_info");
+
 /* What a PP_SIG_PROMIS_RX signal points to. */
 struct wdev_promis_pkt {
     uint32_t type;
@@ -124,7 +121,7 @@ struct wdev_ndpa {
     uint32_t : 24;
 };
 
-extern void wifi_assert(int cond, const char *file, const char *func, int line) __attribute__((weak));
+extern void wifi_assert(bool expr, const char *file, const char *func, int line) __attribute__((weak));
 extern void ets_delay_us(uint32_t us);
 extern void hal_beacon_ie_crc_set(uint32_t crc);
 extern void hal_beacon_ie_crc_get(uint32_t *crc);

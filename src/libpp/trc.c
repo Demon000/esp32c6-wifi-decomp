@@ -46,7 +46,7 @@ uint8_t rssi_margin(uint8_t snr, uint8_t rate);
 uint32_t s_fix_rate_mask;
 uint32_t s_fix_rate[TRC_IF_NUM];
 uint32_t g_he_max_apep_length_tab[HE_RU_NUM * HE_GI_LTF_NUM * HE_MCS_NUM];
-static struct wifi_tx_rate_config g_80211_tx_rate_config[TRC_IF_NUM];
+static wifi_tx_rate_config_t g_80211_tx_rate_config[TRC_IF_NUM];
 static uint32_t g_80211_tx_rate[TRC_IF_NUM];
 
 struct rc_sched BAROFDMSched = { { { WIFI_PHY_RATE_6M, 2 }, { WIFI_PHY_RATE_6M, 2 },
@@ -1060,7 +1060,7 @@ uint32_t trc_get_80211_tx_rate(uint8_t ifidx)
     return g_80211_tx_rate[ifidx];
 }
 
-void trc_get_80211_tx_rate_config(uint8_t ifidx, struct wifi_tx_rate_config *config)
+void trc_get_80211_tx_rate_config(uint8_t ifidx, wifi_tx_rate_config_t *config)
 {
     memcpy(config, &g_80211_tx_rate_config[ifidx], sizeof(*config));
 }
@@ -1070,7 +1070,7 @@ void trc_set_80211_tx_rate(uint8_t ifidx, uint32_t rate)
     g_80211_tx_rate[ifidx] = rate;
 }
 
-void trc_set_80211_tx_rate_config(uint8_t ifidx, const struct wifi_tx_rate_config *config)
+void trc_set_80211_tx_rate_config(uint8_t ifidx, const wifi_tx_rate_config_t *config)
 {
     memcpy(&g_80211_tx_rate_config[ifidx], config, sizeof(*config));
 }

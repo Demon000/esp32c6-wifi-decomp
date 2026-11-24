@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#include "coex_internal.h"
+#include "rom/ets_sys.h"
 
 /* The channel manager of wl_chm.o. g_chm, a pointer in ROM data, points to
  * gChmCxt. */

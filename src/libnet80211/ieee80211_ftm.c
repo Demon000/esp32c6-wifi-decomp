@@ -3,8 +3,9 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "coex_internal.h"
-#include "esp_wifi_api.h"
+#include "esp_wifi.h"
+#include "rom/ets_sys.h"
+
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
@@ -12,10 +13,6 @@
 #include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
-
-/* Feature bits of wifi_init_config_t.feature_caps, ESP-IDF esp_wifi.h. */
-#define CONFIG_FEATURE_FTM_INITIATOR_BIT (1 << 2)
-#define CONFIG_FEATURE_FTM_RESPONDER_BIT (1 << 3)
 
 #define WIFI_BW_HT20 1
 #define WIFI_BW_HT40 2
@@ -34,39 +31,6 @@ enum ftm_initiator_state {
     FTM_INITIATOR_REQUEST = 1,
     FTM_INITIATOR_MEASURE = 2,
 };
-
-/* Copied from ESP-IDF v6.1 components/esp_wifi/include/esp_wifi_types_generic.h. */
-typedef enum {
-    FTM_STATUS_SUCCESS = 0,
-    FTM_STATUS_UNSUPPORTED,
-    FTM_STATUS_CONF_REJECTED,
-    FTM_STATUS_NO_RESPONSE,
-    FTM_STATUS_FAIL,
-    FTM_STATUS_NO_VALID_MSMT,
-    FTM_STATUS_USER_TERM,
-} wifi_ftm_status_t;
-
-typedef struct {
-    uint8_t dlog_token;
-    int8_t rssi;
-    uint32_t rtt;
-    uint64_t t1;
-    uint64_t t2;
-    uint64_t t3;
-    uint64_t t4;
-    int16_t ppm;
-} wifi_ftm_report_entry_t;
-
-typedef struct {
-    uint8_t peer_mac[6];
-    wifi_ftm_status_t status;
-    uint32_t rtt_raw;
-    uint32_t rtt_est;
-    uint32_t dist_est;
-    uint8_t ftm_report_num_entries;
-} wifi_event_ftm_report_t;
-
-#define WIFI_EVENT_FTM_REPORT 17
 
 /* The session of the FTM initiator, s_ftm_initiator. */
 struct ftm_initiator {

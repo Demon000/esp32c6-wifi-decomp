@@ -3,13 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* From ESP-IDF esp_private/wifi_types.h. */
-typedef struct {
-    uint16_t sample_period;
-    uint8_t resample_period;
-    uint8_t standard;
-    uint8_t difference;
-} wifi_beacon_offset_config_t;
+#include "soc/soc_caps.h"
+#include "esp_private/wifi_types.h"
 
 /* The callbacks of the beacon offset module that ptr_beacon_offset_funcs
  * points to, in the order pm_beacon_offset_funcs_init() fills them in.

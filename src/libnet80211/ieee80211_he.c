@@ -3,7 +3,8 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "esp_wifi_api.h"
+#include "esp_wifi.h"
+
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"

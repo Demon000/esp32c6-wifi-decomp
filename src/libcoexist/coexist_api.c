@@ -3,9 +3,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_coex_i154.h"
+#include "esp_coexist.h"
+#include "private/esp_coexist_adapter.h"
+#include "private/esp_coexist_debug.h"
+#include "private/esp_coexist_internal.h"
+
 #include "coex_internal.h"
 #include "coex_log.h"
-#include "esp_coex_api.h"
 
 /* The 802.15.4 events of coex_pti_get() follow the others. */
 #define COEX_IEEE802154_EVENT_BASE 40

@@ -4,7 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "esp_wifi_api.h"
+#include "esp_wifi.h"
+
 #include "ieee80211.h"
 #include "misc_nvs.h"
 #include "net80211_api.h"
@@ -24,86 +25,11 @@
 #define WLAN_EID_RSN 48
 #define WLAN_EID_RSNX 244
 
-/* Values of g_ic.sta_authmode, from esp_wifi_driver.h of ESP-IDF. */
-enum {
-    NONE_AUTH = 0x01,
-    WPA_AUTH_UNSPEC = 0x02,
-    WPA_AUTH_PSK = 0x03,
-    WPA2_AUTH_ENT = 0x04,
-    WPA2_AUTH_PSK = 0x05,
-    WPA_AUTH_CCKM = 0x06,
-    WPA2_AUTH_CCKM = 0x07,
-    WPA2_AUTH_PSK_SHA256 = 0x08,
-    WPA3_AUTH_PSK = 0x09,
-    WPA2_AUTH_ENT_SHA256 = 0x0a,
-    WAPI_AUTH_PSK = 0x0b,
-    WAPI_AUTH_CERT = 0x0c,
-    WPA2_AUTH_ENT_SHA384_SUITE_B = 0x0d,
-    WPA2_AUTH_FT_PSK = 0x0e,
-    WPA3_AUTH_OWE = 0x0f,
-    WPA3_AUTH_PSK_EXT_KEY = 0x10,
-    WPA3_AUTH_DPP = 0x11,
-    WPA3_AUTH_FT_SAE = 0x12,
-};
-
-/* enum key_flag of esp_wifi_driver.h. */
-enum key_flag {
-    KEY_FLAG_MODIFY = 1 << 0,
-    KEY_FLAG_DEFAULT = 1 << 1,
-    KEY_FLAG_RX = 1 << 2,
-    KEY_FLAG_TX = 1 << 3,
-    KEY_FLAG_GROUP = 1 << 4,
-    KEY_FLAG_PAIRWISE = 1 << 5,
-    KEY_FLAG_PMK = 1 << 6,
-};
-
-/* enum wpa_alg of esp_wifi_driver.h. */
-enum wpa_alg {
-    WIFI_WPA_ALG_NONE = 0,
-    WIFI_WPA_ALG_WEP40 = 1,
-    WIFI_WPA_ALG_TKIP = 2,
-    WIFI_WPA_ALG_CCMP = 3,
-    WIFI_WAPI_ALG_SMS4 = 4,
-    WIFI_WPA_ALG_WEP104 = 5,
-    WIFI_WPA_ALG_WEP = 6,
-    WIFI_WPA_ALG_IGTK = 7,
-    WIFI_WPA_ALG_PMK = 8,
-    WIFI_WPA_ALG_GCMP = 9,
-};
-
 /* The hardware key slot that matches no default key. */
 #define STA_HW_KEY_IDX_NONE 4
 
 #define NI_FLAGS_BIT0 (1u << 0)
 #define NI_FLAGS_BIT25 (1u << 25)
-
-#define WPA_IGTK_MAX_LEN 32
-
-typedef struct {
-    uint8_t keyid[2];
-    uint8_t pn[6];
-    uint8_t igtk[WPA_IGTK_MAX_LEN];
-} wifi_wpa_igtk_t;
-
-typedef struct {
-    wifi_interface_t ifx;
-    uint8_t subtype;
-    uint32_t data_len;
-    uint8_t da[6];
-    uint8_t data[0];
-} wifi_mgmt_frm_req_t;
-
-/* wifi_action_tx_req_t and wifi_roc_req_t of ESP-IDF start with the
- * interface. */
-struct wifi_ifx_req {
-    wifi_interface_t ifx;
-};
-
-typedef struct {
-    uint8_t mac[6];
-    uint8_t aid;
-    bool is_mesh_child;
-} wifi_event_ap_staconnected_t;
 
 /* An entry of the scan results that cnx_rc_search() returns. */
 struct cnx_rc {
@@ -221,12 +147,12 @@ uint8_t *esp_wifi_sta_get_ap_info_prof_pmk_internal(void)
     return &g_wifi_nvs->sta_apinfo[g_wifi_nvs->sta_apsw[1] * 140 + 107];
 }
 
-struct wifi_nvs_ssid *esp_wifi_ap_get_prof_ap_ssid_internal(void)
+struct wifi_ssid *esp_wifi_ap_get_prof_ap_ssid_internal(void)
 {
     return &g_wifi_nvs->ap_ssid;
 }
 
-struct wifi_nvs_ssid *esp_wifi_sta_get_prof_ssid_internal(void)
+struct wifi_ssid *esp_wifi_sta_get_prof_ssid_internal(void)
 {
     return &g_wifi_nvs->sta_ssid;
 }
@@ -810,14 +736,14 @@ int esp_wifi_get_key_internal(uint8_t *ifx, int *alg, int *key_idx, uint8_t *add
     return ic_get_key(ifx, alg, key_idx, addr, hw_key_idx, key, key_len);
 }
 
-int esp_wifi_register_tx_cb_internal(void *fn, uint8_t id)
+int esp_wifi_register_tx_cb_internal(wifi_tx_cb_t fn, u8 id)
 {
     ic_register_tx_cb(fn, id, 1);
 
     return 0;
 }
 
-int esp_wifi_register_eapol_txdonecb_internal(void *fn)
+int esp_wifi_register_eapol_txdonecb_internal(eapol_txcb_t fn)
 {
     wifi_sta_reg_eapol_txdone_cb(fn);
 
@@ -1074,7 +1000,7 @@ int esp_wifi_unset_appie_internal(uint8_t type)
     return esp_wifi_set_appie_internal(type, NULL, 0, 0);
 }
 
-int esp_wifi_sta_wpa2_ent_enable_internal(void *param)
+esp_err_t esp_wifi_sta_wpa2_ent_enable_internal(wifi_wpa2_param_t *param)
 {
     struct ieee80211_ioctl_req *req;
 
@@ -1099,7 +1025,7 @@ int esp_wifi_sta_wpa2_ent_enable_internal(void *param)
     return ieee80211_ioctl(req);
 }
 
-int esp_wifi_sta_wpa2_ent_disable_internal(void *param)
+esp_err_t esp_wifi_sta_wpa2_ent_disable_internal(wifi_wpa2_param_t *param)
 {
     struct ieee80211_ioctl_req *req;
 
@@ -1124,7 +1050,7 @@ int esp_wifi_sta_wpa2_ent_disable_internal(void *param)
     return ieee80211_ioctl(req);
 }
 
-int esp_wifi_set_wpa2_ent_state_internal(uint32_t state)
+esp_err_t esp_wifi_set_wpa2_ent_state_internal(wpa2_ent_eap_state_t state)
 {
     g_ic.wpa2_ent_state = state;
 
@@ -1367,7 +1293,7 @@ esp_err_t esp_wifi_send_mgmt_frm_internal(const wifi_mgmt_frm_req_t *frm)
     return ieee80211_ioctl(req);
 }
 
-esp_err_t esp_wifi_action_tx_req(struct wifi_ifx_req *action)
+esp_err_t esp_wifi_action_tx_req(wifi_action_tx_req_t *action)
 {
     struct ieee80211_ioctl_req *req;
 
@@ -1395,7 +1321,7 @@ esp_err_t esp_wifi_action_tx_req(struct wifi_ifx_req *action)
     return ieee80211_ioctl(req);
 }
 
-esp_err_t esp_wifi_remain_on_channel(struct wifi_ifx_req *roc)
+esp_err_t esp_wifi_remain_on_channel(wifi_roc_req_t *roc)
 {
     struct ieee80211_ioctl_req *req;
 

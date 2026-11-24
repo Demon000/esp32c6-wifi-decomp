@@ -741,7 +741,7 @@ uint32_t ic_get_80211_tx_rate(uint8_t ifidx)
     return trc_get_80211_tx_rate(ifidx);
 }
 
-void ic_get_80211_tx_rate_config(uint8_t ifidx, struct wifi_tx_rate_config *config)
+void ic_get_80211_tx_rate_config(uint8_t ifidx, wifi_tx_rate_config_t *config)
 {
     trc_get_80211_tx_rate_config(ifidx, config);
 }
@@ -751,7 +751,7 @@ void ic_set_80211_tx_rate(uint8_t ifidx, uint32_t rate)
     trc_set_80211_tx_rate(ifidx, rate);
 }
 
-void ic_set_80211_tx_rate_config(uint8_t ifidx, const struct wifi_tx_rate_config *config)
+void ic_set_80211_tx_rate_config(uint8_t ifidx, const wifi_tx_rate_config_t *config)
 {
     trc_set_80211_tx_rate_config(ifidx, config);
 }

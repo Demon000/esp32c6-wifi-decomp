@@ -3,8 +3,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_wifi.h"
+
 #include "chm_types.h"
-#include "esp_wifi_api.h"
 #include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
@@ -77,13 +78,6 @@
 
 struct wpa2_funcs;
 struct wps_funcs;
-
-typedef esp_err_t (*wifi_wpa2_fn_t)(void *);
-
-typedef struct {
-    wifi_wpa2_fn_t fn;
-    void *param;
-} wifi_wpa2_param_t;
 
 struct ieee80211_ioctl_entry {
     int cmd;

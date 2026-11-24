@@ -2,27 +2,18 @@
 
 #include <stdint.h>
 
-/* wifi_log() levels, from ESP-IDF esp_private/wifi.h. */
-enum wifi_log_level {
-    WIFI_LOG_NONE = 0,
-    WIFI_LOG_ERROR,
-    WIFI_LOG_WARNING,
-    WIFI_LOG_INFO,
-    WIFI_LOG_DEBUG,
-    WIFI_LOG_VERBOSE,
-};
+#include "esp_private/wifi.h"
 
-/* Module 1 is ESP-IDF's WIFI_LOG_MODULE_WIFI and the one libnet80211 passes
- * most often. libpp passes 6 and sometimes 5, and some functions of
- * libnet80211 pass 6 as well. ESP-IDF defines neither. */
-#define WIFI_LOG_MODULE_WIFI 1
+/* libnet80211 passes ESP-IDF's WIFI_LOG_MODULE_WIFI most often. libpp passes
+ * 6 and sometimes 5, and some functions of libnet80211 pass 6 as well.
+ * ESP-IDF defines neither. */
 #define WIFI_LOG_MODULE_5 5
 #define WIFI_LOG_MODULE_6 6
 
 /* Submodules are bit masks. ESP-IDF names only the low four bits. */
 #define WIFI_LOG_SUBMODULE(bit) (1u << (bit))
 
-void wifi_log(uint32_t module, uint32_t submodule, enum wifi_log_level level, const char *format, ...);
+void wifi_log(uint32_t module, uint32_t submodule, wifi_log_level_t level, const char *format, ...);
 
 /* The vendor places each format string in its own section, named after the
  * level and suffixed with the __COUNTER__ value, like the IRAM sections.

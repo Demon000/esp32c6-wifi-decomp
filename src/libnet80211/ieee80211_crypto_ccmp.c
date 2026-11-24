@@ -3,16 +3,13 @@
 #include <string.h>
 
 #include "esp_wifi_crypto_types.h"
+
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
-
-#define ESP_OK 0
-#define ESP_FAIL -1
-#define ESP_ERR_INVALID_SIZE 0x104
 
 #define WIFI_CIPHER_CCMP 3
 
@@ -21,9 +18,6 @@
 
 #define CCMP_LOGE(n, format, ...) \
     WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), format, ##__VA_ARGS__)
-
-#define MACSTR "%02x:%02x:%02x:%02x:%02x:%02x"
-#define MAC2STR(a) (a)[0], (a)[1], (a)[2], (a)[3], (a)[4], (a)[5]
 
 int ieee80211_gettid(const void *wh);
 struct ieee80211_key *get_iav_key(const uint8_t *addr);

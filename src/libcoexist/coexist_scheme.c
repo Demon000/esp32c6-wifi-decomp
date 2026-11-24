@@ -1,17 +1,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_coex_i154.h"
+#include "esp_coexist.h"
+#include "freertos/FreeRTOS.h"
+#include "private/esp_coexist_adapter.h"
+#include "private/esp_coexist_debug.h"
+#include "private/esp_coexist_internal.h"
+
 #include "coex_internal.h"
 #include "coex_log.h"
-#include "esp_coex_api.h"
 #include "wifi_mac_reg.h"
-
-#define ESP_FAIL -1
-#define ESP_ERR_NO_MEM 0x101
-#define ESP_ERR_INVALID_STATE 0x103
-
-#define pdTRUE 1
-#define COEX_ADAPTER_FUNCS_TIME_BLOCKING 0xffffffff
 
 #define COEX_SCHM_WEAK __attribute__((weak))
 
@@ -541,12 +540,10 @@ static void coex_schm_timeout_process(void *arg)
     coex_schm_change_phase(0);
 }
 
-int coex_schm_status_bit_set(uint32_t type, uint32_t status)
+void coex_schm_status_bit_set(uint32_t type, uint32_t status)
 {
-    int ret = coex_schm_lock();
-
-    if (ret)
-        return ret;
+    if (coex_schm_lock())
+        return;
 
     bool loop_allowed = coex_schm_is_loop_allowed();
     bool changed = false;
@@ -588,19 +585,15 @@ int coex_schm_status_bit_set(uint32_t type, uint32_t status)
 
     if (changed)
         coex_schm_status_change();
-    ret = coex_schm_unlock();
+    coex_schm_unlock();
     if (changed && !loop_allowed && loop_allowed_now && COEX_SCHM_WIFI_ST_LOOPS(coex_schm_env.wifi_st))
-        return coex_schm_change_phase(1);
-
-    return ret;
+        coex_schm_change_phase(1);
 }
 
-int coex_schm_status_bit_clear(uint32_t type, uint32_t status)
+void coex_schm_status_bit_clear(uint32_t type, uint32_t status)
 {
-    int ret = coex_schm_lock();
-
-    if (ret)
-        return ret;
+    if (coex_schm_lock())
+        return;
 
     switch (type) {
     case COEX_SCHM_ST_TYPE_WIFI:
@@ -634,7 +627,7 @@ int coex_schm_status_bit_clear(uint32_t type, uint32_t status)
     coex_schm_status_change();
 
 out:
-    return coex_schm_unlock();
+    coex_schm_unlock();
 }
 
 uint16_t coex_schm_status_get(uint32_t type)
@@ -718,7 +711,6 @@ uint32_t coex_schm_interval_get(void)
     return interval;
 }
 
-
 COEX_IRAM_SECTION(5) int coex_schm_interval_set(uint32_t interval)
 {
     int ret = ESP_FAIL;
@@ -745,12 +737,12 @@ uint8_t coex_schm_curr_period_get(void)
     return period;
 }
 
-const struct coex_schm_phase *coex_schm_curr_phase_get(void)
+void *coex_schm_curr_phase_get(void)
 {
     const struct coex_schm_phase *phase = NULL;
 
     if (coex_schm_lock())
-        return phase;
+        return (void *)phase;
 
     const struct coex_schm *scheme = coex_schm_env.scheme;
 
@@ -762,15 +754,15 @@ const struct coex_schm_phase *coex_schm_curr_phase_get(void)
     }
     coex_schm_unlock();
 
-    return phase;
+    return (void *)phase;
 }
 
-const struct coex_schm_phase *coex_schm_get_phase_by_idx(int idx)
+void *coex_schm_get_phase_by_idx(int idx)
 {
     const struct coex_schm_phase *phase = NULL;
 
     if (coex_schm_lock())
-        return phase;
+        return (void *)phase;
 
     const struct coex_schm *scheme = coex_schm_env.scheme;
 
@@ -782,7 +774,7 @@ const struct coex_schm_phase *coex_schm_get_phase_by_idx(int idx)
     }
     coex_schm_unlock();
 
-    return phase;
+    return (void *)phase;
 }
 
 int coex_schm_register_callback(coex_schm_callback_type_t type, void *callback)
@@ -820,7 +812,6 @@ int coex_wifi_channel_set(uint8_t primary, uint8_t secondary)
 
     return ret;
 }
-
 
 int coex_wifi_channel_get(uint8_t *primary, uint8_t *secondary)
 {

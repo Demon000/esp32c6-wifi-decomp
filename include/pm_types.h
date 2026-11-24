@@ -3,7 +3,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "coex_internal.h"
+#include "soc/soc_caps.h"
+#include "esp_private/wifi_types.h"
+
+#include "rom/ets_sys.h"
 
 /* The beacon monitor of the station, set up from the beacon monitor fields
  * of g_pm_cfg by pm_beacon_monitor_init(). pm_beacon_monitor_tbtt_start()
@@ -215,28 +218,7 @@ _Static_assert(sizeof(struct pm) == 1168, "struct pm");
 
 extern struct pm g_pm;
 
-/* From ESP-IDF esp_private/wifi_types.h, with the fields of
- * MAC_SUPPORT_PMU_MODEM_STATE that the ESP32-C6 has. */
-typedef enum {
-    WIFI_BEACON_DROP_DISABLED,
-    WIFI_BEACON_DROP_AUTO,
-    WIFI_BEACON_DROP_FORCED,
-} wifi_beacon_drop_t;
-
-typedef struct {
-    bool enable;
-    uint8_t loss_timeout;
-    uint8_t loss_threshold;
-    uint8_t delta_intr_early;
-    uint8_t delta_loss_timeout;
-    uint8_t beacon_abort : 1,
-            broadcast_wakeup : 1,
-            reserved : 6;
-    uint8_t tsf_time_sync_deviation;
-    uint16_t modem_state_consecutive;
-    uint16_t rf_ctrl_wait_cycle;
-    wifi_beacon_drop_t beacon_drop;
-} wifi_beacon_monitor_config_t;
+_Static_assert(sizeof(wifi_beacon_monitor_config_t) == 16, "wifi_beacon_monitor_config_t");
 
 /* The pm configuration in g_pm_cfg. The beacon monitor fields hold what
  * pm_beacon_monitor_configure() copies from ESP-IDF's

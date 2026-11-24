@@ -3,9 +3,9 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "coex_internal.h"
-#include "esp_wifi_api.h"
-#include "esp_wifi_driver.h"
+#include "esp_wifi.h"
+#include "rom/ets_sys.h"
+
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
@@ -28,11 +28,6 @@
 #define IEEE80211_ACTION_CAT_VHT 21
 #define IEEE80211_ACTION_CAT_UNPROT_S1G 22
 #define IEEE80211_ACTION_CAT_VENDOR 127
-
-#define CONFIG_FEATURE_11R_BIT (1 << 6)
-#define CONFIG_FEATURE_WIFI_ENT_BIT (1 << 7)
-#define CONFIG_FEATURE_BSS_MAX_IDLE_BIT (1 << 8)
-#define CONFIG_FEATURE_WIFI_PASSIVE_HIDDEN_AP_BIT (1 << 9)
 
 /* The carrier sense threshold state of the dynamic carrier sense algorithm. */
 struct dynamic_cs {

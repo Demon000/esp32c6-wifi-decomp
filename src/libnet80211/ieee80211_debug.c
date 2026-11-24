@@ -15,7 +15,7 @@ extern uint32_t g_log_level;
 
 struct hmac_cnt g_hmac_cnt;
 
-void wifi_log(uint32_t module, uint32_t submodule, enum wifi_log_level level, const char *format, ...)
+void wifi_log(uint32_t module, uint32_t submodule, wifi_log_level_t level, const char *format, ...)
 {
     char level_letters[8] = "NEWIDV";
     va_list args;

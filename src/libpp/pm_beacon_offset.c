@@ -2,7 +2,8 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "esp_wifi_api.h"
+#include "esp_wifi.h"
+
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
 #include "pp_api.h"

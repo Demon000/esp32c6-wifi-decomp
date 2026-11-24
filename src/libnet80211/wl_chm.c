@@ -29,13 +29,6 @@
 #define CHM_TIMER_SIG 7
 #define CHM_TIMER_DWELL 8
 
-typedef struct {
-    uint8_t old_chan;
-    uint32_t old_snd;
-    uint8_t new_chan;
-    uint32_t new_snd;
-} wifi_event_home_channel_change_t;
-
 extern struct chm_context *g_chm;
 extern void *g_wifi_global_lock;
 

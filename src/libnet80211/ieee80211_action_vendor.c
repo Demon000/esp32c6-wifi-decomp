@@ -2,14 +2,12 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_now.h"
+
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
-
-#define ESP_OK 0
-#define ESP_FAIL -1
-#define ESP_ERR_ESPNOW_INTERNAL 0x306a
 
 #define IEEE80211_ACTION_CAT_VENDOR 127
 #define IEEE80211_FC1_PROTECTED 0x40

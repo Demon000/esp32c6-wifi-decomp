@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "esp_wifi_crypto_types.h"
+
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
@@ -13,11 +14,6 @@
 #define IEEE80211_WEP_EXTIV 0x20
 #define IEEE80211_WEP_KEYID_S 6
 #define IEEE80211_KEYIDX_NONE 0xff
-
-#define ESP_OK 0
-#define ESP_FAIL -1
-#define ESP_ERR_NO_MEM 0x101
-#define ESP_ERR_INVALID_SIZE 0x104
 
 #define WLAN_EID_MMIE 76
 #define BIP_MMIE_LEN 18
@@ -37,12 +33,6 @@
 
 /* Retry, Power Management and More Data, which the BIP AAD masks. */
 #define IEEE80211_FC1_BIP_MASK 0x38
-
-typedef struct {
-    uint8_t keyid[2];
-    uint8_t pn[6];
-    uint8_t igtk[32];
-} wifi_wpa_igtk_t;
 
 uint16_t ieee80211w_get_active_igtk_key_id(uint8_t ifx);
 wifi_wpa_igtk_t *ieee80211w_get_igtk_from_keyidx(uint8_t ifx, uint16_t keyidx);

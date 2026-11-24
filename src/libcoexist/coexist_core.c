@@ -1,17 +1,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_coex_i154.h"
+#include "esp_coexist.h"
+#include "freertos/FreeRTOS.h"
+#include "private/esp_coexist_adapter.h"
+#include "private/esp_coexist_debug.h"
+#include "private/esp_coexist_internal.h"
+
 #include "coex_internal.h"
 #include "coex_log.h"
-#include "esp_coex_api.h"
 #include "modem_reg.h"
-
-#define ESP_FAIL -1
-#define ESP_ERR_NO_MEM 0x101
-#define ESP_ERR_INVALID_STATE 0x103
-
-#define pdTRUE 1
-#define COEX_ADAPTER_FUNCS_TIME_BLOCKING 0xffffffff
 
 #define COEX_PTI_MAX 15
 #define COEX_TIMER_NONE 0xff

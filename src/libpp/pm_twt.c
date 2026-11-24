@@ -1,7 +1,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "esp_wifi_twt_types.h"
+#include "esp_wifi_he_types.h"
+
 #include "pm_types.h"
 #include "pp_api.h"
 #include "pp_types.h"

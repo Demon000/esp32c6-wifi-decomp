@@ -7,16 +7,6 @@
 
 #define WIFI_EVENT_ACTION_TX_STATUS 19
 
-typedef int (*wifi_action_rx_cb_t)(uint8_t *hdr, uint8_t *payload, size_t len, uint8_t channel);
-
-typedef struct {
-    wifi_interface_t ifx;
-    uint32_t context;
-    uint32_t status;
-    uint8_t op_id;
-    uint8_t channel;
-} wifi_event_action_tx_status_t;
-
 /* The off-channel operation in progress, an action frame transmission or a
  * remain-on-channel request. */
 struct offchan_ctx {

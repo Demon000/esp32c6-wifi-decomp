@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_wifi_types.h"
+
 #include "pp_types.h"
 
 /* The wdev state in wDevCtrl. Only the fields the decompiled code uses. */
@@ -132,6 +134,8 @@ struct wifi_menuconfig {
     bool privacy_enhancements;
     uint8_t rmac_auto_reset_int;
 };
+
+_Static_assert(sizeof(struct wdev_rx_ctrl) == sizeof(esp_wifi_rxctrl_t), "wdev_rx_ctrl");
 
 extern struct wifi_menuconfig g_wifi_menuconfig;
 

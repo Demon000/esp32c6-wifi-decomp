@@ -22,7 +22,7 @@
 
 #define WIFI_ASSERT(cond, line) wifi_assert((cond), "lmac.c", __FUNCTION__, (line))
 
-extern void wifi_assert(int cond, const char *file, const char *func, int line) __attribute__((weak));
+extern void wifi_assert(bool expr, const char *file, const char *func, int line) __attribute__((weak));
 extern bool is_use_muedca(uint8_t ac);
 extern void rx11AXRate2AMPDULimit_update(uint32_t ac, uint32_t txop);
 extern void RC_SetBasicRate(uint16_t rate, uint32_t arg1);

@@ -4,9 +4,6 @@
 #include "pp_api.h"
 #include "wifi_mac_reg.h"
 
-/* WIFI_PROMIS_FILTER_MASK_FCSFAIL of ESP-IDF esp_wifi_types_generic.h. */
-#define WIFI_PROMIS_FILTER_MASK_FCSFAIL BIT(6)
-
 void hal_sniffer_enable(void)
 {
     WIFI_MAC_SNIFFER_CONF_REG |= WIFI_MAC_SNIFFER_EN_M;

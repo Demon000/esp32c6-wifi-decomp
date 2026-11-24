@@ -4,9 +4,6 @@
 #include "net80211_api.h"
 #include "net80211_types.h"
 
-#define ESP_OK 0
-#define ESP_FAIL -1
-
 #define WIFI_MODE_AP 2
 #define WIFI_MODE_APSTA 3
 #define WIFI_MODE_MAX 4

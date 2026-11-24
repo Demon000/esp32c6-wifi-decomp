@@ -3,8 +3,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_wifi.h"
+
+#include "supplicant_types.h"
+
+#include "esp_wifi_driver.h"
+
 #include "esp_mesh_quick.h"
-#include "esp_wifi_api.h"
 
 /* Structures of libnet80211 shared between its objects. Fields that no
  * evidence names yet stay numbered by their offset. */
@@ -596,12 +601,6 @@ enum {
     WIFI_STATE_START = 2,
 };
 
-/* An SSID as wifi_set_default_ssid() stores it. */
-struct wifi_nvs_ssid {
-    uint32_t len;
-    uint8_t ssid[32];
-};
-
 /* The stored Wi-Fi configuration, s_wifi_nvs in ieee80211_nvs.o, 1440 bytes.
  * g_wifi_nvs points to it. Field names follow the NVS keys that
  * wifi_nvs_cfg_init() gives each field. */
@@ -609,7 +608,7 @@ struct wifi_nvs {
     uint8_t mode;
     uint8_t lorate;
     uint8_t pad2[2];
-    struct wifi_nvs_ssid sta_ssid;
+    struct wifi_ssid sta_ssid;
     uint8_t pad40[6];
     uint8_t sta_authmode;
     uint8_t sta_password[65];
@@ -634,7 +633,7 @@ struct wifi_nvs {
     uint8_t sta_btm_enabled;
     uint8_t sta_mbo_enabled;
     uint8_t pad869[3];
-    struct wifi_nvs_ssid ap_ssid;
+    struct wifi_ssid ap_ssid;
     uint8_t pad908[6];
     uint8_t ap_password[65];
     uint8_t ap_pmk[32];

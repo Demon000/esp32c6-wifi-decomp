@@ -3,7 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "esp_wifi_api.h"
+#include "esp_wifi.h"
+
 #include "pm_types.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -112,9 +113,9 @@ int trc_update_ifx_phy_mode(uint8_t ifidx, uint8_t phymode);
 void trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p);
 uint32_t trc_get_espnow_rate(uint8_t ifidx);
 uint32_t trc_get_80211_tx_rate(uint8_t ifidx);
-void trc_get_80211_tx_rate_config(uint8_t ifidx, struct wifi_tx_rate_config *config);
+void trc_get_80211_tx_rate_config(uint8_t ifidx, wifi_tx_rate_config_t *config);
 void trc_set_80211_tx_rate(uint8_t ifidx, uint32_t rate);
-void trc_set_80211_tx_rate_config(uint8_t ifidx, const struct wifi_tx_rate_config *config);
+void trc_set_80211_tx_rate_config(uint8_t ifidx, const wifi_tx_rate_config_t *config);
 
 void pm_attach(void);
 void pm_deattach(void);

@@ -1,8 +1,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "esp_wifi_api.h"
+#include "esp_private/esp_wifi_he_types_private.h"
+#include "esp_wifi.h"
 #include "esp_wifi_he_types.h"
+
 #include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_phy_rate.h"
@@ -218,7 +220,7 @@ void hal_he_bsr_init(void)
     WIFI_REG_SET_FIELD(WIFI_MAC_HE_CTRL_REG, WIFI_MAC_HE_BSR_ACIHIGH_COMP_METHOD, 1);
 }
 
-void hal_he_set_bf_report_rate(sig_mode_t sig_mode, enum wifi_phy_rate rate, bool ersu, bool dcm)
+void hal_he_set_bf_report_rate(sig_mode_t sig_mode, wifi_phy_rate_t rate, bool ersu, bool dcm)
 {
     uint8_t value = rate;
 

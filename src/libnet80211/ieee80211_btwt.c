@@ -3,9 +3,10 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "esp_wifi_api.h"
-#include "coex_internal.h"
-#include "esp_wifi_twt_types.h"
+#include "esp_wifi.h"
+#include "esp_wifi_he_types.h"
+#include "rom/ets_sys.h"
+
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "wifi_log.h"

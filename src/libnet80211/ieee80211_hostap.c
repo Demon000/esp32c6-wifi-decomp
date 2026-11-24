@@ -3,8 +3,9 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "coex_internal.h"
-#include "esp_wifi_api.h"
+#include "esp_wifi.h"
+#include "rom/ets_sys.h"
+
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"

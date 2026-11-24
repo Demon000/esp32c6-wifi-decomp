@@ -118,10 +118,3 @@ struct trc {
     uint8_t pad143;
 };
 
-/* wifi_tx_rate_config_t of ESP-IDF. */
-struct wifi_tx_rate_config {
-    uint32_t phymode;
-    uint32_t rate;
-    bool ersu;
-    bool dcm;
-};

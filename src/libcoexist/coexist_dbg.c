@@ -1,8 +1,13 @@
 #include <stdint.h>
 
+#include "esp_coex_i154.h"
+#include "esp_coexist.h"
+#include "private/esp_coexist_adapter.h"
+#include "private/esp_coexist_debug.h"
+#include "private/esp_coexist_internal.h"
+
 #include "coex_internal.h"
 #include "coex_log.h"
-#include "esp_coex_api.h"
 
 #define COEX_GPIO_DEBUG_MAX_EVENT 5
 

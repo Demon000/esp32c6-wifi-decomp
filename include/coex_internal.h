@@ -3,9 +3,19 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "esp_coex_api.h"
+#include "esp_coex_i154.h"
+#include "esp_coexist.h"
+#include "rom/ets_sys.h"
+#include "private/esp_coexist_adapter.h"
+#include "private/esp_coexist_debug.h"
+#include "private/esp_coexist_internal.h"
 
 /* Functions and data that the objects of libcoexist share. */
+
+extern coex_adapter_funcs_t *g_coa_funcs_p;
+
+/* The status bit of the IEEE 802.15.4 type of coex_schm_status_bit_set(). */
+#define COEX_SCHM_I154_ST_ENABLE 0x01
 
 #define COEX_EVENT_NUM 48
 
@@ -24,17 +34,6 @@ struct coex_env {
 struct coex_param {
     uint32_t event_duration[5];
 };
-
-/* The timer of the ESP32-C6 ROM, as ets_sys.h of ESP-IDF declares it. */
-typedef void ETSTimerFunc(void *timer_arg);
-
-typedef struct _ETSTIMER_ {
-    struct _ETSTIMER_ *timer_next;
-    uint32_t timer_expire;
-    uint32_t timer_period;
-    ETSTimerFunc *timer_func;
-    void *timer_arg;
-} ETSTimer;
 
 /* One phase of a coexistence scheme: its share of the period in percent
  * and three flag bytes. A phase with wifi set calls the Wi-Fi callback of
@@ -80,8 +79,6 @@ extern struct coex_param g_coex_param;
 extern struct coex_schm_env coex_schm_env;
 
 esp_err_t coex_schm_init(void);
-int coex_schm_status_bit_set(uint32_t type, uint32_t status);
-int coex_schm_status_bit_clear(uint32_t type, uint32_t status);
 uint32_t coex_schm_status_bitmap_get(void);
 int coex_schm_lock(void);
 int coex_schm_unlock(void);
