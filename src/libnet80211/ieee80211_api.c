@@ -48,7 +48,10 @@ struct mesh_parent_candidate {
 struct mesh_ps_duty_cycle {
     uint8_t type;
     uint8_t duty;
-    uint8_t pad2[14];
+    uint8_t network_duty;
+    uint32_t duration_mins __attribute__((packed));
+    uint8_t pad7[8];
+    uint8_t applied_rule;
 };
 
 struct wifi_ftm_report_query {
@@ -142,7 +145,6 @@ extern void *mac_list_lock;
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 int wifi_station_get_config_local(wifi_sta_config_t *config);
 esp_err_t wifi_softap_get_config(wifi_config_t *conf);
-struct wifi_nvs *wifi_nvs_get(void);
 int ieee80211_regdomain_check_channel(uint8_t chan, int second);
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_ioctl_init(void);
@@ -152,11 +154,13 @@ int misc_nvs_deinit(void);
 int wifi_menuconfig_init(const wifi_init_config_t *config);
 
 bool current_task_is_wifi_task(void);
-int wifi_nvs_set(int id, uint32_t value, bool commit);
 void ieee80211_sta_new_state(struct ieee80211com *ic, int state, int arg);
 void cnx_assoc_timeout(void *arg);
 
 static bool s_net80211_data_init;
+static struct scan_bss **s_mesh_sort_bss;
+static uint16_t s_mesh_sort_num;
+static uint16_t s_mesh_fetch_num;
 
 extern struct wifi_nvs s_wifi_nvs;
 extern uint8_t gScanStruct[];
@@ -340,11 +344,9 @@ int wifi_sta_itwt_get_flow_id_status_process(struct ieee80211_ioctl_req *req);
 int wifi_sta_itwt_suspend_process(struct ieee80211_ioctl_req *req);
 int wifi_sta_itwt_send_probe_req_process(struct ieee80211_ioctl_req *req);
 int wifi_sta_itwt_set_target_wake_time_offset_process(struct ieee80211_ioctl_req *req);
-uint32_t hal_now(void);
 int wifi_set_protocol_process(struct ieee80211_ioctl_req *req);
 uint8_t *ieee80211_add_ie_vendor_esp_head(uint8_t *frm, uint32_t type, uint32_t version, uint32_t len);
 void sta_sae_send_auth(struct ieee80211_node *ni, uint8_t seq);
-
 int esp_wifi_sta_get_negotiated_phymode_local(wifi_phy_mode_t *phymode);
 int wifi_sta_btwt_setup_process(struct ieee80211_ioctl_req *req);
 int wifi_sta_btwt_teardown_process(struct ieee80211_ioctl_req *req);
@@ -369,7 +371,6 @@ int ieee80211_regdomain_get_country_info(const char *country, wifi_country_t *in
 bool ftm_is_initiator_supported(void);
 esp_err_t ftm_validate_initiator_config(wifi_ftm_initiator_cfg_t *cfg);
 void cnx_node_is_existing(void);
-
 void chm_is_at_home_channel(void);
 void ieee80211_copy_eb_header(void);
 void ieee80211_output_process(void);
@@ -404,7 +405,6 @@ void ampdu_dispatch_upto(void);
 void ieee80211_ampdu_start_age_timer(void);
 void ieee80211_set_tx_pti(void);
 void wifi_rf_phy_enable(void);
-
 void wifi_softap_cur_max_ap_bss_num(void);
 void ieee80211_gettid(void);
 void ieee80211_encap_esfbuf_htc(void);
@@ -1435,6 +1435,7 @@ esp_err_t esp_wifi_start(void)
 
     return ieee80211_ioctl(req);
 }
+
 
 esp_err_t esp_wifi_connect_internal(void)
 {
@@ -3737,9 +3738,132 @@ esp_err_t esp_mesh_sta_disassoc(void)
     return ieee80211_ioctl(req);
 }
 
+esp_err_t esp_wifi_scan_get_cur_ap_info(int type, void *info)
+{
+    struct scan_bss *bss;
+    int *length = info;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (length)
+        *length = 0;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    bss = g_ic.bss_queue.stqh_first;
+    if (!bss) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_FAIL;
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    switch (type) {
+    case 1:
+        if (length && bss->buf52)
+            *length = 58;
+        break;
+    case 16:
+        if (length && bss->buf52)
+            *length = 62;
+        break;
+    case 8:
+        if (length && bss->buf56)
+            *length = 13;
+        break;
+    case 9:
+        if (length) {
+            if (bss->buf52)
+                *length = 58;
+            if (bss->buf56)
+                *length += 13;
+        }
+        break;
+    case 24:
+        if (length) {
+            if (bss->buf52)
+                *length = 62;
+            if (bss->buf56)
+                *length += 13;
+        }
+        break;
+    }
+
+    return ESP_OK;
+}
+
 esp_err_t esp_mesh_scan_get_ap_ie_len(int *len)
 {
     return esp_wifi_scan_get_cur_ap_info(!g_mesh_topology ? 1 : 16, len);
+}
+
+esp_err_t esp_wifi_scan_get_cur_ap_record(int type, void *arg1, void *arg2)
+{
+    wifi_ap_record_t *record = arg1;
+    uint8_t *ies = arg2;
+    struct scan_bss *bss;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    bss = g_ic.bss_queue.stqh_first;
+    if (!bss) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_FAIL;
+    }
+    g_ic.bss_queue.stqh_first = g_ic.bss_queue.stqh_first->next;
+    if (!g_ic.bss_queue.stqh_first)
+        g_ic.bss_queue.stqh_last = &g_ic.bss_queue.stqh_first;
+
+    if (record) {
+        memset(record, 0, sizeof(*record));
+        memcpy(record->ssid, bss->ssid, bss->ssid_len);
+        memcpy(record->bssid, bss->bssid, sizeof(record->bssid));
+        record->primary = bss->primary;
+        record->second = bss->second;
+        record->rssi = bss->rssi;
+        record->authmode = bss->authmode;
+    }
+
+    switch (type) {
+    case 1:
+        if (ies && bss->buf52)
+            memcpy(ies, bss->buf52, 58);
+        break;
+    case 16:
+        if (ies && bss->buf52)
+            memcpy(ies, bss->buf52, 62);
+        break;
+    case 8:
+        if (ies && bss->buf56)
+            memcpy(ies, bss->buf56, 13);
+        break;
+    case 9:
+        if (ies && bss->buf52) {
+            memcpy(ies, bss->buf52, 58);
+            if (bss->buf56)
+                memcpy(ies + 58, bss->buf56, 13);
+        }
+        break;
+    case 24:
+        if (ies && bss->buf52) {
+            memcpy(ies, bss->buf52, 62);
+            if (bss->buf56)
+                memcpy(ies + 62, bss->buf56, 13);
+        }
+        break;
+    }
+
+    free_bss_info(bss);
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ESP_OK;
 }
 
 esp_err_t esp_mesh_scan_get_ap_record(void *ap_record, void *buffer)
@@ -4056,6 +4180,141 @@ esp_err_t esp_mesh_set_ie_crypto_key_internal(const char *key, uint8_t len)
     return ieee80211_ioctl(req);
 }
 
+esp_err_t esp_wifi_scan_sort_get_cur_ap_info(int type, int *length)
+{
+    struct scan_bss *bss;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!length)
+        return ESP_ERR_INVALID_ARG;
+
+    *length = 0;
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    if (!s_mesh_sort_bss) {
+        s_mesh_sort_num = 0;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_FAIL;
+    }
+    bss = s_mesh_sort_bss[s_mesh_fetch_num];
+    if (!bss) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_FAIL;
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    switch (type) {
+    case 1:
+        if (bss->buf52)
+            *length = 58;
+        break;
+    case 16:
+        if (bss->buf52)
+            *length = 62;
+        break;
+    case 8:
+        if (bss->buf56)
+            *length = 13;
+        break;
+    case 9:
+        if (bss->buf52)
+            *length = 58;
+        if (bss->buf56)
+            *length += 13;
+        break;
+    case 24:
+        if (bss->buf52)
+            *length = 62;
+        if (bss->buf56)
+            *length += 13;
+        break;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t esp_wifi_scan_sort_get_cur_ap_record(int type, wifi_ap_record_t *record, void *arg)
+{
+    uint8_t *ies = arg;
+    struct scan_bss **entry;
+    struct scan_bss *bss;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!record)
+        return ESP_ERR_INVALID_ARG;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    if (!s_mesh_sort_bss) {
+        s_mesh_sort_num = 0;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_FAIL;
+    }
+    entry = &s_mesh_sort_bss[s_mesh_fetch_num];
+    bss = *entry;
+    if (!bss) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_FAIL;
+    }
+
+    memset(record, 0, sizeof(*record));
+    memcpy(record->ssid, bss->ssid, bss->ssid_len);
+    memcpy(record->bssid, bss->bssid, sizeof(record->bssid));
+    record->primary = bss->primary;
+    record->second = bss->second;
+    record->rssi = bss->rssi;
+    record->authmode = bss->authmode;
+
+    switch (type) {
+    case 1:
+        if (ies && bss->buf52)
+            memcpy(ies, bss->buf52, 58);
+        break;
+    case 16:
+        if (ies && bss->buf52)
+            memcpy(ies, bss->buf52, 62);
+        break;
+    case 8:
+        if (ies && bss->buf56)
+            memcpy(ies, bss->buf56, 13);
+        break;
+    case 9:
+        if (ies && bss->buf52) {
+            memcpy(ies, bss->buf52, 58);
+            if (bss->buf56)
+                memcpy(ies + 58, bss->buf56, 13);
+        }
+        break;
+    case 24:
+        if (ies && bss->buf52) {
+            memcpy(ies, bss->buf52, 62);
+            if (bss->buf56)
+                memcpy(ies + 62, bss->buf56, 13);
+        }
+        break;
+    }
+
+    free_bss_info(*entry);
+    s_mesh_fetch_num++;
+    if (s_mesh_fetch_num >= s_mesh_sort_num) {
+        s_mesh_fetch_num = 0;
+        s_mesh_sort_num = 0;
+        g_osi_funcs_p->_free(s_mesh_sort_bss);
+        s_mesh_sort_bss = NULL;
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ESP_OK;
+}
+
 esp_err_t esp_mesh_set_parent_candidate(const uint8_t *bssid, uint32_t arg1, uint32_t arg2)
 {
     struct ieee80211_ioctl_req *req;
@@ -4289,6 +4548,74 @@ esp_err_t esp_mesh_set_network_duty_internal(void *duty, void *arg)
     req->extra.ptr = duty;
 
     return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_set_network_duty_cycle(int nwk_duty, int duration_mins, int applied_rule)
+{
+    struct ieee80211_ioctl_req *req;
+    struct mesh_ps_duty_cycle cfg;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (applied_rule == 1 || nwk_duty < 1 || nwk_duty > 100 || !duration_mins)
+        return ESP_ERR_INVALID_ARG;
+
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.network_duty = nwk_duty;
+    cfg.duration_mins = duration_mins;
+    cfg.applied_rule = applied_rule;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PS_DUTY_CYCLE_SET;
+    req->process = wifi_mesh_ps_duty_cycle_set_process;
+    req->byte8 = 0;
+    req->byte9 = 1;
+    req->byte10 = 1;
+    req->arg.ptr = NULL;
+    req->extra.ptr = &cfg;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_mesh_get_network_duty_cycle(int *nwk_duty, int *duration_mins, int *dev_duty_type, int *applied_rule)
+{
+    struct ieee80211_ioctl_req *req;
+    struct mesh_ps_duty_cycle cfg;
+    int ret;
+
+    if (!nwk_duty && !duration_mins && !dev_duty_type && !applied_rule)
+        return ESP_OK;
+
+    memset(&cfg, 0, sizeof(cfg));
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PS_DUTY_CYCLE_GET;
+    req->process = wifi_mesh_ps_duty_cycle_get_process;
+    req->byte8 = 0;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = NULL;
+    req->extra.ptr = &cfg;
+    ret = ieee80211_ioctl(req);
+    if (ret)
+        return ret;
+
+    if (nwk_duty)
+        *nwk_duty = cfg.network_duty;
+    if (duration_mins)
+        *duration_mins = cfg.duration_mins;
+    if (dev_duty_type)
+        *dev_duty_type = cfg.type;
+    if (applied_rule)
+        *applied_rule = cfg.applied_rule;
+
+    return ESP_OK;
 }
 
 int esp_mesh_get_running_active_duty_cycle(void)
