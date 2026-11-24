@@ -32,7 +32,8 @@ extern uint32_t complete_ena_tb_count;
 extern uint8_t esp_test_is_disable_edca[8];
 extern uint8_t esp_test_tx_statistics_aci_bitmap;
 
-int mac_tx_set_len(struct lmac_txq *txq, void *ctx);
+int mac_tx_get_rts_rate(int rate);
+int mac_tx_set_len(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
 
 static struct phy_max_pwr s_phy_get_max_pwr[WIFI_PHY_RATE_MAX];
 
@@ -87,7 +88,7 @@ WIFI_IRAM_SECTION(6) int mac_tx_set_plcp1(struct lmac_txq *txq)
     plcp1.keyslot = txinfo->keyslot;
     plcp1.rate = rate >= WIFI_PHY_RATE_LORA_250K ? mcs_rate : rate;
     if (mcs_rate >= WIFI_PHY_RATE_MCS_COUNT)
-        plcp1.fc = *frame;
+        plcp1.len = *frame;
     if ((flags & PP_TXINFO_FLAG_BIT14) && txinfo->bit18 && !(flags & PP_TXINFO_FLAG_HE))
         plcp1.bit29 = 1;
 
@@ -108,9 +109,9 @@ int mac_tx_set_plcp2(struct lmac_txq *txq)
     return 0;
 }
 
-int mac_tx_set_legacysig(struct lmac_txq *txq, void *ctx)
+int mac_tx_set_legacysig(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
 {
-    mac_tx_set_len(txq, ctx);
+    mac_tx_set_len(txq, cxt);
 
     return 0;
 }
@@ -188,7 +189,7 @@ WIFI_IRAM_SECTION(36) void hal_mac_fill_hwtxop(struct esf_buf *eb, int txop, int
     volatile uint32_t *entry = &WIFI_TXOP_ENTRY_REG(txop, index);
 
     *entry = (*entry & ~WIFI_TXOP_ENTRY_DESC_M) | ((uint32_t)eb->desc & WIFI_TXOP_ENTRY_DESC_M);
-    *entry = (*entry & WIFI_TXOP_ENTRY_DESC_M) | (*eb->desc->buf << WIFI_TXOP_ENTRY_FC_S);
+    *entry = (*entry & WIFI_TXOP_ENTRY_DESC_M) | (*eb->desc->buf << WIFI_TXOP_ENTRY_LEN_S);
 }
 
 WIFI_IRAM_SECTION(38) bool hal_mac_tx_is_cbw40(uint32_t queue)

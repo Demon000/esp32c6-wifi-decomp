@@ -13,6 +13,7 @@
 /* Bits of esf_tx_info.flags. mac_tx_set_plcp1() selects the HE signal mode
  * from bit 31. */
 #define PP_TXINFO_FLAG_BIT14 0x00004000
+#define PP_TXINFO_FLAG_BIT22 0x00400000
 #define PP_TXINFO_FLAG_HE 0x80000000
 
 /* The per-frame transmit descriptor the vendor calls txinfo, 0x48 bytes. */
@@ -49,7 +50,10 @@ struct esf_dma_desc {
 struct esf_buf {
     uint32_t word0;
     struct esf_dma_desc *desc;
-    uint8_t pad8[28];
+    uint8_t pad8[12];
+    uint16_t prefix_len;
+    uint16_t payload_len;
+    uint8_t pad24[12];
     uint32_t seqno : 12;
     uint32_t : 4;
     uint32_t ampdu_count : 8;
@@ -72,6 +76,24 @@ struct lmac_txq {
     uint8_t : 6;
     uint8_t pad41[9];
     uint16_t tb_final;
+};
+
+/* The per-AC part of the context pTxRx points to, 52 bytes per AC.
+ * lmacDiscardMSDU() keeps its pending list here. */
+struct tx_rx_ac {
+    struct esf_buf *pending_head;
+    struct esf_buf *pending_tail;
+    uint8_t pad8[24];
+    uint8_t byte32;
+    uint8_t byte33;
+    uint8_t pad34[18];
+};
+
+/* The context pTxRx points to. pp.o uses fields past 1 KB, which are not
+ * recovered yet. */
+struct tx_rx_cxt {
+    uint8_t head[32];
+    struct tx_rx_ac ac[];
 };
 
 /* The block ack state hal_mac_tx_get_blockack() reads for one queue. */

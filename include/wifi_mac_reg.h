@@ -55,7 +55,7 @@
 
 union wifi_txq_plcp1 {
     struct {
-        uint32_t fc : 12;
+        uint32_t len : 12;
         uint32_t rate : 5;
         uint32_t keyslot : 8;
         uint32_t sig_mode : 2;
@@ -66,6 +66,15 @@ union wifi_txq_plcp1 {
     uint32_t val;
 };
 #define WIFI_TXQ_PLCP2_REG(q) WIFI_TXQ_SLOT_REG(0x600a54bc, q)
+#define WIFI_TXQ_PLCP2_BIT1_S 1
+#define WIFI_TXQ_PLCP2_BIT2_M 0x00000004
+#define WIFI_TXQ_PLCP2_RTS_RATE_S 6
+#define WIFI_TXQ_PLCP2_BITS22_S 22
+#define WIFI_TXQ_TXLEN_REG(q) WIFI_TXQ_SLOT_REG(0x600a54b8, q)
+#define WIFI_TXQ_TXLEN_LEN_M 0x00003fff
+#define WIFI_TXQ_TXLEN_BITS22_S 22
+#define WIFI_TXQ_TXLEN_MCS_M 0xf
+#define WIFI_TXQ_TXLEN_MCS_S 28
 #define WIFI_TXQ_PLCP2_ANT_M 0x00000007
 #define WIFI_TXQ_PLCP2_BIT3_M 0x00000008
 #define WIFI_TXQ_PLCP2_BIT4_M 0x00000010
@@ -86,7 +95,7 @@ union wifi_txq_plcp1 {
  * at the base and later entries below it. */
 #define WIFI_TXOP_ENTRY_REG(txop, index) WIFI_MAC_REG(0x600a5534 + (txop) * 60 - ((index) - 1) * 4)
 #define WIFI_TXOP_ENTRY_DESC_M 0x000fffff
-#define WIFI_TXOP_ENTRY_FC_S 20
+#define WIFI_TXOP_ENTRY_LEN_S 20
 
 /* Transmit queue state, cleared by writing ones. */
 #define WIFI_TXQ_ERROR_REG WIFI_MAC_REG(0x600a4cb0)
