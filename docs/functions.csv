@@ -1558,7 +1558,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1557,1,libnet80211,ieee80211_twt,is_fid_setup,0,5.0,16,5,0,0,0,0,0,0,0,.text.is_fid_setup,STB_GLOBAL,esp-2022r1,True,,False
 1558,1,libnet80211,ieee80211_twt,is_fid_suspended,0,5.0,16,5,0,0,0,0,0,0,0,.text.is_fid_suspended,STB_GLOBAL,esp-2022r1,False,,False
 1559,1,libnet80211,ieee80211_twt,is_fid_resumed,0,5.0,16,5,0,0,0,0,0,0,0,.text.is_fid_resumed,STB_GLOBAL,esp-2022r1,False,,False
-1560,1,libcore,misc_nvs,misc_nvs_restore,0,5.0,16,5,0,0,0,0,0,0,0,.text.misc_nvs_restore,STB_GLOBAL,esp-2022r1,False,,False
+1560,1,libcore,misc_nvs,misc_nvs_restore,0,5.0,16,5,0,0,0,0,0,0,0,.text.misc_nvs_restore,STB_GLOBAL,esp-2022r1,False,,True
 1561,1,libpp,hal_coex,hal_coex_pti_init,0,6.0,18,6,0,0,0,0,0,0,0,.text.hal_coex_pti_init,STB_GLOBAL,esp-2022r1,True,,False
 1562,1,libpp,hal_coex,hal_clear_rx_beacon_pti,0,6.0,18,6,0,0,0,0,0,0,0,.wifirxiram.2,STB_GLOBAL,esp-2022r1,True,,False
 1563,1,libpp,hal_mac_ctl,hal_ifc_get_bb_err_bitmap,0,6.0,48,6,0,0,0,0,0,0,0,.text.hal_ifc_get_bb_err_bitmap,STB_GLOBAL,esp-2022r1,True,,False
@@ -1796,7 +1796,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1795,2,libpp,test_hal_tx_statis,test_tx_fail_statistics,0,36.0,270,12,6,0,0,0,0,0,0,.text.test_tx_fail_statistics,STB_GLOBAL,esp-2022r1,True,,False
 1796,2,libnet80211,ieee80211_crypto_gcmp,gcmp_encap,0,36.0,108,36,0,0,0,0,0,0,0,.text.gcmp_encap,STB_LOCAL,esp-2022r1,True,,False
 1797,2,libpp,pm,pm_beacon_timestamp_statistic,0,37.0,68,26,1,0,1,0,0,0,16,.text.pm_beacon_timestamp_statistic,STB_GLOBAL,esp-2022r1,True,,False
-1798,2,libcore,misc_nvs,misc_nvs_deinit,0,37.0,96,21,3,0,0,0,0,0,16,.text.misc_nvs_deinit,STB_GLOBAL,esp-2022r1,True,,False
+1798,2,libcore,misc_nvs,misc_nvs_deinit,0,37.0,96,21,3,0,0,0,0,0,16,.text.misc_nvs_deinit,STB_GLOBAL,esp-2022r1,True,,True
 1799,2,libcoexist,coexist_hw,coex_hw_timer_tick_get,0,37.0,218,22,2,0,1,0,0,0,16,.text.coex_hw_timer_tick_get,STB_GLOBAL,esp-2022r1,True,,True
 1800,2,libpp,hal_mac_ctl,hal_he_set_bcast_ru,0,38.0,98,38,0,0,0,0,0,0,0,.text.hal_he_set_bcast_ru,STB_GLOBAL,esp-2022r1,True,,True
 1801,2,libpp,pm,pm_enable_disconnected_sleep_delay_timer,0,38.0,94,26,2,0,0,0,0,0,16,.text.pm_enable_disconnected_sleep_delay_timer,STB_GLOBAL,esp-2022r1,True,,False
@@ -2084,7 +2084,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2083,2,libpp,test_hal_rx_mu,get_user_num,1,40.0,738,10,3,0,2,2,0,0,48,.text.get_user_num,STB_GLOBAL,esp-2022r1,True,,False
 2084,2,libnet80211,ieee80211_ftm,ftm_get_phy_comp,1,40.0,484,14,4,0,2,2,0,0,16,.text.ftm_get_phy_comp,STB_LOCAL,esp-2022r1,False,,False
 2085,2,libnet80211,ieee80211_he,ieee80211_parse_uora,1,40.0,84,26,1,0,2,2,0,0,16,.text.ieee80211_parse_uora,STB_GLOBAL,esp-2022r1,True,,False
-2086,2,libcore,misc_nvs,misc_nvs_load,1,40.0,174,22,2,0,2,1,0,0,16,.text.misc_nvs_load,STB_GLOBAL,esp-2022r1,True,,False
+2086,2,libcore,misc_nvs,misc_nvs_load,1,40.0,174,22,2,0,2,1,0,0,16,.text.misc_nvs_load,STB_GLOBAL,esp-2022r1,True,,True
 2087,2,libcoexist,coexist_scheme,coex_schm_status_bit_clear,1,40.0,194,19,2,0,3,3,0,0,16,.text.coex_schm_status_bit_clear,STB_GLOBAL,esp-2022r1,True,,True
 2088,2,libpp,hal_debug,dbg_read_imrsp_power,1,41.0,182,15,0,0,2,2,0,0,80,.text.dbg_read_imrsp_power,STB_GLOBAL,esp-2022r1,False,,False
 2089,2,libnet80211,ieee80211_api,net80211_softap_funcs_init,1,41.0,110,34,0,0,1,1,0,0,16,.text.net80211_softap_funcs_init,STB_WEAK,esp-2022r1,True,,False
@@ -2236,7 +2236,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2235,2,libcoexist,coexist_api,coex_ieee802154_pti_get,2,33.0,74,15,1,0,2,1,0,0,32,.text.coex_ieee802154_pti_get,STB_LOCAL,esp-2022r1,False,,True
 2236,2,libcoexist,external_coex,ic_stop_extern_coex,2,34.0,56,18,0,0,4,4,0,0,16,.text.ic_stop_extern_coex,STB_GLOBAL,esp-2022r1,False,,True
 2237,2,libcoexist,external_coex,ic_set_extern_coex_params,2,34.0,52,17,0,0,3,3,0,0,32,.text.ic_set_extern_coex_params,STB_GLOBAL,esp-2022r1,False,,True
-2238,2,libcore,misc_nvs,misc_nvs_init,2,35.0,60,17,2,0,2,2,0,0,16,.text.misc_nvs_init,STB_GLOBAL,esp-2022r1,True,,False
+2238,2,libcore,misc_nvs,misc_nvs_init,2,35.0,60,17,2,0,2,2,0,0,16,.text.misc_nvs_init,STB_GLOBAL,esp-2022r1,True,,True
 2239,2,libpp,if_hwctrl,ic_clear_interrupt_handler,2,36.0,72,29,0,0,1,1,0,0,16,.text.ic_clear_interrupt_handler,STB_GLOBAL,esp-2022r1,True,,True
 2240,2,libnet80211,wl_chm,chm_get_snd_chan_mode,2,36.0,76,18,2,0,2,2,0,0,16,.text.chm_get_snd_chan_mode,STB_GLOBAL,esp-2022r1,True,,False
 2241,2,libpp,pm,pm_handle_tbtt_interval,2,37.0,158,15,3,0,2,2,0,0,16,.wifislpiram.36,STB_GLOBAL,esp-2022r1,True,,False

@@ -44,7 +44,7 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 43,libpp,hal_sniffer,5,334,98,26.0,24.0,0,esp-2022r1,
 44,libcoexist,coexist_param,3,390,100,55.0,26.0,3,esp-2022r1,
 45,libpp,hal_test,5,316,110,41.0,25.0,0,esp-2022r1,
-46,libcore,misc_nvs,4,346,117,40.0,36.0,0,esp-2022r1,
+46,libcore,misc_nvs,4,346,117,40.0,36.0,4,esp-2022r1,
 47,libcoexist,external_coex,8,264,141,46.0,8.0,8,esp-2022r1,
 48,libpp,hal_crypto,9,1088,198,64.0,8.0,0,esp-2022r1,
 49,libpp,hal_utilities,13,746,207,31.0,16.0,0,esp-2022r1,

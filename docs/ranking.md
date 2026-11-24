@@ -7,8 +7,8 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 351 | 704 |
-| 2 | small with branches | 20 to 60 | 1227 | 180400 | 129 | 857 |
+| 1 | straight-line leaf | 0 to 20 | 1172 | 32472 | 352 | 704 |
+| 2 | small with branches | 20 to 60 | 1227 | 180400 | 132 | 857 |
 | 3 | medium | 60 to 150 | 354 | 176802 | 12 | 261 |
 | 4 | large | 150 to 400 | 19 | 21794 | 3 | 10 |
 | 5 | state machine | 400 and over | 0 | 0 | 0 | 0 |
@@ -64,7 +64,7 @@ orders whole objects by total score. Work with a specific reference
 | 43 | libpp/hal_sniffer | 5 | 334 | 98 | 0 |  |
 | 44 | libcoexist/coexist_param | 3 | 390 | 100 | 3 |  |
 | 45 | libpp/hal_test | 5 | 316 | 110 | 0 |  |
-| 46 | libcore/misc_nvs | 4 | 346 | 117 | 0 |  |
+| 46 | libcore/misc_nvs | 4 | 346 | 117 | 4 |  |
 | 47 | libcoexist/external_coex | 8 | 264 | 141 | 8 |  |
 | 48 | libpp/hal_crypto | 9 | 1088 | 198 | 0 |  |
 | 49 | libpp/hal_utilities | 13 | 746 | 207 | 0 |  |
