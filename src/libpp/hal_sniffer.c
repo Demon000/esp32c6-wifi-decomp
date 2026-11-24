@@ -26,6 +26,39 @@ void hal_sniffer_disable(void)
     WIFI_MAC_SNIFFER_CONF_REG |= BIT(7) | BIT(9);
 }
 
+void hal_sniffer_rx_set_promis(uint32_t type, bool enable, uint32_t filter)
+{
+    switch (type) {
+    case 0:
+        {
+            uint32_t ena = WIFI_MAC_INT_ENA_REG;
+
+            if (enable)
+                ena |= WIFI_MAC_INT_RX_PROMIS_M;
+            else
+                ena &= ~WIFI_MAC_INT_RX_PROMIS_M;
+            WIFI_MAC_INT_ENA_REG = ena;
+        }
+        break;
+    case 1:
+        if (enable) {
+            WIFI_MAC_REG_0104 &= 0x0000ffff;
+            WIFI_MAC_REG_0104 |= filter;
+            WIFI_MAC_REG_00F8 |= filter;
+            WIFI_MAC_REG_00FC |= filter;
+        } else {
+            WIFI_MAC_REG_0104 &= 0x0000ffff;
+            WIFI_MAC_REG_00F8 &= ~filter;
+            WIFI_MAC_REG_00FC &= ~filter;
+            WIFI_MAC_REG_00F8 |= 0x05000000;
+            WIFI_MAC_REG_00FC |= 0x05000000;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 void hal_sniffer_rx_clr_statistics(void)
 {
     WIFI_MAC_PROMIS_STAT_REG |= WIFI_MAC_PROMIS_STAT_CLR_M;
