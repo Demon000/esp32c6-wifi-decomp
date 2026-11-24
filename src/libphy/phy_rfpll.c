@@ -1,5 +1,10 @@
 #include "phy_api.h"
 
+void set_chan_reg(uint8_t value);
+void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
+                    const uint16_t *dc, const uint16_t *iq, const uint16_t *channel_dc,
+                    uint16_t channel, uint8_t update);
+
 void ram_rfpll_set_freq(uint16_t frequency, uint8_t xtal, int32_t offset, uint8_t *output)
 {
     int32_t step = phy_param.byte423 ? 10 : 1;
@@ -60,6 +65,16 @@ void phy_set_freq(uint16_t frequency, int16_t offset)
 {
     phy_param.half32 = offset;
     set_rf_freq_offset(phy_param.byte81, frequency, offset);
+}
+
+void chip_v7_set_chan_misc(uint16_t channel)
+{
+    uint32_t table[2];
+
+    set_chan_reg(1);
+    wifi_set_tx_gain(channel, 0);
+    wr_rx_gain_mem(0, phy_param.byte289 + 1, table, phy_param.data334,
+                   phy_param.data366, phy_param.data370, channel, 1);
 }
 
 int set_chanfreq(uint16_t frequency, uint8_t bandwidth)
