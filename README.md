@@ -58,6 +58,15 @@ which must reproduce the existing ELF, and once with copies in which every
 completely matched object replaces the vendor member in place. Every
 allocated section and every symbol of the two images must be equal.
 
+    python3 tools/draft.py <library>/<object>
+    python3 tools/try.py <source.c> <function> <variant.c>...
+
+`draft.py` writes a Ghidra pseudo-C draft of every function of one vendor
+object to `build/drafts/`, using Ghidra's headless analyser (`GHIDRA_HOME`,
+default /opt/ghidra). Drafts are a starting point, not matching code.
+`try.py` compiles the source once per variant file, each holding a
+replacement definition of the function, and says which variants match.
+
 ## Conventions
 
 One source file per vendor object, `src/<library>/<object>.c`, so that a
