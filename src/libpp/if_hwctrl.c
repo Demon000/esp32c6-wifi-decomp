@@ -133,9 +133,9 @@ struct esf_buf *ic_ebuf_alloc(void *data, uint32_t type, uint32_t len)
     return esf_buf_alloc(data, type, len);
 }
 
-int ic_clear_data_ifx_tx_queue(uint8_t ifidx)
+void ic_clear_data_ifx_tx_queue(uint8_t ifidx)
 {
-    return ppClearAlldataTxq_ifx(ifidx);
+    ppClearAlldataTxq_ifx(ifidx);
 }
 
 void ic_ebuf_recycle_tx(struct esf_buf *eb)

@@ -33,7 +33,7 @@ int ic_get_key(uint8_t *ifidx, int *alg, int *keyidx, uint8_t *addr, uint8_t key
 int8_t ic_get_rssi(uint8_t ifidx, const uint8_t *addr);
 void ic_tx_pkt(void *pkt);
 struct esf_buf *ic_ebuf_alloc(void *data, uint32_t type, uint32_t len);
-int ic_clear_data_ifx_tx_queue(uint8_t ifidx);
+void ic_clear_data_ifx_tx_queue(uint8_t ifidx);
 void ic_ebuf_recycle_tx(struct esf_buf *eb);
 void ic_ebuf_recycle_rx(void *pkt);
 void esp_wifi_internal_free_rx_buffer(void *buffer);

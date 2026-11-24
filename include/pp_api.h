@@ -18,7 +18,7 @@ struct esf_buf;
 struct esf_buf *esf_buf_alloc(void *data, uint32_t type, uint32_t len);
 void esf_buf_recycle(struct esf_buf *eb);
 void ppRecycleRxPkt(void *pkt);
-int ppClearAlldataTxq_ifx(uint8_t ifidx);
+void ppClearAlldataTxq_ifx(uint8_t ifidx);
 int ppRegisterTxCallback(void *cb, uint32_t id, bool cb2);
 int ppRegisterRxCallback(void *cb, uint32_t ifidx);
 int pp_timer_register_post_cb(void *cb);
