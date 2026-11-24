@@ -2,19 +2,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "coex_log.h"
 #include "esp_coex_api.h"
 #include "modem_reg.h"
-
-#define COEX_DRAM_STR(n, str)                                                         \
-    (__extension__({                                                                  \
-        static char coex_str[] __attribute__((section(".dram1." #n))) = (str);       \
-        (const char *)&coex_str;                                                      \
-    }))
-
-#define COEX_LOG(n, format, ...) \
-    coexist_printf(COEX_DRAM_STR(n, "[%u] " format), (uint32_t)g_coa_funcs_p->_esp_timer_get_time(), ##__VA_ARGS__)
-
-#define COEX_IRAM_SECTION(n) __attribute__((section(".coexiram." #n)))
 
 /* Microseconds in units of 2^-19, so that a tick period keeps its fraction. */
 #define COEX_US_SHIFT 19
@@ -22,8 +12,6 @@
 
 #define COEX_TIMER_UNFORCE_TICKS 1000
 #define COEX_DEBUG_SIGNAL_BASE 0x4a
-
-extern int coexist_printf(const char *format, ...);
 
 uint8_t ieee802154_pti_offset_backup = 0xf;
 
@@ -62,8 +50,6 @@ bool coex_hw_timer_freq_set(uint32_t sel, uint32_t div)
 
     return false;
 }
-
-
 
 COEX_IRAM_SECTION(1) void coex_hw_timer_set(uint32_t timer, uint32_t bits28, uint32_t bits24, uint32_t time1_us,
                                             uint32_t time0_us)
@@ -171,8 +157,6 @@ void hal_ieee802154_coex_break_notify(void)
     IEEE802154_COEX_PTI_REG = pti;
 }
 
-
-
 esp_err_t coex_hw_debug_matrix_config(uint32_t event)
 {
     esp_err_t ret = ESP_ERR_INVALID_ARG;
@@ -195,8 +179,6 @@ esp_err_t coex_hw_debug_matrix_config(uint32_t event)
 
     return ret;
 }
-
-
 
 esp_err_t coex_hw_debug_matrix_init(void)
 {

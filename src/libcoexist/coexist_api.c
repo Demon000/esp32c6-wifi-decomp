@@ -3,26 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coex_log.h"
 #include "esp_coex_api.h"
-
-/* ESP-IDF's DRAM_STR(): a string in its own ".dram1.<__COUNTER__>" section. */
-#define COEX_DRAM_STR(n, str)                                                         \
-    (__extension__({                                                                  \
-        static char coex_str[] __attribute__((section(".dram1." #n))) = (str);       \
-        (const char *)&coex_str;                                                      \
-    }))
-
-/* Prints a message with the time in microseconds, the low 32 bits of it. */
-#define COEX_LOG(n, format, ...) \
-    coexist_printf(COEX_DRAM_STR(n, "[%u] " format), (uint32_t)g_coa_funcs_p->_esp_timer_get_time(), ##__VA_ARGS__)
-
-#define COEX_IRAM_SECTION(n) __attribute__((section(".coexiram." #n)))
-#define IRAM_SECTION(n) __attribute__((section(".iram1." #n)))
 
 /* The 802.15.4 events of coex_pti_get() follow the others. */
 #define COEX_IEEE802154_EVENT_BASE 40
 
-extern int coexist_printf(const char *format, ...);
 extern void coex_schm_status_bit_set(uint32_t type, uint32_t status);
 extern void coex_schm_status_bit_clear(uint32_t type, uint32_t status);
 extern uint32_t coex_schm_status_bitmap_get(void);
@@ -210,12 +196,12 @@ COEX_IRAM_SECTION(9) int coex_wifi_release(uint32_t event)
     return coex_core_release(1, event);
 }
 
-IRAM_SECTION(10) int coex_bt_request(uint32_t event, uint32_t latency, uint32_t duration)
+COEX_IRAM1_SECTION(10) int coex_bt_request(uint32_t event, uint32_t latency, uint32_t duration)
 {
     return coex_core_request(0, event, latency, duration);
 }
 
-IRAM_SECTION(11) int coex_bt_release(uint32_t event)
+COEX_IRAM1_SECTION(11) int coex_bt_release(uint32_t event)
 {
     return coex_core_release(0, event);
 }

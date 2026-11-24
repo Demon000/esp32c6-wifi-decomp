@@ -1,21 +1,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "coex_log.h"
 #include "esp_coex_api.h"
 #include "modem_reg.h"
 
-#define COEX_DRAM_STR(n, str)                                                         \
-    (__extension__({                                                                  \
-        static char coex_str[] __attribute__((section(".dram1." #n))) = (str);       \
-        (const char *)&coex_str;                                                      \
-    }))
-
-#define COEX_LOG(n, format, ...) \
-    coexist_printf(COEX_DRAM_STR(n, "[%u] " format), (uint32_t)g_coa_funcs_p->_esp_timer_get_time(), ##__VA_ARGS__)
-
 #define EXT_COEX_LEADER_SYNC 20
 
-extern int coexist_printf(const char *format, ...);
 extern external_coex_wire_t esp_coex_external_get_wire_type(void);
 extern uint8_t hal_get_IEEE802154_pti_offset(void);
 extern uint8_t ieee802154_pti_offset_backup;
@@ -83,7 +74,6 @@ void hal_set_extern_pti(uint8_t pti0, uint8_t pti1, uint8_t pti2, uint8_t pti3, 
         WIFI_REG_SET_FIELD(EXT_COEX_PTI_REG, EXT_COEX_PTI0, pti2);
     }
 }
-
 
 void hal_clr_extern_pti(void)
 {
