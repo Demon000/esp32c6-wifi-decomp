@@ -8,6 +8,8 @@
 
 #define WIFI_SLP_RX_IRAM_SECTION(n) __attribute__((section(".wifislprxiram." #n)))
 
+#define WIFI_SLP_IRAM_SECTION(n) __attribute__((section(".wifislpiram." #n)))
+
 #define WIFI_EXTRA_IRAM_SECTION(n) __attribute__((section(".wifiextrairam." #n)))
 
 #define IRAM_SECTION(n) __attribute__((section(".iram1." #n)))
@@ -106,6 +108,11 @@ union wifi_txq_mplen {
 #define WIFI_TB_REG_4DB8_RESET_S 9
 #define WIFI_TB_REG_4DB8_REACH_S 18
 #define WIFI_TXQ_REG_4D70(q) WIFI_MAC_REG(0x600a4d70 + (q) * 8)
+
+/* The two wdev timers, 8 bytes apart. */
+#define WIFI_MAC_WDEV_TIMER_CONF_REG(n) WIFI_MAC_REG(0x600a4de4 + (n) * 8)
+#define WIFI_MAC_WDEV_TIMER_EN_M 0x00000001
+#define WIFI_MAC_WDEV_TIMER_TARGET_REG(n) WIFI_MAC_REG(0x600a4de8 + (n) * 8)
 
 /* A-MPDU length table, one word per entry, linked by the next index. */
 #define WIFI_MPLEN_ENTRY_REG(i) WIFI_MAC_REG(0x600a55f0 + (i) * 4)
