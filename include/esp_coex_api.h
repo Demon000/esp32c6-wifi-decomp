@@ -92,4 +92,9 @@ typedef enum {
 
 typedef esp_err_t (*coex_set_lpclk_source_callback_t)(void);
 
+typedef enum {
+    COEX_GPIO_DEBUG_SIG_POSE,
+    COEX_GPIO_DEBUG_SIG_NEGA,
+} coex_gpio_debug_sig_t;
+
 extern coex_adapter_funcs_t *g_coa_funcs_p;
