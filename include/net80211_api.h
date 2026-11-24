@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "esp_wifi.h"
@@ -20,6 +21,12 @@ uint32_t hal_now(void);
 int phy_get_max_pwr(uint8_t rate, struct phy_max_pwr *pwr);
 int8_t hal_get_tx_pwr(uint32_t rate, uint32_t arg1);
 void chm_cancel_op(void);
+void chm_return_home_channel(void);
+void chm_release_lock(void);
+bool pm_offchan_is_waiting(void);
+void pm_offchan_execute_ready_cb(int status);
+void pm_on_channel(void);
+int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 void reset_cs_thres(void);
 void wifi_rf_phy_disable(uint8_t ifx);
 int wifi_station_stop(void);

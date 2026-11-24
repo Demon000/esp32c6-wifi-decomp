@@ -224,7 +224,11 @@ struct ieee80211_node {
     uint8_t pad713[3];
     /* The ETSTimer that cnx_stop_obss_scan() stops. */
     uint8_t ni_obss_scan_timer[20];
-    uint8_t pad736[23];
+    uint8_t pad736[14];
+    uint8_t byte750;
+    uint8_t pad751[4];
+    uint8_t byte755;
+    uint8_t pad756[3];
     uint8_t byte759;
     uint8_t byte760;
     uint8_t pad761;
@@ -337,6 +341,11 @@ struct scan_bss {
     void *buf56;
     uint8_t pad60[20];
     wifi_country_t country;
+};
+
+struct scan_bss_queue {
+    struct scan_bss *stqh_first;
+    struct scan_bss **stqh_last;
 };
 
 /* One interface, 600 bytes as wifi_create_sta() allocates it. */
@@ -456,10 +465,7 @@ struct ieee80211com {
     uint8_t pad208[104];
     /* The scanned BSSs, a STAILQ_HEAD that check_bss_queue() and
      * clear_bss_queue() walk. */
-    struct {
-        struct scan_bss *stqh_first;
-        struct scan_bss **stqh_last;
-    } bss_queue;
+    struct scan_bss_queue bss_queue;
     uint8_t pad320[8];
     /* Indexed by the key indices of ieee80211_get_key(). */
     struct ieee80211_key *ic_keys[25];

@@ -41,7 +41,7 @@ wifi_scan_default_params_t app_scan_params;
 
 uint16_t scannum;
 
-bool connect_scan_flag;
+uint8_t connect_scan_flag;
 
 static uint8_t g_scan_chan_list[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
 
