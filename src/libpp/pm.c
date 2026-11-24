@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_mesh_quick.h"
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
 #include "pp_api.h"
@@ -69,15 +70,6 @@ enum pm_disconnected_state {
 
 typedef void (*pm_offchan_ready_cb_t)(void *ctx, uint8_t status);
 
-/* The callbacks of the ESP-MESH quick module. */
-struct esp_mesh_quick_funcs {
-    uint8_t pad0[120];
-    void (*fn120)(uint32_t beacon_interval, uint8_t dtim_period, uint32_t *arg);
-    uint8_t pad124[12];
-    void (*fn136)(int arg, bool *sending_sleep_null, bool *sending_wake_null);
-};
-
-extern struct esp_mesh_quick_funcs esp_mesh_quick_funcs;
 extern struct pm_cnt g_pm_cnt;
 extern bool g_mesh_is_started;
 extern bool g_mesh_is_root;

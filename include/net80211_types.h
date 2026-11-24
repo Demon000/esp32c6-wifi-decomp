@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp_mesh_quick.h"
 #include "esp_wifi_api.h"
 
 /* Structures of libnet80211 shared between its objects. Fields that no
@@ -774,22 +775,7 @@ struct net80211_funcs {
 
 extern struct net80211_funcs *net80211_funcs;
 
-/* The mesh hooks in ieee80211_mesh_quick.o, 176 bytes. */
-struct esp_mesh_quick_funcs {
-    uint8_t pad0[48];
-    int (*is_roots_found)(int arg);
-    uint8_t pad52[60];
-    bool (*fn112)(void);
-    uint8_t pad116[36];
-    int (*ps_duty_cycle_get)(void *duty, void *type);
-    int (*ps_duty_cycle_set)(bool enable, bool fwd, bool dev_duty, void *duty, void *type);
-    uint8_t pad160[4];
-    int (*ps_duty_ext_get)(void *ext);
-    uint8_t *(*awake_build)(uint8_t *frm, const uint8_t *sa, uint32_t arg1, uint32_t arg2, uint32_t arg3);
-    void (*awake_recv)(const uint8_t *data, int len);
-};
 
-extern struct esp_mesh_quick_funcs esp_mesh_quick_funcs;
 
 /* Commands of ieee80211_ioctl(), named after the handler each API function
  * puts into the request. */
