@@ -35,7 +35,8 @@ def main():
     order = [name for name, _, _ in accessors.functions_in_order(original)]
     for item in sys.argv[2:]:
         text = pathlib.Path(item).read_text().strip() + '\n'
-        name = next((n for n in order if re.search(r'\b' + re.escape(n) + r'\(', text.split('{')[0])), None)
+        code = re.sub(r'/\*.*?\*/|//[^\n]*|^#(?:[^\n]*\\\n)*[^\n]*', '', text, flags=re.S | re.M)
+        name = next((m[1] for m in re.finditer(r'\b(\w+)\s*(?=\([^;{}]*\)\s*\{)', code) if m[1] in order), None)
         if name is None:
             raise SystemExit(f'{item}: no vendor function of {path.stem} defined')
         if defined(source, name):
