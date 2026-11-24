@@ -852,7 +852,7 @@ void wifi_unregister_user_ie_manufacturer_recv_cb(void)
     g_ic.ic_user_ie_manufacturer_recv_cb = NULL;
 }
 
-struct wifi_appie *wifi_get_user_ie(int type)
+struct wifi_user_ie *wifi_get_user_ie(int type)
 {
     switch (type) {
     case 0:

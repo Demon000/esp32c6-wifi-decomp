@@ -458,6 +458,13 @@ struct ieee80211vap {
 
 #define IEEE80211_AID_NODE_MAX 10
 
+struct wifi_user_ie {
+    uint8_t type;
+    uint8_t oui[3];
+    uint8_t *data;
+    uint8_t len;
+};
+
 /* g_ic in ieee80211.o, 780 bytes. */
 struct ieee80211com {
     uint8_t pad0[4];
@@ -476,7 +483,7 @@ struct ieee80211com {
     void *ic_mesh;
     uint8_t pad120[16];
     /* The user IEs that wifi_set_user_ie() installs, indexed by its type. */
-    struct wifi_appie *ic_user_ie[5];
+    struct wifi_user_ie *ic_user_ie[5];
     void *ic_user_ie_manufacturer_recv_cb;
     uint8_t data160[40];
     void *vnd_ie_cb;
