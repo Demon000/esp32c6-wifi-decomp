@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "coex_internal.h"
 #include "coex_log.h"
 #include "esp_coex_api.h"
 #include "modem_reg.h"
@@ -51,7 +52,7 @@ bool coex_hw_timer_freq_set(uint32_t sel, uint32_t div)
     return false;
 }
 
-COEX_IRAM_SECTION(1) void coex_hw_timer_set(uint32_t timer, uint32_t bits28, uint32_t bits24, uint32_t time1_us,
+COEX_IRAM_SECTION(1) void coex_hw_timer_set(uint8_t timer, uint8_t bits28, uint8_t bits24, uint32_t time1_us,
                                             uint32_t time0_us)
 {
     uint32_t ticks;
@@ -64,13 +65,13 @@ COEX_IRAM_SECTION(1) void coex_hw_timer_set(uint32_t timer, uint32_t bits28, uin
     WIFI_REG_SET_FIELD(COEX_TIMER_CONF1_REG(timer), COEX_TIMER_TICKS, ticks);
 }
 
-COEX_IRAM_SECTION(2) void coex_hw_timer_enable(uint32_t timer)
+COEX_IRAM_SECTION(2) void coex_hw_timer_enable(uint8_t timer)
 {
     COEX_TIMER_DISABLE_REG(timer) &= ~BIT(0);
     COEX_TIMER_ENABLE_REG(timer) |= BIT(0);
 }
 
-COEX_IRAM_SECTION(3) void coex_hw_timer_disable(uint32_t timer)
+COEX_IRAM_SECTION(3) void coex_hw_timer_disable(uint8_t timer)
 {
     COEX_TIMER_ENABLE_REG(timer) &= ~BIT(0);
     COEX_TIMER_DISABLE_REG(timer) |= BIT(0);

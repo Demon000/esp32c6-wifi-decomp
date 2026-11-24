@@ -3,34 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "coex_internal.h"
 #include "coex_log.h"
 #include "esp_coex_api.h"
 
 /* The 802.15.4 events of coex_pti_get() follow the others. */
 #define COEX_IEEE802154_EVENT_BASE 40
-
-extern void coex_schm_status_bit_set(uint32_t type, uint32_t status);
-extern void coex_schm_status_bit_clear(uint32_t type, uint32_t status);
-extern uint32_t coex_schm_status_bitmap_get(void);
-extern int coex_core_event_duration_get(uint32_t event, uint32_t *duration);
-extern int coex_core_pti_set(uint32_t event, uint8_t pti);
-extern int coex_core_pti_get(uint32_t event, uint8_t *pti);
-extern int coex_core_request(uint32_t module, uint32_t event, uint32_t latency, uint32_t duration);
-extern int coex_core_release(uint32_t module, uint32_t event);
-extern esp_err_t coex_core_pre_init(void);
-extern esp_err_t coex_core_init(void);
-extern void coex_core_deinit(void);
-extern esp_err_t coex_core_enable(void);
-extern void coex_core_disable(void);
-extern uint32_t coex_core_status_get(void);
-extern int coex_core_register_start_cb(int (*cb)(void));
-extern void hal_set_IEEE802154_TXRX_pti(uint8_t pti);
-extern void hal_set_IEEE802154_ACK_pti(uint8_t pti);
-extern void hal_ieee802154_coex_break_notify(void);
-extern void hal_set_IEEE802154_pti_offset(uint8_t offset);
-extern void hal_set_IEEE802154_force_rx_enable(bool enable);
-extern void hal_set_IEEE802154_coex_delay(uint8_t delay);
-extern uint8_t ieee802154_pti_offset_backup;
 
 int coex_pti_get(uint32_t event, uint8_t *pti);
 

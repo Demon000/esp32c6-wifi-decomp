@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "coex_internal.h"
 #include "esp_coex_api.h"
 
 /* The external request and grant status bits of the coexistence scheduler. */
@@ -11,18 +12,6 @@
 #define EXT_COEX_PTI_HIGH 12
 #define EXT_COEX_PTI_MID 8
 #define EXT_COEX_PTI_LOW 3
-
-extern esp_err_t coex_core_enable(void);
-extern void coex_core_disable(void);
-extern void coex_schm_status_bit_set(uint32_t type, uint32_t status);
-extern void coex_schm_status_bit_clear(uint32_t type, uint32_t status);
-extern void hal_set_extern_pti(uint8_t pti0, uint8_t pti1, uint8_t pti2, uint8_t pti3, uint8_t pti4, uint8_t pti5);
-extern void hal_clr_extern_pti(void);
-extern void hal_set_extern_pti_mode(esp_extern_coex_work_mode_t mode);
-extern void hal_set_extern_coex_delay(uint8_t delay);
-extern void hal_set_extern_coex_validity(bool high_valid);
-extern void hal_enable_extern_coex(void);
-extern void hal_disable_extern_coex(void);
 
 static external_coex_wire_t g_external_coex_wire_type;
 
@@ -51,7 +40,6 @@ esp_err_t ic_set_extern_coex(esp_coex_pti_level_t level1, esp_coex_pti_level_t l
 
     return ESP_OK;
 }
-
 
 void ic_stop_extern_coex(void)
 {

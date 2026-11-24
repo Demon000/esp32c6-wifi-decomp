@@ -1,12 +1,10 @@
 #include <stdint.h>
 
+#include "coex_internal.h"
 #include "coex_log.h"
 #include "esp_coex_api.h"
 
 #define COEX_GPIO_DEBUG_MAX_EVENT 5
-
-extern esp_err_t coex_hw_debug_matrix_init(void);
-extern esp_err_t coex_hw_debug_matrix_config(uint32_t event);
 
 uint32_t coex_log_level COEX_DRAM_SECTION(1) = 1;
 static void (*s_gpio_debug_cb)(int evt, coex_gpio_debug_sig_t sig) COEX_DRAM_SECTION(2);

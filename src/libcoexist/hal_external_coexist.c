@@ -1,15 +1,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "coex_internal.h"
 #include "coex_log.h"
 #include "esp_coex_api.h"
 #include "modem_reg.h"
 
 #define EXT_COEX_LEADER_SYNC 20
-
-extern external_coex_wire_t esp_coex_external_get_wire_type(void);
-extern uint8_t hal_get_IEEE802154_pti_offset(void);
-extern uint8_t ieee802154_pti_offset_backup;
 
 static bool s_external_coex_is_slv_mode;
 
