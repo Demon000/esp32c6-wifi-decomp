@@ -283,10 +283,10 @@ def classify(accesses, a0):
                 raise Unsupported('field from a shifted argument')
             statements.append(('field', addr, start, width, args.pop(), len(argbits)))
             continue
-        for start, width in runs(ones):
-            statements.append(('set', addr, start, width))
-        for start, width in runs(zeros):
-            statements.append(('clear', addr, start, width))
+        if ones:
+            statements.append(('set', addr, sum(1 << i for i in ones)))
+        if zeros:
+            statements.append(('clear', addr, sum(1 << i for i in zeros)))
     for index, load in loads.items():
         if index in used:
             continue
@@ -325,13 +325,17 @@ def classify(accesses, a0):
 
 
 SECTION_MACROS = {'iram1': 'IRAM_SECTION', 'wifi0iram': 'WIFI_IRAM_SECTION',
-                  'wifislprxiram': 'WIFI_SLP_RX_IRAM_SECTION', 'wifiextrairam': 'WIFI_EXTRA_IRAM_SECTION'}
+                  'wifislprxiram': 'WIFI_SLP_RX_IRAM_SECTION', 'wifislpiram': 'WIFI_SLP_IRAM_SECTION', 'wifiextrairam': 'WIFI_EXTRA_IRAM_SECTION'}
 
-VERBS = ('set', 'get', 'clear', 'clr', 'reset', 'enable', 'disable', 'is')
+VERBS = ('set', 'get', 'clear', 'clr', 'reset', 'enable', 'disable', 'is', 'map', 'unmap', 'select')
 
 
-def field_name(function, prefix, kind):
-    name = function[len(prefix) + 1:] if prefix and function.startswith(prefix + '_') else function
+def field_name(function, prefixes, kind):
+    name = function
+    for prefix in prefixes:
+        if name.startswith(prefix + '_'):
+            name = name[len(prefix) + 1:]
+            break
     verb, _, rest = name.partition('_')
     if verb not in VERBS:
         rest, verb = name, ''
@@ -349,13 +353,17 @@ def field_name(function, prefix, kind):
 
 
 class Names:
-    def __init__(self, blocks, registers, shared):
+    def __init__(self, blocks, registers, shared, known_registers, known_fields, known_bases):
+        self.known_bases = known_bases
         self.blocks = blocks
         self.registers = dict(registers)
         self.shared = set(shared)
+        self.known_registers = known_registers
+        self.known_fields = known_fields
         self.used_registers = {}
         self.used_blocks = {}
         self.fields = {}
+        self.headers = {'wifi_mac_reg.h'}
 
     def block(self, addr):
         for name, base, size in self.blocks:
@@ -364,6 +372,10 @@ class Names:
         raise Unsupported(f'register {addr:#x} outside every block')
 
     def register(self, addr):
+        if addr in self.known_registers:
+            name, header = self.known_registers[addr]
+            self.headers.add(header)
+            return name
         block, base, size = self.block(addr)
         off = addr - base
         digits = max(3, len(f'{size - 1:x}'))
@@ -372,15 +384,23 @@ class Names:
         self.used_registers[name] = (addr, f'{block}_BASE + 0x{off:0{digits}x}')
         return name
 
-    def field(self, name, addr, shift, width):
+    def field(self, name, addr, bits):
         regname = self.register(addr)
+        for where in (self.shared if addr in self.shared else {addr}):
+            if (where, bits) in self.known_fields:
+                name, header = self.known_fields[(where, bits)]
+                self.headers.add(header)
+                return name, regname
         block = self.block(addr)[0]
         full = name if name.startswith(block) else f'{block}_{name}'
         group = regname
         if addr in self.shared:
-            full = re.sub(r'(_AND)?_INTR?(_EN|_CLR)?$', '', full) + '_INT'
+            full = re.sub(r'((_AND)?_INTR?)?(_EN|_CLR)?$', '', full) + '_INT'
             group = 'interrupts'
-        key = (group, shift, width)
+        key = (group, bits)
+        for existing_name, existing_key in self.fields.items():
+            if existing_key == key:
+                return existing_name, regname
         existing = self.fields.get(full)
         if existing and existing != key:
             full = f'{full}_{regname.rsplit("_", 1)[-1]}'
@@ -397,12 +417,11 @@ def spellings(function, section, bind, statements, result, names, prefix, nargs)
     for statement in statements:
         kind, addr = statement[0], statement[1]
         if kind in ('set', 'clear'):
-            start, width = statement[2], statement[3]
-            field, reg = names.field(field_name(function, prefix, kind), addr, start, width)
+            field, reg = names.field(field_name(function, prefix, kind), addr, statement[2])
             lines.append([f'{reg} |= {field}_M;' if kind == 'set' else f'{reg} &= ~{field}_M;'])
         elif kind == 'field':
             _, _, start, width, arg, argwidth = statement
-            field, reg = names.field(field_name(function, prefix, kind), addr, start, width)
+            field, reg = names.field(field_name(function, prefix, kind), addr, mask(start, width))
             value = f'arg{arg}' if nargs > 1 else 'value'
             if argwidth == width:
                 lines.append([
@@ -423,7 +442,7 @@ def spellings(function, section, bind, statements, result, names, prefix, nargs)
             if start == 0 and width == 32:
                 lines.append([f'{reg} = {value};'])
             else:
-                field, reg = names.field(field_name(function, prefix, kind), addr, start, width)
+                field, reg = names.field(field_name(function, prefix, kind), addr, mask(start, width))
                 lines.append([f'{reg} = (value & {field}_V) << {field}_S;'.replace('value', value),
                               f'{reg} = (value << {field}_S) & {field}_M;'.replace('value', value)])
     ret_type, returns = 'void', None
@@ -435,7 +454,7 @@ def spellings(function, section, bind, statements, result, names, prefix, nargs)
         if width == 32:
             returns = [f'return {reg};']
         else:
-            field, reg = names.field(field_name(function, prefix, 'read'), addr, shift, width)
+            field, reg = names.field(field_name(function, prefix, 'read'), addr, mask(shift, width))
             returns = [f'return WIFI_REG_GET_FIELD({reg}, {field});']
         ret_type = 'uint32_t'
     if returns:
@@ -461,38 +480,74 @@ def argument_count(statements, result):
 
 
 def header_text(names):
-    out = ['#pragma once', '', '#include "wifi_mac_reg.h"', '']
+    out = ['#pragma once', ''] + [f'#include "{h}"' for h in sorted(names.headers)] + ['']
     for block, base in sorted(names.used_blocks.items(), key=lambda x: x[1]):
-        out.append(f'#define {block}_BASE 0x{base:08x}')
+        if block + '_BASE' not in names.known_bases:
+            out.append(f'#define {block}_BASE 0x{base:08x}')
     out.append('')
     by_register = {}
-    for field, (reg, shift, width) in names.fields.items():
-        by_register.setdefault(reg, []).append((shift, width, field))
-    registers = sorted(names.used_registers.items(), key=lambda x: x[1][0])
+    for field, (reg, bits) in names.fields.items():
+        by_register.setdefault(reg, []).append((bits, field))
+    known = {name: addr for addr, (name, _) in names.known_registers.items()}
+    extra = [(reg, (known[reg], 'known')) for reg in by_register if reg in known]
+    registers = sorted(list(names.used_registers.items()) + extra, key=lambda x: x[1][0])
     shared = [reg for reg, (addr, _) in registers if addr in names.shared]
+    if 'interrupts' in by_register and not shared:
+        registers.append(('interrupts', (1 << 40, None)))
     for reg, (addr, expr) in registers:
-        out.append(f'#define {reg} WIFI_MAC_REG({expr})')
+        if expr is None:
+            out.append('/* Interrupt sources, at the same bit of each interrupt register. */')
+        elif expr == 'known':
+            out.append(f'/* Fields of {reg}. */')
+        else:
+            out.append(f'#define {reg} WIFI_MAC_REG({expr})')
         if addr in names.shared:
             if reg != shared[-1]:
                 continue
             out.append('')
             out.append(f'/* Interrupt sources, each at the same bit of the {len(shared)} registers above. */')
             reg = 'interrupts'
-        for shift, width, field in sorted(by_register.get(reg, []), reverse=True):
-            out.append(f'#define {field}_M 0x{mask(shift, width):08x}')
-            if width > 1:
-                out.append(f'#define {field}_V 0x{(1 << width) - 1:x}')
-            else:
-                out.append(f'#define {field}_V 1')
-            out.append(f'#define {field}_S {shift}')
+        for bits, field in sorted(by_register.get(reg, []), reverse=True):
+            out.append(f'#define {field}_M 0x{bits:08x}')
+            shift = (bits & -bits).bit_length() - 1
+            width = (bits >> shift).bit_length()
+            if bits >> shift == (1 << width) - 1:
+                out.append(f'#define {field}_V {(1 << width) - 1:#x}' if width > 1 else f'#define {field}_V 1')
+                out.append(f'#define {field}_S {shift}')
         out.append('')
     return '\n'.join(out)
+
+
+def known_names(directory, skip):
+    """Read the registers and their _M fields defined in the headers, keyed by address."""
+    bases, registers, fields = {}, {}, {}
+    for path in sorted(directory.glob('*.h')):
+        if path.name == skip:
+            continue
+        current = None
+        for line in path.read_text().splitlines():
+            m = re.match(r'#define (\w+_BASE) (0x[0-9a-fA-F]+)$', line)
+            if m:
+                bases[m[1]] = int(m[2], 16)
+                continue
+            m = re.match(r'#define (\w+) WIFI_MAC_REG\((?:(\w+_BASE) \+ )?(0x[0-9a-fA-F]+)\)$', line)
+            if m:
+                current = bases.get(m[2], 0) + int(m[3], 16) if not m[2] or m[2] in bases else None
+                if current is not None:
+                    registers.setdefault(current, (m[1], path.name))
+                continue
+            m = re.match(r'#define (\w+)_M (0x[0-9a-fA-F]+)$', line)
+            if m and current is not None:
+                fields.setdefault((current, int(m[2], 16)), (m[1], path.name))
+            elif line.startswith('#define') and '_V ' not in line and '_S ' not in line:
+                current = None
+    return registers, fields, set(bases)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('object')
-    parser.add_argument('--prefix', default='')
+    parser.add_argument('--prefix', action='append', default=[], help='function name prefix to strip, repeatable')
     parser.add_argument('--block', action='append', required=True, help='NAME=0xBASE[:0xSIZE] of a register block')
     parser.add_argument('--register', action='append', default=[], help='0xADDR=NAME')
     parser.add_argument('--interrupts', default='', help='0xADDR,... of registers that share interrupt bits')
@@ -507,18 +562,20 @@ def main():
         blocks.append((block, int(base, 0), int(size, 0) if size else 0x1000))
     registers = {int(k, 0): v for k, v in (r.split('=') for r in args.register)}
     shared = [int(x, 0) for x in args.interrupts.split(',') if x]
-    names = Names(blocks, registers, shared)
+    names = Names(blocks, registers, shared, *known_names(ROOT / 'include', f'{name}_reg.h'))
     theirs = match.functions(original)
-    plans = []
+    plans, analyses = [], {}
     for function, section, bind in functions_in_order(original):
         try:
             statements, result = classify(*evaluate(disassemble(library, original, function)))
             nargs = argument_count(statements, result)
+            analyses[function] = (section, bind, statements, result, nargs)
             plans.append((function, list(spellings(function, section, bind, statements, result, names, args.prefix, nargs))))
         except Unsupported as error:
             plans.append((function, []))
             print(f'skip {function}: {error}', file=sys.stderr)
     header = header_text(names)
+    fresh = lambda: Names(blocks, registers, shared, *known_names(ROOT / 'include', f'{name}_reg.h'))
     kept = {}
     depth = max((len(c) for _, c in plans), default=0)
     trial_include = ROOT / 'build' / 'trial' / 'include'
@@ -536,7 +593,7 @@ def main():
         ours = match.functions(match.compile_source(trial))
         for function, text in pending:
             if ours.get(function) is not None and ours.get(function) == theirs.get(function):
-                kept[function] = text
+                kept[function] = attempt
     for function, candidates in plans:
         status = 'MATCH' if function in kept else ('differ' if candidates else 'skipped')
         print(f'{status:8} {function}')
@@ -547,9 +604,16 @@ def main():
     header_path = ROOT / 'include' / f'{name}_reg.h'
     if target.exists() or header_path.exists():
         raise SystemExit(f'{target} or {header_path} exists; not overwriting')
-    header_path.write_text(header)
+    names = fresh()
+    texts = {}
+    for function, _ in plans:
+        if function in kept:
+            section, bind, statements, result, nargs = analyses[function]
+            texts[function] = list(spellings(function, section, bind, statements, result, names, args.prefix,
+                                             nargs))[kept[function]]
+    header_path.write_text(header_text(names))
     body = ['#include <stdint.h>', '', f'#include "{name}_reg.h"', '']
-    body += [kept[f] for f, _ in plans if f in kept]
+    body += [texts[f] for f, _ in plans if f in kept]
     target.write_text('\n'.join(body))
 
 
