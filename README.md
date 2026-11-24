@@ -2,7 +2,7 @@
 
 A matching decompilation of the ESP32-C6 Wi-Fi libraries: `libpp`,
 `libnet80211`, `libcore`, `libcoexist` and `libphy`. The C sources compile
-with Espressif's original compiler to the same bytes, relocations and
+with the configured toolchains to the same function bytes, relocations and
 sections as the vendor objects, and they read as driver code: named fields,
 named registers, recovered types.
 
@@ -16,7 +16,13 @@ fetches the archives from pinned public URLs and checks their SHA-256.
 | --- | --- | --- | --- |
 | libpp, libnet80211, libcore | espressif/esp-hosted-linux 477d5e5a, esp/esp_driver/lib/esp32c6 | 105 | esp-2022r1 GCC 11.2.0 |
 | libcoexist | espressif/esp-coex-lib ddc56fa5 | 11 | esp-2022r1 GCC 11.2.0 |
-| libphy | espressif/esp-phy-lib 5695f4f3 | 21 | esp-2020r1-50-g5c6d8df GCC 8.2.0, not available |
+| libphy | espressif/esp-phy-lib 5695f4f3 | 21 | GCC 8.2.0 reconstructed from Espressif source |
+
+The PHY objects record crosstool-NG esp-2020r1-50-g5c6d8df. That binary
+remains unavailable. Setup builds a C compiler from pinned Espressif GCC
+source and uses the esp-2022r1 assembler and C headers. PHY matches must
+pass the same byte and relocation checks. Compiler metadata differs, so
+a function match does not establish a whole-object match.
 
 Each vendor object records its compiler in `.comment`. The flags that
 reproduce it are `-Os -march=rv32imc -mabi=ilp32 -msmall-data-limit=0
@@ -24,8 +30,8 @@ reproduce it are `-Os -march=rv32imc -mabi=ilp32 -msmall-data-limit=0
 section, although many hold variables of a few bytes, hence the small data
 limit of 0.
 
-The vendor code never uses what GCC could prove about a callee in the same
-file: mac_tx_set_len() reloads memory after calling mac_tx_get_rts_rate(),
+The GCC 11 vendor code never uses what GCC could prove about a callee in
+the same file. mac_tx_set_len() reloads memory after calling mac_tx_get_rts_rate(),
 which writes none, and mac_tx_set_txop_q() reloads a field after each call
 to hal_mac_fill_hwtxop(). Yet it merges identical constant tables:
 hal_he_common.o holds CSWTCH.27 as an alias inside CSWTCH.25, which takes
@@ -37,15 +43,18 @@ variables. Which of those passes the vendor turned off is not settled;
 `-fno-ipa-pure-const -fno-ipa-modref -fno-ipa-icf-functions` alone
 reproduces every match except stores to statics that the incomplete
 sources never read. `targets.json` holds the URLs, hashes and
-flags.
+flags. The PHY configuration keeps the GCC 8 flags separate.
 
 ## Setup
 
     python3 tools/setup.py
 
 It downloads the toolchain and the archives with curl, verifies them, and
-extracts the vendor objects to `build/orig/<library>/`. It also fetches the
-include directories of ESP-IDF that `targets.json` lists into
+extracts the vendor objects to `build/orig/<library>/`. Building the PHY
+compiler needs host GCC, G++, Make, Bison, Flex, and the GMP, MPFR and MPC
+development packages. Use `tools/setup.py --help` to build only a selected
+toolchain. Setup also fetches the ESP-IDF include directories that
+`targets.json` lists into
 `vendor/esp-idf/`, by commit, and applies `patches/esp-idf/`. Python needs
 pyelftools.
 
