@@ -61,12 +61,78 @@ def functions(path):
         return result
 
 
+def object_layout(path):
+    """Sections in file order, relocations per section and the linkable symbols."""
+    with path.open('rb') as handle:
+        elf = ELFFile(handle)
+        symtab = elf.get_section_by_name('.symtab')
+        sections, relocations = [], {}
+        for section in elf.iter_sections():
+            kind = section['sh_type']
+            if kind in ('SHT_NULL', 'SHT_SYMTAB', 'SHT_STRTAB'):
+                continue
+            if isinstance(section, RelocationSection):
+                target = elf.get_section(section['sh_info']).name
+                entries = []
+                for relocation in section.iter_relocations():
+                    symbol = symtab.get_symbol(relocation['r_info_sym'])
+                    name = symbol.name
+                    if symbol['st_info']['type'] == 'STT_SECTION':
+                        name = elf.get_section(symbol['st_shndx']).name
+                    elif name.startswith('.L'):
+                        name = f'.L@{elf.get_section(symbol["st_shndx"]).name}+{symbol["st_value"]:#x}'
+                    entries.append((relocation['r_offset'], relocation['r_info_type'], name,
+                                    relocation.entry.get('r_addend', 0)))
+                relocations[target] = entries
+                continue
+            data = b'' if kind == 'SHT_NOBITS' else section.data()
+            sections.append((section.name, kind, section['sh_flags'], section['sh_addralign'],
+                             section['sh_entsize'], section['sh_size'], data))
+        symbols = set()
+        for symbol in symtab.iter_symbols():
+            kind = symbol['st_info']['type']
+            if kind in ('STT_FILE', 'STT_SECTION') or not symbol.name or symbol.name.startswith('.L'):
+                continue
+            index = symbol['st_shndx']
+            where = elf.get_section(index).name if isinstance(index, int) else index
+            symbols.add((symbol.name, kind, symbol['st_info']['bind'], symbol['st_other']['visibility'],
+                         where, symbol['st_value'], symbol['st_size']))
+        return sections, relocations, symbols
+
+
+def compare_objects(original, candidate):
+    theirs, ours = object_layout(original), object_layout(candidate)
+    problems = []
+    their_names = [s[0] for s in theirs[0]]
+    our_names = [s[0] for s in ours[0]]
+    if their_names != our_names:
+        problems.append(f'section order: vendor {their_names}, decompiled {our_names}')
+    ours_by_name = {s[0]: s for s in ours[0]}
+    labels = ('type', 'flags', 'alignment', 'entry size', 'size', 'contents')
+    for section in theirs[0]:
+        mine = ours_by_name.get(section[0])
+        if mine is None:
+            continue
+        for label, a, b in zip(labels, section[1:], mine[1:]):
+            if a != b:
+                problems.append(f'{section[0]}: {label} differs')
+    for name in sorted(set(theirs[1]) | set(ours[1])):
+        if theirs[1].get(name) != ours[1].get(name):
+            problems.append(f'relocations of {name} differ')
+    for symbol in sorted(theirs[2] - ours[2]):
+        problems.append(f'symbol only in the vendor object: {symbol}')
+    for symbol in sorted(ours[2] - theirs[2]):
+        problems.append(f'symbol only in the decompiled object: {symbol}')
+    return problems
+
+
 def compile_source(source):
     library = source.parent.name
     output = ROOT / 'build' / library / (source.stem + '.o')
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([tool(library, 'gcc'), *TARGETS['cflags'], '-c', str(source), '-o', str(output)],
                    cwd=ROOT, check=True)
+    subprocess.run([tool(library, 'objcopy'), *TARGETS['postprocess'], str(output)], check=True)
     return output
 
 
@@ -128,6 +194,14 @@ def main():
         done_bytes = sum(len(theirs[name]['bytes']) for name in ours if name in theirs and ours[name] == theirs[name])
         print(f'{library}/{source.stem}: {matched} of {len(theirs)} functions, '
               f'{done_bytes} of {total_bytes} bytes')
+        if set(theirs) <= set(ours):
+            problems = compare_objects(original, candidate)
+            differing += bool(problems)
+            identical = original.read_bytes() == candidate.read_bytes()
+            print(f'{library}/{source.stem}: object ' + ('MATCH' if not problems else 'DIFFER') +
+                  (', file byte-identical' if identical else ''))
+            for problem in problems:
+                print(f'    {problem}')
     return 1 if differing else 0
 
 

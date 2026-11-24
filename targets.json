@@ -9,7 +9,14 @@
       "prefix": "riscv32-esp-elf/bin/riscv32-esp-elf-"
     }
   },
-  "cflags": ["-Os", "-march=rv32imc", "-mabi=ilp32", "-ffunction-sections", "-fdata-sections", "-Iinclude"],
+  "cflags": [
+    "-Os",
+    "-march=rv32imc",
+    "-mabi=ilp32",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-Iinclude"
+  ],
   "libraries": {
     "libpp": {
       "url": "https://raw.githubusercontent.com/espressif/esp-hosted-linux/477d5e5a3931b6a549a8a82c5cb3ce934018badc/esp/esp_driver/lib/esp32c6/libpp.a",
@@ -36,5 +43,8 @@
       "sha256": "5ebda577864f5e90a34d90317360a5957d6c5ba133446461d697d65297caf04e",
       "toolchain": null
     }
-  }
+  },
+  "postprocess": [
+    "--strip-unneeded"
+  ]
 }
