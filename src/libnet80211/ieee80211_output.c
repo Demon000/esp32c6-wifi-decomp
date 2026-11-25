@@ -1040,3 +1040,101 @@ uint32_t ieee80211_getcapinfo(struct ieee80211_node *ni)
         capabilities |= IEEE80211_CAPINFO_SPECTRUM_MGMT;
     return capabilities;
 }
+
+bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb);
+void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf *eb);
+int add_mic_ie_bip(struct esf_buf *eb);
+int ieee80211_pwrsave(struct ieee80211_node *ni, struct esf_buf *eb);
+
+int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int type)
+{
+    struct ieee80211_frame *wh;
+    uint8_t source[6];
+
+    if (!ni || !ni->ni_vap) {
+        WIFI_LOGE(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 1532);
+        while (1) {
+        }
+    }
+    struct ieee80211vap *vap = ni->ni_vap;
+
+    wifi_get_macaddr(vap != g_ic.ic_vap[WIFI_IF_STA], source);
+    if (eb->half36 & (1u << 13))
+        wh = (void *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (void *)eb->desc->buf;
+    if (vap->iv_ifidx == WIFI_IF_STA)
+        ieee80211_send_setup(ni, eb, type, 16, source, ni->ni_macaddr, ni->ni_macaddr);
+    else
+        ieee80211_send_setup(ni, eb, type, 16, source, ni->ni_macaddr, source);
+    bool bufferable = false;
+
+    if (vap->iv_ifidx == WIFI_IF_AP)
+        bufferable = ieee80211_is_bufferable_mmpdu(eb);
+    struct esf_tx_info *info = eb->txinfo;
+    uint32_t flags = info->flags;
+
+    info->tx_cb_bitmap |= 4;
+    if (flags & 1) {
+        uint8_t control = wh->i_fc[1];
+
+        wh->i_fc[1] = control | IEEE80211_FC1_PROTECTED;
+        if (ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
+            ieee80211_setup_robust_mgmtframe(ni, eb);
+        } else if (vap == g_ic.ic_vap[WIFI_IF_AP] && ni->byte764) {
+            if (!(wh->i_addr1[0] & 1)) {
+                ieee80211_setup_robust_mgmtframe(ni, eb);
+            } else {
+                info->flags = flags & ~1u;
+                wh->i_fc[1] = control & ~IEEE80211_FC1_PROTECTED;
+                if (add_mic_ie_bip(eb)) {
+                    ic_ebuf_recycle_tx(eb);
+                    return -1;
+                }
+            }
+        }
+    }
+    struct esf_dma_desc *desc = eb->desc;
+    uint16_t header_len = eb->prefix_len;
+    uint16_t payload_len = eb->payload_len;
+    uint32_t length = payload_len + header_len;
+
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = length;
+    if (vap->iv_ifidx == WIFI_IF_STA) {
+        if (type == IEEE80211_FC0_SUBTYPE_DISASSOC || type == IEEE80211_FC0_SUBTYPE_DEAUTH)
+            eb->txinfo->tx_cb_bitmap |= 4;
+    } else if (vap->iv_ifidx == WIFI_IF_AP) {
+        if (type == IEEE80211_FC0_SUBTYPE_DISASSOC || type == IEEE80211_FC0_SUBTYPE_DEAUTH) {
+            if (!(wh->i_addr1[0] & 1)) {
+                if (ni == vap->iv_aid_node[0])
+                    goto power_save;
+                eb->txinfo->tx_cb_bitmap |= 4;
+                ni->byte766 = 1;
+                g_osi_funcs_p->_timer_disarm(ni->timer316);
+                g_osi_funcs_p->_timer_arm(ni->timer316,
+                                         g_wifi_nvs->ap_dtim_period * g_wifi_nvs->beacon_interval * 3,
+                                         false);
+            }
+            if ((wh->i_addr1[0] & 1) && ni == vap->iv_aid_node[0])
+                eb->txinfo->tx_cb_bitmap |= 4;
+            if (__builtin_expect(vap->iv_ifidx == WIFI_IF_AP, 1))
+                goto power_save;
+            goto transmit;
+        }
+power_save:
+        if (bufferable && (ni->ni_flags & IEEE80211_NODE_PWR_MGT))
+            return ieee80211_pwrsave(ni, eb);
+    }
+
+transmit:
+    if (chm_is_at_home_channel())
+        return ic_tx_pkt(eb);
+    eb->next = NULL;
+    *g_ic.ic_pending_ebq.stqh_last = eb;
+    g_ic.ic_pending_ebq.stqh_last = &eb->next;
+    return 0;
+}
