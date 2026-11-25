@@ -58,11 +58,11 @@ void *esf_buf_alloc_dynamic_default_handler(uint8_t type)
     return NULL;
 }
 
-void *esf_buf_alloc_default_handler(uint8_t type)
+int esf_buf_alloc_default_handler(uint32_t type)
 {
     ESF_BUF_LOGE(5, "esf_buf_alloc: invalid type=%d", type);
 
-    return NULL;
+    return 0;
 }
 
 int esf_buf_recycle_default_handler(uint8_t type)
