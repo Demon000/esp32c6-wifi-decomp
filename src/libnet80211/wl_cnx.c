@@ -543,3 +543,26 @@ struct ieee80211_node *cnx_rc_search(const uint8_t *bssid)
 
     return NULL;
 }
+
+void cnx_rc_update_rssi(struct ieee80211_node *ni, int rssi, int smooth)
+{
+    int8_t sample = rssi;
+
+    ni->ni_rssi = sample;
+    int previous = ni->ni_rc_rssi;
+
+    if (smooth && previous)
+        rssi = (previous * 13 + rssi * 3) / 16;
+    if (previous) {
+        int difference = rssi - previous;
+        int8_t delta;
+
+        if (!ni->ni_rc_rssi_delta)
+            delta = difference;
+        else
+            delta = (difference * 6 + ni->ni_rc_rssi_delta * 10) / 16;
+        ni->ni_rc_rssi_delta = delta;
+    }
+    ni->ni_rc_rssi = rssi;
+    g_ic.byte253 = sample;
+}
