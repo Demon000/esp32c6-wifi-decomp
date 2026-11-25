@@ -735,6 +735,47 @@ int ieee80211_send_nulldata(struct ieee80211_node *ni)
     return 0;
 }
 
+uint8_t *chm_get_home_channel(void);
+const struct ieee80211_channel *chm_get_chan_info(uint8_t channel);
+
+__attribute__((weak)) void ieee80211_beacon_construct(struct esf_buf *eb, uint8_t *frm,
+                                                      struct ieee80211_beacon_offsets *bo,
+                                                      struct ieee80211_node *ni)
+{
+    struct ieee80211vap *vap = ni->ni_vap;
+
+    memset(bo, 0, sizeof(*bo));
+    memset(frm, 0, 8);
+    *(uint16_t *)(frm + 8) = g_wifi_nvs->beacon_interval;
+    frm += 10;
+    frm = ieee80211_add_beacon_probe_head_app_ies(frm, &g_ic);
+    frm = ieee80211_add_dsparams(frm, chm_get_chan_info(*chm_get_home_channel()));
+    bo->bo_tim = frm;
+    if (vap->iv_ifidx == WIFI_IF_AP) {
+        frm[0] = 5;
+        frm[1] = 6;
+        frm[2] = 0;
+        uint8_t period = g_wifi_nvs->ap_dtim_period;
+
+        if (g_ic.ic_mesh)
+            period = 1;
+        frm[3] = period;
+        frm[4] = 0;
+        frm[5] = 0;
+        frm[6] = 0;
+        frm[7] = 0;
+        frm += 8;
+        bo->bo_tim_len = 1;
+    }
+    bo->bo_tim_trailer = frm;
+    frm = ieee80211_add_beacon_probe_tail_app_ies(frm, &g_ic);
+    frm = ieee80211_add_beacon_app_ies(frm, &g_ic);
+    frm = ieee80211_vnd_lora_ie_set(frm, WIFI_VND_IE_TYPE_BEACON);
+    frm = ieee80211_vnd_ie_set(frm, WIFI_VND_IE_TYPE_BEACON);
+    bo->bo_tim_trailer_len = frm - bo->bo_tim_trailer;
+    eb->payload_len = frm - ((uint8_t *)eb->desc->buf + eb->prefix_len);
+}
+
 _Static_assert(offsetof(struct if_ctrl, addr) == 0, "interface address");
 _Static_assert(sizeof(struct if_ctrl) == 10, "interface state");
 
