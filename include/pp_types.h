@@ -5,6 +5,14 @@
 
 #include "trc_types.h"
 
+struct if_ctrl {
+    uint8_t addr[6];
+    uint8_t byte6;
+    bool byte7;
+    uint8_t ptk_alg;
+    uint8_t gtk_alg;
+};
+
 /* Layouts recovered from the offsets libpp uses. Field names follow vendor
  * log strings and the esp32c6-open-mac decoding; unknown fields keep their
  * bit position as their name. */

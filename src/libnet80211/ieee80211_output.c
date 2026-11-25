@@ -682,3 +682,55 @@ bool ieee80211_amsdu_encap_check(struct esf_buf *head, struct esf_buf *next)
 
     return head->txinfo->tid == tid;
 }
+
+void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb,
+                         uint8_t type, int tid, const uint8_t *sa,
+                         const uint8_t *da, const uint8_t *bssid);
+void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb,
+                          uint32_t tid, uint32_t type, uint32_t arg);
+
+int ieee80211_send_nulldata(struct ieee80211_node *ni)
+{
+    uint8_t *frm = NULL;
+    uint8_t source[6];
+    struct esf_buf *eb;
+
+    if (!ni || !ni->ni_vap) {
+        WIFI_LOGE(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 1777);
+        while (1) {
+        }
+    }
+    struct ieee80211vap *vap = ni->ni_vap;
+
+    wifi_get_macaddr(vap != g_ic.ic_vap[WIFI_IF_STA], source);
+    eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), 0);
+    if (!eb) {
+        WIFI_LOGW(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f null\n");
+        return 1;
+    }
+    struct ieee80211_frame *wh = (void *)eb->desc->buf;
+
+    memset(wh, 0, sizeof(*wh));
+    struct esf_dma_desc *desc = eb->desc;
+
+    eb->prefix_len = sizeof(*wh);
+    eb->payload_len = 0;
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = sizeof(*wh);
+    ieee80211_send_setup(ni, eb, IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_NODATA,
+                         16, ic_get_addr(WIFI_IF_AP)->addr, vap->iv_bssid, source);
+    ieee80211_set_tx_desc(ni, eb, 7, 8, 0);
+    wh->i_fc[1] &= ~0x10;
+    if (chm_is_at_home_channel())
+        return ic_tx_pkt(eb);
+    eb->next = NULL;
+    *g_ic.ic_pending_ebq.stqh_last = eb;
+    g_ic.ic_pending_ebq.stqh_last = &eb->next;
+    return 0;
+}
+
+_Static_assert(offsetof(struct if_ctrl, addr) == 0, "interface address");
+_Static_assert(sizeof(struct if_ctrl) == 10, "interface state");

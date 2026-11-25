@@ -14,16 +14,6 @@
 
 #define IC_IF_NUM 4
 
-/* The interface state of if_hwctrl: the address, two flags that
- * ic_set_vif() sets, and the pairwise and group cipher of the interface. */
-struct if_ctrl {
-    uint8_t addr[6];
-    uint8_t byte6;
-    bool byte7;
-    uint8_t ptk_alg;
-    uint8_t gtk_alg;
-};
-
 /* The RTS threshold in bytes of each HE MCS, for SU and ER SU PPDUs, with
  * and without DCM, for each of the three GI and LTF types. DCM allows MCS
  * 0, 1, 3 and 4 in SU and MCS 0 and 1 in ER SU. */
