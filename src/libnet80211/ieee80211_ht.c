@@ -106,6 +106,31 @@ void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
 uint8_t esp_test_baparas_support_amsdu;
 uint8_t g_phy_cap_rx_stbc = 1;
 
+uint8_t chm_get_current_band(void);
+int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
+void ieee80211_update_channel(uint8_t *channel);
+void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie);
+
+void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
+{
+    struct ieee80211vap *vap = ni->ni_vap;
+    uint8_t band = chm_get_current_band();
+
+    ieee80211_parse_htcap(ni, htcapie);
+    if (vap->iv_flags_ht & IEEE80211_FHT_USEHT40) {
+        if (ni->ni_htcap & 0x4000) {
+            ni->ni_second_chan = 0;
+            vap->pad578[0]++;
+            WIFI_LOGD(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "ht40 intolerant sta bss->bss_channel prim %d second %d \n", ni->ni_chan, 0);
+            ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW20, band);
+        } else if (ni->ni_htcap & IEEE80211_HTCAP_CHWIDTH40) {
+            ni->ni_second_chan = vap->byte323;
+        }
+    }
+    ieee80211_update_channel(&ni->ni_chan);
+}
+
 struct ieee80211_htrateset {
     uint8_t rs_nrates;
     uint8_t rs_rates[127];
