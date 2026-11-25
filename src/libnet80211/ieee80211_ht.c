@@ -131,11 +131,6 @@ void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
     ieee80211_update_channel(&ni->ni_chan);
 }
 
-struct ieee80211_htrateset {
-    uint8_t rs_nrates;
-    uint8_t rs_rates[127];
-};
-
 int ieee80211_setup_htrates(struct ieee80211_node *ni, const uint8_t *ie)
 {
     NET80211_ASSERT(72, ni && ni->ni_vap, "ieee80211_ht.c", 2569);
@@ -152,7 +147,7 @@ int ieee80211_setup_htrates(struct ieee80211_node *ni, const uint8_t *ie)
             maxunequalmcs = 76;
     }
 
-    struct ieee80211_htrateset *rs = (void *)&ni->pad351[4];
+    struct ieee80211_htrateset *rs = &ni->ni_htrates;
 
     memset(rs, 0, sizeof(*rs));
     if (ie) {
@@ -182,7 +177,7 @@ void ieee80211_setup_basic_htrates(struct ieee80211_node *ni, const uint8_t *ie)
     if (ie[0] == IEEE80211_ELEMID_VENDOR)
         ie += 4;
 
-    struct ieee80211_htrateset *rs = (void *)&ni->pad351[4];
+    struct ieee80211_htrateset *rs = &ni->ni_htrates;
 
     if (rs->rs_nrates == 0) {
         WIFI_LOGW(74, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "mcs set is empty!");

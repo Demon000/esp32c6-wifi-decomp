@@ -161,6 +161,11 @@ struct ieee80211_gpsq {
 /* ni_flags bits, as in BSD net80211. */
 #define IEEE80211_NODE_PWR_MGT 0x0010
 
+struct ieee80211_htrateset {
+    uint8_t rs_nrates;
+    uint8_t rs_rates[127];
+};
+
 /* A node, 1296 bytes as wifi_create_sta() allocates it. */
 struct ieee80211_node {
     struct ieee80211vap *ni_vap;
@@ -228,7 +233,14 @@ struct ieee80211_node {
     uint8_t pad340[8];
     uint16_t ni_htcap;
     uint8_t ni_htparam;
-    uint8_t pad351[229];
+    union {
+        uint8_t pad351[229];
+        struct {
+            uint8_t pad351_0[4];
+            struct ieee80211_htrateset ni_htrates;
+            uint8_t pad483[97];
+        };
+    };
     struct ieee80211_tx_ampdu *ni_tx_ampdu[8];
     uint8_t ni_tx_ampdu_bitmap;
     uint8_t pad613[3];
