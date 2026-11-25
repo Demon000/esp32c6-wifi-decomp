@@ -742,3 +742,53 @@ void wifi_nvs_deinit(void)
 
     g_wifi_nvs_cfg = NULL;
 }
+
+int wifi_nvs_compare_cfg_diff(unsigned index, const void *value)
+{
+    struct wifi_nvs_cfg_item *item;
+    uint8_t *buffer;
+    int different = 0;
+
+    if (g_ic.ic_storage != WIFI_STORAGE_FLASH)
+        return 0;
+
+    item = &g_wifi_nvs_cfg[index];
+    uint16_t u16 = 0;
+    uint8_t u8 = 0;
+    int8_t i8 = 0;
+    size_t len = 0;
+
+    switch (item->type) {
+    case 1:
+        if (g_osi_funcs_p->_nvs_get_i8(g_wifi_nvs->nvs_handle, item->key, &i8) || i8 < item->min || i8 > item->max)
+            i8 = item->default_value;
+        return *(const int8_t *)value != i8;
+    case 0:
+        if (g_osi_funcs_p->_nvs_get_u8(g_wifi_nvs->nvs_handle, item->key, &u8) || u8 < item->min || u8 > item->max)
+            u8 = item->default_value;
+        return *(const uint8_t *)value != u8;
+    case 2:
+        if (g_osi_funcs_p->_nvs_get_u16(g_wifi_nvs->nvs_handle, item->key, &u16) || u16 < item->min || u16 > item->max)
+            u16 = item->default_value;
+        return *(const uint16_t *)value != u16;
+    case 6:
+    case 7:
+        len = item->len;
+        different = true;
+        buffer = g_osi_funcs_p->_wifi_zalloc(len);
+        if (!buffer)
+            break;
+
+        if (g_osi_funcs_p->_nvs_get_blob(g_wifi_nvs->nvs_handle, item->key, buffer, &len))
+            memcpy(buffer, &item->default_value, len);
+
+        different = memcmp(buffer, value, len) != 0;
+        g_osi_funcs_p->_free(buffer);
+        break;
+    default:
+        different = true;
+        break;
+    }
+
+    return different;
+}
