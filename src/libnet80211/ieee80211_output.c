@@ -999,3 +999,44 @@ uint8_t *ieee80211_add_tie_param(uint8_t *frm, struct ieee80211_node *ni)
     tie->interval = interval;
     return frm + sizeof(*tie);
 }
+
+enum {
+    IEEE80211_CAPINFO_ESS = 0x0001,
+    IEEE80211_CAPINFO_PRIVACY = 0x0010,
+    IEEE80211_CAPINFO_SHORT_PREAMBLE = 0x0020,
+    IEEE80211_CAPINFO_SPECTRUM_MGMT = 0x0100,
+    IEEE80211_CAPINFO_SHORT_SLOTTIME = 0x0400,
+    IEEE80211_CAPINFO_RADIOMEAS = 0x1000,
+};
+
+uint32_t ieee80211_getcapinfo(struct ieee80211_node *ni)
+{
+    if (!ni || !ni->ni_vap) {
+        WIFI_LOGE(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 3661);
+        while (1) {
+        }
+    }
+
+    struct ieee80211vap *vap = ni->ni_vap;
+    uint32_t capabilities = 0;
+
+    if (vap->iv_ifidx == WIFI_IF_STA) {
+        capabilities = IEEE80211_CAPINFO_ESS;
+        if (g_ic.sta_pairwise_cipher)
+            capabilities |= IEEE80211_CAPINFO_PRIVACY;
+    } else if (vap->iv_ifidx == WIFI_IF_AP) {
+        capabilities = IEEE80211_CAPINFO_ESS;
+        if (vap->iv_flags & IEEE80211_F_PRIVACY)
+            capabilities |= IEEE80211_CAPINFO_PRIVACY;
+    }
+
+    capabilities |= IEEE80211_CAPINFO_SHORT_PREAMBLE;
+    if ((vap == g_ic.ic_vap[WIFI_IF_AP]) | (ni->ni_capinfo & IEEE80211_CAPINFO_SHORT_SLOTTIME))
+        capabilities |= IEEE80211_CAPINFO_SHORT_SLOTTIME;
+    if (g_wifi_nvs->sta_rrm_enabled)
+        capabilities |= IEEE80211_CAPINFO_RADIOMEAS;
+    if (ni->ni_capinfo & IEEE80211_CAPINFO_SPECTRUM_MGMT)
+        capabilities |= IEEE80211_CAPINFO_SPECTRUM_MGMT;
+    return capabilities;
+}
