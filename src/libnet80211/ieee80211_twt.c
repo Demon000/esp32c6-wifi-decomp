@@ -242,3 +242,39 @@ void ieee80211_twt_teardown_all(void)
         ieee80211_btwt_teardown(ni, BTWT_ID_ALL);
     }
 }
+
+struct itwt_pm_flow {
+    wifi_twt_type_t type;
+    uint8_t flow_id;
+    uint8_t trigger;
+    uint8_t flow_type;
+    uint8_t pad7;
+};
+
+int pm_start_twt(int enable, const struct itwt_pm_flow *flow, uint64_t target_wake_time,
+                 uint32_t wake_duration, int64_t wake_interval, int was_enabled, int action);
+int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flow_id,
+                                  uint64_t target_wake_time, uint32_t wake_duration, int64_t wake_interval);
+extern uint32_t s_btwt_id_bitmap;
+
+_Static_assert(sizeof(struct itwt_pm_flow) == 8, "individual TWT power management flow");
+
+void ieee80211_close_all_twt_sessions(void)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+
+    s_itwt_flow_id_bitmap = 0;
+    s_itwt_suspend_flow_id_bitmap = 0;
+    s_itwt_resume_flow_id_bitmap = 0;
+    s_btwt_id_bitmap = 0;
+    memset(s_itwt_id, -1, sizeof(s_itwt_id));
+    memset(s_tmp_itwt_id, -1, sizeof(s_tmp_itwt_id));
+
+    struct itwt_pm_flow flow = { .type = TWT_TYPE_INDIVIDUAL, .flow_id = FLOW_ID_ALL };
+
+    pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 1);
+    flow.flow_id = BTWT_ID_ALL;
+    flow.type = TWT_TYPE_BROADCAST;
+    pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 1);
+    twt_update_inactive_time_secs(ni, 0, FLOW_ID_ALL, 0, 0, 0);
+}
