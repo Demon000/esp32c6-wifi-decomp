@@ -515,7 +515,7 @@ void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie)
     uint8_t rate = 0;
 
     if (rx_mcs <= 128)
-        ni->byte755 = 1;
+        ni->ni_rate_sig_n = 1;
     for (uint8_t i = 0; i < 8; i++) {
         if ((rx_mcs >> (7 - i)) & 1) {
             if (i == 0 && (ni->ni_flags & (IEEE80211_NODE_SGI20 | IEEE80211_NODE_SGI40)))
@@ -525,7 +525,7 @@ void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie)
             break;
         }
     }
-    ni->byte750 = rate;
+    ni->ni_max_rate_n = rate;
 }
 
 uint8_t *ieee80211_add_htcap(uint8_t *frm, struct ieee80211_node *ni)

@@ -267,11 +267,32 @@ struct ieee80211_node {
     uint8_t pad713[3];
     /* The ETSTimer that cnx_stop_obss_scan() stops. */
     uint8_t ni_obss_scan_timer[20];
-    uint8_t pad736[14];
-    uint8_t byte750;
-    uint8_t pad751[4];
-    uint8_t byte755;
-    uint8_t pad756[3];
+    union {
+        uint8_t pad736[14];
+        struct {
+            uint8_t pad736_0[12];
+            uint8_t ni_max_rate_b;
+            uint8_t ni_max_rate_g;
+        };
+    };
+    uint8_t ni_max_rate_n;
+    union {
+        uint8_t pad751[4];
+        struct {
+            uint8_t ni_max_rate_he;
+            uint8_t ni_max_rate;
+            uint8_t ni_rate_sig_b;
+            uint8_t ni_rate_sig_g;
+        };
+    };
+    uint8_t ni_rate_sig_n;
+    union {
+        uint8_t pad756[3];
+        struct {
+            uint8_t ni_rate_sig;
+            uint8_t pad757[2];
+        };
+    };
     uint8_t byte759;
     uint8_t byte760;
     uint8_t byte761;

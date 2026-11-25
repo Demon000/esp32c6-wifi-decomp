@@ -273,48 +273,49 @@ void ieee80211_set_max_rate(struct ieee80211_node *ni)
 
     if (old_mode == IEEE80211_PHYMODE_LR)
         return;
-    old_rate = ni->pad751[1];
-    ni->pad751[1] = ni->byte750;
-    if (ni->byte750 < ni->pad736[13]) {
-        ni->pad751[1] = ni->pad736[13];
+    old_rate = ni->ni_max_rate;
+    ni->ni_max_rate = ni->ni_max_rate_n;
+    if (ni->ni_max_rate_n < ni->ni_max_rate_g) {
+        ni->ni_max_rate = ni->ni_max_rate_g;
         ni->ni_phymode = IEEE80211_PHYMODE_11BG;
     }
-    if (ni->pad751[1] < ni->pad736[12]) {
-        ni->pad751[1] = ni->pad736[12];
+    if (ni->ni_max_rate < ni->ni_max_rate_b) {
+        ni->ni_max_rate = ni->ni_max_rate_b;
         ni->ni_phymode = IEEE80211_PHYMODE_11B;
     }
-    if (ni->pad751[0]) {
-        ni->pad751[1] = ni->pad751[0];
+    if (ni->ni_max_rate_he) {
+        ni->ni_max_rate = ni->ni_max_rate_he;
         ni->ni_phymode = IEEE80211_PHYMODE_11AX;
     }
     if (ni->ni_phymode == IEEE80211_PHYMODE_11B)
-        signal = ni->pad751[2];
+        signal = ni->ni_rate_sig_b;
     else if (ni->ni_phymode == IEEE80211_PHYMODE_11BG || ni->ni_phymode == 5)
-        signal = ni->pad751[3];
+        signal = ni->ni_rate_sig_g;
     else
-        signal = ni->byte755;
-    if ((ni->pad10[0] & 4) && (ni->pad751[1] != old_rate || signal != ni->pad756[0])) {
+        signal = ni->ni_rate_sig_n;
+    if ((ni->pad10[0] & 4) && (ni->ni_max_rate != old_rate || signal != ni->ni_rate_sig)) {
         WIFI_LOGD(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
                   "set max rate: from <rate=%d, phy=%d, sig=%d> to <rate=%d, phy=%d sig=%d>",
-                  old_rate, old_mode, ni->pad756[0], ni->pad751[1], ni->ni_phymode, signal);
+                  old_rate, old_mode, ni->ni_rate_sig, ni->ni_max_rate, ni->ni_phymode, signal);
         WIFI_LOGD(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
                   "sig_b=%d, sig_g=%d, sig_n=%d, max_b=%d, max_g=%d, max_n=%d",
-                  ni->pad751[2], ni->pad751[3], ni->byte755, ni->pad736[12], ni->pad736[13], ni->byte750);
-        ni->pad756[0] = signal;
+                  ni->ni_rate_sig_b, ni->ni_rate_sig_g, ni->ni_rate_sig_n,
+                  ni->ni_max_rate_b, ni->ni_max_rate_g, ni->ni_max_rate_n);
+        ni->ni_rate_sig = signal;
         if (ni->ni_vap && ni->ni_vap->iv_bss == ni && ni->ni_vap->iv_state == 5) {
             WIFI_LOGD(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "update trc");
             WIFI_LOGW(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
                       "(unexpected)set max rate, o(rate:%d, phymode:%d), n(rate:%d, phymode:%d)",
-                      old_rate, old_mode, ni->pad751[1], ni->ni_phymode);
+                      old_rate, old_mode, ni->ni_max_rate, ni->ni_phymode);
             ic_set_sta(1, ni);
         }
     } else {
-        ni->pad756[0] = signal;
+        ni->ni_rate_sig = signal;
     }
-    ni->pad751[2] = 0;
-    ni->pad751[3] = 0;
-    ni->byte755 = 0;
-    ni->pad736[12] = 0;
-    ni->pad736[13] = 0;
-    ni->byte750 = 0;
+    ni->ni_rate_sig_b = 0;
+    ni->ni_rate_sig_g = 0;
+    ni->ni_rate_sig_n = 0;
+    ni->ni_max_rate_b = 0;
+    ni->ni_max_rate_g = 0;
+    ni->ni_max_rate_n = 0;
 }
