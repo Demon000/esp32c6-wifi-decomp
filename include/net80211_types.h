@@ -438,7 +438,10 @@ struct ieee80211_node {
     uint8_t byte759;
     uint8_t byte760;
     uint8_t byte761;
-    bool byte762;
+    union {
+        bool byte762;
+        uint8_t byte762_value;
+    };
     /* The number of non-mesh stations esp_wifi_set_non_mesh_connections()
      * allows, in the softAP's own node. */
     uint8_t ni_non_mesh_connections;
