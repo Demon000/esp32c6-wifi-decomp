@@ -250,7 +250,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 249,1,libpp,pp,ppRecordBarRRC,0,7.0,24,7,0,0,0,0,0,0,0,.text.ppRecordBarRRC,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32c6-open-mac freebsd-net80211,True
 250,1,libpp,wdev,wDev_SetCurChannel,0,7.0,26,7,0,0,0,0,0,0,0,.text.wDev_SetCurChannel,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
 251,1,libnet80211,ieee80211,ieee80211_rate_ref_init,0,7.0,24,7,0,0,0,0,0,0,0,.text.ieee80211_rate_ref_init,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 openbsd-net80211,True
-252,1,libnet80211,wl_cnx,cnx_sta_connect_led_timer_cb,0,7.0,24,7,0,0,0,0,0,0,0,.text.cnx_sta_connect_led_timer_cb,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
+252,1,libnet80211,wl_cnx,cnx_sta_connect_led_timer_cb,0,7.0,24,7,0,0,0,0,0,0,0,.text.cnx_sta_connect_led_timer_cb,STB_GLOBAL,esp-2022r1,True,open-esplibs,True
 253,1,libphy,phy_reg,btbb_wifi_bb_cfg2,0,7.0,22,7,0,0,0,0,0,0,0,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,esp32-reverse,True
 254,1,libpp,hal_mac,hal_mac_is_txq_valid,0,8.0,20,8,0,0,0,0,0,0,0,.text.hal_mac_is_txq_valid,STB_GLOBAL,esp-2022r1,True,esp32-open-mac esp32c6-open-mac esp32sim-c6,True
 255,1,libpp,hal_mac,hal_enable_mac,0,8.0,24,8,0,0,0,0,0,0,0,.text.hal_enable_mac,STB_GLOBAL,esp-2022r1,False,esp32-open-mac esp32c6-open-mac esp32sim-c6,True
@@ -626,7 +626,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 625,3,libpp,hal_tsf,tsf_hal_set_timer_soc_wakeup_enable,0,83.0,86,31,4,3,0,0,0,0,0,.wifislpiram.40,STB_GLOBAL,esp-2022r1,True,esp32sim-c6,True
 626,3,libpp,hal_tsf,tsf_hal_set_timer_modem_wakeup_enable,0,83.0,86,31,4,3,0,0,0,0,0,.text.tsf_hal_set_timer_modem_wakeup_enable,STB_GLOBAL,esp-2022r1,True,esp32sim-c6,True
 627,3,libpp,hal_tsf,tsf_hal_set_timer_rf_ctrl_enable,0,83.0,86,31,4,3,0,0,0,0,0,.text.tsf_hal_set_timer_rf_ctrl_enable,STB_GLOBAL,esp-2022r1,True,esp32sim-c6,True
-628,3,libnet80211,ieee80211_output,ieee80211_vnd_ie_set,0,83.0,130,48,6,0,1,0,0,0,32,.text.ieee80211_vnd_ie_set,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
+628,3,libnet80211,ieee80211_output,ieee80211_vnd_ie_set,0,83.0,130,48,6,0,1,0,0,0,32,.text.ieee80211_vnd_ie_set,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 629,3,libnet80211,ieee80211_phy,ieee80211_phy_type_get,0,83.0,108,39,8,1,0,0,0,0,0,.text.ieee80211_phy_type_get,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 630,3,libnet80211,wl_cnx,cnx_rc_search,0,83.0,94,36,3,2,1,0,0,0,32,.text.cnx_rc_search,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
 631,3,libpp,hal_mac_tx,mac_tx_set_plcp1,0,84.0,168,56,7,0,0,0,0,0,0,.wifi0iram.6,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
@@ -861,7 +861,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 860,3,libnet80211,ieee80211_output,ieee80211_getcapinfo,1,125.0,148,50,8,3,1,1,0,0,16,.text.ieee80211_getcapinfo,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 861,3,libnet80211,ieee80211_regdomain,ieee80211_regdomain_get_country_info,1,126.0,176,65,4,2,3,2,0,0,48,.text.ieee80211_regdomain_get_country_info,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 862,3,libpp,trc,rcGet11AXHighestRateIdx,1,132.0,146,49,10,3,1,1,0,0,16,.text.rcGet11AXHighestRateIdx,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,True
-863,3,libnet80211,ieee80211_hostap,hostap_query_mac_in_list,1,133.0,158,59,6,3,2,1,0,0,32,.text.hostap_query_mac_in_list,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+863,3,libnet80211,ieee80211_hostap,hostap_query_mac_in_list,1,133.0,158,59,6,3,2,1,0,0,32,.text.hostap_query_mac_in_list,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 864,3,libnet80211,ieee80211_output,ieee80211_vnd_lora_ie_set,1,135.0,152,53,9,3,2,1,0,0,16,.text.ieee80211_vnd_lora_ie_set,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 865,3,libnet80211,wl_cnx,cnx_add_to_blacklist,1,136.0,256,91,3,1,3,2,0,0,48,.text.cnx_add_to_blacklist,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
 866,3,libpp,lmac,lmac_record_txtime,1,141.0,304,98,7,1,1,1,0,0,0,.text.lmac_record_txtime,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
@@ -996,7 +996,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 995,3,libnet80211,ieee80211_ioctl,wifi_station_save_ap_channel,2,72.0,134,47,2,0,3,3,0,0,32,.text.wifi_station_save_ap_channel,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 996,3,libnet80211,ieee80211_scan,clear_bss_queue,2,78.0,130,44,2,1,2,2,0,0,32,.text.clear_bss_queue,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 997,3,libpp,wdev,wdev_set_promis,2,80.0,138,45,1,1,5,5,0,0,16,.text.wdev_set_promis,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-998,3,libnet80211,wl_cnx,cnx_rc_update_state_metric,2,80.0,82,25,7,2,1,1,0,0,0,.text.cnx_rc_update_state_metric,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
+998,3,libnet80211,wl_cnx,cnx_rc_update_state_metric,2,80.0,82,25,7,2,1,1,0,0,0,.text.cnx_rc_update_state_metric,STB_GLOBAL,esp-2022r1,True,open-esplibs,True
 999,3,libpp,wdev,wDev_Insert_KeyEntry,2,81.0,140,52,2,0,3,2,0,0,48,.text.wDev_Insert_KeyEntry,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
 1000,3,libnet80211,ieee80211_supplicant,ieee80211_get_spp,2,82.0,60,23,4,3,1,1,0,0,16,.text.ieee80211_get_spp,STB_GLOBAL,esp-2022r1,True,openbsd-net80211,False
 1001,3,libnet80211,ieee80211_scan,ieee80211_scan_attach,2,84.0,218,70,0,0,2,2,0,0,32,.text.ieee80211_scan_attach,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
@@ -1041,9 +1041,9 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1040,4,libpp,trc,rcGetRate,2,191.0,208,73,9,6,2,2,0,0,16,.wifiextrairam.19,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv,False
 1041,4,libpp,pp,ppCalTxopDur,2,219.0,338,128,11,2,1,1,0,0,80,.text.ppCalTxopDur,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32c6-open-mac freebsd-net80211,False
 1042,4,libpp,wdev,wDev_AppendRxBlocks,2,219.0,330,119,7,3,8,8,0,0,48,.wifislprxiram.51,STB_GLOBAL,esp-2022r1,True,esp-wifi-drv esp32-open-mac esp32sim-c6,True
-1043,4,libnet80211,ieee80211_hostap,hostap_add_in_mac_list,2,231.0,272,98,8,7,3,2,0,0,32,.text.hostap_add_in_mac_list,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+1043,4,libnet80211,ieee80211_hostap,hostap_add_in_mac_list,2,231.0,272,98,8,7,3,2,0,0,32,.text.hostap_add_in_mac_list,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1044,4,libnet80211,ieee80211_output,ieee80211_search_node,2,232.0,216,86,13,7,2,2,0,0,16,.text.ieee80211_search_node,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
-1045,4,libnet80211,ieee80211_hostap,hostap_del_mac_info_from_list,2,273.0,274,100,11,9,3,2,0,0,48,.text.hostap_del_mac_info_from_list,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+1045,4,libnet80211,ieee80211_hostap,hostap_del_mac_info_from_list,2,273.0,274,100,11,9,3,2,0,0,48,.text.hostap_del_mac_info_from_list,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1046,4,libpp,hal_mac_tx,mac_tx_set_htsig,2,297.0,576,195,10,4,2,2,0,0,32,.wifi0iram.9,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac esp32sim-c6,True
 1047,4,libnet80211,ieee80211_output,ieee80211_add_extcap,2,302.0,324,115,15,8,5,4,0,0,64,.text.ieee80211_add_extcap,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1048,4,libnet80211,ieee80211_output,ieee80211_set_tx_desc,2,310.0,536,194,14,3,4,4,0,0,48,.wifiextrairam.69,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
@@ -1364,15 +1364,15 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1363,3,libnet80211,ieee80211_proto,ieee80211_mlme_connect_bss,16,68.0,110,39,1,1,3,2,0,0,16,.text.ieee80211_mlme_connect_bss,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 1364,3,libnet80211,ieee80211_sta,sta_sa_query_process_timeout,16,72.0,158,54,1,0,2,2,0,0,32,.text.sta_sa_query_process_timeout,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1365,3,libpp,lmac,lmacProcessTxTimeout,16,75.0,98,36,2,1,5,4,0,0,16,.text.lmacProcessTxTimeout,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
-1366,3,libnet80211,ieee80211_sta,sta_retry_assoc,16,86.0,132,48,3,1,2,2,0,0,32,.text.sta_retry_assoc,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+1366,3,libnet80211,ieee80211_sta,sta_retry_assoc,16,86.0,132,48,3,1,2,2,0,0,32,.text.sta_retry_assoc,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1367,3,libnet80211,ieee80211_sta,sta_auth_open,16,111.0,184,66,5,1,3,3,0,0,16,.text.sta_auth_open,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1368,3,libnet80211,ieee80211_ioctl,ieee80211_sta_disconnect,16,140.0,234,78,4,2,6,6,0,0,16,.text.ieee80211_sta_disconnect,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 1369,3,libnet80211,ieee80211_sta,sta_auth_sae,16,142.0,212,76,8,2,2,2,0,0,16,.text.sta_auth_sae,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
 1370,4,libpp,lmac,lmacProcessTxSuccess,16,168.0,258,86,5,3,6,6,0,0,32,.wifiextrairam.6,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
-1371,4,libnet80211,ieee80211_sta,sta_auth_shared,16,283.0,340,116,19,6,5,4,0,0,16,.text.sta_auth_shared,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+1371,4,libnet80211,ieee80211_sta,sta_auth_shared,16,283.0,340,116,19,6,5,4,0,0,16,.text.sta_auth_shared,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1372,5,libnet80211,ieee80211_sta,sta_recv_assoc,16,1723.0,1956,668,79,52,25,25,0,0,160,.text.sta_recv_assoc,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
 1373,4,libnet80211,ieee80211_ioctl,_do_wifi_disconnect,17,171.0,278,90,5,2,7,5,0,0,64,.text._do_wifi_disconnect,STB_LOCAL,esp-2022r1,True,freebsd-net80211,True
-1374,4,libnet80211,ieee80211_sta,sta_try_sa_query_process,17,188.0,414,139,4,1,3,3,0,0,48,.text.sta_try_sa_query_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+1374,4,libnet80211,ieee80211_sta,sta_try_sa_query_process,17,188.0,414,139,4,1,3,3,0,0,48,.text.sta_try_sa_query_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1375,4,libnet80211,wl_cnx,cnx_connect_op,17,284.0,490,168,10,3,8,8,0,0,64,.text.cnx_connect_op,STB_LOCAL,esp-2022r1,True,open-esplibs,False
 1376,5,libpp,lmac,lmacProcessLongRetryFail,17,464.0,596,209,25,10,9,9,0,0,32,.text.lmacProcessLongRetryFail,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
 1377,5,libpp,lmac,lmacProcessShortRetryFail,17,591.0,768,270,33,12,11,11,0,0,48,.text.lmacProcessShortRetryFail,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
@@ -1383,7 +1383,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1382,5,libnet80211,wl_cnx,cnx_connect_to_bss,18,466.0,694,225,22,8,15,15,0,0,48,.text.cnx_connect_to_bss,STB_LOCAL,esp-2022r1,True,open-esplibs,False
 1383,3,libpp,lmac,lmacProcessCollisions_task,19,103.0,150,54,2,1,7,6,0,0,32,.text.lmacProcessCollisions_task,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
 1384,3,libnet80211,ieee80211_sta,wifi_station_stop,19,115.0,222,74,4,0,7,7,0,0,16,.text.wifi_station_stop,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
-1385,3,libnet80211,wl_cnx,cnx_do_handoff_internal,19,128.0,190,63,3,3,3,3,0,0,32,.text.cnx_do_handoff_internal,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
+1385,3,libnet80211,wl_cnx,cnx_do_handoff_internal,19,128.0,190,63,3,3,3,3,0,0,32,.text.cnx_do_handoff_internal,STB_GLOBAL,esp-2022r1,True,open-esplibs,True
 1386,4,libpp,lmac,lmacProcessTxError,19,159.0,248,92,8,1,5,5,0,0,32,.text.lmacProcessTxError,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
 1387,4,libpp,lmac,lmacProcessTxRtsError,19,206.0,338,120,9,2,6,6,0,0,32,.text.lmacProcessTxRtsError,STB_GLOBAL,esp-2022r1,True,esp32c6-open-mac,False
 1388,4,libnet80211,wl_cnx,cnx_csa_fn_process,19,206.0,304,94,9,4,8,8,0,0,16,.text.cnx_csa_fn_process,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
@@ -1433,8 +1433,8 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1432,2,libnet80211,ieee80211_ioctl,wifi_stop_sw_txq,26,40.0,72,24,0,0,4,4,0,0,16,.text.wifi_stop_sw_txq,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 1433,2,libnet80211,ieee80211_ioctl,wifi_mesh_act_duty_signaling_process,26,43.0,60,24,3,0,1,1,0,0,16,.text.wifi_mesh_act_duty_signaling_process,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
 1434,3,libnet80211,wl_cnx,cnx_probe_rc,26,80.0,126,44,1,1,4,4,0,0,32,.text.cnx_probe_rc,STB_LOCAL,esp-2022r1,True,open-esplibs,False
-1435,3,libnet80211,ieee80211_hostap,create_new_bss_for_sa_query_failed_sta,26,105.0,234,79,1,0,6,5,0,0,16,.text.create_new_bss_for_sa_query_failed_sta,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,False
-1436,3,libnet80211,wl_cnx,send_ap_probe,26,138.0,206,70,3,3,4,4,0,0,32,.text.send_ap_probe,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
+1435,3,libnet80211,ieee80211_hostap,create_new_bss_for_sa_query_failed_sta,26,105.0,234,79,1,0,6,5,0,0,16,.text.create_new_bss_for_sa_query_failed_sta,STB_WEAK,esp-2022r1,True,freebsd-net80211 open-esplibs,True
+1436,3,libnet80211,wl_cnx,send_ap_probe,26,138.0,206,70,3,3,4,4,0,0,32,.text.send_ap_probe,STB_GLOBAL,esp-2022r1,True,open-esplibs,True
 1437,4,libnet80211,ieee80211_ioctl,wifi_sta_itwt_send_probe_req_process,26,169.0,312,103,3,2,6,6,0,0,48,.text.wifi_sta_itwt_send_probe_req_process,STB_GLOBAL,esp-2022r1,False,freebsd-net80211,False
 1438,4,libnet80211,ieee80211_scan,scan_send_probe,26,210.0,352,121,8,3,3,3,0,0,48,.text.scan_send_probe,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
 1439,4,libnet80211,ieee80211_output,ieee80211_add_node,26,256.0,406,142,8,3,10,10,0,0,64,.text.ieee80211_add_node,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
@@ -1444,7 +1444,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1443,5,libnet80211,ieee80211_ioctl,wifi_connect_process,26,520.0,940,300,23,6,12,10,0,0,80,.text.wifi_connect_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
 1444,3,libnet80211,wl_cnx,cnx_probe_rc_tx_cb,27,103.0,132,49,5,1,6,6,0,0,16,.text.cnx_probe_rc_tx_cb,STB_LOCAL,esp-2022r1,True,open-esplibs,False
 1445,3,libnet80211,wl_cnx,cnx_beacon_timeout_process,27,108.0,202,69,5,0,5,5,0,0,16,.text.cnx_beacon_timeout_process,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
-1446,3,libnet80211,ieee80211_hostap,ap_sa_query_timeout_process,27,129.0,232,78,3,0,9,8,0,0,48,.text.ap_sa_query_timeout_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+1446,3,libnet80211,ieee80211_hostap,ap_sa_query_timeout_process,27,129.0,232,78,3,0,9,8,0,0,48,.text.ap_sa_query_timeout_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1447,3,libnet80211,ieee80211_scan,scan_op_start,27,142.0,210,70,4,3,4,4,0,0,32,.text.scan_op_start,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
 1448,4,libnet80211,wl_cnx,mgd_probe_send_timeout_process,27,161.0,348,121,3,1,4,4,0,0,16,.text.mgd_probe_send_timeout_process,STB_GLOBAL,esp-2022r1,True,open-esplibs,False
 1449,4,libnet80211,ieee80211_ioctl,wifi_hw_stop,27,314.0,416,130,12,8,12,12,0,0,16,.text.wifi_hw_stop,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,False
@@ -1454,7 +1454,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1453,2,libnet80211,ieee80211_scan,scan_enter_oper_channel_handler,28,21.0,36,11,1,0,2,2,0,0,0,.text.scan_enter_oper_channel_handler,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 1454,3,libnet80211,ieee80211_scan,scan_inter_channel_timeout_process,28,79.0,162,57,3,0,2,2,0,0,16,.text.scan_inter_channel_timeout_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 1455,3,libnet80211,ieee80211_ioctl,wifi_set_promis_process,28,99.0,128,46,3,2,3,3,0,0,32,.text.wifi_set_promis_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
-1456,4,libnet80211,ieee80211_hostap,ap_try_sa_query_process,28,191.0,412,139,4,1,4,4,0,0,48,.text.ap_try_sa_query_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,False
+1456,4,libnet80211,ieee80211_hostap,ap_try_sa_query_process,28,191.0,412,139,4,1,4,4,0,0,48,.text.ap_try_sa_query_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211 open-esplibs,True
 1457,4,libnet80211,ieee80211_ioctl,wifi_hw_mode_switch,28,266.0,200,72,16,10,2,2,0,0,16,.text.wifi_hw_mode_switch,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
 1458,4,libnet80211,ieee80211_ioctl,wifi_stop_process,28,267.0,316,104,12,7,9,9,0,0,16,.text.wifi_stop_process,STB_GLOBAL,esp-2022r1,True,freebsd-net80211,True
 1459,5,libnet80211,ieee80211_scan,scan_op_end,28,440.0,622,209,22,8,13,13,0,0,32,.text.scan_op_end,STB_LOCAL,esp-2022r1,True,freebsd-net80211,False
@@ -1666,7 +1666,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1665,1,libnet80211,wl_chm,chm_release_lock,0,6.0,22,6,0,0,0,0,0,0,0,.text.chm_release_lock,STB_GLOBAL,esp-2022r1,True,,True
 1666,1,libcoexist,coexist_scheme,coex_schm_deinit,0,6.0,20,6,0,0,0,0,0,0,0,.text.coex_schm_deinit,STB_GLOBAL,esp-2022r1,False,,True
 1667,1,libphy,phy_api,bb_wdt_timeout_clear,0,6.0,20,6,0,0,0,0,0,0,0,.text.bb_wdt_timeout_clear,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
-1668,1,libphy,phy_init,esp_phy_efuse_get_mac,0,6.0,18,6,0,0,0,0,0,0,0,.text.esp_phy_efuse_get_mac,STB_WEAK,esp-gcc8.2-reconstructed,True,,False
+1668,1,libphy,phy_init,esp_phy_efuse_get_mac,0,6.0,18,6,0,0,0,0,0,0,0,.text.esp_phy_efuse_get_mac,STB_WEAK,esp-gcc8.2-reconstructed,True,,True
 1669,1,libpp,hal_crypto,hal_crypto_is_key_valid,0,7.0,22,7,0,0,0,0,0,0,0,.text.hal_crypto_is_key_valid,STB_GLOBAL,esp-2022r1,True,,True
 1670,1,libpp,hal_debug,hal_get_dump_ctrl_frame_cfg,0,7.0,18,7,0,0,0,0,0,0,0,.text.hal_get_dump_ctrl_frame_cfg,STB_GLOBAL,esp-2022r1,True,,True
 1671,1,libpp,hal_mac_ctl,hal_mac_interrupt_clr_bsscolor,0,7.0,18,7,0,0,0,0,0,0,0,.iram1.10,STB_GLOBAL,esp-2022r1,True,,True
@@ -1842,7 +1842,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1841,2,libpp,hal_debug,esp_test_get_hw_tb_statistics,0,32.0,86,28,1,0,0,0,0,0,0,.text.esp_test_get_hw_tb_statistics,STB_GLOBAL,esp-2022r1,False,,True
 1842,2,libpp,hal_mac_ctl,hal_he_bsr_init,0,32.0,82,32,0,0,0,0,0,0,0,.text.hal_he_bsr_init,STB_GLOBAL,esp-2022r1,True,,True
 1843,2,libpp,pm,pm_get_connectionless_status,0,32.0,44,16,4,0,0,0,0,0,0,.wifislpiram.4,STB_GLOBAL,esp-2022r1,True,,True
-1844,2,libphy,phy_init,phy_get_xtal_freq,0,32.0,68,21,1,0,1,0,0,0,16,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+1844,2,libphy,phy_init,phy_get_xtal_freq,0,32.0,68,21,1,0,1,0,0,0,16,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1845,2,libphy,phy_pwdet,ram_read_sar_dout,0,32.0,46,16,1,1,0,0,0,0,0,.text.ram_read_sar_dout,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1846,2,libpp,hal_debug,dbg_dump_trig_basic_dependent,0,33.0,66,22,1,0,1,0,0,0,16,.text.dbg_dump_trig_basic_dependent,STB_GLOBAL,esp-2022r1,False,,True
 1847,2,libpp,hal_mac_ctl,hal_he_set_co_hosted_bss,0,33.0,74,29,1,0,0,0,0,0,0,.text.hal_he_set_co_hosted_bss,STB_GLOBAL,esp-2022r1,True,,False
@@ -1865,7 +1865,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1864,2,libpp,pm,pm_set_bss_max_idle,0,37.0,54,17,2,1,0,0,0,0,0,.text.pm_set_bss_max_idle,STB_GLOBAL,esp-2022r1,True,,True
 1865,2,libpp,hal_mac_ctl,hal_he_set_bcast_ru,0,38.0,98,38,0,0,0,0,0,0,0,.text.hal_he_set_bcast_ru,STB_GLOBAL,esp-2022r1,True,,True
 1866,2,libpp,pm,pm_beacon_timestamp_statistic,0,38.0,68,27,1,0,1,0,0,0,16,.text.pm_beacon_timestamp_statistic,STB_GLOBAL,esp-2022r1,True,,True
-1867,2,libphy,phy_init,phy_xpd_rf,0,38.0,84,28,0,0,2,0,0,0,16,.text.phy_xpd_rf,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+1867,2,libphy,phy_init,phy_xpd_rf,0,38.0,84,28,0,0,2,0,0,0,16,.text.phy_xpd_rf,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1868,2,libnet80211,ieee80211_twt,get_max_conts_miss_beacon_sp_count,0,39.0,46,15,3,1,0,0,0,0,0,.text.get_max_conts_miss_beacon_sp_count,STB_GLOBAL,esp-2022r1,True,,True
 1869,2,libpp,hal_debug,hal_bb_count_fixed_err_code,0,40.0,70,28,3,0,0,0,0,0,0,.text.hal_bb_count_fixed_err_code,STB_GLOBAL,esp-2022r1,False,,True
 1870,2,libpp,hal_debug,print_isr_regs,0,40.0,90,29,0,0,1,0,0,0,32,.text.print_isr_regs,STB_GLOBAL,esp-2022r1,False,,True
@@ -1887,7 +1887,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1886,2,libphy,phy_hw_freq,freq_reg_init,0,42.0,124,38,1,0,0,0,0,0,0,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1887,2,libpp,pm,pm_enable_disconnected_sleep_delay_timer,0,43.0,94,31,2,0,0,0,0,0,16,.text.pm_enable_disconnected_sleep_delay_timer,STB_GLOBAL,esp-2022r1,True,,True
 1888,2,libnet80211,ieee80211_ie_vendor,ieee80211_add_ie_vendor_esp_now_head,0,43.0,88,32,0,0,1,0,0,0,32,.text.ieee80211_add_ie_vendor_esp_now_head,STB_GLOBAL,esp-2022r1,False,,True
-1889,2,libphy,phy_rx_cal,phy_force_rx_gain_trig,0,43.0,82,32,1,0,1,0,0,0,16,.text.phy_force_rx_gain_trig,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+1889,2,libphy,phy_rx_cal,phy_force_rx_gain_trig,0,43.0,82,32,1,0,1,0,0,0,16,.text.phy_force_rx_gain_trig,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1890,2,libpp,hal_mac_ctl,hal_he_set_tx_protection,0,44.0,62,24,2,1,0,0,0,0,0,.wifi0iram.8,STB_GLOBAL,esp-2022r1,True,,True
 1891,2,libpp,test_hal_tx_statis,esp_test_clr_tx_statistics,0,46.0,100,35,1,0,1,0,0,0,16,.text.esp_test_clr_tx_statistics,STB_GLOBAL,esp-2022r1,True,,True
 1892,2,libpp,pm,pm_update_light_sleep_default_params,0,47.0,76,23,3,1,0,0,0,0,0,.text.pm_update_light_sleep_default_params,STB_GLOBAL,esp-2022r1,False,,True
@@ -1917,7 +1917,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1916,2,libnet80211,ieee80211_ie_vendor,ieee80211_add_ie_vendor_esp_ssid,0,53.0,122,42,0,0,1,0,0,0,32,.text.ieee80211_add_ie_vendor_esp_ssid,STB_GLOBAL,esp-2022r1,False,,True
 1917,2,libpp,hal_mac_ctl,hal_he_set_ul_mu,0,54.0,58,22,2,2,0,0,0,0,0,.text.hal_he_set_ul_mu,STB_GLOBAL,esp-2022r1,False,,True
 1918,2,libpp,pm_beacon_offset,pm_beacon_offset_funcs_init,0,54.0,180,54,0,0,0,0,0,0,0,.text.pm_beacon_offset_funcs_init,STB_WEAK,esp-2022r1,True,,True
-1919,2,libphy,phy_rx_cal,dc_iq_est_high,0,54.0,128,43,1,0,1,0,0,0,16,.text.dc_iq_est_high,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+1919,2,libphy,phy_rx_cal,dc_iq_est_high,0,54.0,128,43,1,0,1,0,0,0,16,.text.dc_iq_est_high,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1920,2,libphy,phy_rx_cal,ram_bb_gain_index,0,54.0,62,23,2,1,1,0,0,0,32,.text.ram_bb_gain_index,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
 1921,2,libpp,hal_coex,hal_set_tx_pti,0,55.0,152,55,0,0,0,0,0,0,0,.wifiextrairam.3,STB_GLOBAL,esp-2022r1,True,,True
 1922,2,libnet80211,ieee80211_nvs,ieee80211_nvs_set_default_ssid,0,55.0,110,37,2,0,2,0,0,0,16,.text.ieee80211_nvs_set_default_ssid,STB_GLOBAL,esp-2022r1,False,,True
@@ -1970,7 +1970,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1969,3,libpp,hal_mac_ctl,hal_he_set_mac_delay,0,88.0,186,68,1,1,0,0,0,0,16,.text.hal_he_set_mac_delay,STB_GLOBAL,esp-2022r1,True,,False
 1970,3,libphy,phy_rfpll,ram_rfpll_set_freq,0,88.0,188,65,3,0,1,0,0,0,32,.text.ram_rfpll_set_freq,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1971,3,libnet80211,ieee80211_he,ieee80211_sta_parse_he_color_change_announcent,0,91.0,180,59,5,0,0,0,0,0,48,.text.ieee80211_sta_parse_he_color_change_announcent,STB_GLOBAL,esp-2022r1,True,,False
-1972,3,libphy,phy_init,phy_get_romfunc_addr,0,92.0,286,82,0,0,2,0,0,0,16,.text.phy_get_romfunc_addr,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+1972,3,libphy,phy_init,phy_get_romfunc_addr,0,92.0,286,82,0,0,2,0,0,0,16,.text.phy_get_romfunc_addr,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 1973,3,libpp,hal_crypto,hal_crypto_enable,0,94.0,122,42,4,3,0,0,0,0,0,.text.hal_crypto_enable,STB_GLOBAL,esp-2022r1,True,,True
 1974,3,libnet80211,ieee80211_ie_vendor,ieee80211_add_ie_vendor_esp_now,0,94.0,162,59,2,1,1,0,0,0,48,.text.ieee80211_add_ie_vendor_esp_now,STB_GLOBAL,esp-2022r1,False,,False
 1975,3,libphy,phy_rx_cal,rfrx_gain_index_new,0,94.0,118,43,3,2,1,0,0,0,48,.text.rfrx_gain_index_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
@@ -1988,7 +1988,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 1987,3,libnet80211,ieee80211_api,esp_wifi_vnd_lora_disable,0,107.0,132,47,4,3,0,0,0,0,32,.text.esp_wifi_vnd_lora_disable,STB_GLOBAL,esp-2022r1,True,,True
 1988,3,libnet80211,ieee80211_he,ieee80211_encap_esfbuf_htc,0,108.0,188,64,5,2,0,0,0,0,0,.wifi0iram.70,STB_GLOBAL,esp-2022r1,True,,False
 1989,3,libphy,phy_tx_gain,get_tx_gain_value_new,0,108.0,170,52,8,2,0,0,0,0,0,.text.get_tx_gain_value_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
-1990,3,libphy,phy_debug,pbus_print,0,109.0,252,98,0,0,1,0,0,0,32,.text.pbus_print,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,False
+1990,3,libphy,phy_debug,pbus_print,0,109.0,252,98,0,0,1,0,0,0,32,.text.pbus_print,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
 1991,3,libpp,esf_buf,esf_buf_free_static,0,110.0,172,63,3,2,1,0,0,0,32,.text.esf_buf_free_static,STB_GLOBAL,esp-2022r1,True,,True
 1992,3,libnet80211,ieee80211_timer,ieee80211_register_ftm_timer,0,110.0,94,30,5,5,0,0,0,0,0,.text.ieee80211_register_ftm_timer,STB_GLOBAL,esp-2022r1,False,,True
 1993,3,libcoexist,coexist_core,coex_core_event_duration_get,0,112.0,110,36,7,4,0,0,0,0,0,.text.coex_core_event_duration_get,STB_GLOBAL,esp-2022r1,True,,True
@@ -2026,7 +2026,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2025,4,libnet80211,ieee80211_nvs,wifi_nvs_compare_cfg_diff,0,266.0,412,136,16,4,2,0,0,0,48,.text.wifi_nvs_compare_cfg_diff,STB_GLOBAL,esp-2022r1,True,,False
 2026,4,libnet80211,ieee80211_action_vendor,ieee80211_recv_action_vendor_esp_now,0,310.0,396,136,13,8,2,0,0,0,80,.text.ieee80211_recv_action_vendor_esp_now,STB_GLOBAL,esp-2022r1,True,,False
 2027,4,libphy,phy_hw_freq,freq_get_i2c_data,0,315.0,488,163,2,11,0,0,0,0,48,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
-2028,4,libphy,phy_debug,phy_i2c_check,0,316.0,470,161,9,9,1,0,0,0,32,.text.phy_i2c_check,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,False
+2028,4,libphy,phy_debug,phy_i2c_check,0,316.0,470,161,9,9,1,0,0,0,32,.text.phy_i2c_check,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
 2029,4,libpp,test_hal,esp_test_set_csi_dump_cfg,0,324.0,364,120,21,10,0,0,0,0,0,.text.esp_test_set_csi_dump_cfg,STB_GLOBAL,esp-2022r1,False,,True
 2030,4,libphy,phy_tx_cal,txiq_cover_new,0,324.0,556,192,11,4,4,0,0,0,112,.text.txiq_cover_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
 2031,4,libphy,phy_tx_cal,txdc_cal_new,0,335.0,528,189,10,7,2,0,0,0,64,.text.txdc_cal_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
@@ -2034,7 +2034,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2033,4,libnet80211,ieee80211_api,wifi_set_user_ie,0,369.0,292,106,15,16,1,0,0,0,32,.text.wifi_set_user_ie,STB_GLOBAL,esp-2022r1,False,,False
 2034,5,libphy,phy_tx_cal,rfcal_pwrctrl_new,0,421.0,484,175,21,11,2,0,0,0,96,.text.rfcal_pwrctrl_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
 2035,5,libphy,phy_rx_cal,pbus_rx_dco_cal_new,0,446.0,700,240,15,8,6,0,0,0,128,.text.pbus_rx_dco_cal_new,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,False
-2036,5,libphy,phy_debug,phy_reg_check,0,560.0,878,245,19,19,1,0,0,0,32,.text.phy_reg_check,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,False
+2036,5,libphy,phy_debug,phy_reg_check,0,560.0,878,245,19,19,1,0,0,0,32,.text.phy_reg_check,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
 2037,5,libphy,phy_tx_cal,txdc_cal_pwdet,0,607.0,882,296,23,10,5,0,0,0,336,.text.txdc_cal_pwdet,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
 2038,5,libcoexist,coexist_scheme,coex_schm_status_change,0,1163.0,1854,631,115,6,0,0,0,0,0,.text.coex_schm_status_change,STB_LOCAL,esp-2022r1,True,,False
 2039,1,libpp,hal_debug,dbg_clr_hw_count,1,5.0,8,2,0,0,1,1,0,0,0,.text.dbg_clr_hw_count,STB_GLOBAL,esp-2022r1,False,,True
@@ -2163,7 +2163,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2162,2,libpp,pm_coex,pm_coex_set_reconnect_policy,1,32.0,60,21,1,0,1,1,0,0,16,.text.pm_coex_set_reconnect_policy,STB_GLOBAL,esp-2022r1,True,,True
 2163,2,libpp,if_hwctrl,ic_bb_check_noise_init,1,33.0,74,26,0,0,1,1,0,0,16,.text.ic_bb_check_noise_init,STB_GLOBAL,esp-2022r1,False,,True
 2164,2,libcoexist,coexist_api,coex_status_get,1,33.0,48,19,1,0,2,2,0,0,16,.coexiram.12,STB_GLOBAL,esp-2022r1,True,,True
-2165,2,libphy,phy_debug,get_phy_version_str,1,33.0,76,23,0,0,2,1,0,0,16,.text.get_phy_version_str,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2165,2,libphy,phy_debug,get_phy_version_str,1,33.0,76,23,0,0,2,1,0,0,16,.text.get_phy_version_str,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2166,2,libpp,hal_utilities,giltf2str,1,34.0,68,23,1,0,1,1,0,0,16,.text.giltf2str,STB_GLOBAL,esp-2022r1,False,,True
 2167,2,libpp,hal_utilities,su_giltf2str,1,34.0,68,23,1,0,1,1,0,0,16,.text.su_giltf2str,STB_GLOBAL,esp-2022r1,False,,True
 2168,2,libpp,hal_utilities,phytype2str,1,34.0,66,23,1,0,1,1,0,0,16,.text.phytype2str,STB_GLOBAL,esp-2022r1,True,,True
@@ -2173,7 +2173,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2172,2,libcoexist,coexist_scheme,coex_schm_interval_set,1,34.0,52,20,1,0,2,2,0,0,16,.coexiram.5,STB_GLOBAL,esp-2022r1,True,,True
 2173,2,libcoexist,coexist_scheme,coex_register_wifi_channel_change_callback,1,34.0,52,20,1,0,2,2,0,0,16,.text.coex_register_wifi_channel_change_callback,STB_GLOBAL,esp-2022r1,False,,True
 2174,2,libcoexist,coexist_scheme,coex_schm_flexible_period_set,1,34.0,52,20,1,0,2,2,0,0,16,.text.coex_schm_flexible_period_set,STB_GLOBAL,esp-2022r1,False,,True
-2175,2,libphy,phy_rx_cal,set_lb_txiq_new,1,34.0,56,20,0,0,2,1,0,0,32,.text.set_lb_txiq_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2175,2,libphy,phy_rx_cal,set_lb_txiq_new,1,34.0,56,20,0,0,2,1,0,0,32,.text.set_lb_txiq_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2176,2,libpp,pm_twt,pm_on_twt_force_tx,1,35.0,42,16,3,0,1,1,0,0,16,.text.pm_on_twt_force_tx,STB_GLOBAL,esp-2022r1,True,,False
 2177,2,libnet80211,ieee80211_he,bandmode2str,1,35.0,70,24,1,0,1,1,0,0,16,.text.bandmode2str,STB_GLOBAL,esp-2022r1,False,,True
 2178,2,libcoexist,coexist_scheme,coex_schm_curr_period_get,1,36.0,50,18,2,0,2,2,0,0,16,.text.coex_schm_curr_period_get,STB_GLOBAL,esp-2022r1,True,,True
@@ -2231,7 +2231,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2230,3,libpp,pm_twt,pm_on_isr_twt_wake,1,66.0,116,40,1,1,2,2,0,0,16,.iram1.14,STB_GLOBAL,esp-2022r1,True,,True
 2231,3,libnet80211,ieee80211_he,ieee80211_add_power_cap,1,66.0,110,37,1,1,3,3,0,0,16,.text.ieee80211_add_power_cap,STB_GLOBAL,esp-2022r1,True,,True
 2232,3,libnet80211,ieee80211_he,ieee80211_he_node_cleanup,1,67.0,124,41,1,1,2,1,0,0,16,.text.ieee80211_he_node_cleanup,STB_GLOBAL,esp-2022r1,True,,False
-2233,3,libphy,phy_debug,phy_get_vdd33,1,67.0,148,54,0,0,3,1,0,0,16,.text.phy_get_vdd33,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,False
+2233,3,libphy,phy_debug,phy_get_vdd33,1,67.0,148,54,0,0,3,1,0,0,16,.text.phy_get_vdd33,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
 2234,3,libpp,pm_beacon_offset,pm_beacon_offset_set_rx_beacon_standard,1,68.0,142,48,0,0,4,1,0,0,32,.text.pm_beacon_offset_set_rx_beacon_standard,STB_GLOBAL,esp-2022r1,False,,True
 2235,3,libpp,pm_coex,pm_coex_update_rx_beacon_pti,1,68.0,88,29,4,1,1,1,0,0,32,.text.pm_coex_update_rx_beacon_pti,STB_GLOBAL,esp-2022r1,True,,True
 2236,3,libpp,pm_twt,pm_enable_twt_keep_alive_timer,1,68.0,136,50,2,0,2,2,0,0,16,.text.pm_enable_twt_keep_alive_timer,STB_GLOBAL,esp-2022r1,True,,True
@@ -2239,7 +2239,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2238,3,libpp,hal_test,esp_test_get_muedca_paras,1,73.0,86,31,2,2,2,1,0,0,16,.text.esp_test_get_muedca_paras,STB_GLOBAL,esp-2022r1,False,,True
 2239,3,libpp,pm,pm_deattach,1,74.0,208,63,1,0,1,1,0,0,16,.text.pm_deattach,STB_GLOBAL,esp-2022r1,True,,True
 2240,3,libcoexist,coexist_hw,coex_hw_timer_set,1,74.0,148,59,0,0,1,1,0,0,48,.coexiram.1,STB_GLOBAL,esp-2022r1,True,,True
-2241,3,libphy,phy_tx_cal,bt_txdc_cal_new,1,74.0,164,57,1,0,3,1,0,0,16,.text.bt_txdc_cal_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2241,3,libphy,phy_tx_cal,bt_txdc_cal_new,1,74.0,164,57,1,0,3,1,0,0,16,.text.bt_txdc_cal_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2242,3,libcoexist,coexist_scheme,coex_schm_register_callback,1,77.0,82,31,3,2,2,2,0,0,16,.text.coex_schm_register_callback,STB_GLOBAL,esp-2022r1,True,,True
 2243,3,libpp,hal_debug,dbg_read_txq_conf2,1,80.0,128,49,1,1,1,1,0,0,48,.text.dbg_read_txq_conf2,STB_GLOBAL,esp-2022r1,False,,True
 2244,3,libcoexist,coexist_core,coex_core_enable,1,80.0,96,34,3,2,2,2,0,0,16,.text.coex_core_enable,STB_GLOBAL,esp-2022r1,True,,True
@@ -2283,7 +2283,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2282,3,libpp,hal_debug,dbg_read_cts_rate,1,116.0,286,94,0,0,2,2,0,0,64,.text.dbg_read_cts_rate,STB_GLOBAL,esp-2022r1,False,,True
 2283,3,libpp,hal_debug,hal_set_dump_ctrl_frame_cfg,1,116.0,258,89,1,1,1,1,0,0,32,.text.hal_set_dump_ctrl_frame_cfg,STB_GLOBAL,esp-2022r1,False,,True
 2284,3,libnet80211,ieee80211_timer,ieee80211_timer_do_process,1,116.0,176,61,6,2,1,1,0,0,16,.text.ieee80211_timer_do_process,STB_GLOBAL,esp-2022r1,True,,True
-2285,3,libphy,phy_rx_cal,ram_iq_est_enable,1,116.0,214,70,3,2,2,1,0,0,16,.text.ram_iq_est_enable,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2285,3,libphy,phy_rx_cal,ram_iq_est_enable,1,116.0,214,70,3,2,2,1,0,0,16,.text.ram_iq_est_enable,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2286,3,libcoexist,coexist_param,coex_rom_osi_funcs_init,1,117.0,264,84,2,1,3,1,0,0,16,.text.coex_rom_osi_funcs_init,STB_GLOBAL,esp-2022r1,True,,True
 2287,3,libpp,hal_coex,hal_set_ofdma_sequence_pti,1,118.0,314,98,0,0,4,4,0,0,32,.text.hal_set_ofdma_sequence_pti,STB_GLOBAL,esp-2022r1,True,,True
 2288,3,libpp,pp_he,ppCalDeliNum,1,119.0,172,61,6,2,2,2,0,0,16,.wifi0iram.3,STB_GLOBAL,esp-2022r1,True,,False
@@ -2443,13 +2443,13 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2442,3,libnet80211,ieee80211_he,esp_wifi_sta_report_bsscolor_collision,2,63.0,56,21,2,2,2,2,0,0,16,.text.esp_wifi_sta_report_bsscolor_collision,STB_GLOBAL,esp-2022r1,True,,True
 2443,3,libnet80211,ieee80211_he,esp_wifi_sta_report_bsscolor_inuse,2,63.0,56,21,2,2,2,2,0,0,16,.text.esp_wifi_sta_report_bsscolor_inuse,STB_GLOBAL,esp-2022r1,False,,True
 2444,3,libnet80211,ieee80211_nvs,wifi_nvs_reset_current_ap_info,2,63.0,140,46,1,0,3,2,0,0,16,.text.wifi_nvs_reset_current_ap_info,STB_GLOBAL,esp-2022r1,True,,True
-2445,3,libphy,phy_rx_cal,rfcal_rxiq_new,2,63.0,136,48,0,0,1,1,0,0,48,.text.rfcal_rxiq_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2445,3,libphy,phy_rx_cal,rfcal_rxiq_new,2,63.0,136,48,0,0,1,1,0,0,48,.text.rfcal_rxiq_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2446,3,libpp,hal_he_common,hal_he_get_mplen_addr_start,2,68.0,74,25,3,2,1,1,0,0,16,.wifi0iram.2,STB_GLOBAL,esp-2022r1,True,,True
 2447,3,libpp,hal_he_common,hal_he_get_mplen_addr_end,2,68.0,74,25,3,2,1,1,0,0,16,.wifi0iram.3,STB_GLOBAL,esp-2022r1,True,,True
 2448,3,libpp,test_hal_rx_mu,test_parse_rx_mu_mimo,2,68.0,98,38,1,1,2,2,0,0,32,.text.test_parse_rx_mu_mimo,STB_GLOBAL,esp-2022r1,True,,True
 2449,3,libnet80211,ieee80211_ftm,ftm_initiator_post_event,2,69.0,108,40,2,0,3,1,0,0,48,.text.ftm_initiator_post_event,STB_GLOBAL,esp-2022r1,False,,False
 2450,3,libnet80211,ieee80211_he,ieee80211_he_node_init,2,69.0,112,39,2,1,2,2,0,0,16,.text.ieee80211_he_node_init,STB_GLOBAL,esp-2022r1,True,,False
-2451,3,libphy,phy_tx_cal,tx_pwctrl_init_new,2,69.0,160,49,1,0,4,1,0,0,16,.text.tx_pwctrl_init_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2451,3,libphy,phy_tx_cal,tx_pwctrl_init_new,2,69.0,160,49,1,0,4,1,0,0,16,.text.tx_pwctrl_init_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2452,3,libpp,pp_debug,dbg_lmac_statis_dump,2,70.0,90,31,5,0,5,5,0,0,16,.text.dbg_lmac_statis_dump,STB_GLOBAL,esp-2022r1,False,,True
 2453,3,libnet80211,ieee80211_ftm,ieee80211_ftm_attach,2,71.0,180,52,0,0,5,5,0,0,16,.text.ieee80211_ftm_attach,STB_WEAK,esp-2022r1,True,,False
 2454,3,libnet80211,ieee80211_nvs,wifi_nvs_validate_phymode,2,73.0,170,54,3,0,1,1,0,0,16,.text.wifi_nvs_validate_phymode,STB_GLOBAL,esp-2022r1,True,,True
@@ -2457,8 +2457,8 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2456,3,libpp,pm_twt,pm_on_isr,2,76.0,102,38,7,0,2,2,0,0,16,.iram1.15,STB_GLOBAL,esp-2022r1,True,,True
 2457,3,libnet80211,test,esp_test_sta_create_addba,2,76.0,110,42,5,0,2,2,0,0,32,.text.esp_test_sta_create_addba,STB_GLOBAL,esp-2022r1,False,,True
 2458,3,libphy,phy_rx_cal,dc_iq_est_new,2,77.0,150,51,3,0,2,1,0,0,32,.text.dc_iq_est_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
-2459,3,libphy,phy_init,phy_reg_init,2,81.0,140,38,0,0,13,7,0,0,16,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
-2460,3,libphy,phy_tx_cal,txiq_cal_init_new,2,82.0,168,56,3,0,2,1,0,0,32,.text.txiq_cal_init_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2459,3,libphy,phy_init,phy_reg_init,2,81.0,140,38,0,0,13,7,0,0,16,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
+2460,3,libphy,phy_tx_cal,txiq_cal_init_new,2,82.0,168,56,3,0,2,1,0,0,32,.text.txiq_cal_init_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2461,3,libpp,test_hal_rx_statis,hal_enable_rx_statistics,2,83.0,86,31,3,2,4,4,0,0,16,.text.hal_enable_rx_statistics,STB_GLOBAL,esp-2022r1,True,,True
 2462,3,libnet80211,ieee80211_twt,he_twt_setup_event_post,2,84.0,202,69,0,0,1,1,0,0,48,.text.he_twt_setup_event_post,STB_GLOBAL,esp-2022r1,True,,False
 2463,3,libphy,phy_rfpll,rfpll_cap_correct_new,2,85.0,140,53,3,0,4,1,0,0,32,.text.rfpll_cap_correct_new,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
@@ -2623,7 +2623,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2622,4,libpp,if_hwctrl,ic_obtain_key,3,194.0,170,69,6,6,3,2,0,0,80,.text.ic_obtain_key,STB_GLOBAL,esp-2022r1,True,,False
 2623,4,libnet80211,ieee80211_api,esp_wifi_config_11b_rate,3,202.0,268,90,6,6,4,4,0,0,16,.text.esp_wifi_config_11b_rate,STB_GLOBAL,esp-2022r1,False,,True
 2624,4,libphy,phy_rx_cal,get_rfcal_rxiq_data_new,3,205.0,284,109,5,4,4,1,0,0,64,.text.get_rfcal_rxiq_data_new,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
-2625,4,libphy,phy_init,phy_wakeup_init_,3,216.0,412,123,1,0,27,17,0,0,32,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2625,4,libphy,phy_init,phy_wakeup_init_,3,216.0,412,123,1,0,27,17,0,0,32,.iram1,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2626,4,libnet80211,ieee80211_twt,he_twt_setup_txcb,3,224.0,394,136,8,3,4,3,0,0,32,.text.he_twt_setup_txcb,STB_GLOBAL,esp-2022r1,True,,False
 2627,4,libnet80211,ieee80211_api,esp_wifi_config_80211_tx_rate,3,229.0,190,64,10,9,3,3,0,0,32,.text.esp_wifi_config_80211_tx_rate,STB_GLOBAL,esp-2022r1,False,,True
 2628,4,libnet80211,ieee80211_he,ieee80211_update_bandwidth,3,231.0,358,114,17,3,3,3,0,0,16,.text.ieee80211_update_bandwidth,STB_GLOBAL,esp-2022r1,True,,False
@@ -2663,7 +2663,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2662,3,libphy,phy_track,txpwr_correct,4,101.0,134,48,4,2,3,3,0,0,16,.text.txpwr_correct,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
 2663,3,libnet80211,ieee80211_api,wifi_check_chan_param,4,127.0,82,33,5,5,2,2,0,0,32,.text.wifi_check_chan_param,STB_GLOBAL,esp-2022r1,True,,True
 2664,3,libpp,hal_debug,dbg_read_tx_power,4,143.0,204,75,3,2,4,4,0,0,80,.text.dbg_read_tx_power,STB_GLOBAL,esp-2022r1,False,,True
-2665,3,libphy,phy_init,rf_init,4,148.0,258,80,1,0,20,15,0,0,16,.text.rf_init,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2665,3,libphy,phy_init,rf_init,4,148.0,258,80,1,0,20,15,0,0,16,.text.rf_init,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2666,4,libpp,if_hwctrl,ic_set_trc,4,155.0,244,83,7,2,4,4,0,0,32,.text.ic_set_trc,STB_GLOBAL,esp-2022r1,True,,False
 2667,4,libpp,hal_debug,dbg_dump_rx_errors,4,165.0,288,103,3,3,2,2,0,0,32,.text.dbg_dump_rx_errors,STB_GLOBAL,esp-2022r1,False,,True
 2668,4,libpp,hal_mac_ctl,hal_init_tb_power,4,183.0,486,161,0,0,2,2,0,0,64,.text.hal_init_tb_power,STB_GLOBAL,esp-2022r1,True,,True
@@ -2742,7 +2742,7 @@ rank,tier,library,object,function,level,score,bytes,instructions,branches,loops,
 2741,3,libphy,phy_rx_gain,rx_table_track,7,102.0,212,68,2,0,6,3,0,0,32,.text.rx_table_track,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,True
 2742,3,libnet80211,ieee80211_twt,ieee80211_itwt_teardown,7,121.0,142,48,4,3,3,3,0,0,48,.text.ieee80211_itwt_teardown,STB_GLOBAL,esp-2022r1,True,,False
 2743,3,libnet80211,ieee80211_btwt,ieee80211_btwt_teardown,7,122.0,148,49,4,3,3,3,0,0,48,.text.ieee80211_btwt_teardown,STB_GLOBAL,esp-2022r1,True,,False
-2744,4,libphy,phy_init,bb_init,7,165.0,328,102,2,0,17,16,0,0,16,.text.bb_init,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,False
+2744,4,libphy,phy_init,bb_init,7,165.0,328,102,2,0,17,16,0,0,16,.text.bb_init,STB_GLOBAL,esp-gcc8.2-reconstructed,True,,True
 2745,4,libphy,phy_debug,rfpll_cap_check,7,177.0,266,92,4,3,3,1,0,0,96,.text.rfpll_cap_check,STB_GLOBAL,esp-gcc8.2-reconstructed,False,,False
 2746,4,libpp,pm,pm_twt_process,7,186.0,228,74,8,4,8,7,0,0,32,.wifi0iram.57,STB_GLOBAL,esp-2022r1,True,,False
 2747,4,libnet80211,ieee80211_twt,ieee80211_itwt_information,7,198.0,378,124,5,2,6,6,0,0,48,.text.ieee80211_itwt_information,STB_GLOBAL,esp-2022r1,False,,False

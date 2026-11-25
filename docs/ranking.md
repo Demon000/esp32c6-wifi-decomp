@@ -7,11 +7,11 @@ orders whole objects by total score. Work with a specific reference
 
 | tier | kind | score | functions | bytes | matched | linked functions |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1039 | 607 |
-| 2 | small with branches | 20 to 60 | 699 | 45750 | 633 | 487 |
-| 3 | medium | 60 to 150 | 727 | 103596 | 526 | 491 |
-| 4 | large | 150 to 400 | 430 | 156630 | 140 | 334 |
-| 5 | state machine | 400 and over | 120 | 129350 | 5 | 94 |
+| 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1041 | 607 |
+| 2 | small with branches | 20 to 60 | 699 | 45750 | 639 | 487 |
+| 3 | medium | 60 to 150 | 727 | 103596 | 544 | 491 |
+| 4 | large | 150 to 400 | 430 | 156630 | 148 | 334 |
+| 5 | state machine | 400 and over | 120 | 129350 | 6 | 94 |
 
 0 functions (0 bytes) come from objects whose compiler is not set up, and are ranked last.
 
@@ -48,12 +48,12 @@ orders whole objects by total score. Work with a specific reference
 | 27 | libpp/wdev | 77 | 12644 | 6982 | 71 | esp-wifi-drv esp32-open-mac esp32sim-c6 |
 | 28 | libpp/trc | 84 | 10154 | 7650 | 58 | esp-wifi-drv |
 | 29 | libnet80211/ieee80211_ht | 54 | 12658 | 9257 | 22 | freebsd-net80211 |
-| 30 | libnet80211/ieee80211_hostap | 35 | 14692 | 11598 | 16 | freebsd-net80211 open-esplibs |
-| 31 | libnet80211/ieee80211_sta | 42 | 15448 | 11729 | 26 | freebsd-net80211 open-esplibs |
+| 30 | libnet80211/ieee80211_hostap | 35 | 14692 | 11598 | 22 | freebsd-net80211 open-esplibs |
+| 31 | libnet80211/ieee80211_sta | 42 | 15448 | 11729 | 29 | freebsd-net80211 open-esplibs |
 | 32 | libnet80211/ieee80211_scan | 57 | 16620 | 12325 | 36 | freebsd-net80211 |
-| 33 | libnet80211/wl_cnx | 80 | 19606 | 12853 | 27 | open-esplibs |
+| 33 | libnet80211/wl_cnx | 80 | 19606 | 12853 | 31 | open-esplibs |
 | 34 | libpp/pp | 110 | 18944 | 13249 | 75 | esp-wifi-drv esp32c6-open-mac freebsd-net80211 |
-| 35 | libnet80211/ieee80211_output | 88 | 21210 | 15052 | 40 | freebsd-net80211 |
+| 35 | libnet80211/ieee80211_output | 88 | 21210 | 15052 | 41 | freebsd-net80211 |
 | 36 | libnet80211/ieee80211_ioctl | 222 | 31450 | 22265 | 174 | freebsd-net80211 |
 | 37 | libcoexist/coexist_dbg | 6 | 54 | 27 | 6 |  |
 | 38 | libnet80211/ieee80211_rfid | 6 | 94 | 48 | 6 |  |
@@ -104,16 +104,16 @@ orders whole objects by total score. Work with a specific reference
 | 83 | libnet80211/ieee80211_timer | 37 | 2474 | 1875 | 36 |  |
 | 84 | libpp/pp_he | 15 | 3236 | 1933 | 7 |  |
 | 85 | libpp/pm_beacon_offset | 32 | 3830 | 1984 | 29 |  |
-| 86 | libphy/phy_debug | 12 | 4230 | 2189 | 4 |  |
+| 86 | libphy/phy_debug | 12 | 4230 | 2189 | 9 |  |
 | 87 | libnet80211/wl_offchan | 13 | 3506 | 2190 | 5 |  |
-| 88 | libphy/phy_init | 21 | 4060 | 2371 | 6 |  |
+| 88 | libphy/phy_init | 21 | 4060 | 2371 | 14 |  |
 | 89 | libpp/hal_mac_ctl | 52 | 5332 | 2666 | 42 |  |
 | 90 | libpp/if_hwctrl | 114 | 4060 | 2725 | 109 |  |
 | 91 | libcoexist/coexist_scheme | 26 | 3988 | 2803 | 23 |  |
 | 92 | libpp/test_hal_rx_mu | 15 | 4106 | 2887 | 10 |  |
 | 93 | libpp/pm_twt | 30 | 4600 | 3000 | 23 |  |
-| 94 | libphy/phy_tx_cal | 14 | 5722 | 3427 | 0 |  |
-| 95 | libphy/phy_rx_cal | 20 | 5606 | 3573 | 0 |  |
+| 94 | libphy/phy_tx_cal | 14 | 5722 | 3427 | 3 |  |
+| 95 | libphy/phy_rx_cal | 20 | 5606 | 3573 | 5 |  |
 | 96 | libnet80211/ieee80211_nvs | 29 | 7060 | 5011 | 24 |  |
 | 97 | libnet80211/ieee80211_twt | 44 | 11412 | 6511 | 16 |  |
 | 98 | libnet80211/ieee80211_ftm | 49 | 10468 | 7137 | 28 |  |
