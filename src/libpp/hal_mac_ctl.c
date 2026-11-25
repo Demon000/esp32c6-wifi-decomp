@@ -171,6 +171,29 @@ void hal_he_set_multi_bssid(uint8_t max_indicator, uint8_t index, uint8_t transm
     }
 }
 
+void hal_he_clr_multi_bssid(void)
+{
+    if (WIFI_MAC_HE_BSS_CONF_REG(0) & WIFI_MAC_HE_BSS_CO_HOSTED_M)
+        return;
+    uint8_t bssid[6] = { 0 };
+    uint8_t addr[6] = { 0 };
+
+    hal_mac_set_rxq_policy(2, false);
+    hal_mac_set_bssid(2, bssid);
+    hal_mac_set_addr(2, addr);
+    hal_mac_rx_set_policy(2, 0, 0, 0);
+    WIFI_MAC_HE_BSS_CONF_REG(1) &= ~WIFI_MAC_HE_BSS_MULTI_BSSID_M;
+    WIFI_MAC_HE_BSS_CONF_REG(1) |= WIFI_MAC_HE_BSS_BITMASK_M;
+    WIFI_MAC_HE_BSS_CONF_REG(1) &= ~WIFI_MAC_HE_BSS_TRANSMITTED_BSSID_M;
+    WIFI_MAC_HE_BSS_CONF2_REG(1) &= ~WIFI_MAC_HE_BSS_INDEX_M;
+    WIFI_MAC_HE_BSS_CONF_REG(0) &= ~WIFI_MAC_HE_BSS_MULTI_BSSID_M;
+    WIFI_MAC_HE_BSS_CONF_REG(0) |= WIFI_MAC_HE_BSS_BITMASK_M;
+    WIFI_MAC_HE_BSS_CONF_REG(0) &= ~WIFI_MAC_HE_BSS_TRANSMITTED_BSSID_M;
+    WIFI_MAC_HE_BSS_CONF2_REG(0) &= ~WIFI_MAC_HE_BSS_INDEX_M;
+    for (int q = 0; q < HE_TXQ_NUM; q++)
+        WIFI_MAC_TXQ_REG_4D64(q) &= ~WIFI_MAC_TXQ_MULTI_BSSID_M;
+}
+
 void hal_he_set_bss_color(uint8_t ifidx, bool enable, uint8_t color, bool bit28)
 {
     if (!ifidx) {
@@ -282,6 +305,20 @@ void hal_he_set_bcast_ru(uint32_t ru0, uint32_t ru1, uint32_t ru2)
     WIFI_REG_SET_FIELD(WIFI_MAC_HE_BCAST_RU_REG, WIFI_MAC_HE_BCAST_RU1, ru1);
     WIFI_MAC_HE_BCAST_RU_REG |= WIFI_MAC_HE_BCAST_RU_EN_M;
     WIFI_REG_SET_FIELD(WIFI_MAC_HE_BCAST_RU_REG, WIFI_MAC_HE_BCAST_RU2, ru2);
+}
+
+void hal_he_set_mmss_and_aid(uint32_t n, int mmss, int aid, uint32_t ru)
+{
+    if (mmss >= 0)
+        WIFI_REG_SET_FIELD(WIFI_MAC_BSSID_HI_REG(n), WIFI_MAC_BSSID_MMSS, mmss);
+    if (aid <= 0)
+        return;
+    WIFI_REG_SET_FIELD(WIFI_MAC_BSSID_HI_REG(n), WIFI_MAC_BSSID_AID, aid);
+    WIFI_REG_SET_FIELD(WIFI_MAC_HE_AID_REG, WIFI_MAC_HE_AID, aid);
+    if (WIFI_MAC_HE_BSS_CONF_REG(0) & WIFI_MAC_HE_BSS_MULTI_BSSID_M)
+        hal_he_set_bcast_ru(ru, 0x7ff, 0);
+    else
+        hal_he_set_bcast_ru(ru, 0, 0);
 }
 
 void hal_he_set_default_pe(uint32_t value)
