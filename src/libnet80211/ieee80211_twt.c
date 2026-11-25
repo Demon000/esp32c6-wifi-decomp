@@ -372,3 +372,21 @@ void twt_dump_information(const uint8_t *frame, const char *label)
     WIFI_LOGW(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)All TWT :               %d", frame[2] >> 7);
     WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Next TWT               :%llu", information->next_twt);
 }
+
+bool is_twt_id_exist(uint16_t twt_id)
+{
+    uint32_t bitmap = setup_timer_param.byte368;
+
+    for (uint32_t i = 0; i < FLOW_ID_ALL; i++) {
+        if ((((bitmap >> i) & 1) && setup_timer_param.twt_id[i] == twt_id) ||
+            s_tmp_itwt_id[i] == twt_id || s_itwt_id[i] == twt_id) {
+            WIFI_LOGW(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
+                      "is_twt_id_exist id %d, setup_timer_param.timer_index_bitmap: %d, "
+                      "setup_timer_param.twt_id[i]:%d, s_tmp_itwt_id:%d, s_itwt_id:%d",
+                      i, setup_timer_param.byte368, setup_timer_param.twt_id[i], s_tmp_itwt_id[i], s_itwt_id[i]);
+            return true;
+        }
+    }
+
+    return false;
+}
