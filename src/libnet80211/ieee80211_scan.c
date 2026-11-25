@@ -8,6 +8,7 @@
 #include "pp_api.h"
 #include "pp_types.h"
 #include "scan_types.h"
+#include "chm_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -743,4 +744,80 @@ int scan_start(uint32_t flags, uint32_t priority, void (*callback)(void *, int),
     g_scan->done_arg = arg;
     g_scan->type = flags;
     return scan_pm_offchan(scan_start_handler);
+}
+
+struct chm_chan *chm_get_home_channel(void);
+
+struct scan_history_entry {
+    char ssid[33];
+    uint8_t age;
+    uint8_t channel;
+    uint8_t byte35;
+};
+
+struct scan_history_ctx {
+    uint8_t pad0[164];
+    struct scan_history_entry history[3];
+};
+
+struct wifi_stored_ap {
+    struct wifi_ssid ssid;
+    uint8_t password[64];
+    uint8_t bssid_set;
+    uint8_t bssid[6];
+    uint8_t pmk[32];
+    uint8_t channel;
+};
+
+_Static_assert(sizeof(struct wifi_stored_ap) == 140, "wifi_stored_ap");
+
+uint8_t scan_prefer_chan(const char *ssid)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct chm_chan *home = chm_get_home_channel();
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    char saved_ssid[33] = {0};
+
+    if (!ssid) {
+        SCAN_LOGV(36, "ssid %p is NULL", ssid);
+        return home->chan;
+    }
+
+    struct ieee80211_node *node;
+
+    if (vap && (node = vap->iv_bss) && !strncmp(ssid, (const char *)nvs->sta_ssid.ssid, 32)) {
+        SCAN_LOGV(37, "ssid=%s mathch eap, scan %d channel firstly", ssid, node->ni_chan);
+        return vap->iv_bss->ni_chan;
+    }
+
+    for (uint8_t i = 0; i < g_scan->history_num; i++) {
+        SCAN_LOGV(38, "history=%d, ssid=%s, channel=%d", i,
+                  ((struct scan_history_ctx *)g_scan)->history[i].ssid,
+                  ((struct scan_history_ctx *)g_scan)->history[i].channel);
+        struct scan_history_ctx *ctx = (struct scan_history_ctx *)g_scan;
+        const char *history_ssid = ctx->history[i].ssid;
+
+        if (!strncmp(ssid, history_ssid, strlen(history_ssid))) {
+            SCAN_LOGV(39, "ssid=%s match history %d, channel=%d", ssid, i, ctx->history[i].channel);
+            return ((struct scan_history_ctx *)g_scan)->history[i].channel;
+        }
+    }
+
+    struct wifi_stored_ap *stored = (void *)nvs->sta_apinfo;
+
+    for (uint8_t i = 0; i < nvs->sta_apsw[0]; i++) {
+        memset(saved_ssid, 0, sizeof(saved_ssid));
+        struct wifi_stored_ap *ap = &stored[i];
+
+        if (ap->ssid.len != 0 && ap->ssid.len != -1)
+            memcpy(saved_ssid, ap->ssid.ssid, 32);
+        SCAN_LOGV(40, "nvs=%d, ssid=%s, channel=%d", i, ap->ssid.ssid, ap->channel);
+        if (!strncmp(ssid, saved_ssid, strlen(saved_ssid))) {
+            SCAN_LOGV(41, "ssid=%s match nvs %d, channel=%d", ssid, i, ap->channel);
+            return ap->channel;
+        }
+    }
+
+    SCAN_LOGV(42, "ssid=%s no mathch, scan 1 firstly", ssid);
+    return 1;
 }
