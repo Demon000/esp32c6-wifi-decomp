@@ -7,6 +7,7 @@
 #include "esp_wifi.h"
 
 #include "ieee80211.h"
+#include "beacon_types.h"
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
 #include "pp_types.h"
@@ -46,6 +47,7 @@ void scan_set_home_chan_dwell_time(uint8_t time);
 uint8_t ieee80211_regdomain_chan_num(uint8_t band);
 wifi_country_policy_t ieee80211_regdomain_policy(void);
 struct ieee80211_node;
+struct esf_buf *ieee80211_beacon_alloc(struct ieee80211_node *ni, struct ieee80211_beacon_offsets *offsets);
 struct ieee80211com;
 int ieee80211_sta_new_state(struct ieee80211com *ic, enum ieee80211_state nstate, int arg);
 struct wifi_nvs;
