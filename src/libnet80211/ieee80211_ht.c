@@ -133,7 +133,6 @@ int ieee80211_ampdu_start_age_timer(uint32_t usec)
 
 uint8_t chm_get_current_band(void);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
-void ieee80211_update_channel(uint8_t *channel);
 void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie);
 
 struct chm_chan *chm_get_home_channel(void);
@@ -188,7 +187,7 @@ void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
             ni->ni_second_chan = vap->byte323;
         }
     }
-    ieee80211_update_channel(&ni->ni_chan);
+    ieee80211_update_channel(&ni->ni_channel);
 }
 
 int ieee80211_setup_htrates(struct ieee80211_node *ni, const uint8_t *ie)
