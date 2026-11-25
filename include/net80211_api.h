@@ -89,6 +89,7 @@ struct scan_bss;
 struct ieee80211_scanparams;
 int ieee80211_parse_rsn(struct ieee80211_scanparams *params, const uint8_t *ie);
 int ieee80211_parse_wpa(struct ieee80211_scanparams *params);
+int ieee80211_setup_lr_rates(struct ieee80211_node *ni, const uint8_t *rates, int flags);
 void free_bss_info(struct scan_bss *bss);
 struct ieee80211_ioctl_req;
 int wifi_stop_process(struct ieee80211_ioctl_req *req);

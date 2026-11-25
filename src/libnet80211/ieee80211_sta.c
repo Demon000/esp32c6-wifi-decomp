@@ -1,3 +1,28 @@
+/*-
+ * Copyright (c) 2007-2008 Sam Leffler, Errno Consulting
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -10,6 +35,7 @@
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
+#include "sta_assoc_packets.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -520,6 +546,267 @@ void ieee80211_set_bss_max_idle_period(struct ieee80211_node *ni, const uint8_t 
     ni->ni_bss_max_idle_protected = options & 1;
     WIFI_LOGI(92, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "BSS max idle period:%d(1000TU), protected keep alive:%s",
               ni->ni_bss_max_idle_period, (ie[4] & 1) ? "TRUE" : "FALSE");
+}
+
+const uint8_t *ieee80211_find_ie(int id, const uint8_t *ies, int length);
+int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
+void ieee80211_wme_updateparams(void *arg, const void *wme);
+void ieee80211_ht_node_init(struct ieee80211_node *ni);
+void ieee80211_ht_updateparams(struct ieee80211_node *ni, const uint8_t *cap, const uint8_t *info);
+int ieee80211_setup_htrates(struct ieee80211_node *ni, const uint8_t *cap, int flags);
+void ieee80211_setup_basic_htrates(struct ieee80211_node *ni, const uint8_t *info);
+int ieee80211_is_he_cipher(void);
+void ieee80211_he_node_init(struct ieee80211_node *ni);
+void ieee80211_he_updateparams(struct ieee80211_node *ni, const uint8_t *cap, const uint8_t *op,
+                              const uint8_t *mu_edca, const uint8_t *spatial_reuse,
+                              const uint8_t *uora, const uint8_t *bss_color_change);
+void ieee80211_update_twt(struct ieee80211_node *ni, const uint8_t *ie);
+void ieee80211_set_bss_max_idle_period(struct ieee80211_node *ni, const uint8_t *ie);
+void ieee80211_parse_obss_scan_param(struct ieee80211_node *ni, const uint8_t *ie);
+void ieee80211_set_shortslottime(struct ieee80211com *ic, int enabled);
+void ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender);
+int ieee80211_is_lr_only(struct ieee80211_node *ni);
+void ieee80211_setup_phy_mode(struct ieee80211_node *ni, int mode, int arg2, int arg3);
+void wifi_set_rx_policy(int policy);
+
+int sta_recv_assoc(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t *end, int subtype, int rssi)
+{
+    struct ieee80211vap *vap;
+    const struct sta_assoc_response *response = (const struct sta_assoc_response *)frame;
+    const uint8_t *ie;
+    uint16_t capinfo;
+    uint16_t status;
+    uint16_t associd;
+
+    NET80211_ASSERT(93, ni && ni->ni_vap, "ieee80211_sta.c", 2920);
+    vap = ni->ni_vap;
+    capinfo = response->capinfo;
+    status = response->status;
+    associd = response->associd;
+    ie = response->ies;
+    if (status) {
+        if (status == 30) {
+            const struct sta_assoc_timeout_ie *timeout =
+                (const struct sta_assoc_timeout_ie *)ieee80211_find_ie(56, ie, end - ie);
+
+            if (timeout && (const uint8_t *)timeout + sizeof(*timeout) <= end && timeout->type == 3 && timeout->value) {
+                if (timeout->value > 5000) {
+                    WIFI_LOGE(94, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "Association refused temporarily, comeback time %lu (TUs) too long, max allowed 5000 (TUs)", timeout->value);
+comeback_failed:
+                    ieee80211_sta_new_state(&g_ic, 0, 0xd010);
+                    return 0;
+                }
+                if (++ni->ni_assoc_comeback_count >= 2) {
+                    WIFI_LOGE(95, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "Association refused too many times, max allowed 1");
+                    goto comeback_failed;
+                }
+                WIFI_LOGI(96, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "Association refused temporarily time %lu, comeback time %lu (TUs)",
+                          timeout->value, timeout->value + 100);
+                g_osi_funcs_p->_timer_disarm(vap->iv_mgt_timer);
+                g_osi_funcs_p->_timer_done(vap->iv_mgt_timer);
+                g_osi_funcs_p->_timer_disarm(vap->timer84);
+                g_osi_funcs_p->_timer_done(vap->timer84);
+                g_osi_funcs_p->_timer_setfn(vap->timer84, sta_assoc_comeback, NULL);
+                g_osi_funcs_p->_timer_arm_us(vap->timer84, (timeout->value + 100) * 1024, false);
+                return 0;
+            }
+        }
+        if (status == 18) {
+            WIFI_LOGE(97, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "Set status to INIT, status:%d(Refused basic rates mismatch). maybe AP accept 11ax-only clients...", 18);
+        } else {
+            WIFI_LOGE(98, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Set status to INIT");
+        }
+        ieee80211_sta_new_state(&g_ic, 0, (status << 8) | 0x10);
+        return -1;
+    }
+    {
+        const uint8_t *rates = NULL;
+        const uint8_t *xrates = NULL;
+        const uint8_t *wme = NULL;
+        const uint8_t *htcap = NULL;
+        const uint8_t *htinfo = NULL;
+        const uint8_t *mesh4 = NULL;
+        const uint8_t *mesh20 = NULL;
+        const uint8_t *mesh24 = NULL;
+        const uint8_t *hecap = NULL;
+        const uint8_t *heop = NULL;
+        const uint8_t *mu_edca = NULL;
+        const uint8_t *spatial_reuse = NULL;
+        const uint8_t *uora = NULL;
+        const uint8_t *bss_color_change = NULL;
+        const uint8_t *twt = NULL;
+        const uint8_t *bss_max_idle = NULL;
+        const uint8_t *obss_scan = NULL;
+        const uint8_t *rsn = NULL;
+        const uint8_t *owe_dh = NULL;
+        uint8_t owe_dh_len = 0;
+
+        while (end - ie > 1) {
+            if (end - ie <= ie[1] + 1)
+                return -1;
+            switch (*ie) {
+            case 1:
+                rates = ie;
+                break;
+            case 50:
+                xrates = ie;
+                break;
+            case 45:
+                htcap = ie;
+                break;
+            case 61:
+                htinfo = ie;
+                break;
+            case 48:
+                rsn = ie;
+                break;
+            case 74:
+                obss_scan = ie;
+                break;
+            case 90:
+                bss_max_idle = ie;
+                break;
+            case 127:
+                ieee80211_parse_extcap(ni, ie, 0x10, response->header.i_addr2);
+                break;
+            case 216:
+                twt = ie;
+                break;
+            case 255:
+                if (!ie[1]) {
+                    WIFI_LOGW(99, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "eid = 255, invalid length:%d", ie[1]);
+                    break;
+                }
+                switch (ie[2]) {
+                default:
+                    switch (ie[2]) {
+                    case 36:
+                        heop = ie;
+                        break;
+                    case 38:
+                        mu_edca = ie;
+                        break;
+                    case 39:
+                        spatial_reuse = ie;
+                        break;
+                    case 37:
+                        uora = ie;
+                        break;
+                    case 42:
+                        bss_color_change = ie;
+                        break;
+                    }
+                    break;
+                case 32:
+                    owe_dh_len = ie[1];
+                    owe_dh = ie;
+                    break;
+                case 35:
+                    hecap = ie;
+                    break;
+                }
+                break;
+            case 221:
+                if (ie[1] >= 4 && ((const struct sta_assoc_vendor_ie *)ie)->oui_type == 0x02f25000) {
+                    wme = ie;
+                } else if (g_ic.ic_lora_ie[0] && ie[1] >= 4 &&
+                           ((const struct sta_assoc_vendor_ie *)ie)->oui_type == 0x0734fe18) {
+                    ieee80211_setup_lr_rates(ni, ie + 7, 0);
+                    if (ieee80211_is_lr_only(ni))
+                        ieee80211_setup_phy_mode(ni, 0, 0, 0);
+                } else if (vap->iv_flags_ht & 0x10000000) {
+                    if (ie[1] > 3) {
+                        if (((const struct sta_assoc_vendor_ie *)ie)->oui_type == 0x334c9000) {
+                            if (!htcap)
+                                htcap = ie;
+                        } else if (((const struct sta_assoc_vendor_ie *)ie)->oui_type == 0x344c9000) {
+                            if (!htinfo)
+                                htcap = ie;
+                        }
+                    }
+                } else if (g_ic.ic_mesh && !esp_mesh_quick_funcs.callback8(ie, response->header.i_addr2)) {
+                    if (esp_mesh_quick_funcs.callback76(ie))
+                        mesh4 = ie;
+                    else if (esp_mesh_quick_funcs.callback80(ie))
+                        mesh20 = ie;
+                    else if (esp_mesh_quick_funcs.callback104(ie))
+                        mesh24 = ie;
+                } else if (ie[1] > 3) {
+                    if (((const struct sta_assoc_vendor_ie *)ie)->oui_type == 0xdd34fe18) {
+                        if (g_ic.ic_user_ie_manufacturer_recv_cb)
+                            ((void (*)(int, const uint8_t *, const uint8_t *, const uint8_t *, uint8_t, int))
+                             g_ic.ic_user_ie_manufacturer_recv_cb)(
+                                4, response->header.i_addr2, ie + 7, ie + 10, ie[1] - 8, rssi);
+                    } else if ((((const struct sta_assoc_vendor_ie *)ie)->oui_type & 0xffffff) != 0x34fe18 &&
+                               g_ic.vnd_ie_cb) {
+                        ((void (*)(void *, int, const uint8_t *, const uint8_t *, int))g_ic.vnd_ie_cb)(
+                            g_ic.vnd_ie_cb_ctx, 4, response->header.i_addr2, ie, rssi);
+                    }
+                }
+                break;
+            }
+            ie += ie[1] + 2;
+        }
+        if (!rates || rates[1] > 15 || (xrates && xrates[1] > 15 - rates[1]))
+            return -1;
+        ieee80211_setup_rates(ni, rates, xrates, 0x2f);
+        ni->ni_capinfo = capinfo;
+        ni->ni_associd = associd;
+        if (!vap->iv_jointime)
+            vap->iv_jointime = hal_now();
+        if ((vap->iv_flags & 0x2000) && wme && ieee80211_parse_wmeparams(ni, wme) >= 0) {
+            ni->ni_flags |= 2;
+            ieee80211_wme_updateparams(ni, ni->ni_wme_params);
+        } else {
+            ni->ni_flags &= ~2;
+        }
+        if (htcap && htinfo && (vap->iv_flags_ht & 0x80000)) {
+            ieee80211_ht_node_init(ni);
+            ieee80211_ht_updateparams(ni, htcap, htinfo);
+            ieee80211_setup_htrates(ni, htcap, 0x30);
+            ieee80211_setup_basic_htrates(ni, htinfo);
+        }
+        if (hecap && heop && (vap->word552 & 1) && ieee80211_is_he_cipher() && (ni->ni_flags & 0x200000)) {
+            ieee80211_he_node_init(ni);
+            ieee80211_he_updateparams(ni, hecap, heop, mu_edca, spatial_reuse, uora, bss_color_change);
+        }
+        if (twt)
+            ieee80211_update_twt(ni, twt);
+        if (bss_max_idle && sta_is_bss_max_idle_enabled())
+            ieee80211_set_bss_max_idle_period(ni, bss_max_idle);
+        if (g_ic.ic_mesh) {
+            esp_mesh_quick_funcs.callback4(subtype, response->header.i_addr2, mesh4, rssi);
+            esp_mesh_quick_funcs.callback20(response->header.i_addr2, mesh20);
+            esp_mesh_quick_funcs.callback24(subtype, response->header.i_addr2, mesh24, NULL);
+        }
+        if (g_ic.word580 & 1)
+            ieee80211_parse_obss_scan_param(ni, obss_scan);
+        ieee80211_set_shortslottime(&g_ic, ni->ni_capinfo & 0x400);
+        if ((uint8_t)(ni->ni_phymode - 2) < 2 && (ni->ni_erp & 2))
+            g_ic.ic_flags |= 0x100000;
+        else
+            g_ic.ic_flags &= ~0x100000;
+        g_ic.cnx_mgr->current_bss = ni;
+        ic_update_sta_tsf(ni->ni_tsf_rx_time, ni->ni_tstamp);
+        if (g_ic.sta_authmode == 15) {
+            unsigned rsn_len = rsn ? rsn[1] : 0;
+
+            if (g_ic.wpa_cb->owe_process_assoc_resp(rsn, rsn_len, owe_dh, owe_dh_len)) {
+                WIFI_LOGE(100, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Processing association response failed");
+                return -1;
+            }
+        }
+        WIFI_LOGD(101, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3),
+                  "filter: set rx policy=%d", 6);
+        wifi_set_rx_policy(6);
+        ieee80211_sta_new_state(&g_ic, 5, subtype);
+        ni->ni_assoc_comeback_count = 0;
+        return 0;
+    }
 }
 
 int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
