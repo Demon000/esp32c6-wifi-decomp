@@ -10,6 +10,13 @@
 #include "esp_wifi_driver.h"
 
 #include "esp_mesh_quick.h"
+#include "chm_types.h"
+
+struct ieee80211_wapi_callbacks {
+    uint8_t pad0[20];
+    void (*callback20)(void);
+    void (*callback24)(const char *password, int arg);
+};
 
 /* Structures of libnet80211 shared between its objects. Fields that no
  * evidence names yet stay numbered by their offset. */
@@ -249,24 +256,29 @@ struct ieee80211_node {
         uint8_t pad170;
         uint8_t byte170;
     };
-    uint8_t ni_chan;
     union {
         struct {
-            uint8_t ni_second_chan;
-            uint8_t pad173[3];
-            /* The shared key authentication challenge, IEEE80211_CHALLENGE_LEN bytes. */
-            uint8_t *ni_challenge;
-            uint8_t pad180[84];
-        };
-        struct {
-            uint8_t pad172_0[2];
-            uint16_t half174[17];
-        };
-        struct {
-            uint8_t pad172_1[38];
-            uint16_t ni_rxseqs[18];
-            uint8_t ni_rxseq_reset[18];
-        };
+            uint8_t ni_chan;
+            union {
+                struct {
+                    uint8_t ni_second_chan;
+                    uint8_t pad173[3];
+                    /* The shared key authentication challenge, IEEE80211_CHALLENGE_LEN bytes. */
+                    uint8_t *ni_challenge;
+                    uint8_t pad180[84];
+                };
+                struct {
+                    uint8_t pad172_0[2];
+                    uint16_t half174[17];
+                };
+                struct {
+                    uint8_t pad172_1[38];
+                    uint16_t ni_rxseqs[18];
+                    uint8_t ni_rxseq_reset[18];
+                };
+            };
+        } __attribute__((packed));
+        struct chm_chan ni_channel;
     };
     struct ieee80211_psq ni_psq;
     uint8_t pad304[4];
@@ -351,7 +363,13 @@ struct ieee80211_node {
         uint8_t pad756[3];
         struct {
             uint8_t ni_rate_sig;
-            uint8_t pad757[2];
+            union {
+                uint8_t pad757[2];
+                struct {
+                    uint8_t byte757;
+                    uint8_t byte758;
+                };
+            };
         };
     };
     uint8_t byte759;
@@ -397,13 +415,25 @@ struct ieee80211_node {
     uint8_t ni_uora_ocw_range;
     uint8_t ni_mbssid_max_indicator;
     uint8_t ni_mbssid_index;
-    uint8_t pad900;
-    uint8_t ni_htc_uph;
-    uint8_t byte902;
-    uint8_t pad903[5];
-    /* Nonzero once an individual TWT agreement is set up. */
-    uint8_t byte908;
-    uint8_t pad909[19];
+    union {
+        struct {
+            uint8_t pad900;
+            uint8_t ni_htc_uph;
+            uint8_t byte902;
+            uint8_t pad903[5];
+            /* Nonzero once an individual TWT agreement is set up. */
+            uint8_t byte908;
+            uint8_t pad909[19];
+        };
+        struct {
+            uint32_t word900;
+            uint32_t word904;
+            uint8_t pad908_0[4];
+            uint32_t word912;
+            uint32_t word916;
+            uint8_t pad920_0[8];
+        };
+    };
     /* Per individual TWT flow ID. */
     uint64_t dword928[8];
     union {
@@ -656,8 +686,13 @@ struct ieee80211vap {
     void *iv_hostap_private;
     uint8_t byte320;
     uint8_t byte321;
-    uint8_t byte322;
-    uint8_t byte323;
+    union {
+        struct {
+            uint8_t byte322;
+            uint8_t byte323;
+        };
+        struct chm_chan iv_channel;
+    };
     union {
         uint32_t word324;
         uint32_t iv_flags_ht;
@@ -869,7 +904,10 @@ struct ieee80211com {
     uint32_t mgmt_frame_subtype;
     /* The SPP A-MSDU attributes of the station and the softAP. */
     uint16_t spp_attr[2];
-    void *wapi_cb;
+    union {
+        void *wapi_cb;
+        struct ieee80211_wapi_callbacks *wapi_ops;
+    };
     uint8_t byte640;
     uint8_t pad641[3];
     /* IEs appended to the frames that the ieee80211_add_*_app_ies() helpers build. */

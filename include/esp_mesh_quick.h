@@ -3,6 +3,24 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+struct esp_mesh_ie_pair {
+    const uint8_t *association;
+    const uint8_t *config;
+};
+
+struct esp_mesh_ies {
+    const uint8_t *group;
+    const uint8_t *network;
+    const uint8_t *crypto;
+    const uint8_t *id;
+};
+
+struct esp_mesh_mgmt_flags {
+    uint32_t word;
+    uint8_t *byte757;
+    uint8_t *byte758;
+};
+
 /* The mesh hooks in ieee80211_mesh_quick.o, 176 bytes. */
 struct esp_mesh_quick_funcs {
     union {
@@ -12,9 +30,33 @@ struct esp_mesh_quick_funcs {
             unsigned (*callback40)(void);
             uint8_t pad44[4];
         };
+        struct {
+            void (*callback0)(bool connected, const uint8_t *bssid, const uint8_t *parent, int rssi,
+                              const struct esp_mesh_ie_pair *pair, const struct esp_mesh_ies *ies);
+            void (*callback4)(int subtype, const uint8_t *sender, const uint8_t *ie, int rssi);
+            int (*callback8)(const uint8_t *ie, const uint8_t *sender);
+            uint8_t pad12[8];
+            void (*callback20)(const uint8_t *sender, const uint8_t *ie);
+            void (*callback24)(int subtype, const uint8_t *sender, const uint8_t *ie,
+                               struct esp_mesh_mgmt_flags *flags);
+            uint8_t pad28[4];
+            int (*callback32)(const uint8_t *ie, const uint8_t *sender);
+            int (*callback36)(const uint8_t *ie, const uint8_t *sender);
+            uint8_t pad40_0[8];
+        };
     };
     int (*is_roots_found)(int arg);
-    uint8_t pad52[60];
+    union {
+        uint8_t pad52[60];
+        struct {
+            uint8_t pad52_0[24];
+            int (*callback76)(const uint8_t *ie);
+            int (*callback80)(const uint8_t *ie);
+            uint8_t pad84[20];
+            int (*callback104)(const uint8_t *ie);
+            uint8_t pad108[4];
+        };
+    };
     bool (*fn112)(void);
     uint8_t pad116[4];
     void (*fn120)(uint32_t beacon_interval, uint8_t dtim_period, uint32_t *arg);
