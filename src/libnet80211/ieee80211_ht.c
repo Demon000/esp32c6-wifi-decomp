@@ -87,11 +87,25 @@ struct ieee80211_rx_ampdu {
     uint32_t rxa_flags;
     uint32_t rxa_qbytes;
     int16_t rxa_qframes;
-    uint8_t pad10[2];
+    union {
+        uint8_t pad10[2];
+        uint16_t half10;
+    };
     uint16_t rxa_start;
     uint16_t rxa_wnd;
-    uint8_t pad16[8];
+    union {
+        uint8_t pad16[8];
+        struct {
+            uint8_t pad16_0[4];
+            uint32_t rxa_nframes;
+        };
+    };
     struct esf_buf **rxa_m;
+    uint8_t pad28[4];
+    uint32_t rxa_ba_index;
+    uint8_t pad36[2];
+    uint8_t rxa_token;
+    uint8_t pad39;
 };
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
