@@ -1895,6 +1895,57 @@ uint32_t pm_get_tx_blocks_retention_mask(void)
 
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 
+WIFI_SLP_RX_IRAM_SECTION(39) void pm_process_tim(bool unicast, bool multicast)
+{
+    uint8_t state = g_pm.state;
+
+    if (state == PM_STATE_DREAM) {
+        if (unicast) {
+            uint64_t now = g_osi_funcs_p->_esp_timer_get_time();
+
+            if (pm_is_in_wifi_slice_threshold(now, 5000)) {
+                g_pm.byte20 = state;
+                if (now < g_pm.wifi_slice_end)
+                    g_osi_funcs_p->_coex_wifi_request(1, 0, g_pm.wifi_slice_end - now);
+                pm_go_to_wake(1, 0);
+                g_pm_cnt.timset++;
+            } else {
+                g_pm.byte27 = state;
+            }
+        } else if (multicast) {
+            uint64_t now = g_osi_funcs_p->_esp_timer_get_time();
+
+            if (pm_is_in_wifi_slice_threshold(now, 1000)) {
+                g_pm.byte20 = state;
+                pm_enable_dream_timer();
+                if (now < g_pm.wifi_slice_end) {
+                    uint64_t remaining = g_pm.wifi_slice_end - now;
+                    uint32_t duration = g_pm.word60;
+
+                    if (remaining < duration)
+                        duration = remaining;
+                    g_osi_funcs_p->_coex_wifi_request(2, 0, duration);
+                }
+                g_pm_cnt.dtimset++;
+            }
+        } else {
+            g_pm.byte20 = 0;
+            if (!pm_is_twt_start() && !g_pm.sending_wake_null && !g_pm.sending_sleep_null) {
+                pm_disable_sleep_delay_timer();
+                pm_sleep();
+            }
+        }
+    } else if (state == PM_STATE_WAKED && !unicast && !multicast) {
+        g_pm.byte20 = 0;
+        if (g_pm.tbtt_quick_wake) {
+            pm_disable_active_timer();
+            pm_active_timeout_process(NULL);
+        }
+    }
+    if (pm_is_twt_start())
+        g_pm.byte20 = 0;
+}
+
 WIFI_SLP_IRAM_SECTION(21) void pm_update_by_connectionless_status(void)
 {
     int status;
