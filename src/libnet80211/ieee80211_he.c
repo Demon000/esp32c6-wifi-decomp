@@ -10,6 +10,7 @@
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wifi_log.h"
+#include "wifi_osi.h"
 
 #define HE_FILE "ieee80211_he.c"
 
@@ -64,7 +65,7 @@ int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, v
 void ieee80211_parse_hecap(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_parse_heopr(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_muedca_updateparams(struct ieee80211_node *ni, const uint8_t *ie);
-void ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, const uint8_t *heopr,
+int ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, const uint8_t *heopr,
                                                     const uint8_t *ie);
 void ieee80211_parse_spatial_reuse(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_parse_he_mu_edca(struct ieee80211_node *ni, const uint8_t *ie);
@@ -81,6 +82,35 @@ extern uint8_t g_phy_cap_rx_stbc;
 struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
+
+ETSTimer color_change_timer;
+
+int cnx_sta_color_change_fn(void *arg);
+
+int ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, const uint8_t *heopr,
+                                                  const uint8_t *ie)
+{
+    if (heopr[6] & 0x80)
+        return 0;
+
+    struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
+
+    if ((sta->iv_bss || sta->iv_state == 3) && ie[3]) {
+        uint8_t color = ie[4] & 0x3f;
+
+        if (color) {
+            g_osi_funcs_p->_timer_disarm(&color_change_timer);
+            g_osi_funcs_p->_timer_done(&color_change_timer);
+            g_osi_funcs_p->_timer_setfn(&color_change_timer, cnx_sta_color_change_fn,
+                                       (void *)(uintptr_t)color);
+
+            uint16_t beacon_interval = *(uint16_t *)sta->iv_bss->pad40;
+
+            g_osi_funcs_p->_timer_arm(&color_change_timer, beacon_interval * ie[3], false);
+        }
+    }
+    return 0;
+}
 
 struct he_ulmu_power_cap {
     uint32_t eid : 8;
