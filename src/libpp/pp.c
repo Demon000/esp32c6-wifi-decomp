@@ -1010,6 +1010,23 @@ failed:
     return 257;
 }
 
+uint16_t ppCheckTxAMPDUlength(struct trc *trc, uint32_t length, uint8_t seqno, struct esf_buf *eb, bool ht40)
+{
+    struct esf_tx_head *head = (struct esf_tx_head *)eb->desc->buf;
+    uint16_t len = roundup2(head->head.len, 4);
+    uint32_t q = eb->txinfo->ac;
+
+    if (trc->half126 < len + length) {
+        pTxRx->ac[q].ampdu_limit_reached = true;
+        if (!ht40)
+            return 0;
+    }
+    if (trc->half128 < len + length ||
+        pTxRx->ac[q].winsize <= (uint8_t)(((const uint8_t *)&head->head)[2] - seqno))
+        return 0;
+    return (head->delimiters + 1) * 4 + len;
+}
+
 void ppSelectNextQueue(uint8_t ac);
 
 WIFI_IRAM_SECTION(57) struct esf_buf *ppSearchTxframe(uint8_t ac)
