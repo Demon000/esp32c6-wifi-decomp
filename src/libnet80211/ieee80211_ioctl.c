@@ -713,6 +713,58 @@ int ieee80211_sta_scan(void *arg0, void *arg1)
     return cnx_sta_scan_cmd(arg0, arg1, &g_ic.bss_queue);
 }
 
+int wifi_set_vnd_ie_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t type = req->byte9;
+    uint8_t enable = req->byte8;
+    uint8_t index = req->byte10;
+    const vendor_ie_data_t *data = req->arg.ptr;
+
+    if (type > WIFI_VND_IE_TYPE_ASSOC_RESP || index > 1)
+        return ESP_ERR_INVALID_ARG;
+
+    if (enable) {
+        struct wifi_vendor_ie **entry;
+        size_t len;
+
+        if (!data || data->element_id != WIFI_VENDOR_IE_ELEMENT_ID || data->length < 4)
+            return ESP_ERR_INVALID_ARG;
+
+        entry = &g_ic.ic_vendor_ie[type][index];
+        if (*entry) {
+            IOCTL_LOGE(130, LOG_IOCTL, "the vendor ie has been setted, clear it before setting again");
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        *entry = g_osi_funcs_p->_wifi_malloc(sizeof(**entry));
+        if (!*entry)
+            return ESP_ERR_INVALID_ARG;
+
+        (*entry)->type = type;
+        len = data->length + 2;
+        (*entry)->data = g_osi_funcs_p->_wifi_malloc(len);
+        if (!(*entry)->data) {
+            g_osi_funcs_p->_free(*entry);
+            *entry = NULL;
+            return ESP_ERR_NO_MEM;
+        }
+        memcpy((*entry)->data, data, len);
+        (*entry)->len = len;
+    } else {
+        if (!g_ic.ic_vendor_ie[type][index])
+            return ESP_OK;
+
+        if (g_ic.ic_vendor_ie[type][index]->data)
+            g_osi_funcs_p->_free(g_ic.ic_vendor_ie[type][index]->data);
+        g_osi_funcs_p->_free(g_ic.ic_vendor_ie[type][index]);
+        g_ic.ic_vendor_ie[type][index] = NULL;
+    }
+
+    if (type == WIFI_VND_IE_TYPE_BEACON)
+        g_ic.byte540 = 1;
+    return ESP_OK;
+}
+
 int wifi_set_mac_process(struct ieee80211_ioctl_req *req)
 {
     uint8_t ifx = req->byte8;
