@@ -714,3 +714,33 @@ void scan_start_handler(void *arg, uint8_t status)
     else
         WIFI_LOGW(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "scan not start, cnx_state=%d", flags);
 }
+
+static wifi_scan_channel_bitmap_t passive_scan_send_probereq;
+
+int chm_acquire_lock(uint32_t priority, void (*callback)(void *, int), void *arg);
+
+int scan_start(uint32_t flags, uint32_t priority, void (*callback)(void *, int), void *arg)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+
+    if (vap->byte320 == 1 && (g_scan->byte70 & 1))
+        connect_scan_flag = 1;
+
+    g_osi_funcs_p->_timer_disarm(vap->iv_mgt_timer);
+    g_osi_funcs_p->_timer_done(g_ic.ic_vap[WIFI_IF_STA]->iv_mgt_timer);
+    memset(&passive_scan_send_probereq, 0, sizeof(passive_scan_send_probereq));
+
+    if (chm_acquire_lock(priority, scan_done, NULL) == 3) {
+        WIFI_LOGW(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "scan: failed to lock the channel, priority=%d", priority);
+        return -1;
+    }
+
+    wifi_gpio_debug(15, 0);
+    g_scan->byte68 = priority;
+    g_scan->byte70 = 1;
+    g_scan->done_cb = callback;
+    g_scan->done_arg = arg;
+    g_scan->type = flags;
+    return scan_pm_offchan(scan_start_handler);
+}
