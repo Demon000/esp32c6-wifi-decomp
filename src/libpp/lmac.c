@@ -460,6 +460,33 @@ void esp_wifi_set_11b_tx_plcp(uint8_t plcp46, uint8_t plcp45)
 
 int hal_mac_get_txq_pmd(uint32_t queue, struct hal_txq_pmd *pmd);
 
+WIFI_IRAM_SECTION(28) void lmacTxDone(struct esf_buf *eb, bool next)
+{
+    uint8_t ac = eb->txinfo->lmac_ac;
+    struct esf_tx_info *txinfo;
+    struct lmac_txq *txqs;
+
+    ppProcTxCallback(eb, 1);
+    ppEnqueueTxDone(eb);
+    if (g_wifi_menuconfig.feature_caps & BIT(3))
+        lmac_record_txtime(eb);
+    txinfo = eb->txinfo;
+    if ((txinfo->flags & BIT(3)) &&
+        (txinfo->flags & (PP_TXINFO_FLAG_BIT30 | PP_TXINFO_FLAG_AMPDU)) != PP_TXINFO_FLAG_AMPDU &&
+        !(txinfo->flags & PP_TXINFO_FLAG_BIT14))
+        rcUpdateTxDone(eb->trc, txinfo);
+    pp_post(16, 0);
+    if (!next)
+        return;
+    txqs = our_instances_ptr;
+    WIFI_ASSERT(lmacIsIdle(ac), 2487);
+    if (txqs[ac].txop_index < LMAC_TXOP_QUEUE_NONE)
+        lmacReleaseTxopQueue(ac);
+    if (eb->txinfo->flags & BIT(6))
+        ppProcTxDone(1);
+    ppProcessTxQ(ac);
+}
+
 uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue)
 {
     struct hal_txq_pmd pmd = {0};
