@@ -188,7 +188,6 @@ void mesh_set_rssi_threshold(void *threshold);
 void mesh_get_rssi_threshold(void *threshold);
 int ieee80211_vnd_mesh_roots_set(uint32_t type, void *ie, uint8_t len);
 int ieee80211_vnd_mesh_roots_get(uint32_t type, void *ie, uint8_t len);
-int sta_rx_csa(void *ni, struct ieee80211_csa_ie *csa);
 void mesh_set_ie_crypto_config(struct mesh_ie_crypto_config *config);
 struct chm_chan *chm_get_current_channel(void);
 struct chm_chan *chm_get_home_channel(void);
@@ -2666,7 +2665,7 @@ int wifi_mesh_switch_channel_progress(struct ieee80211_ioctl_req *req)
     csa.csa_mode = 0;
     csa.csa_newchan = req->byte8;
     csa.csa_count = req->byte9;
-    return sta_rx_csa(NULL, &csa);
+    return sta_rx_csa(NULL, (const uint8_t *)&csa);
 }
 
 int wifi_mesh_ps_duty_cycle_set_process(struct ieee80211_ioctl_req *req)

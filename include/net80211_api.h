@@ -53,6 +53,7 @@ int ieee80211_setup_ratetable(struct ieee80211vap *vap, uint8_t band, uint32_t p
 struct esf_buf *ieee80211_beacon_alloc(struct ieee80211_node *ni, struct ieee80211_beacon_offsets *offsets);
 struct ieee80211com;
 int ieee80211_sta_new_state(struct ieee80211com *ic, enum ieee80211_state nstate, int arg);
+int sta_rx_csa(struct ieee80211vap *vap, const uint8_t *csa);
 struct wifi_nvs;
 struct wifi_owe_data;
 struct wifi_owe_data *sta_get_owe_data(void);
