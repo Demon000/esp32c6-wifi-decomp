@@ -66,7 +66,7 @@ struct wdev_rx_ctrl {
     unsigned rx_channel_estimate_info_vld : 1;
     unsigned : 1;
     unsigned bits276 : 11;
-    unsigned : 1;
+    unsigned ant : 1;
     unsigned : 24;
     unsigned cur_bb_format : 4;
     unsigned cur_single_mpdu : 1;

@@ -196,10 +196,21 @@ struct esf_buf {
     void *buf;
     uint16_t prefix_len;
     uint16_t payload_len;
-    uint8_t pad24[2];
+    union {
+        uint8_t pad24[2];
+        int16_t rx_interval;
+    };
     uint8_t type;
     uint8_t winsize;
-    uint8_t pad28[6];
+    union {
+        uint8_t pad28[6];
+        uint16_t half28;
+        struct {
+            uint32_t word28;
+            uint8_t byte32;
+            uint8_t pad33;
+        } __attribute__((packed));
+    };
     uint16_t msdu_len;
     union {
         struct {

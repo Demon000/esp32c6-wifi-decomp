@@ -238,6 +238,13 @@ struct ieee80211_node {
             uint8_t ni_rsn_ie_len;
             uint8_t pad49;
         };
+        struct {
+            uint8_t pad40_2[6];
+            uint8_t ni_dtim_period;
+            uint8_t ni_dtim_count;
+            uint8_t pad48_2;
+            uint8_t byte49;
+        };
     };
     uint8_t ni_phymode;
     union {
@@ -356,6 +363,17 @@ struct ieee80211_node {
         struct {
             uint8_t pad652_0[28];
             uint32_t ni_last_rx_time;
+        };
+        struct {
+            uint8_t pad652_1[16];
+            uint16_t half668;
+            uint8_t ni_sta_pairwise_cipher;
+            uint8_t pad671;
+            uint8_t ni_sta_group_cipher;
+            uint8_t pad673[3];
+            uint16_t ni_sta_pmf_enabled;
+            uint8_t ni_sta_mgmt_group_cipher;
+            uint8_t pad679;
         };
     };
     /* The country of the BSS, from its Country element. */
@@ -648,7 +666,14 @@ struct scan_bss {
     uint8_t second;
     int8_t rssi;
     uint8_t authmode;
-    uint8_t pad47[5];
+    union {
+        uint8_t pad47[5];
+        struct {
+            uint8_t hidden;
+            uint16_t interval;
+            uint16_t half50;
+        } __attribute__((packed));
+    };
     /* Buffers that free_bss_info() frees with the entry. */
     void *buf52;
     void *buf56;
@@ -854,6 +879,7 @@ struct ieee80211com {
     void *vnd_ie_cb_ctx;
     union {
         uint8_t pad208[104];
+        struct scan_bss ic_scan_bss;
         struct {
             uint8_t pad208_0[45];
             int8_t byte253;
