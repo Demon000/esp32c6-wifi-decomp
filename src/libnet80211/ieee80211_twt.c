@@ -324,3 +324,36 @@ allocation_failed:
     he_twt_information_event_post(ESP_ERR_NO_MEM, 0, NULL);
     return ESP_ERR_NO_MEM;
 }
+
+void twt_dump_teardown(const uint8_t *frame, const char *label)
+{
+    WIFI_LOGW(3, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)%s", label);
+    WIFI_LOGW(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Category         :%d", frame[0]);
+    WIFI_LOGW(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Action           :%d", frame[1]);
+    unsigned negotiation_type = (frame[2] >> 5) & 3;
+
+    if (!(negotiation_type & 2)) {
+        WIFI_LOGW(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Negotiation Type :%d", negotiation_type);
+        WIFI_LOGW(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Teardown All TWT :%d", frame[2] >> 7);
+        WIFI_LOGW(8, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Flow ID          :%d", frame[2] & 7);
+    } else {
+        WIFI_LOGW(9, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Negotiation Type :%d", negotiation_type);
+        WIFI_LOGW(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Teardown All TWT :%d", frame[2] >> 7);
+        WIFI_LOGW(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Flow ID          :%d", frame[2] & 31);
+    }
+}
+
+void twt_dump_information(const uint8_t *frame, const char *label)
+{
+    const struct itwt_information *information = (const void *)(frame + 2);
+
+    WIFI_LOGW(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)%s", label);
+    WIFI_LOGW(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Category               :%d", frame[0]);
+    WIFI_LOGW(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Action                 :%d", frame[1]);
+    WIFI_LOGW(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Flow ID                :%d", frame[2] & 7);
+    WIFI_LOGW(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Response Requested     :%d", (frame[2] >> 3) & 1);
+    WIFI_LOGW(30, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Next TWT Request       :%d", (frame[2] >> 4) & 1);
+    WIFI_LOGW(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Next TWT Subfield Size :%d", (frame[2] >> 5) & 3);
+    WIFI_LOGW(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)All TWT :               %d", frame[2] >> 7);
+    WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Next TWT               :%llu", information->next_twt);
+}
