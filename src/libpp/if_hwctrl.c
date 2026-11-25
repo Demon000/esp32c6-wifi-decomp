@@ -123,9 +123,9 @@ int8_t ic_get_rssi(uint8_t ifidx, const uint8_t *addr)
     return trc->rssi - wDevCtrl.byte46;
 }
 
-void ic_tx_pkt(void *pkt)
+int ic_tx_pkt(void *pkt)
 {
-    ppTxPkt(pkt, 1);
+    return ppTxPkt(pkt, 1);
 }
 
 struct esf_buf *ic_ebuf_alloc(void *data, uint32_t type, uint32_t len)

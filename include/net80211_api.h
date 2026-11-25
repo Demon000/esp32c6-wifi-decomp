@@ -103,7 +103,7 @@ void ic_set_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr,
                 uint8_t keylen, uint32_t pmf_disabled, uint8_t spp);
 int ic_get_key(uint8_t *ifidx, int *alg, int *keyidx, uint8_t *addr, uint8_t keyslot, uint8_t *key, uint8_t keylen);
 int8_t ic_get_rssi(uint8_t ifidx, const uint8_t *addr);
-void ic_tx_pkt(void *pkt);
+int ic_tx_pkt(void *pkt);
 struct esf_buf *ic_ebuf_alloc(void *data, uint32_t type, uint32_t len);
 void ic_clear_data_ifx_tx_queue(uint8_t ifidx);
 void ic_ebuf_recycle_tx(struct esf_buf *eb);
