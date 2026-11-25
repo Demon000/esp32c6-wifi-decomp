@@ -246,3 +246,93 @@ void ieee80211_pwrsave_txcb(struct ieee80211_node *ni, struct esf_buf *eb)
     if (ni->ni_psq.psq_len + ni->ni_psq.psq_sent == 0)
         ieee80211_set_tim(ni, 0);
 }
+
+__attribute__((weak)) bool ieee80211_set_tim(struct ieee80211_node *ni, int set)
+{
+    struct ieee80211_node *bss = g_ic.ic_vap[NET80211_IF_AP]->iv_aid_node[0];
+    uint8_t *bitmap = g_ic.ic_tim_bitmap;
+    uint16_t aid = ni->ni_associd & 0x3fff;
+    uint8_t *entry = bitmap + aid / 8;
+    int value = *entry;
+    unsigned bit = aid & 7;
+    unsigned previous = (value >> bit) & 1;
+    bool changed = set != previous;
+
+    if (changed) {
+        if (set) {
+            *entry = value | (1 << bit);
+            if (bss == ni)
+                g_ic.ic_tim_bitctl |= 1;
+        } else {
+            *entry = value & ~(1 << bit);
+            if (bss == ni)
+                g_ic.ic_tim_bitctl &= ~1;
+        }
+    }
+    return changed;
+}
+
+__attribute__((weak)) bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+
+    if (eb->bit13)
+        frame += 8;
+    if (!(frame[0] & 0x0c)) {
+        uint8_t subtype = frame[0] & 0xf0;
+
+        if (subtype == 0xa0 || subtype == 0xc0)
+            return true;
+        if (subtype == 0xd0) {
+            uint8_t *action = frame + 24 + ((eb->txinfo->flags & 1) << 3);
+
+            return action[0] != 8 || action[1] != 1;
+        }
+    }
+    return false;
+}
+
+void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct esf_buf *eb;
+
+    if (!ni)
+        return;
+    if (ni->ni_psq.psq_head[0].head) {
+        while ((eb = ni->ni_psq.psq_head[0].head)) {
+            uint8_t *frame = (uint8_t *)eb->desc->buf;
+
+            if (eb->bit13)
+                frame += 8;
+            struct esf_buf *next = eb->next;
+
+            if (next)
+                frame[1] |= 0x20;
+            if (!age) {
+                if (chm_is_at_home_channel()) {
+                    ic_tx_pkt(eb);
+                } else {
+                    eb->next = NULL;
+                    *g_ic.ic_pending_ebq.stqh_last = eb;
+                    g_ic.ic_pending_ebq.stqh_last = &eb->next;
+                }
+                ni->ni_psq.psq_sent++;
+                vap->iv_gpsq.sent++;
+            } else {
+                if (age != 1 && hal_now() - eb->txinfo->timestamp < age)
+                    return;
+                ni->ni_psq.psq_drops++;
+                vap->iv_gpsq.drops++;
+                ic_ebuf_recycle_tx(eb);
+            }
+            ni->ni_psq.psq_len--;
+            vap->iv_gpsq.len--;
+            ni->ni_psq.psq_head[0].len--;
+            ni->ni_psq.psq_head[0].head = next;
+        }
+        ni->ni_psq.psq_head[0].tail = NULL;
+        ni->ni_psq.psq_head[0].len = 0;
+    }
+    ni->ni_psq.psq_len = 0;
+}
