@@ -80,6 +80,23 @@ int he_num_data_subcarriers[4] = { 24, 48, 102, 234 };
 int he_num_data_subcarriers_short_dcm[4] = { 2, 6, 12, 30 };
 int he_num_data_subcarriers_short[4] = { 6, 12, 24, 60 };
 
+void hal_he_set_mac_delay(void)
+{
+    if (!g_osi_funcs_p->_env_is_chip()) {
+        WIFI_MAC_HE_MAC_DELAY1_REG = (WIFI_MAC_HE_MAC_DELAY1_REG & 0xffe003ff) | 0x00119c00;
+        WIFI_MAC_HE_MAC_DELAY1_REG = (WIFI_MAC_HE_MAC_DELAY1_REG & ~0x3ffu) | 327;
+        WIFI_MAC_HE_MAC_DELAY1_REG = (WIFI_MAC_HE_MAC_DELAY1_REG & 0x801fffff) | 0x0bc00000;
+        WIFI_MAC_HE_MAC_DELAY0_REG = (WIFI_MAC_HE_MAC_DELAY0_REG & 0x801fffff) | 0x29e00000;
+        WIFI_MAC_HE_MAC_DELAY0_REG = (WIFI_MAC_HE_MAC_DELAY0_REG & 0xffe003ff) | 0x00094000;
+    } else {
+        WIFI_MAC_HE_MAC_DELAY1_REG = (WIFI_MAC_HE_MAC_DELAY1_REG & 0xffe003ff) | 0x00123400;
+        WIFI_MAC_HE_MAC_DELAY1_REG = (WIFI_MAC_HE_MAC_DELAY1_REG & ~0x3ffu) | 160;
+        WIFI_MAC_HE_MAC_DELAY1_REG = (WIFI_MAC_HE_MAC_DELAY1_REG & 0x801fffff) | 0x0bc00000;
+        WIFI_MAC_HE_MAC_DELAY0_REG = (WIFI_MAC_HE_MAC_DELAY0_REG & 0x801fffff) | 0x14000000;
+        WIFI_MAC_HE_MAC_DELAY0_REG = (WIFI_MAC_HE_MAC_DELAY0_REG & 0xffe003ff) | 0x0009d800;
+    }
+}
+
 void hal_he_set_power_save(int enable)
 {
     if (!enable) {
