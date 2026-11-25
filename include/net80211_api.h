@@ -160,7 +160,7 @@ void *ic_get_pp_hdl(void);
 bool ic_set_rx_policy_ubssid_check(uint32_t ifidx, bool enable);
 bool ic_set_rx_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int bit16);
 void ic_set_interface(uint8_t ifidx, void *vap);
-void ic_trc_set_per_pkt_rate(struct esf_buf *eb);
+void ic_trc_set_per_pkt_rate(struct esf_buf *eb, int unused);
 int ic_trc_update_ifx_phy_mode(uint8_t ifidx, uint8_t phymode);
 int ic_stop_hw_txq(void);
 int ic_stop_sw_txq(void);

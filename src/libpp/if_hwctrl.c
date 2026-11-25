@@ -519,7 +519,7 @@ void ic_set_interface(uint8_t ifidx, void *vap)
     ppSetInterface(ifidx, vap);
 }
 
-void ic_trc_set_per_pkt_rate(struct esf_buf *eb)
+void ic_trc_set_per_pkt_rate(struct esf_buf *eb, int unused)
 {
     trc_set_per_pkt_rate(eb);
 }
