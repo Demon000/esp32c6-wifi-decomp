@@ -249,7 +249,7 @@ void ant_wifirx_cfg(bool enable_auto, uint8_t ant0, uint8_t ant1);
 void ieee80211_sta_new_state(struct ieee80211com *ic, int nstate, int arg);
 void itwt_stop_process(void);
 int cnx_sta_connect_cmd(uint8_t channel);
-bool ieee80211_set_phy_mode(uint8_t ifx, bool arg1, uint8_t phymode, uint8_t lowrate);
+int ieee80211_set_phy_mode(uint8_t ifx, wifi_band_t band, uint32_t phymode, uint8_t lowrate);
 
 static bool s_wps_start;
 static bool s_wpa2_start;
