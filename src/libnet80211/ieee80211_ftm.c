@@ -106,7 +106,7 @@ struct ftm_initiator;
 int ftm_initiator_negotiate_session(struct ftm_initiator *ini);
 int ftm_initiator_start_session(struct ftm_initiator *ini);
 void ftm_initiator_session_abort(int status);
-void ftm_initiator_session_end(struct ftm_initiator *ini);
+void ftm_initiator_session_end(void);
 void ftm_initiator_post_event(wifi_ftm_status_t status);
 wifi_ftm_status_t ftm_parse_data(void);
 
@@ -321,7 +321,7 @@ int ftm_get_estimated_dist(int rtt)
     return rtt * 15;
 }
 
-void ftm_initiator_session_end(struct ftm_initiator *ini)
+void ftm_initiator_session_end(void)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
     wifi_roc_req_t req;
@@ -388,7 +388,7 @@ void ieee80211_ftm_req_timeout_process(void *arg)
 
     if (ini->state == FTM_INITIATOR_MEASURE) {
         if (!ini->word32)
-            ftm_initiator_session_end(ini);
+            ftm_initiator_session_end();
     } else if (ini->state == FTM_INITIATOR_REQUEST) {
         if (!ini->byte1 && ini->byte36 <= 2) {
             ini->state = FTM_INITIATOR_IDLE;
