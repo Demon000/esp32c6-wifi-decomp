@@ -194,6 +194,21 @@ void hal_he_clr_multi_bssid(void)
         WIFI_MAC_TXQ_REG_4D64(q) &= ~WIFI_MAC_TXQ_MULTI_BSSID_M;
 }
 
+void hal_he_set_co_hosted_bss(bool enable, uint8_t max_indicator)
+{
+    if (enable) {
+        WIFI_MAC_HE_BSS_CONF_REG(0) |= WIFI_MAC_HE_BSS_CO_HOSTED_M;
+        uint8_t mask = UINT32_C(1) << max_indicator;
+
+        mask = -mask;
+        WIFI_MAC_HE_BSS_CONF_REG(0) = (WIFI_MAC_HE_BSS_CONF_REG(0) & ~WIFI_MAC_HE_BSS_BITMASK_M) |
+                                      (mask << WIFI_MAC_HE_BSS_BITMASK_S);
+    } else {
+        WIFI_MAC_HE_BSS_CONF_REG(0) &= ~WIFI_MAC_HE_BSS_CO_HOSTED_M;
+        WIFI_MAC_HE_BSS_CONF_REG(0) |= WIFI_MAC_HE_BSS_BITMASK_M;
+    }
+}
+
 void hal_he_set_bss_color(uint8_t ifidx, bool enable, uint8_t color, bool bit28)
 {
     if (!ifidx) {
