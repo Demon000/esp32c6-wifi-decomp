@@ -1034,7 +1034,7 @@ void pm_coex_schm_process_restart(void)
     g_osi_funcs_p->_coex_schm_process_restart();
 }
 
-void pm_active_timeout_process(void)
+void pm_active_timeout_process(void *data)
 {
     g_pm_cnt.actto++;
 

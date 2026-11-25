@@ -373,7 +373,7 @@ int ppRecycleTxBuf(void)
     return 1;
 }
 
-int ppCheckTxQIdle(void)
+int ppCheckTxQIdle(int arg)
 {
     return 0;
 }

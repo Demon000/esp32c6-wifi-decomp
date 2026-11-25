@@ -17,6 +17,9 @@
 struct trc;
 struct esf_buf;
 
+int ppCheckTxQIdle(int arg);
+void pm_active_timeout_process(void *data);
+
 extern bool g_bss_color_collision_detection_enabled[2];
 
 void hal_set_sta_tsf_wakeup(bool enable);
