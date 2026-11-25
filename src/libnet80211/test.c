@@ -7,8 +7,6 @@
 #define TEST_LOGW(n, format, ...) \
     WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), format, ##__VA_ARGS__)
 
-int ieee80211_ampdu_request(struct ieee80211_node *ni, uint8_t tid);
-
 int esp_test_sta_create_addba(int tid)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];

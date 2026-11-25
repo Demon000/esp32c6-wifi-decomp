@@ -51,7 +51,6 @@ struct ieee80211_sa_query {
     uint16_t transaction_id;
 } __attribute__((packed));
 
-void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 void ieee80211_get_tx_info_from_eb(struct esf_buf *eb, wifi_tx_info_t *info);

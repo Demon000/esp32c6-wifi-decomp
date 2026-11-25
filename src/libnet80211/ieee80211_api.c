@@ -387,8 +387,6 @@ void ieee80211_pwrsave(void);
 void ieee80211_is_tx_allowed(void);
 void ieee80211_crypto_encap(void);
 void ieee80211_align_eb(void);
-void ieee80211_ampdu_request(void);
-void ieee80211_set_tx_desc(void);
 void sta_input(void);
 void ieee80211_ampdu_reorder(void);
 void ieee80211_crypto_decap(void);

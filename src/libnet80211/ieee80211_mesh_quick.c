@@ -101,7 +101,6 @@ int wifi_get_macaddr(int ifidx, uint8_t *mac);
 struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
 void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb, int type, int tid, const uint8_t *sa,
                           const uint8_t *da, const uint8_t *bssid);
-void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
 bool chm_is_at_home_channel(void);
 
 int ieee80211_public_action_recv_mesh_awake(struct ieee80211_node *ni, const struct ieee80211_frame *wh,

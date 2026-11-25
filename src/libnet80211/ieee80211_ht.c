@@ -109,7 +109,6 @@ struct ieee80211_rx_ampdu {
 };
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
-void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
 static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni);
@@ -868,7 +867,7 @@ static int ieee80211_addba_request(struct ieee80211_node *ni,
     return 1;
 }
 
-int ieee80211_ampdu_request(struct ieee80211_node *ni, uint32_t tid)
+int ieee80211_ampdu_request(struct ieee80211_node *ni, uint8_t tid)
 {
     uint32_t window = 64;
 

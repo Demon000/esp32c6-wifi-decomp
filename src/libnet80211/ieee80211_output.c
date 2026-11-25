@@ -689,9 +689,6 @@ bool ieee80211_amsdu_encap_check(struct esf_buf *head, struct esf_buf *next)
 void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb,
                          int type, int tid, const uint8_t *sa,
                          const uint8_t *da, const uint8_t *bssid);
-void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb,
-                          uint32_t tid, uint32_t type, uint32_t arg);
-
 int ieee80211_send_nulldata(struct ieee80211_node *ni)
 {
     uint8_t *frm = NULL;
