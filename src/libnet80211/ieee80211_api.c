@@ -6221,3 +6221,94 @@ esp_err_t esp_wifi_set_protocol(wifi_interface_t ifx, uint8_t protocol_bitmap)
 
     return ieee80211_ioctl(req);
 }
+
+esp_err_t esp_wifi_set_protocols(wifi_interface_t ifx, wifi_protocols_t *protocols)
+{
+    struct ieee80211_ioctl_req *req;
+    uint8_t lr = 0;
+    uint8_t phymode_2g = IEEE80211_PHYMODE_AUTO;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!protocols)
+        return ESP_ERR_INVALID_ARG;
+
+    if (protocols->ghz_5g) {
+        WIFI_LOGE(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1),
+                  "5G is not supported, can not set wifi protocol of 5G band");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    if (!protocols->ghz_2g) {
+        WIFI_LOGE(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1),
+                  "invalid wifi protocol bitmap");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (g_wifi_nvs->band_mode & WIFI_BAND_MODE_2G_ONLY) {
+        uint32_t invalid = protocols->ghz_2g & (WIFI_PROTOCOL_11A | WIFI_PROTOCOL_11AC);
+
+        if (!invalid)
+            invalid = protocols->ghz_2g & ~(WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N |
+                                           WIFI_PROTOCOL_LR | WIFI_PROTOCOL_11A | WIFI_PROTOCOL_11AC | WIFI_PROTOCOL_11AX);
+        if (invalid) {
+            WIFI_LOGE(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1),
+                      "2g: invalid wifi protocol bitmap:0x%x", protocols->ghz_2g);
+            return ESP_ERR_INVALID_ARG;
+        }
+    }
+
+    bool disable_ac_ax = g_osi_funcs_p->_wifi_disable_ac_ax();
+    uint16_t two_g = protocols->ghz_2g;
+
+    if (disable_ac_ax && (two_g & WIFI_PROTOCOL_11AX)) {
+        WIFI_LOGE(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1),
+                  "can not set wifi ptorocol 11ac/11ax when 11ac/11ax is disabled");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (two_g && (g_wifi_nvs->band_mode & WIFI_BAND_MODE_2G_ONLY)) {
+        if (two_g & WIFI_PROTOCOL_11AX)
+            phymode_2g = IEEE80211_PHYMODE_11AX;
+        else if (two_g & WIFI_PROTOCOL_11N)
+            phymode_2g = IEEE80211_PHYMODE_11BGN;
+        else if (two_g & WIFI_PROTOCOL_11G)
+            phymode_2g = IEEE80211_PHYMODE_11BG;
+        else if (two_g & WIFI_PROTOCOL_11B)
+            phymode_2g = IEEE80211_PHYMODE_11B;
+        else
+            phymode_2g = two_g == WIFI_PROTOCOL_LR ? IEEE80211_PHYMODE_LR : IEEE80211_PHYMODE_AUTO;
+        lr = !!(two_g & WIFI_PROTOCOL_LR);
+    }
+
+    uint16_t five_g = protocols->ghz_5g;
+    uint8_t phymode_5g = IEEE80211_PHYMODE_AUTO;
+
+    if (five_g && (g_wifi_nvs->band_mode & WIFI_BAND_MODE_5G_ONLY)) {
+        if (five_g & WIFI_PROTOCOL_11AX)
+            phymode_5g = IEEE80211_PHYMODE_11AX;
+        else if (five_g & WIFI_PROTOCOL_11AC)
+            phymode_5g = 6;
+        else if (five_g & WIFI_PROTOCOL_11N)
+            phymode_5g = IEEE80211_PHYMODE_11BGN;
+        else if (five_g & WIFI_PROTOCOL_11A)
+            phymode_5g = 5;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_PROTOCOL;
+    req->byte8 = ifx;
+    req->byte9 = phymode_2g;
+    req->byte10 = lr;
+    req->arg.value = phymode_5g;
+    req->process = wifi_set_protocol_process;
+
+    return ieee80211_ioctl(req);
+}
