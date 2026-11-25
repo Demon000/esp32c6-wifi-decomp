@@ -246,9 +246,9 @@ bool sta_support_auto_mode_connect_passive_channel_hidden_ap(void)
     return (g_wifi_menuconfig.feature_caps & CONFIG_FEATURE_WIFI_PASSIVE_HIDDEN_AP_BIT) != 0;
 }
 
-uint8_t *sta_get_owe_data(void)
+struct wifi_owe_data *sta_get_owe_data(void)
 {
-    return g_wifi_nvs->sta_owe_data;
+    return &g_wifi_nvs->sta_owe_record;
 }
 
 int sta_update_power_off_reset_flag(int state)

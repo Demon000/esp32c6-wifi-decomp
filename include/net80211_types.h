@@ -1119,6 +1119,12 @@ struct wifi_ap_pmk_info {
     uint8_t pmk[32];
 };
 
+struct wifi_owe_data {
+    struct wifi_ssid ssid;
+    uint8_t bssid[6];
+    uint8_t pad42[2];
+};
+
 /* The stored Wi-Fi configuration, s_wifi_nvs in ieee80211_nvs.o, 1440 bytes.
  * g_wifi_nvs points to it. Field names follow the NVS keys that
  * wifi_nvs_cfg_init() gives each field. */
@@ -1181,7 +1187,10 @@ struct wifi_nvs {
     uint8_t sta_sae_h2e;
     uint8_t sta_sae_pk_mode;
     uint8_t pad1049[3];
-    uint8_t sta_owe_data[44];
+    union {
+        uint8_t sta_owe_data[44];
+        struct wifi_owe_data sta_owe_record;
+    };
     uint8_t sta_bss_retry;
     uint8_t sta_he_dcm;
     uint8_t byte1098;

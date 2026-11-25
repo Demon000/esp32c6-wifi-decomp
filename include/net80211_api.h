@@ -49,6 +49,8 @@ struct ieee80211_node;
 struct ieee80211com;
 int ieee80211_sta_new_state(struct ieee80211com *ic, enum ieee80211_state nstate, int arg);
 struct wifi_nvs;
+struct wifi_owe_data;
+struct wifi_owe_data *sta_get_owe_data(void);
 int wifi_softap_max_support_num(void);
 void ieee80211_pwrsave_txcb(struct ieee80211_node *ni, struct esf_buf *eb);
 uint16_t ieee80211w_get_active_igtk_key_id(uint8_t ifx);
