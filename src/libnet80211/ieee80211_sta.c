@@ -538,3 +538,37 @@ int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
     }
     return 1;
 }
+
+void cnx_auth_timeout(void *arg);
+
+void sta_auth_sae(struct ieee80211_node *ni, const uint8_t *frame, size_t length,
+                  int sequence, int status)
+{
+    struct ieee80211vap *vap;
+    uint8_t authmode;
+
+    if (!ni)
+        return;
+    vap = ni->ni_vap;
+    if (!vap || !sta_is_wpa3_enabled())
+        return;
+    authmode = g_ic.byte516 & ~2;
+    if (authmode != 4) {
+        if (vap->iv_state == IEEE80211_S_AUTH)
+            ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 0xcab0);
+        return;
+    }
+    switch (sequence) {
+    case 1:
+        if (status == 76)
+            return;
+        g_osi_funcs_p->_timer_disarm(vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_setfn(vap->iv_mgt_timer, cnx_auth_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 2000, false);
+        break;
+    case 2:
+        g_ic.byte527 = 0;
+        break;
+    }
+}
