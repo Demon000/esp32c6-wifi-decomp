@@ -267,14 +267,11 @@ struct ieee80211_node {
     uint8_t pad713[3];
     /* The ETSTimer that cnx_stop_obss_scan() stops. */
     uint8_t ni_obss_scan_timer[20];
-    union {
-        uint8_t pad736[14];
-        struct {
-            uint8_t pad736_0[12];
-            uint8_t ni_max_rate_b;
-            uint8_t ni_max_rate_g;
-        };
-    };
+    uint32_t ni_nonht_chan_bitmap;
+    uint32_t ni_ht_coex_flags;
+    uint8_t pad744[4];
+    uint8_t ni_max_rate_b;
+    uint8_t ni_max_rate_g;
     uint8_t ni_max_rate_n;
     union {
         uint8_t pad751[4];
@@ -383,15 +380,53 @@ struct ieee80211_node {
  * fixed fields. ieee80211_parse_beacon() clears it from offset 4 on. */
 struct ieee80211_scanparams {
     const uint8_t *bssid;
-    uint8_t pad4[36];
+    union {
+        uint8_t pad4[36];
+        struct {
+            uint8_t chan;
+            uint8_t bchan;
+            uint16_t capinfo;
+            uint16_t erp;
+            uint16_t bintval;
+            uint8_t timoff;
+            uint8_t pad13[3];
+            const uint8_t *ies;
+            uint32_t ies_len;
+            const uint8_t *tim;
+            const uint8_t *tstamp;
+            const uint8_t *country;
+            const uint8_t *ssid;
+        };
+    };
     const uint8_t *rates;
     const uint8_t *xrates;
-    uint8_t pad48[96];
+    union {
+        uint8_t pad48[96];
+        struct {
+            uint8_t pad48_0[4];
+            const uint8_t *wpa;
+            const uint8_t *wapi;
+            const uint8_t *rsn;
+            const uint8_t *wme;
+            const uint8_t *htcap;
+            const uint8_t *htinfo;
+            uint8_t pad76[24];
+            const uint8_t *wps;
+            uint8_t pad104[40];
+        };
+    };
     /* From the Multiple BSSID element. */
     uint8_t mbssid_max_indicator;
     uint8_t mbssid_index;
     uint8_t mbssid_tx_bssid[6];
-    uint8_t pad152[44];
+    union {
+        uint8_t pad152[44];
+        struct {
+            uint8_t pad152_0[4];
+            const uint8_t *owe_transition;
+            uint8_t pad160[36];
+        };
+    };
 };
 
 /* The PHY modes of iv_phymode and ni_phymode, named after phymode2str(). */
@@ -428,7 +463,14 @@ struct scan_bss {
     wifi_country_t country;
     uint8_t ant;
     uint8_t ftm_responder;
-    uint8_t pad94[8];
+    union {
+        uint8_t pad94[8];
+        struct {
+            uint8_t owe_transition_channel;
+            uint8_t owe_transition_op_class;
+            uint8_t pad96[6];
+        };
+    };
     struct {
         uint16_t bss_color : 6;
         uint16_t partial_bss_color : 1;

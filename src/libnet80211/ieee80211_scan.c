@@ -578,27 +578,6 @@ uint8_t scan_get_scan_id(void)
     return id;
 }
 
-struct scan_params_view {
-    const uint8_t *bssid;
-    uint8_t channel;
-    uint8_t byte5;
-    uint16_t capinfo;
-    uint8_t pad8[28];
-    const uint8_t *ssid;
-    const uint8_t *rates;
-    const uint8_t *xrates;
-    const uint8_t *tim;
-    const uint8_t *wpa;
-    const uint8_t *wapi;
-    const uint8_t *rsn;
-    uint8_t pad64[4];
-    const uint8_t *htcap;
-    uint8_t pad72[28];
-    const uint8_t *wps;
-    uint8_t pad104[52];
-    const uint8_t *owe_transition;
-};
-
 struct scan_wps_info {
     const uint8_t *bssid;
     uint8_t channel;
@@ -610,10 +589,10 @@ struct scan_wps_info {
     const uint8_t *wps;
 };
 
-int scan_fill_wps_scan_ie(const struct scan_params_view *params, struct scan_wps_info *info)
+int scan_fill_wps_scan_ie(const struct ieee80211_scanparams *params, struct scan_wps_info *info)
 {
     info->bssid = params->bssid;
-    info->channel = params->channel;
+    info->channel = params->chan;
     info->capinfo = params->capinfo;
     info->ssid = params->ssid;
     info->wpa = params->wpa;
@@ -629,13 +608,13 @@ void scan_get_owe_channel_info(uint8_t *info, const uint8_t *bssid, const uint8_
     for (struct scan_bss *bss = g_ic.bss_queue.stqh_first; bss && !(found & 4); bss = bss->next) {
         if (!memcmp(bss->bssid, bssid, 6)) {
             info[0] = bss->primary;
-            info[1] = bss->pad94[0];
-            info[5] = bss->pad94[1];
+            info[1] = bss->owe_transition_channel;
+            info[5] = bss->owe_transition_op_class;
             found <<= 1;
         } else if (!memcmp(bss->bssid, transition_bssid, 6)) {
             info[2] = bss->primary;
-            info[3] = bss->pad94[0];
-            info[4] = bss->pad94[1];
+            info[3] = bss->owe_transition_channel;
+            info[4] = bss->owe_transition_op_class;
             found <<= 1;
         }
     }
@@ -643,7 +622,7 @@ void scan_get_owe_channel_info(uint8_t *info, const uint8_t *bssid, const uint8_
 
 const char *wifi_sta_get_prof_password(void);
 
-int scan_validate_owe_scenarios(const struct scan_params_view *params, int owe)
+int scan_validate_owe_scenarios(const struct ieee80211_scanparams *params, int owe)
 {
     if (params->owe_transition && *wifi_sta_get_prof_password()) {
         SCAN_LOGD(132, "Ignoring OWE beacon as config doesn't match");
@@ -678,18 +657,18 @@ struct scan_htcap_view {
     uint16_t cap;
 };
 
-int scan_parse_ht2040_coex(const struct scan_params_view *params)
+int scan_parse_ht2040_coex(const struct ieee80211_scanparams *params)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
     struct ieee80211_node *node = vap->iv_bss;
 
     if (node && vap->iv_state == 5) {
         if (!params->htcap) {
-            ((uint32_t *)node->pad736)[0] |= 1u << params->channel;
-            WIFI_LOGI(124, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "rx 11g in channel %d", params->channel);
+            node->ni_nonht_chan_bitmap |= 1u << params->chan;
+            WIFI_LOGI(124, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "rx 11g in channel %d", params->chan);
         } else if (((const struct scan_htcap_view *)params->htcap)->cap & 0x4000) {
-            WIFI_LOGI(125, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "rx 40M intolerant in chan %d", params->channel);
-            ((uint32_t *)node->pad736)[1] |= 4;
+            WIFI_LOGI(125, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "rx 40M intolerant in chan %d", params->chan);
+            node->ni_ht_coex_flags |= 4;
         }
     }
 
