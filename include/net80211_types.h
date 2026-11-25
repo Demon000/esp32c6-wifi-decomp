@@ -557,6 +557,10 @@ struct ieee80211_node {
     union {
         uint8_t pad1266[30];
         struct {
+            uint8_t pad1266_2;
+            uint8_t byte1267;
+        };
+        struct {
             uint8_t pad1266_0[14];
             uint8_t byte1280;
             uint8_t pad1281[15];
@@ -774,7 +778,10 @@ struct ieee80211vap {
     struct ieee80211_node *iv_aid_node[11];
     uint8_t pad280[4];
     struct ieee80211_gpsq iv_gpsq;
-    uint8_t pad304[8];
+    union {
+        uint8_t pad304[8];
+        int8_t iv_noise;
+    };
     /* WIFI_IF_STA or WIFI_IF_AP, as the index of the interface in g_ic.ic_vap. */
     int iv_ifidx;
     void *iv_hostap_private;
