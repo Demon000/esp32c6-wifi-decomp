@@ -89,13 +89,13 @@ WIFI_IRAM_SECTION(8) void ppHEAMPDU2Normal(struct esf_buf *eb)
         eb->txinfo->tries = 0;
         eb->txinfo->byte6 = 0;
         eb->txinfo->byte7 = 0;
-        uint8_t *flags = (uint8_t *)eb->txinfo + 50;
+        uint8_t *flags = &eb->txinfo->he_flags.byte50;
 
         *flags &= ~4;
         return;
     }
     struct esf_tx_info *txinfo = eb->txinfo;
-    uint8_t *flags = (uint8_t *)txinfo + 50;
+    uint8_t *flags = &txinfo->he_flags.byte50;
 
     if ((txinfo->flags & PP_TXINFO_FLAG_HE) && (uint8_t)(txinfo->rate - 16) < 20) {
         *flags |= 4;
@@ -107,11 +107,10 @@ WIFI_IRAM_SECTION(8) void ppHEAMPDU2Normal(struct esf_buf *eb)
         ppCalTxAMPDULength(eb);
         return;
     }
-    uint32_t *retry = (uint32_t *)((uint8_t *)txinfo + 4);
-    uint32_t queue = *retry & 0xff;
+    uint32_t queue = txinfo->word4 & 0xff;
 
     *flags &= ~4;
-    *retry = queue;
+    txinfo->word4 = queue;
     ppRemoveHTC(eb);
 }
 
@@ -144,17 +143,6 @@ WIFI_IRAM_SECTION(9) uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length)
     return total;
 }
 
-struct he_smpdu_tx_flags {
-    uint8_t : 2;
-    uint8_t smpdu : 1;
-    uint8_t : 5;
-};
-
-struct he_dcm_tx_flags {
-    uint8_t : 7;
-    uint8_t dcm : 1;
-};
-
 uint16_t ppCalTxHESMPDULength(struct esf_buf *eb)
 {
     struct esf_tx_head *head = (struct esf_tx_head *)eb->desc->buf;
@@ -162,9 +150,7 @@ uint16_t ppCalTxHESMPDULength(struct esf_buf *eb)
 
     ppCalDeliNum(eb, length, eb);
     length = ppCalSubFrameLength(eb);
-    struct he_smpdu_tx_flags *flags = (void *)((uint8_t *)eb->txinfo + 50);
-
-    flags->smpdu = 1;
+    eb->txinfo->he_flags.smpdu = 1;
     eb->ampdu_count = 1;
     eb->txinfo->byte42 = 1;
     return length;
@@ -192,9 +178,7 @@ WIFI_IRAM_SECTION(20) void ppSelectTxFormat(struct esf_buf *eb, bool single)
         txinfo->flags |= PP_TXINFO_FLAG_BIT30;
         rcGetSMPDURate(txinfo);
     } else {
-        struct he_dcm_tx_flags *flags = (void *)((uint8_t *)txinfo + 49);
-
-        flags->dcm = 0;
+        txinfo->he_dcm.dcm = 0;
         txinfo->byte47 = (txinfo->byte47 & ~(PP_TXINFO_BYTE47_BIT3 | PP_TXINFO_BYTE47_FORMAT_M)) |
                          (PP_TXINFO_FORMAT_HE_TB << PP_TXINFO_BYTE47_FORMAT_S);
     }

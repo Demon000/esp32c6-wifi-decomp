@@ -112,11 +112,6 @@ uint8_t *ieee80211_add_heopr(uint8_t *frm, struct ieee80211_node *ni)
     return frm + sizeof(*opr);
 }
 
-struct he_tx_flags {
-    uint8_t omc : 1;
-    uint8_t : 7;
-};
-
 WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
                                                   struct esf_buf *eb, const uint8_t *qos)
 {
@@ -144,9 +139,7 @@ WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
         om->ul_mu_data_disable = saved->ul_mu_data_disable;
         ni->pad903[0] = 1;
 
-        struct he_tx_flags *htc_flags = (void *)((uint8_t *)eb->txinfo + 50);
-
-        htc_flags->omc = 1;
+        eb->txinfo->he_flags.omc = 1;
         eb->txinfo->tx_cb_bitmap |= 1u << 17;
     } else if (ni->ni_htc_uph) {
         esp_wifi_htc_omc_t *uph = (void *)(frame + sizeof(struct ieee80211_qosframe));

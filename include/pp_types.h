@@ -50,11 +50,16 @@ struct if_ctrl {
 /* The per-frame transmit descriptor the vendor calls txinfo, 0x48 bytes. */
 struct esf_tx_info {
     uint32_t flags;
-    uint32_t tid : 4;
-    uint32_t lmac_ac : 4;
-    uint32_t tries : 8;
-    uint32_t byte6 : 8;
-    uint32_t byte7 : 8;
+    union {
+        struct {
+            uint32_t tid : 4;
+            uint32_t lmac_ac : 4;
+            uint32_t tries : 8;
+            uint32_t byte6 : 8;
+            uint32_t byte7 : 8;
+        };
+        uint32_t word4;
+    };
     uint32_t word8;
     uint8_t rate;
     uint8_t ack_rssi;
@@ -88,19 +93,46 @@ struct esf_tx_info {
             uint8_t format : 3;
             uint8_t : 1;
         };
+        struct {
+            uint8_t : 3;
+            uint8_t tx_format : 4;
+            uint8_t : 1;
+        };
         uint8_t byte47;
     };
-    uint32_t bits0 : 2;
-    uint32_t : 1;
-    uint32_t txop_duration_rts_threshold : 10;
-    uint32_t bit13 : 1;
-    uint32_t : 1;
-    uint32_t dcm : 1;
-    uint32_t bit16 : 1;
-    uint32_t is_qosnull : 1;
-    uint32_t he_smpdu : 1;
-    uint32_t bit19 : 1;
-    uint32_t : 12;
+    union {
+        struct {
+            uint32_t bits0 : 2;
+            uint32_t : 1;
+            uint32_t txop_duration_rts_threshold : 10;
+            uint32_t bit13 : 1;
+            uint32_t : 1;
+            uint32_t dcm : 1;
+            uint32_t bit16 : 1;
+            uint32_t is_qosnull : 1;
+            uint32_t he_smpdu : 1;
+            uint32_t bit19 : 1;
+            uint32_t : 12;
+        };
+        struct {
+            uint8_t byte48;
+            struct {
+                uint8_t : 7;
+                uint8_t dcm : 1;
+            } he_dcm;
+            union {
+                struct {
+                    uint8_t omc : 1;
+                    uint8_t : 1;
+                    uint8_t smpdu : 1;
+                    uint8_t : 5;
+                };
+                uint8_t byte50;
+            } he_flags;
+            uint8_t byte51;
+        };
+        uint32_t word48;
+    };
     uint32_t rts_threshold;
     uint8_t pad56[8];
     uint64_t timeout;
