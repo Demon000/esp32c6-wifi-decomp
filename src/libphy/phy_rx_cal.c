@@ -8,6 +8,9 @@ int32_t linear_to_db(int32_t value, uint8_t arg1);
 int8_t txiq_set_reg(int8_t value, uint8_t gain);
 void get_iq_value(int8_t *iq, uint32_t word);
 void rxiq_cover_mg_mp_new(uint8_t shift, uint8_t *gain, uint8_t *phase, uint8_t print);
+void pbus_debugmode(void);
+void pbus_workmode(void);
+void pbus_set_dco(const uint16_t *data);
 
 void phy_force_rx_gain_trig(void)
 {
@@ -75,4 +78,23 @@ void set_lb_txiq_new(uint32_t word)
     get_iq_value(iq, word);
     txiq_set_reg(iq[0], 1);
     txiq_set_reg((int8_t)(iq[1] - 4), 0);
+}
+
+void phy_check_rx_sat(void)
+{
+    uint16_t dco[4] = {256, 256, 256, 256};
+    uint16_t count = 0;
+
+    pbus_debugmode();
+    g_phyFuns->pbus_xpd_rx_on(0);
+    pbus_set_dco(dco);
+    phy_force_rx_gain_trig();
+    ets_delay_us(5);
+    for (int16_t remaining = 100; remaining; remaining--) {
+        if (((WIFI_PHY_REG_708C >> 12) & 0x7f) < 70)
+            count++;
+    }
+    if (count)
+        phy_param.byte420 = 1;
+    pbus_workmode();
 }
