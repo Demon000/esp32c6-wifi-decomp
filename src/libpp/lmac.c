@@ -458,3 +458,57 @@ void esp_wifi_set_11b_tx_plcp(uint8_t plcp46, uint8_t plcp45)
     lmacConfMib.plcp45 = plcp45;
     lmacConfMib.plcp46 = plcp46;
 }
+
+int hal_mac_get_txq_pmd(uint32_t queue, struct hal_txq_pmd *pmd);
+
+uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue)
+{
+    struct hal_txq_pmd pmd = {0};
+    struct esf_buf *eb;
+    uint32_t ac;
+    uint32_t count;
+
+    hal_mac_get_txq_pmd(queue, &pmd);
+    eb = txq->eb;
+    count = pmd.bits28;
+    ac = eb->txinfo->ac;
+    if (count) {
+        struct esf_buf *next = eb->next;
+
+        eb->txinfo->ack_rssi = 127;
+        lmacRecycleMPDU(txq, eb, false);
+        for (uint8_t i = 1; i < count; i++) {
+            struct esf_buf *remaining;
+
+            WIFI_ASSERT(true, 554);
+            remaining = next->next;
+            next->txinfo->ack_rssi = 127;
+            lmacRecycleMPDU(txq, next, false);
+            next = remaining;
+        }
+        txq->eb = next;
+    }
+    WIFI_ASSERT(txq->eb != NULL, 562);
+    eb = txq->eb;
+    if (!(eb->txinfo->flags & BIT(7))) {
+        if (count < txq->txop_count) {
+            struct esf_buf *remaining = eb->next;
+            struct esf_buf *last;
+            struct tx_rx_ac *pending;
+
+            eb->next = NULL;
+            WIFI_ASSERT(remaining != NULL, 567);
+            last = remaining;
+            while (last->next)
+                last = last->next;
+            pending = &pTxRx->ac[ac];
+            last->next = pending->pending_head;
+            if (!last->next)
+                pending->pending_tail = &last->next;
+            pTxRx->ac[ac].pending_head = remaining;
+        }
+        lmacReleaseTxopQueue(txq->eb->txinfo->lmac_ac);
+        txq->txop_count = 0;
+    }
+    return count;
+}
