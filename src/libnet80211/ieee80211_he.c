@@ -4,12 +4,14 @@
 #include <string.h>
 
 #include "esp_wifi.h"
+#include "esp_wifi_he_types.h"
 
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
 #include "wifi_log.h"
+#include "wifi_mac_reg.h"
 #include "wifi_osi.h"
 
 #define HE_FILE "ieee80211_he.c"
@@ -82,6 +84,51 @@ extern uint8_t g_phy_cap_rx_stbc;
 struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
+
+struct he_tx_flags {
+    uint8_t omc : 1;
+    uint8_t : 7;
+};
+
+WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
+                                                  struct esf_buf *eb, const uint8_t *qos)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+
+    if (eb->half36 & 0x2000)
+        frame += 8;
+    frame[26] = 0;
+    frame[27] = 0;
+    frame[1] |= IEEE80211_FC1_ORDER;
+    frame[28] = 0;
+    frame[29] = 0;
+    if (ni->byte902 && !(*qos & 0x60) && !ni->pad903[0]) {
+        esp_wifi_htc_omc_t *om = (void *)(frame + sizeof(struct ieee80211_qosframe));
+        const esp_wifi_htc_omc_t *saved = (const void *)&ni->pad903[1];
+
+        om->id = 3;
+        om->ctrl_id = 1;
+        om->rx_nss = saved->rx_nss;
+        om->bw = saved->bw;
+        om->ul_mu_disable = saved->ul_mu_disable;
+        om->tx_nsts = saved->tx_nsts;
+        om->er_su_disable = saved->er_su_disable;
+        om->dl_mu_mimo_resounding_recommendation = saved->dl_mu_mimo_resounding_recommendation;
+        om->ul_mu_data_disable = saved->ul_mu_data_disable;
+        ni->pad903[0] = 1;
+
+        struct he_tx_flags *htc_flags = (void *)((uint8_t *)eb->txinfo + 50);
+
+        htc_flags->omc = 1;
+        eb->txinfo->tx_cb_bitmap |= 1u << 17;
+    } else if (ni->ni_htc_uph) {
+        esp_wifi_htc_omc_t *uph = (void *)(frame + sizeof(struct ieee80211_qosframe));
+
+        uph->id = 3;
+        uph->ctrl_id = 4;
+    }
+    return 0;
+}
 
 void wifi_htc_omc_txcb(struct esf_buf *eb);
 int pp_register_tx_cb(void *cb, uint32_t id, bool cb2);
