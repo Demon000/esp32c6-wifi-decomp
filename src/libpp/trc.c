@@ -1228,3 +1228,79 @@ WIFI_IRAM_SECTION(18) void rcGetSMPDURate(struct esf_tx_info *txinfo)
         txinfo->byte47 = (int8_t)control & ~0x78;
     }
 }
+
+void rcTxUpdatePer(struct trc *trc, uint8_t tries)
+{
+    uint8_t weight = trc->sched->series[0].tries;
+
+    if (tries <= weight)
+        weight = tries + 1;
+    else
+        weight += 2;
+    if (trc->tx_count + 1 >= 0x02000000) {
+        trc->tx_tries >>= 1;
+        trc->tx_count >>= 1;
+    }
+    trc->tx_count++;
+    trc->tx_tries += weight;
+    if (tries > 7) {
+        trc->byte7 += 2;
+    } else if (tries > 4) {
+        trc->byte7++;
+    } else if (tries <= 2) {
+        trc->byte7 = 0;
+        return;
+    }
+    if (trc->byte7 > 6)
+        rcLowerSched(trc, 1);
+}
+
+WIFI_RX_IRAM_SECTION(14) void rcUpdateRxDone(struct trc *trc, struct wdev_rx_ctrl *rxctrl)
+{
+    int8_t sample;
+    int8_t average;
+    int8_t initial;
+
+    if (trc->half12 & TRC_FLAG_BIT7)
+        return;
+    if (trc->scan)
+        return;
+    sample = rxctrl->rssi + wDevCtrl.byte46;
+    if (trc->rx_rssi == TRC_SNR_UNKNOWN) {
+        average = 0;
+        initial = sample;
+    } else {
+        average = (trc->rx_rssi + sample) >> 1;
+        initial = average;
+    }
+    trc->rx_rssi = sample;
+    if (trc->rssi != TRC_SNR_UNKNOWN)
+        trc->rssi = (trc->rssi * 3 + average) / 4;
+    else
+        trc->rssi = initial;
+}
+
+WIFI_EXTRA_IRAM_SECTION(22) void trc_onPPTxDone(struct trc *trc, struct esf_buf *eb)
+{
+    uint8_t max;
+
+    if (!trc)
+        return;
+    if (trc->half12 & (TRC_FLAG_FIX_RATE_BIT0 | TRC_FLAG_BIT7))
+        return;
+    if (!trc->ampdu_on)
+        return;
+    if (trc->tid_ampdu_state[eb->txinfo->tid] != 1)
+        return;
+    max = trc_ctl.byte25;
+    if (trc->sched->index >= max - 1)
+        return;
+    trc->ampdu_rate = trc->sched_tbl[(uint8_t)(max - 2)].series[0].rate;
+    trcAmpduSetState(trc, 4);
+    trc->ampdu_state = 4;
+    rcClearCurAMPDUSched(trc);
+    for (uint8_t tid = 0; tid < TRC_TID_NUM; tid++) {
+        if ((unsigned)trc->ampdu_tid_bitmap >> tid & 1)
+            trc_onAmpduOp(trc, 2, tid);
+    }
+}
