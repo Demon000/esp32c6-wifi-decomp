@@ -11,6 +11,8 @@ extern struct tx_rx_cxt *pTxRx;
 int roundup2(int x, int n);
 void ppResumeTxAMPDU(uint8_t q);
 int ppCalDeliNum(struct esf_buf *eb, int len, struct esf_buf *eb2);
+void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo);
+void rcGetSMPDURate(struct esf_tx_info *txinfo);
 
 uint32_t estimated_rts_cts_len[10] = { 130, 234, 336, 379, 568, 758, 852, 947, 1136, 1262 };
 
@@ -105,6 +107,11 @@ struct he_smpdu_tx_flags {
     uint8_t : 5;
 };
 
+struct he_dcm_tx_flags {
+    uint8_t : 7;
+    uint8_t dcm : 1;
+};
+
 uint16_t ppCalTxHESMPDULength(struct esf_buf *eb)
 {
     struct esf_tx_head *head = (struct esf_tx_head *)eb->desc->buf;
@@ -128,4 +135,33 @@ bool pp_check_pending_data(void)
         return false;
 
     return !(eb->txinfo->flags & PP_TXINFO_FLAG_BIT1);
+}
+
+WIFI_IRAM_SECTION(20) void ppSelectTxFormat(struct esf_buf *eb, bool single)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+
+    if (!(txinfo->flags & PP_TXINFO_FLAG_BIT14))
+        rcGetAmpduSched(eb->trc, txinfo);
+
+    txinfo = eb->txinfo;
+    if (single) {
+        txinfo->flags |= PP_TXINFO_FLAG_BIT30;
+        rcGetSMPDURate(txinfo);
+    } else {
+        struct he_dcm_tx_flags *flags = (void *)((uint8_t *)txinfo + 49);
+
+        flags->dcm = 0;
+        txinfo->byte47 = (txinfo->byte47 & ~(PP_TXINFO_BYTE47_BIT3 | PP_TXINFO_BYTE47_FORMAT_M)) |
+                         (PP_TXINFO_FORMAT_HE_TB << PP_TXINFO_BYTE47_FORMAT_S);
+    }
+
+    txinfo = eb->txinfo;
+    if (txinfo->gi_ltf != 3) {
+        uint8_t gi_ltf = 1;
+
+        if (txinfo->rate < 26)
+            gi_ltf = 2;
+        txinfo->gi_ltf = gi_ltf;
+    }
 }
