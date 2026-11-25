@@ -1422,3 +1422,41 @@ int wifi_sta_connect_internal_process(void *arg)
         return -1;
     return result == 4 ? -1 : 0;
 }
+
+int esp_wifi_set_igtk_internal(uint8_t if_index, const wifi_wpa_igtk_t *igtk)
+{
+    uint16_t keyid;
+
+    if (if_index == WIFI_IF_STA) {
+        g_ic.sta_pmf_enabled = 1;
+        keyid = igtk->keyid[1] << 8 | igtk->keyid[0];
+        if ((int16_t)(keyid & ~0x100) == 0x400)
+            keyid >>= 8;
+        keyid &= 0xff;
+        if (keyid == 4) {
+            s_sta_igtk_active_idx = keyid;
+            memcpy(&s_sta_igtk[0], igtk, sizeof(*igtk));
+        } else if (keyid == 5) {
+            s_sta_igtk_active_idx = keyid;
+            memcpy(&s_sta_igtk[1], igtk, sizeof(*igtk));
+        } else {
+            return -1;
+        }
+        return 0;
+    }
+    if (if_index == WIFI_IF_AP) {
+        keyid = igtk->keyid[1] << 8 | igtk->keyid[0];
+        if (keyid == 4) {
+            s_ap_igtk_active_idx = keyid;
+            memcpy(&s_ap_igtk[0], igtk, sizeof(*igtk));
+        } else if (keyid == 5) {
+            s_ap_igtk_active_idx = keyid;
+            memcpy(&s_ap_igtk[1], igtk, sizeof(*igtk));
+        } else {
+            return -1;
+        }
+        return 0;
+    }
+    SUPP_LOGD(13, "Invalid interface");
+    return -1;
+}
