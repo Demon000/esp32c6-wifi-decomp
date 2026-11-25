@@ -13,6 +13,9 @@ void ppResumeTxAMPDU(uint8_t q);
 int ppCalDeliNum(struct esf_buf *eb, int len, struct esf_buf *eb2);
 void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo);
 void rcGetSMPDURate(struct esf_tx_info *txinfo);
+struct esf_buf *ppCalTxHEAMPDULength(struct esf_buf *eb);
+struct esf_buf *ppCalTxAMPDULength(struct esf_buf *eb);
+int ppRemoveHTC(struct esf_buf *eb);
 
 uint32_t estimated_rts_cts_len[10] = { 130, 234, 336, 379, 568, 758, 852, 947, 1136, 1262 };
 
@@ -70,6 +73,46 @@ WIFI_IRAM_SECTION(6) void ppRemoveHEAMPDUflags(struct esf_buf *eb)
     txinfo->rts_threshold = 0;
     pTxRx->ac[txinfo->ac].ampdu = NULL;
     ppResumeTxAMPDU(txinfo->ac);
+}
+
+WIFI_IRAM_SECTION(8) void ppHEAMPDU2Normal(struct esf_buf *eb)
+{
+    struct esf_dma_desc *desc = eb->desc;
+
+    eb->payload_len = desc->buf->len - eb->prefix_len + 4;
+    desc->sosf = 0;
+    eb->txinfo->flags &= 0xffb3feff;
+    rcGetSched(eb->trc, eb->txinfo);
+    ppCalFrameTimes(eb);
+    eb->last_desc->eof = 1;
+    if (eb->bit14) {
+        eb->txinfo->tries = 0;
+        eb->txinfo->byte6 = 0;
+        eb->txinfo->byte7 = 0;
+        uint8_t *flags = (uint8_t *)eb->txinfo + 50;
+
+        *flags &= ~4;
+        return;
+    }
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t *flags = (uint8_t *)txinfo + 50;
+
+    if ((txinfo->flags & PP_TXINFO_FLAG_HE) && (uint8_t)(txinfo->rate - 16) < 20) {
+        *flags |= 4;
+        ppCalTxHEAMPDULength(eb);
+        return;
+    }
+    if ((txinfo->flags & PP_TXINFO_FLAG_BIT24) && (uint8_t)(txinfo->rate - 16) < 20) {
+        *flags |= 4;
+        ppCalTxAMPDULength(eb);
+        return;
+    }
+    uint32_t *retry = (uint32_t *)((uint8_t *)txinfo + 4);
+    uint32_t queue = *retry & 0xff;
+
+    *flags &= ~4;
+    *retry = queue;
+    ppRemoveHTC(eb);
 }
 
 WIFI_IRAM_SECTION(9) uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length)
