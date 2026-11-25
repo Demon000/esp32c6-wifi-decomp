@@ -68,6 +68,7 @@ extern ETSTimer itwt_probe_timer;
 uint64_t hal_mac_color_get_bitmap(void);
 void hal_mac_color_clr_bitmap(void);
 void cnx_sta_pm(int enable, struct ieee80211_node *ni);
+bool cnx_auth_done(void);
 int offchan_roc_req(wifi_roc_req_t *req, uint8_t type);
 struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pktlen, struct ieee80211_node *ni);
 int ht_action_output(struct ieee80211_node *ni, struct esf_buf *eb);
