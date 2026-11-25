@@ -760,15 +760,6 @@ struct scan_history_ctx {
     struct scan_history_entry history[3];
 };
 
-struct wifi_stored_ap {
-    struct wifi_ssid ssid;
-    uint8_t password[64];
-    uint8_t bssid_set;
-    uint8_t bssid[6];
-    uint8_t pmk[32];
-    uint8_t channel;
-};
-
 _Static_assert(sizeof(struct wifi_stored_ap) == 140, "wifi_stored_ap");
 
 uint8_t scan_prefer_chan(const char *ssid)

@@ -997,6 +997,21 @@ enum {
     WIFI_STATE_START = 2,
 };
 
+struct wifi_stored_ap {
+    struct wifi_ssid ssid;
+    uint8_t password[64];
+    uint8_t bssid_set;
+    uint8_t bssid[6];
+    uint8_t pmk[32];
+    uint8_t channel;
+};
+
+struct wifi_ap_pmk_info {
+    struct wifi_ssid ssid;
+    uint8_t password[64];
+    uint8_t pmk[32];
+};
+
 /* The stored Wi-Fi configuration, s_wifi_nvs in ieee80211_nvs.o, 1440 bytes.
  * g_wifi_nvs points to it. Field names follow the NVS keys that
  * wifi_nvs_cfg_init() gives each field. */
@@ -1018,7 +1033,10 @@ struct wifi_nvs {
     uint8_t sta_phymode;
     uint8_t sta_bandwidth;
     uint8_t sta_apsw[2];
-    uint8_t sta_apinfo[700];
+    union {
+        uint8_t sta_apinfo[700];
+        struct wifi_stored_ap sta_ap_records[5];
+    };
     uint8_t sta_scan_method;
     uint8_t sta_sort_method;
     int8_t sta_minrssi;
@@ -1083,7 +1101,10 @@ struct wifi_nvs {
     uint8_t pad1149[3];
     uint8_t ap_sae_h2e;
     uint8_t pad1153[3];
-    uint8_t ap_pmk_info[132];
+    union {
+        uint8_t ap_pmk_info[132];
+        struct wifi_ap_pmk_info ap_pmk_record;
+    };
     uint8_t ap_chan_is_set;
     uint8_t ap_phymode_5g;
     uint8_t ap_bandwidth_5g;
