@@ -429,3 +429,16 @@ void cnx_sta_connect_led_timer_cb(void *arg)
 {
     g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
 }
+
+struct esf_buf;
+
+static void cnx_probe_rc_tx_cb(struct esf_buf *eb);
+
+void ieee80211_cnx_attach(void)
+{
+    memset(&g_cnxMgr, 0, sizeof(g_cnxMgr));
+    g_ic.cnx_mgr = &g_cnxMgr;
+    g_cnxMgr.flags = 2;
+    g_cnxMgr.utility_flags = 15;
+    ic_register_tx_cb(cnx_probe_rc_tx_cb, 0, true);
+}
