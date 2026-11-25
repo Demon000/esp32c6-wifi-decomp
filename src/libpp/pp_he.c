@@ -99,6 +99,27 @@ WIFI_IRAM_SECTION(9) uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length)
     return total;
 }
 
+struct he_smpdu_tx_flags {
+    uint8_t : 2;
+    uint8_t smpdu : 1;
+    uint8_t : 5;
+};
+
+uint16_t ppCalTxHESMPDULength(struct esf_buf *eb)
+{
+    struct esf_tx_head *head = (struct esf_tx_head *)eb->desc->buf;
+    uint16_t length = roundup2(head->head.len, 4);
+
+    ppCalDeliNum(eb, length, eb);
+    length = ppCalSubFrameLength(eb);
+    struct he_smpdu_tx_flags *flags = (void *)((uint8_t *)eb->txinfo + 50);
+
+    flags->smpdu = 1;
+    eb->ampdu_count = 1;
+    eb->txinfo->byte42 = 1;
+    return length;
+}
+
 bool pp_check_pending_data(void)
 {
     struct esf_buf *eb = pTxRx->wait_txq[0].head;
