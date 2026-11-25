@@ -97,6 +97,109 @@ void hal_he_set_mac_delay(void)
     }
 }
 
+void hal_he_set_ack_rate(int low_rate)
+{
+    if (low_rate) {
+        WIFI_MAC_REG_0440 = 0x000b0b0b;
+        WIFI_MAC_REG_044C = 0x000b0b0b;
+    } else {
+        WIFI_MAC_REG_0440 = 0x00090a0b;
+        WIFI_MAC_REG_044C = 0x00090a0b;
+    }
+    WIFI_MAC_REG_0444 = 0x00050100;
+    WIFI_MAC_REG_0450 = 0x00050100;
+    {
+        uint32_t raw = WIFI_MAC_REG_0440;
+        uint32_t qam16 = WIFI_MAC_REG_0440;
+        const char *qam16_text = rate2str((WIFI_MAC_REG_0440 >> 16) & 255);
+        uint32_t qpsk = WIFI_MAC_REG_0440;
+        const char *qpsk_text = rate2str((WIFI_MAC_REG_0440 >> 8) & 255);
+        uint32_t bpsk = WIFI_MAC_REG_0440 & 255;
+        const char *bpsk_text = rate2str(WIFI_MAC_REG_0440 & 255);
+
+        WIFI_LOGD(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                  "ACK_TAB0   :0x%8x, QAM16:0x%x (%s), QPSK:0x%x (%s), BPSK:0x%x (%s)", raw,
+                  (qam16 >> 16) & 255, qam16_text, (qpsk >> 8) & 255, qpsk_text, bpsk, bpsk_text);
+    }
+    {
+        uint32_t raw = WIFI_MAC_REG_044C;
+        uint32_t qam16 = WIFI_MAC_REG_044C;
+        const char *qam16_text = rate2str((WIFI_MAC_REG_044C >> 16) & 255);
+        uint32_t qpsk = WIFI_MAC_REG_044C;
+        const char *qpsk_text = rate2str((WIFI_MAC_REG_044C >> 8) & 255);
+        uint32_t bpsk = WIFI_MAC_REG_044C & 255;
+        const char *bpsk_text = rate2str(WIFI_MAC_REG_044C & 255);
+
+        WIFI_LOGD(3, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                  "CTS_TAB0   :0x%8x, QAM16:0x%x (%s), QPSK:0x%x (%s), BPSK:0x%x (%s)", raw,
+                  (qam16 >> 16) & 255, qam16_text, (qpsk >> 8) & 255, qpsk_text, bpsk, bpsk_text);
+    }
+}
+
+void hal_he_set_multi_bssid(uint8_t max_indicator, uint8_t index, uint8_t transmitted_bssid)
+{
+    for (int q = 0; q < HE_TXQ_NUM; q++) {
+        if (index)
+            WIFI_MAC_TXQ_REG_4D64(q) |= WIFI_MAC_TXQ_MULTI_BSSID_M;
+        else
+            WIFI_MAC_TXQ_REG_4D64(q) &= ~WIFI_MAC_TXQ_MULTI_BSSID_M;
+    }
+    uint8_t bitmask = 0xff;
+
+    if (max_indicator) {
+        WIFI_MAC_HE_BSS_CONF_REG(0) &= ~WIFI_MAC_HE_BSS_CO_HOSTED_M;
+        for (uint8_t i = 0; i < max_indicator; i++)
+            bitmask &= ~(1u << i);
+    }
+    WIFI_LOGW(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+              "(hal)multipleBSSIDs, max_indicator:%d, index:%d, transmitted_bssid[5]:0x%x, bitmask:0x%x",
+              max_indicator, index, transmitted_bssid, bitmask);
+    if (index) {
+        WIFI_MAC_HE_BSS_CONF_REG(1) |= WIFI_MAC_HE_BSS_MULTI_BSSID_M;
+        WIFI_REG_SET_FIELD(WIFI_MAC_HE_BSS_CONF_REG(1), WIFI_MAC_HE_BSS_TRANSMITTED_BSSID, transmitted_bssid);
+        WIFI_REG_SET_FIELD(WIFI_MAC_HE_BSS_CONF_REG(1), WIFI_MAC_HE_BSS_BITMASK, bitmask);
+        WIFI_REG_SET_FIELD(WIFI_MAC_HE_BSS_CONF2_REG(1), WIFI_MAC_HE_BSS_INDEX, index);
+        WIFI_MAC_HE_BSS_CONF_REG(1) &= ~WIFI_MAC_HE_BSS_CO_HOSTED_M;
+        WIFI_REG_SET_FIELD(WIFI_PWR_TSF_CONF0_REG(0), WIFI_PWR_TSF_BITS19, 5);
+    } else {
+        WIFI_MAC_HE_BSS_CONF_REG(0) |= WIFI_MAC_HE_BSS_MULTI_BSSID_M;
+        WIFI_REG_SET_FIELD(WIFI_MAC_HE_BSS_CONF_REG(0), WIFI_MAC_HE_BSS_TRANSMITTED_BSSID, transmitted_bssid);
+        for (uint8_t i = 0; i < max_indicator; i++)
+            bitmask &= ~(1u << i);
+        WIFI_REG_SET_FIELD(WIFI_MAC_HE_BSS_CONF_REG(0), WIFI_MAC_HE_BSS_BITMASK, bitmask);
+        WIFI_MAC_HE_BSS_CONF2_REG(0) &= ~WIFI_MAC_HE_BSS_INDEX_M;
+    }
+}
+
+void hal_he_set_bss_color(uint8_t ifidx, bool enable, uint8_t color, bool bit28)
+{
+    if (!ifidx) {
+        if (enable) {
+            WIFI_MAC_HE_BSS_CONF_REG(0) |= WIFI_MAC_HE_BSS_COLOR_EN_M;
+            WIFI_REG_SET_FIELD_M(WIFI_MAC_HE_BSS_CONF_REG(0), WIFI_MAC_HE_BSS_COLOR, color);
+        } else {
+            WIFI_MAC_HE_BSS_CONF_REG(0) &= ~WIFI_MAC_HE_BSS_COLOR_EN_M;
+            WIFI_MAC_HE_BSS_CONF_REG(0) &= ~WIFI_MAC_HE_BSS_COLOR_M;
+        }
+        if (bit28)
+            WIFI_MAC_HE_BSS_CONF_REG(0) |= WIFI_MAC_HE_BSS_BIT28_M;
+        else
+            WIFI_MAC_HE_BSS_CONF_REG(0) &= ~WIFI_MAC_HE_BSS_BIT28_M;
+    } else {
+        if (enable) {
+            WIFI_MAC_HE_BSS_CONF_REG(1) |= WIFI_MAC_HE_BSS_COLOR_EN_M;
+            WIFI_REG_SET_FIELD_M(WIFI_MAC_HE_BSS_CONF_REG(1), WIFI_MAC_HE_BSS_COLOR, color);
+        } else {
+            WIFI_MAC_HE_BSS_CONF_REG(1) &= ~WIFI_MAC_HE_BSS_COLOR_EN_M;
+            WIFI_MAC_HE_BSS_CONF_REG(1) &= ~WIFI_MAC_HE_BSS_COLOR_M;
+        }
+        if (bit28)
+            WIFI_MAC_HE_BSS_CONF_REG(1) |= WIFI_MAC_HE_BSS_BIT28_M;
+        else
+            WIFI_MAC_HE_BSS_CONF_REG(1) &= ~WIFI_MAC_HE_BSS_BIT28_M;
+    }
+}
+
 void hal_he_set_power_save(int enable)
 {
     if (!enable) {
