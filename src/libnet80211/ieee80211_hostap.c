@@ -753,3 +753,24 @@ void hostap_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype)
         return;
     }
 }
+
+__attribute__((weak)) void ieee80211_free_beacon_eb(void)
+{
+    if (!g_beacon_eb_allocated)
+        return;
+    if (g_beacon_eb[0]) {
+        if (!(g_beacon_eb[0]->txinfo->flags & BIT(23)))
+            ic_ebuf_recycle_tx(g_beacon_eb[0]);
+        else
+            g_beacon_eb[0]->txinfo->flags &= ~BIT(23);
+        g_beacon_eb[0] = NULL;
+    }
+    if (g_beacon_eb[1]) {
+        if (g_beacon_eb[1]->txinfo->flags & BIT(23))
+            g_beacon_eb[1]->txinfo->flags &= ~BIT(23);
+        else
+            ic_ebuf_recycle_tx(g_beacon_eb[1]);
+        g_beacon_eb[1] = NULL;
+    }
+    g_beacon_eb_allocated = 0;
+}
