@@ -5,6 +5,7 @@
 
 #include "esp_private/wifi.h"
 #include "esp_wifi.h"
+#include "esp_mesh_quick.h"
 
 #include "chm_types.h"
 #include "ieee80211.h"
@@ -17,6 +18,8 @@
 #include "wifi_phy_rate.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
+
+enum { MESH_PS_NETWORK_DUTY_MASTER = 0x80 };
 
 /* The argument of the channel queries that run in the Wi-Fi task. */
 struct wifi_chan_query {
@@ -3550,6 +3553,49 @@ void esp_wifi_mesh_reg_rxcb(void *cb)
     g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
     mesh_rxcb = cb;
     g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+}
+
+esp_err_t esp_mesh_set_active_duty_cycle(int dev_duty, int dev_duty_type)
+{
+    struct mesh_ps_duty_cycle cfg;
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (dev_duty > 100) {
+        if (dev_duty != 255)
+            return ESP_ERR_INVALID_ARG;
+    } else if (dev_duty <= 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (dev_duty_type & MESH_PS_NETWORK_DUTY_MASTER) {
+        WIFI_LOGI(67, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(16),
+                  "(ps)set duty type, error, not accept MESH_PS_NETWORK_DUTY_MASTER");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!g_mesh_is_root && esp_mesh_ps_duty.duty == dev_duty && esp_mesh_ps_duty.type == dev_duty_type)
+        return ESP_OK;
+
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.type = dev_duty_type;
+    cfg.duty = dev_duty;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_MESH_PS_DUTY_CYCLE_SET;
+    req->process = wifi_mesh_ps_duty_cycle_set_process;
+    req->byte8 = 1;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    req->arg.ptr = NULL;
+    req->extra.ptr = &cfg;
+
+    return ieee80211_ioctl(req);
 }
 
 esp_err_t esp_mesh_set_ap_assoc_expire(int seconds)
