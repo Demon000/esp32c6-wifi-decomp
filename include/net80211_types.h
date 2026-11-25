@@ -27,7 +27,13 @@ struct ieee80211_wapi_callbacks {
         struct {
             uint8_t pad0_0[4];
             int (*callback4)(const uint8_t *ie, uint8_t len, struct ieee80211_wapi_ie *parsed);
-            uint8_t pad8[12];
+            union {
+                uint8_t pad8[12];
+                struct {
+                    int (*callback8)(uint8_t *frm);
+                    uint8_t pad12[8];
+                };
+            };
         };
     };
     void (*callback20)(void);
@@ -881,7 +887,15 @@ struct ieee80211com {
     uint8_t pad34[6];
     /* The application IEs, indexed by wifi_appie_t of ESP-IDF. */
     struct wifi_appie *ic_appie[11];
-    uint8_t pad84[32];
+    union {
+        uint8_t pad84[32];
+        struct {
+            uint8_t pad84_0[16];
+            struct wifi_appie *ic_appie100;
+            struct wifi_appie *ic_appie104;
+            uint8_t pad108[8];
+        };
+    };
     void *ic_mesh;
     uint8_t pad120[16];
     /* The user IEs that wifi_set_user_ie() installs, indexed by its type. */

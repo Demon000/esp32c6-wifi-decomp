@@ -56,6 +56,13 @@ struct esp_mesh_quick_funcs {
             int (*callback104)(const uint8_t *ie);
             uint8_t pad108[4];
         };
+        struct {
+            uint8_t pad52_1[8];
+            uint8_t *(*callback60)(uint8_t *frm, const uint8_t *source);
+            uint8_t *(*callback64)(uint8_t *frm, const uint8_t *source);
+            uint8_t pad68[4];
+            uint8_t *(*callback72)(uint32_t type, uint8_t *frm, const uint8_t *source);
+        };
     };
     bool (*fn112)(void);
     uint8_t pad116[4];
