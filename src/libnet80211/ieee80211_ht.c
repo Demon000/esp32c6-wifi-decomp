@@ -32,6 +32,7 @@
 
 #include "esp_wifi.h"
 
+#include "chm_types.h"
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
@@ -110,6 +111,39 @@ uint8_t chm_get_current_band(void);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_update_channel(uint8_t *channel);
 void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie);
+
+struct chm_chan *chm_get_home_channel(void);
+
+uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni)
+{
+    NET80211_ASSERT(77, ni && ni->ni_vap, "ieee80211_ht.c", 2846);
+
+    struct ieee80211vap *vap = ni->ni_vap;
+
+    memset(frm, 0, 22);
+    *frm++ = chm_get_home_channel()->chan;
+    frm[0] = (ni->ni_vap->iv_flags_ht >> 26) & 8;
+    if (vap->byte323 == 1 && (uint8_t)(vap->byte322 - 1) < 9)
+        frm[0] |= 1;
+    else if (vap->byte323 == 2 && (uint8_t)(vap->byte322 - 5) < 9)
+        frm[0] |= 3;
+    if ((vap->byte323 == 1 && (uint8_t)(vap->byte322 - 1) < 9) ||
+        (vap->byte323 == 2 && (uint8_t)(vap->byte322 - 5) < 9))
+        frm[0] |= 4;
+    frm[1] = ni->ni_vap->iv_ht_op_mode;
+    frm += 5;
+
+    const uint8_t *basic_rate_count = ni->ni_vap->pad421;
+    const uint8_t *basic_rates = basic_rate_count + 1;
+
+    for (int i = 0; i < *basic_rate_count; i++) {
+        int rate = basic_rates[i] & 0x7f;
+
+        if ((basic_rates[i] & 0x80) && rate < 127)
+            frm[rate >> 3] |= 1 << (rate & 7);
+    }
+    return frm + 16;
+}
 
 void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
 {

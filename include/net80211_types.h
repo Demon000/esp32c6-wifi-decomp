@@ -236,7 +236,15 @@ struct ieee80211_node {
     union {
         uint8_t pad351[229];
         struct {
-            uint8_t pad351_0[4];
+            union {
+                uint8_t pad351_0[4];
+                struct {
+                    uint8_t ni_htctlchan;
+                    uint8_t ni_ht2ndchan;
+                    uint8_t ni_htopmode;
+                    uint8_t ni_htstbc;
+                };
+            };
             struct ieee80211_htrateset ni_htrates;
             uint8_t pad483[97];
         };
