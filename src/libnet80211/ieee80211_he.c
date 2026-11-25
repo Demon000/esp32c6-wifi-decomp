@@ -83,7 +83,29 @@ struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
 
+extern bool g_bss_color_collision_detection_enabled[2];
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
+esp_err_t esp_wifi_sta_report_bsscolor_collision(void);
+
+int wifi_process_bsscolor_collision(void)
+{
+    uint32_t mode = g_wifi_nvs->mode;
+    uint8_t station_color = hal_he_get_bss_color(WIFI_IF_STA);
+    uint8_t ap_color = hal_he_get_bss_color(WIFI_IF_AP);
+    uint64_t bitmap = hal_mac_color_get_bitmap();
+
+    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
+        if (station_color && ((bitmap >> station_color) & 1) &&
+            g_bss_color_collision_detection_enabled[WIFI_IF_STA])
+            esp_wifi_sta_report_bsscolor_collision();
+    }
+    if (mode - WIFI_MODE_AP <= 1u) {
+        if (ap_color && ((bitmap >> ap_color) & 1) &&
+            g_bss_color_collision_detection_enabled[WIFI_IF_AP])
+            wifi_softap_process_bsscolor_collision(bitmap);
+    }
+    return 0;
+}
 
 uint8_t softap_choose_bss_color_without_conflict(uint64_t bitmap)
 {
