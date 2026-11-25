@@ -180,13 +180,28 @@ struct ieee80211_node {
     uint8_t ni_lr_nrates;
     uint8_t ni_lr_rates[2];
     uint8_t pad135[29];
-    uint8_t byte164;
-    uint8_t pad165;
+    union {
+        uint8_t byte164;
+        int8_t ni_rc_rssi;
+    };
+    union {
+        uint8_t pad165;
+        int8_t ni_rc_rssi_delta;
+    };
     int8_t ni_rssi;
-    uint8_t pad167[2];
+    union {
+        uint8_t pad167[2];
+        struct {
+            int8_t ni_rc_state_metric;
+            uint8_t byte168;
+        };
+    };
     /* The age of this node as a roaming candidate, cnx_rc_update_age(). */
     uint8_t ni_rc_age;
-    uint8_t pad170;
+    union {
+        uint8_t pad170;
+        uint8_t byte170;
+    };
     uint8_t ni_chan;
     uint8_t ni_second_chan;
     uint8_t pad173[3];
@@ -201,7 +216,13 @@ struct ieee80211_node {
     uint8_t ni_gtk_idx;
     uint8_t pad310;
     uint8_t ni_gtk_idx_by_keyid[4];
-    uint8_t pad315[21];
+    union {
+        uint8_t pad315[21];
+        struct {
+            uint8_t byte315;
+            uint8_t timer316[20];
+        };
+    };
     /* hal_now() when ieee80211_pwrsave_txcb() saw a frame of this node sent. */
     uint32_t word336;
     uint8_t pad340[8];
@@ -300,7 +321,14 @@ struct ieee80211_node {
     uint16_t ni_auth_alg;
     uint8_t pad1264;
     uint8_t byte1265;
-    uint8_t pad1266[30];
+    union {
+        uint8_t pad1266[30];
+        struct {
+            uint8_t pad1266_0[14];
+            uint8_t byte1280;
+            uint8_t pad1281[15];
+        };
+    };
 };
 
 /* What ieee80211_parse_beacon() finds in a beacon or probe response, as
@@ -372,12 +400,28 @@ struct ieee80211vap {
     uint8_t pad0[4];
     uint8_t iv_mgt_timer[20];
     uint8_t timer24[20];
-    uint8_t pad44[108];
+    union {
+        uint8_t pad44[108];
+        struct {
+            uint8_t pad44_0[40];
+            uint8_t timer84[20];
+            uint8_t pad104[44];
+            uint8_t byte148;
+            uint8_t pad149[3];
+        };
+    };
     uint32_t iv_state;
     uint8_t iv_bssid[6];
     uint8_t pad162[2];
     uint32_t iv_flags;
-    uint8_t pad168[60];
+    union {
+        uint8_t pad168[60];
+        struct {
+            uint8_t pad168_0[8];
+            uint8_t *iv_challenge;
+            uint8_t pad180[48];
+        };
+    };
     struct ieee80211_node *iv_bss;
     /* The station's own node, which wifi_create_sta() allocates. */
     struct ieee80211_node *node232;
@@ -458,6 +502,14 @@ struct ieee80211vap {
 
 #define IEEE80211_AID_NODE_MAX 10
 
+struct wifi_vendor_ie {
+    uint8_t type;
+    uint8_t pad1[3];
+    uint8_t *data;
+    uint16_t len;
+    uint8_t pad10[2];
+};
+
 struct wifi_user_ie {
     uint8_t type;
     uint8_t oui[3];
@@ -467,7 +519,10 @@ struct wifi_user_ie {
 
 /* g_ic in ieee80211.o, 780 bytes. */
 struct ieee80211com {
-    uint8_t pad0[4];
+    union {
+        uint8_t pad0[4];
+        struct cnx_mgr *cnx_mgr;
+    };
     /* gScanStruct, as ieee80211_scan_attach() sets it. */
     void *ic_scan;
     uint8_t pad8[4];
@@ -485,10 +540,20 @@ struct ieee80211com {
     /* The user IEs that wifi_set_user_ie() installs, indexed by its type. */
     struct wifi_user_ie *ic_user_ie[5];
     void *ic_user_ie_manufacturer_recv_cb;
-    uint8_t data160[40];
+    union {
+        uint8_t data160[40];
+        struct wifi_vendor_ie *ic_vendor_ie[5][2];
+    };
     void *vnd_ie_cb;
     void *vnd_ie_cb_ctx;
-    uint8_t pad208[104];
+    union {
+        uint8_t pad208[104];
+        struct {
+            uint8_t pad208_0[45];
+            int8_t byte253;
+            uint8_t pad254[58];
+        };
+    };
     /* The scanned BSSs, a STAILQ_HEAD that check_bss_queue() and
      * clear_bss_queue() walk. */
     struct scan_bss_queue bss_queue;
@@ -552,7 +617,7 @@ struct ieee80211com {
     uint8_t ic_storage;
     uint8_t pad542[4];
     /* Toggled by cnx_sta_connect_led_timer_cb(). */
-    bool ic_sta_connect_led;
+    uint8_t ic_sta_connect_led;
     /* Set by esp_wifi_internal_set_sta_ip(). */
     uint8_t ic_sta_ip;
     uint8_t pad548[12];
@@ -608,7 +673,13 @@ struct ieee80211com {
     uint8_t pad686[2];
     /* The Espressif long range IE of esp_wifi_vnd_lora_enable(), per interface. */
     struct wifi_appie *ic_lora_ie[2];
-    uint8_t pad696[4];
+    union {
+        uint8_t pad696[4];
+        struct {
+            uint8_t byte696;
+            uint8_t pad697[3];
+        };
+    };
     void *vnd_ie_cb_with_ret;
     void *vnd_ie_cb_with_ret_ctx;
     /* The ETSTimer that resets the random station MAC. */
@@ -644,11 +715,39 @@ struct cnx_blacklist {
 
 /* The connection manager, g_cnxMgr in wl_cnx.o, 5256 bytes. */
 struct cnx_mgr {
-    uint8_t pad0[5208];
+    union {
+        uint8_t pad0[5208];
+        struct {
+            uint32_t flags;
+            uint32_t word4;
+            struct ieee80211_node nodes[4];
+            struct ieee80211_node *candidates[4];
+        };
+    };
     struct cnx_blacklist *blacklist;
-    uint8_t pad5212[4];
-    struct cnx_word5216 *word5216;
-    uint8_t pad5220[16];
+    union {
+        uint8_t pad5212[4];
+        struct {
+            uint8_t blacklist_count;
+            uint8_t utility_flags;
+            uint8_t candidate_count;
+            uint8_t next_candidate;
+        };
+    };
+    union {
+        struct cnx_word5216 *word5216;
+        struct ieee80211_node *current_bss;
+    };
+    union {
+        uint8_t pad5220[16];
+        struct {
+            struct ieee80211_node *node5220;
+            uint32_t word5224;
+            uint32_t word5228;
+            uint8_t byte5232;
+            uint8_t pad5233[3];
+        };
+    };
     uint8_t timer5236[20];
 };
 

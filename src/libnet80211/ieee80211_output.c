@@ -602,3 +602,25 @@ transmit:
 
     return false;
 }
+
+uint8_t *ieee80211_vnd_ie_set(uint8_t *frm, wifi_vendor_ie_type_t type)
+{
+    struct wifi_vendor_ie *ie;
+
+    if (!frm || type > 5)
+        return frm;
+
+    ie = g_ic.ic_vendor_ie[type][0];
+    if (ie && ie->data) {
+        memcpy(frm, ie->data, ie->len);
+        frm += g_ic.ic_vendor_ie[type][0]->len;
+    }
+
+    ie = g_ic.ic_vendor_ie[type][1];
+    if (ie && ie->data) {
+        memcpy(frm, ie->data, ie->len);
+        frm += g_ic.ic_vendor_ie[type][1]->len;
+    }
+
+    return frm;
+}

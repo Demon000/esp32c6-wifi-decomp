@@ -337,3 +337,113 @@ WIFI_RX_IRAM_SECTION(62) int sta_rx_cb(struct esf_buf *eb, void *rx_ctrl, void *
 {
     return sta_input(g_ic.ic_vap[WIFI_IF_STA], eb, rx_ctrl, arg);
 }
+
+bool ieee80211_alloc_challenge(struct ieee80211vap *vap);
+int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
+
+void sta_auth_shared(struct ieee80211_node *ni, const uint8_t *frame,
+                     const uint8_t *elements, const uint8_t *end,
+                     int arg4, int arg5, int sequence, int status)
+{
+    struct ieee80211vap *vap;
+    const uint8_t *challenge = NULL;
+
+    if (!ni)
+        return;
+    vap = ni->ni_vap;
+    if (!vap)
+        return;
+    if (status == IEEE80211_STATUS_ALG) {
+        g_ic.byte516 = 2;
+        WIFI_LOGD(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "invalid status %d in shared auth response, retry auth request", status);
+        ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, 1);
+        return;
+    }
+    if (!(vap->iv_flags & 16) || (g_ic.byte516 != 2 && g_ic.byte516 != 4))
+        goto fail;
+    if (elements + 1 < end) {
+        if (elements[1] + 1 >= end - elements)
+            goto fail;
+        if (elements[0] == 16)
+            challenge = elements;
+    } else if (elements == end && sequence == 2 && status == 0) {
+        return;
+    }
+    if ((unsigned)(sequence - 2) <= 1 && (!challenge || challenge[1] != 128))
+        goto fail;
+    switch (sequence) {
+    case 2:
+        if (!ieee80211_alloc_challenge(vap))
+            return;
+        memcpy(vap->iv_challenge, challenge + 2, challenge[1]);
+        WIFI_LOGD(69, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "auth_shared: sta send auth, seq=%d", 3);
+        ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, 3);
+        break;
+    case 4:
+        if (vap->iv_challenge) {
+            g_osi_funcs_p->_free(vap->iv_challenge);
+            vap->iv_challenge = NULL;
+        }
+        break;
+    }
+    return;
+fail:
+    if (vap->iv_state == IEEE80211_S_AUTH)
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 6 << 8);
+}
+
+void sta_retry_assoc(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+
+    if (!vap->iv_bss)
+        return;
+    g_osi_funcs_p->_timer_disarm(vap->timer84);
+    g_osi_funcs_p->_timer_done(vap->timer84);
+    if (sta_is_wpa3_enabled() && g_ic.byte516 == 6) {
+        g_ic.wpa_cb->wpa_sta_clear_curr_pmksa();
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_AUTH, IEEE80211_FC0_SUBTYPE_AUTH);
+    } else {
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_ASSOC, 0);
+    }
+}
+
+void sta_try_sa_query_process(void)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+
+    if (!ni) {
+        WIFI_LOGW(107, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(16),
+                  "BSS already removed, simply leave...");
+        return;
+    }
+    if (!ni->ni_sa_query_count) {
+        WIFI_LOGI(108, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "starting SA query procedure with AP(%02x:%02x:%02x:%02x:%02x:%02x)",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+        ni->ni_sa_query_pending = true;
+        g_osi_funcs_p->_timer_disarm(ni->timer796);
+        g_osi_funcs_p->_timer_done(ni->timer796);
+        g_osi_funcs_p->_timer_setfn(ni->timer796, (void (*)(void *))sta_sa_query_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(ni->timer796, 1024, false);
+        g_osi_funcs_p->_timer_disarm(ni->timer776);
+        g_osi_funcs_p->_timer_done(ni->timer776);
+        g_osi_funcs_p->_timer_setfn(ni->timer776, (void (*)(void *))sta_try_sa_query, NULL);
+        g_osi_funcs_p->_timer_arm(ni->timer776, 200, true);
+    }
+    if (!ni->ni_sa_query_count) {
+        g_osi_funcs_p->_get_random((uint8_t *)&ni->ni_sa_query_trans_id, 2);
+        ni->ni_sa_query_trans_id %= 65525;
+    } else if (ni->ni_sa_query_count == 10) {
+        g_osi_funcs_p->_timer_disarm(ni->timer796);
+        g_osi_funcs_p->_timer_done(ni->timer796);
+        sta_sa_query_process_timeout();
+        return;
+    } else {
+        ni->ni_sa_query_trans_id++;
+    }
+    ieee80211_send_action(ni, 8, 0, &ni->ni_sa_query_trans_id);
+    ni->ni_sa_query_count++;
+}

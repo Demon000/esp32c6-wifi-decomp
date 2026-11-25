@@ -339,3 +339,93 @@ void sta_twt_null_data_max_retry_times_reached(void)
         ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 1024);
     }
 }
+
+void cnx_remove_rc(struct ieee80211_node *ni);
+int cnx_connect_to_bss(struct ieee80211_node *ni);
+
+struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
+
+void cnx_rc_update_state_metric(struct ieee80211_node *ni, int metric, int op)
+{
+    int8_t maximum = 10;
+
+    if (op == 1)
+        ni->ni_rc_state_metric += metric;
+    else if (op == 0)
+        ni->ni_rc_state_metric = metric;
+    if (ni->ni_rc_state_metric < 0)
+        ni->ni_rc_state_metric = 0;
+    if (g_cnxMgr.current_bss == ni)
+        maximum = 15;
+    if (ni->ni_rc_state_metric > maximum) {
+        ni->ni_rc_state_metric = maximum;
+        return;
+    }
+    if (!ni->ni_rc_state_metric && g_cnxMgr.current_bss != ni)
+        cnx_remove_rc(ni);
+}
+
+int cnx_do_handoff_internal(const uint8_t *bssid)
+{
+    struct ieee80211_node *ni = cnx_rc_search(bssid);
+    int status;
+
+    if (!ni) {
+        WIFI_LOGE(44, WIFI_LOG_MODULE_WIFI, 5,
+                  "failed to get bss for bssid=%02x:%02x:%02x:%02x:%02x:%02x",
+                  bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5]);
+        return 1;
+    }
+    WIFI_LOGD(45, WIFI_LOG_MODULE_WIFI, 5,
+              "going for connection with bssid=%02x:%02x:%02x:%02x:%02x:%02x",
+              ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+              ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+    status = cnx_connect_to_bss(ni);
+    if (status == 0)
+        g_cnxMgr.flags &= ~0x10;
+    else if (status == 1)
+        g_cnxMgr.word5228 |= 0x140;
+
+    return status;
+}
+
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
+
+int wifi_get_macaddr(uint8_t ifx, uint8_t *macaddr);
+int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
+                           const uint8_t *destination, const uint8_t *bssid,
+                           const uint8_t *ssid, uint32_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
+void pm_send_probe_start(void);
+void pm_send_probe_stop(void);
+
+void send_ap_probe(void)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    uint8_t macaddr[IEEE80211_ADDR_LEN];
+
+    wifi_get_macaddr(0, macaddr);
+    if (!ni) {
+        g_ic.ic_vap[NET80211_IF_STA]->byte148 = 5;
+    } else {
+        int result;
+
+        pm_send_probe_start();
+        if (g_ic.ic_vap[NET80211_IF_STA]->byte148 < 3)
+            result = ieee80211_send_probereq(ni, macaddr, ni->ni_macaddr, ni->ni_macaddr,
+                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len & 0xff, 0, 0);
+        else
+            result = ieee80211_send_probereq(ni, macaddr, ieee80211_ethbroadcast, ieee80211_ethbroadcast,
+                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len & 0xff, 0, 0);
+        if (result)
+            pm_send_probe_stop();
+    }
+    g_ic.ic_vap[NET80211_IF_STA]->byte148++;
+    g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_arm(g_ic.ic_vap[NET80211_IF_STA]->timer24, 500, false);
+}
+
+void cnx_sta_connect_led_timer_cb(void *arg)
+{
+    g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
+}

@@ -52,6 +52,17 @@ struct vendor_ie_head {
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 
+struct hostap_mac_info {
+    struct hostap_mac_info *next;
+    uint8_t mac[6];
+};
+
+struct hostap_mac_queue {
+    struct hostap_mac_info *first;
+    struct hostap_mac_info **last;
+    int count;
+};
+
 uint32_t APRecvBcnStartTick;
 ETSTimer ApFreqCalTimer;
 static uint32_t BcnIntvl;
@@ -62,8 +73,8 @@ static uint8_t g_beacon_dtim_send_mc;
 struct esf_buf *g_beacon_eb[2];
 static uint8_t g_beacon_eb_allocated;
 uint8_t g_beacon_idx;
-uint8_t g_deauth_mac_list[12];
-uint8_t g_sa_query_mac_list[12];
+struct hostap_mac_queue g_deauth_mac_list;
+struct hostap_mac_queue g_sa_query_mac_list;
 static uint8_t tim_offset;
 uint8_t TmpSTAAPCloseAP = 1;
 
@@ -245,4 +256,216 @@ __attribute__((weak)) int add_mic_ie_bip(struct esf_buf *eb)
     }
 
     return 0;
+}
+
+extern void *mac_list_lock;
+void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age);
+bool cnx_node_is_existing(struct ieee80211_node *ni);
+struct ieee80211_node *cnx_node_alloc(const uint8_t *mac);
+void cnx_node_leave(struct ieee80211_node *ni);
+void ieee80211_psq_init(struct ieee80211_psq *psq, int arg);
+void ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *mac, int reason);
+int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
+
+__attribute__((weak)) bool hostap_query_mac_in_list(const uint8_t *mac, int type)
+{
+    struct hostap_mac_queue *queue;
+    struct hostap_mac_info *entry;
+
+    if (!mac) {
+        WIFI_LOGE(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "arg is NULL");
+        return false;
+    }
+    if (!mac_list_lock)
+        return false;
+    if (type == 0)
+        queue = &g_deauth_mac_list;
+    else if (type == 1)
+        queue = &g_sa_query_mac_list;
+    else
+        return false;
+    g_osi_funcs_p->_mutex_lock(mac_list_lock);
+    for (entry = queue->first; entry; entry = entry->next) {
+        if (!memcmp(entry->mac, mac, 6)) {
+            g_osi_funcs_p->_mutex_unlock(mac_list_lock);
+            return true;
+        }
+    }
+    g_osi_funcs_p->_mutex_unlock(mac_list_lock);
+    return false;
+}
+
+__attribute__((weak)) int hostap_add_in_mac_list(const uint8_t *mac, int type)
+{
+    struct hostap_mac_queue *queue;
+    struct hostap_mac_info *entry;
+
+    if (!mac) {
+        WIFI_LOGE(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "addr is NULL");
+        return 258;
+    }
+    if (type == 0 && g_deauth_mac_list.count > 31)
+        return 257;
+    if (hostap_query_mac_in_list(mac, type)) {
+        WIFI_LOGE(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "Mac exists");
+        return -1;
+    }
+    if (!mac_list_lock)
+        return -1;
+    entry = g_osi_funcs_p->_wifi_zalloc(sizeof(*entry));
+    if (!entry) {
+        WIFI_LOGE(18, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "malloc  fail");
+        return 257;
+    }
+    memcpy(entry->mac, mac, 6);
+    if (type == 0)
+        queue = &g_deauth_mac_list;
+    else if (type == 1)
+        queue = &g_sa_query_mac_list;
+    else
+        return 258;
+    g_osi_funcs_p->_mutex_lock(mac_list_lock);
+    entry->next = NULL;
+    *queue->last = entry;
+    queue->last = &entry->next;
+    queue->count++;
+    g_osi_funcs_p->_mutex_unlock(mac_list_lock);
+    return 0;
+}
+
+__attribute__((weak)) int hostap_del_mac_info_from_list(const uint8_t *mac, int type)
+{
+    struct hostap_mac_queue *queue;
+    struct hostap_mac_info *entry;
+    struct hostap_mac_info *head;
+    uint8_t index = 0;
+    uint8_t count;
+
+    if (!mac) {
+        WIFI_LOGE(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "arg is NULL");
+        return 258;
+    }
+    if (!mac_list_lock)
+        return -1;
+    if (type == 0)
+        queue = &g_deauth_mac_list;
+    else if (type == 1)
+        queue = &g_sa_query_mac_list;
+    else
+        return 258;
+    g_osi_funcs_p->_mutex_lock(mac_list_lock);
+    count = queue->count;
+    head = queue->first;
+    for (entry = head; entry; entry = entry->next, index++) {
+        if (!memcmp(entry->mac, mac, 6)) {
+            if (entry == head) {
+                if (!(queue->first = head->next))
+                    queue->last = &queue->first;
+            } else {
+                struct hostap_mac_info *previous = head;
+                while (previous->next != entry)
+                    previous = previous->next;
+                if (!(previous->next = entry->next))
+                    queue->last = &previous->next;
+            }
+            queue->count--;
+            free_mac_info(entry);
+            break;
+        }
+    }
+    g_osi_funcs_p->_mutex_unlock(mac_list_lock);
+    if (index == count) {
+        WIFI_LOGE(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "addr is not exist");
+        return 261;
+    }
+    return 0;
+}
+
+__attribute__((weak)) void create_new_bss_for_sa_query_failed_sta(const uint8_t *mac)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    struct ieee80211_node *ni = cnx_node_alloc(mac);
+
+    if (!ni) {
+        WIFI_LOGE(59, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "max connection, deauth!");
+        ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], mac, 5);
+        return;
+    }
+    ni->pad310 = 1;
+    ni->byte762 = false;
+    ni->word336 = hal_now();
+    memcpy(ni->ni_macaddr, mac, 6);
+    ieee80211_psq_init(&ni->ni_psq, 0);
+    g_osi_funcs_p->_timer_disarm(ni->timer316);
+    g_osi_funcs_p->_timer_done(ni->timer316);
+    g_osi_funcs_p->_timer_setfn(ni->timer316, (void (*)(void *))hostap_handle_timer, ni);
+    g_osi_funcs_p->_timer_arm(ni->timer316, 2000, true);
+    ni->ni_flags |= 0x20020;
+}
+
+void ap_sa_query_timeout_process(struct ieee80211_node *ni)
+{
+    int result;
+    uint8_t mac[6];
+
+    if (!cnx_node_is_existing(ni)) {
+        WIFI_LOGW(60, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(16),
+                  "BSS already removed, simply leave...");
+        return;
+    }
+    g_osi_funcs_p->_timer_disarm(ni->timer776);
+    g_osi_funcs_p->_timer_done(ni->timer776);
+    WIFI_LOGI(61, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+              "STA not responded to %d SA Query attempts, Reset connection sending disassoc",
+              ni->ni_sa_query_count);
+    ni->ni_sa_query_count = 0;
+    ni->ni_sa_query_pending = false;
+    result = ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DISASSOC, 2);
+    ni->half1260 = 209;
+    pwrsave_flushq(ni, 0);
+    if (result) {
+        memcpy(mac, ni->ni_macaddr, 6);
+        cnx_node_leave(ni);
+        if (hostap_query_mac_in_list(mac, 1)) {
+            create_new_bss_for_sa_query_failed_sta(mac);
+            hostap_del_mac_info_from_list(mac, 1);
+        }
+    }
+}
+
+void ap_try_sa_query_process(struct ieee80211_node *ni)
+{
+    if (!cnx_node_is_existing(ni)) {
+        WIFI_LOGW(62, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(16),
+                  "BSS already removed, simply leave...");
+        return;
+    }
+    if (!ni->ni_sa_query_count) {
+        WIFI_LOGI(63, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "starting SA query procedure with STA(%02x:%02x:%02x:%02x:%02x:%02x)",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+        ni->ni_sa_query_pending = true;
+        g_osi_funcs_p->_timer_disarm(ni->timer796);
+        g_osi_funcs_p->_timer_done(ni->timer796);
+        g_osi_funcs_p->_timer_setfn(ni->timer796, (void (*)(void *))ap_sa_query_timeout, ni);
+        g_osi_funcs_p->_timer_arm(ni->timer796, 1024, false);
+        g_osi_funcs_p->_timer_disarm(ni->timer776);
+        g_osi_funcs_p->_timer_done(ni->timer776);
+        g_osi_funcs_p->_timer_setfn(ni->timer776, (void (*)(void *))ap_try_sa_query, ni);
+        g_osi_funcs_p->_timer_arm(ni->timer776, 200, true);
+    }
+    if (!ni->ni_sa_query_count) {
+        g_osi_funcs_p->_get_random((uint8_t *)&ni->ni_sa_query_trans_id, 2);
+        ni->ni_sa_query_trans_id %= 65525;
+    } else if (ni->ni_sa_query_count == 10) {
+        g_osi_funcs_p->_timer_disarm(ni->timer796);
+        g_osi_funcs_p->_timer_done(ni->timer796);
+        ap_sa_query_timeout_process(ni);
+        return;
+    } else {
+        ni->ni_sa_query_trans_id++;
+    }
+    ieee80211_send_action(ni, 8, 0, &ni->ni_sa_query_trans_id);
+    ni->ni_sa_query_count++;
 }
