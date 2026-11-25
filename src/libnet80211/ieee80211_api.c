@@ -6312,3 +6312,34 @@ esp_err_t esp_wifi_set_protocols(wifi_interface_t ifx, wifi_protocols_t *protoco
 
     return ieee80211_ioctl(req);
 }
+
+int64_t esp_wifi_get_tsf_time(wifi_interface_t interface)
+{
+    struct ieee80211_ioctl_req *req;
+    int64_t tsf_time = 0;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return 0;
+
+    if (g_osi_funcs_p->_is_from_isr()) {
+        struct ieee80211_ioctl_req local = {0};
+
+        local.extra.ptr = &tsf_time;
+        local.byte8 = interface;
+        wifi_get_tsf_time_process(&local);
+    } else {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (req) {
+            req->cmd = WIFI_IOCTL_GET_TSF_TIME;
+            req->process = wifi_get_tsf_time_process;
+            req->byte8 = interface;
+            req->extra.ptr = &tsf_time;
+            req->byte9 = 0;
+            req->byte10 = 0;
+            req->arg.value = 0;
+            ieee80211_ioctl(req);
+        }
+    }
+
+    return tsf_time;
+}
