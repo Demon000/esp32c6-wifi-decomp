@@ -46,6 +46,68 @@ struct he_trig_nfrp_user {
 int ets_printf(const char *format, ...);
 void esp_test_clr_hw_statistics(void);
 
+void dbg_read_tx_sig(uint32_t queue)
+{
+    uint32_t mode = (WIFI_TXQ_PLCP1_REG(queue) >> 25) & 3;
+
+    if (mode == 2) {
+        dbg_read_txq_conf1();
+        WIFI_LOGW(64, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "HESIG1(%d):0x%8x, HESIG2(%d):0x%8x, QNULL_APPEND_EN:%d, ERSU:%d, (APEP_INIT)HE_LEN:%d",
+                  queue, WIFI_TXQ_HESIG_A1_REG(queue), queue, WIFI_TXQ_HESIG_A2_REG(queue),
+                  (WIFI_TXQ_HESIG_A2_REG(queue) >> 28) & 1, (WIFI_TXQ_HESIG_A2_REG(queue) >> 10) & 1,
+                  (WIFI_TXQ_HESIG_A2_REG(queue) & 0xfffffff) >> 11);
+        uint32_t siga1 = WIFI_TXQ_HESIG_A1_REG(queue);
+
+        WIFI_LOGW(65, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(hesiga1)format:%d, beam_change:%d, ul_dl:%d, he_mcs:%d, dcm:%d, bss_color:%d, rsvd:%d, spatial_reuse:%d, bw:%d, gi_and_he_ltf_size:%d, nsts_and_midamble_periodicity:%d",
+                  siga1 & 1, (siga1 >> 1) & 1, (siga1 >> 2) & 1, (siga1 >> 3) & 15, (siga1 >> 7) & 1,
+                  (siga1 >> 8) & 63, (siga1 >> 14) & 1, (siga1 >> 15) & 15, (siga1 >> 19) & 3,
+                  (siga1 >> 21) & 3, (siga1 >> 23) & 7);
+        uint32_t siga2 = WIFI_TXQ_HESIG_A2_REG(queue);
+
+        WIFI_LOGW(66, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(hesiga2)txop:0x%x, coding:%d, ldpc_extra_symbol_segment:%d, stbc:%d, beamformed:%d, pre_fec_padding_factor:%d, pe_disambiguity:%d, rsvd:%d, doppler:%d",
+                  siga2 & 127, (siga2 >> 7) & 1, (siga2 >> 8) & 1, (siga2 >> 9) & 1, (siga2 >> 10) & 1,
+                  (siga2 >> 11) & 3, (siga2 >> 13) & 1, (siga2 >> 14) & 1, (siga2 >> 15) & 1);
+    } else if (mode == 1) {
+        WIFI_LOGW(67, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(ht)sig, mcs:0x%x, len:%d",
+                  WIFI_TXQ_HTSIG_REG(queue) & 15, (WIFI_TXQ_HTSIG_REG(queue) >> 8) & 0xffff);
+    } else if (mode == 3) {
+        uint32_t vhtsig = WIFI_TXQ_SLOT_REG(0x600a5498, queue);
+
+        WIFI_LOGW(68, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(vht)vhtsig1:0x%8x, mcs:%d, cbw:%d, group_id:%d, nsts:%d, su_partial_aid:0x%x, sgi:%d, sgi_nsym_disambigution:%d, coding:%d",
+                  vhtsig, vhtsig >> 28, vhtsig & 3, (vhtsig >> 4) & 63, (vhtsig >> 10) & 7,
+                  (vhtsig >> 13) & 511, (vhtsig >> 24) & 1, (vhtsig >> 25) & 1, (vhtsig >> 26) & 1);
+        WIFI_LOGW(69, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(0),
+                  "(vht)sig_mode:%d, su_cbw20_pre_eofpad_unit4bytes_len:%d",
+                  3, (WIFI_TXQ_SLOT_REG(0x600a549c, queue) & 0x7ffff) >> 2);
+    }
+    WIFI_LOGW(70, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0),
+              "TXQ:%d, PACK_NUM(%d, %d, %d), MIN_MPDU_LEN(%d, %d, %d)", queue,
+              WIFI_TXQ_REG_54B0(queue) & 127, (WIFI_TXQ_REG_54B0(queue) >> 7) & 127,
+              (WIFI_TXQ_REG_54B0(queue) >> 14) & 127, WIFI_TXQ_CONF0_REG(queue) & 1023,
+              (WIFI_TXQ_CONF0_REG(queue) >> 10) & 1023, (WIFI_TXQ_CONF0_REG(queue) >> 20) & 1023);
+    WIFI_LOGW(71, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "WDEVTXQ_HT40LEN[%d]:0x%8x, HT40TXOP_NUM:%d, HT40EOF_NUM:%d, HT40MCS:0x%x, HT40LEN:%d",
+              queue, WIFI_TXQ_TXLEN_REG(queue), (WIFI_TXQ_TXLEN_REG(queue) >> 24) & 15,
+              (WIFI_TXQ_TXLEN_REG(queue) >> 22) & 3, WIFI_TXQ_TXLEN_REG(queue) >> 28,
+              WIFI_TXQ_TXLEN_REG(queue) & 0x7ffff);
+    uint32_t plcp2 = WIFI_TXQ_PLCP2_REG(queue);
+    uint32_t txop = WIFI_TXQ_PLCP2_REG(queue);
+    uint32_t eof = WIFI_TXQ_PLCP2_REG(queue);
+    uint32_t rate = WIFI_TXQ_PLCP2_REG(queue);
+    const char *rate_name = rate2str((WIFI_TXQ_PLCP2_REG(queue) >> 6) & 255);
+
+    WIFI_LOGW(72, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "WDEVTXQ_HT20LEN[%d]:0x%8x, HT20TXOP_NUM:%d, HT20EOF_NUM:%d, RTS_RATE:0x%x(%s), TXQ_ANT(%d, VALUE:%d, LAST:%d), TXRXQ_ANT(%d, VALUE:%d, LAST:%d)",
+              queue, plcp2, (txop >> 24) & 15, (eof >> 22) & 3, (rate >> 6) & 255, rate_name,
+              (WIFI_TXQ_PLCP2_REG(queue) >> 5) & 1, (WIFI_TXQ_PLCP2_REG(queue) >> 4) & 1,
+              (WIFI_TXQ_PLCP2_REG(queue) >> 3) & 1, (WIFI_TXQ_PLCP2_REG(queue) >> 2) & 1,
+              (WIFI_TXQ_PLCP2_REG(queue) >> 1) & 1, WIFI_TXQ_PLCP2_REG(queue) & 1);
+}
+
 void dbg_dump_rx_links(void)
 {
     struct esf_dma_desc *desc = wDevCtrl.rx_base;
