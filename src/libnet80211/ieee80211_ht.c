@@ -106,6 +106,73 @@ void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
 uint8_t esp_test_baparas_support_amsdu;
 uint8_t g_phy_cap_rx_stbc = 1;
 
+struct ieee80211_htrateset {
+    uint8_t rs_nrates;
+    uint8_t rs_rates[127];
+};
+
+int ieee80211_setup_htrates(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    NET80211_ASSERT(72, ni && ni->ni_vap, "ieee80211_ht.c", 2569);
+
+    struct ieee80211vap *vap = ni->ni_vap;
+    int maxequalmcs = vap->iv_txstream * 8 - 1;
+    int maxunequalmcs = 0;
+
+    if (vap->iv_htcaps & IEEE80211_HTC_TXUNEQUAL) {
+        maxunequalmcs = 38;
+        if (vap->iv_txstream >= 3)
+            maxunequalmcs = 52;
+        if (vap->iv_txstream >= 4)
+            maxunequalmcs = 76;
+    }
+
+    struct ieee80211_htrateset *rs = (void *)&ni->pad351[4];
+
+    memset(rs, 0, sizeof(*rs));
+    if (ie) {
+        if (ie[0] == IEEE80211_ELEMID_VENDOR)
+            ie += 4;
+        for (int i = 0; i < 127; i++) {
+            if (!(ie[5 + (i >> 3)] & (1 << (i & 7))))
+                continue;
+            if (rs->rs_nrates == 127)
+                break;
+            if (i <= 31 && i > maxequalmcs)
+                continue;
+            if (i == 32 && !(vap->iv_htcaps & 0x01000000))
+                continue;
+            if (i > 32 && i > maxunequalmcs)
+                continue;
+            rs->rs_rates[rs->rs_nrates++] = i;
+        }
+    }
+    return 0;
+}
+
+void ieee80211_setup_basic_htrates(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    NET80211_ASSERT(73, ni, "ieee80211_ht.c", 2624);
+
+    if (ie[0] == IEEE80211_ELEMID_VENDOR)
+        ie += 4;
+
+    struct ieee80211_htrateset *rs = (void *)&ni->pad351[4];
+
+    if (rs->rs_nrates == 0) {
+        WIFI_LOGW(74, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "mcs set is empty!");
+        return;
+    }
+    for (int i = 0; i < 127; i++) {
+        if (!(ie[8 + (i >> 3)] & (1 << (i & 7))))
+            continue;
+        for (int j = 0; j < rs->rs_nrates; j++) {
+            if ((rs->rs_rates[j] & 0x7f) == i)
+                rs->rs_rates[j] |= 0x80;
+        }
+    }
+}
+
 void sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int noise);
 void ieee80211_process_bar_info(struct ieee80211_node *ni, uint16_t barctl, uint16_t seqctl);
 
