@@ -166,7 +166,7 @@ void sta_sae_send_auth(struct ieee80211_node *ni, int sequence, int status)
     }
 }
 
-uint32_t ieee80211_wme_standard_ac_to_esp_ac(uint32_t ac)
+uint8_t ieee80211_wme_standard_ac_to_esp_ac(uint8_t ac)
 {
     const uint8_t esp_ac[4] = { 2, 3, 1, 0 };
 
@@ -507,4 +507,34 @@ int wifi_station_stop(void)
         g_ic.wpa_cb->wpa_sta_deinit();
     wifi_event_post(3, NULL, 0);
     return 0;
+}
+
+int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    uint8_t *node = (uint8_t *)ni;
+    uint8_t qosinfo;
+    uint8_t count;
+    const uint8_t *ac;
+
+    if (ie[1] < 24)
+        return -1;
+    qosinfo = ie[8];
+    count = qosinfo & 15;
+    if (node[37] && node[135] == count)
+        return 0;
+    node[37] = 1;
+    node[135] = count;
+    node[16] = qosinfo >> 7;
+    ac = ie + 10;
+    for (int i = 0; i < 4; i++, ac += 4) {
+        uint8_t *parameters = node + ieee80211_wme_standard_ac_to_esp_ac((uint8_t)i) * 7;
+        int aci_aifsn = ac[0];
+
+        parameters[137] = (aci_aifsn >> 4) & 1;
+        parameters[138] = ac[0] & 15;
+        parameters[139] = ac[1] & 15;
+        parameters[140] = ac[1] >> 4;
+        parameters[141] = ac[2];
+    }
+    return 1;
 }
