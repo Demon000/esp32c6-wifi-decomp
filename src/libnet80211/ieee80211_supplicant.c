@@ -57,7 +57,7 @@ struct cnx_rc {
     } while (0)
 
 bool cnx_auth_done(void);
-int cnx_do_handoff_internal(void);
+int cnx_do_handoff_internal(const uint8_t *bssid);
 struct cnx_rc *cnx_rc_search(const uint8_t *bssid);
 int wifi_ap_sta_sae_auth_done_process(struct ieee80211_ioctl_req *req);
 int wifi_ap_remove_sta_node_process(struct ieee80211_ioctl_req *req);
@@ -1412,4 +1412,13 @@ int esp_wifi_disarm_sta_connection_timer_internal(void)
         g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
     }
     return 0;
+}
+
+int wifi_sta_connect_internal_process(void *arg)
+{
+    int result = cnx_do_handoff_internal(arg);
+
+    if (result == 1)
+        return -1;
+    return result == 4 ? -1 : 0;
 }
