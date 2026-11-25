@@ -1200,3 +1200,31 @@ WIFI_IRAM_SECTION(17) void rcGetDCMMaxRate(struct esf_tx_info *txinfo)
         break;
     }
 }
+
+WIFI_IRAM_SECTION(18) void rcGetSMPDURate(struct esf_tx_info *txinfo)
+{
+    if ((int32_t)txinfo->flags >= 0 || (txinfo->flags & 0x40004000) != 0x40000000)
+        return;
+    if (txinfo->bit16)
+        return;
+    rcGetDCMMaxRate(txinfo);
+    if (txinfo->dcm && txinfo->rate > WIFI_PHY_RATE_MCS0_LGI)
+        txinfo->rate = WIFI_PHY_RATE_MCS1_LGI;
+    uint8_t rate = txinfo->rate;
+    uint8_t control = txinfo->byte47;
+
+    if (rate >= WIFI_PHY_RATE_MCS0_LGI) {
+        txinfo->gi_ltf = 3;
+        if (rate >= WIFI_PHY_RATE_MCS0_SGI) {
+            if (rate > WIFI_PHY_RATE_MCS2_SGI)
+                return;
+        } else if (rate > WIFI_PHY_RATE_MCS2_LGI) {
+            return;
+        }
+        txinfo->tx_format = ((txinfo->byte47 & 4) != 0) + 6;
+    } else if (rate > 7) {
+        txinfo->byte47 = ((int8_t)control & ~0x78) | 8;
+    } else {
+        txinfo->byte47 = (int8_t)control & ~0x78;
+    }
+}
