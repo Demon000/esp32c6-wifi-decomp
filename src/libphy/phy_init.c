@@ -354,3 +354,18 @@ int rf_cal_data_backup(struct phy_cal_data *data)
     phy_rfcal_data_sub(data, 1);
     return 0;
 }
+
+void phy_get_mac_addr(uint8_t *output)
+{
+    uint32_t words[2];
+    uint8_t *bytes = (uint8_t *)words;
+
+    memset(bytes, 0, 6);
+    esp_phy_efuse_get_mac(words);
+    output[0] = bytes[5];
+    output[1] = bytes[4];
+    output[2] = bytes[3];
+    output[3] = bytes[2];
+    output[4] = bytes[1];
+    output[5] = bytes[0];
+}
