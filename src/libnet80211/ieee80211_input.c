@@ -1,3 +1,29 @@
+/*-
+ * Copyright (c) 2001 Atsushi Onoe
+ * Copyright (c) 2002-2009 Sam Leffler, Errno Consulting
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -318,4 +344,109 @@ void ieee80211_set_max_rate(struct ieee80211_node *ni)
     ni->ni_max_rate_b = 0;
     ni->ni_max_rate_g = 0;
     ni->ni_max_rate_n = 0;
+}
+
+struct input_ether_header {
+    uint8_t dhost[6];
+    uint8_t shost[6];
+    uint16_t ether_type;
+} __attribute__((packed));
+
+struct input_llc_snap {
+    uint8_t dsap;
+    uint8_t ssap;
+    uint8_t control;
+    uint8_t org_code[3];
+    uint16_t ether_type;
+} __attribute__((packed));
+
+struct input_mesh_rx_flags {
+    uint32_t bits0 : 16;
+    uint32_t mesh : 1;
+    uint32_t : 15;
+};
+
+_Static_assert(sizeof(struct input_ether_header) == 14, "Ethernet header size");
+_Static_assert(offsetof(struct input_ether_header, ether_type) == 12, "Ethernet type offset");
+_Static_assert(sizeof(struct input_llc_snap) == 8, "LLC SNAP header size");
+_Static_assert(offsetof(struct input_llc_snap, ether_type) == 6, "LLC SNAP type offset");
+_Static_assert(offsetof(struct esf_buf, pad28) == 28, "mesh receive flags offset");
+
+struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame *frame,
+                              unsigned int len, size_t hdrlen)
+{
+    struct ieee80211_qosframe_addr4 wh;
+    const uint8_t *header = (const uint8_t *)frame;
+    uint8_t qos = 0;
+    uint8_t *data;
+    struct input_llc_snap *llc;
+    struct input_ether_header *eh;
+    struct input_mesh_rx_flags *flags = (struct input_mesh_rx_flags *)eb->pad28;
+
+    if ((frame->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_QOS) {
+        if ((frame->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_DSTODS)
+            qos = header[30];
+        else
+            qos = header[24];
+    }
+    if (len < hdrlen + sizeof(*eh)) {
+        ic_ebuf_recycle_rx(eb);
+        return NULL;
+    }
+    memcpy(&wh, frame, hdrlen);
+    flags->mesh = 0;
+    data = (uint8_t *)eb->desc->buf;
+    llc = (struct input_llc_snap *)data;
+    if (eb->half36 & 0x2000)
+        llc++;
+    if (llc->dsap == 0xaa && llc->ssap == 0xaa && llc->control == 3 &&
+        llc->org_code[0] == 0 && llc->org_code[1] == 0 && llc->org_code[2] == 0 &&
+        llc->ether_type != 0xf380 && llc->ether_type != 0x3781) {
+        uint16_t type = llc->ether_type;
+
+        if (qos & 0x80) {
+            WIFI_LOGW(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                      "invalid LLC/SNAP header, drop pkt!");
+            ic_ebuf_recycle_rx(eb);
+            return NULL;
+        }
+        uint16_t payload_len = eb->payload_len;
+
+        eb->desc->buf = (union esf_buf_head *)(data - 6);
+        eb->payload_len = payload_len + 6;
+        eh = (struct input_ether_header *)(data - 6);
+        if (eb->half36 & 0x2000)
+            eh = (struct input_ether_header *)(data + 2);
+        eh->ether_type = type;
+    } else if (g_ic.ic_mesh && llc->org_code[0] == 0x18 && llc->org_code[1] == 0xfe &&
+               llc->org_code[2] == 0x34 && llc->ether_type == 0xeeee) {
+        eb->desc->buf = (union esf_buf_head *)(data - 6);
+        eb->payload_len += 6;
+        eh = (struct input_ether_header *)(data - 6);
+        if (eb->half36 & 0x2000)
+            eh = (struct input_ether_header *)(data + 2);
+        eh->ether_type = 0xeeee;
+        flags->mesh = 1;
+    } else {
+        eb->desc->buf = (union esf_buf_head *)(data - 14);
+        eb->payload_len += 14;
+        eh = (struct input_ether_header *)(data - 14);
+        if (eb->half36 & 0x2000)
+            eh = (struct input_ether_header *)(data - 6);
+    }
+    switch (wh.i_fc[1] & IEEE80211_FC1_DIR_MASK) {
+    case IEEE80211_FC1_DIR_NODS:
+        memcpy(eh->dhost, wh.i_addr1, 6);
+        memcpy(eh->shost, wh.i_addr2, 6);
+        break;
+    case IEEE80211_FC1_DIR_TODS:
+        memcpy(eh->dhost, wh.i_addr3, 6);
+        memcpy(eh->shost, wh.i_addr2, 6);
+        break;
+    case IEEE80211_FC1_DIR_FROMDS:
+        memcpy(eh->dhost, wh.i_addr1, 6);
+        memcpy(eh->shost, wh.i_addr3, 6);
+        break;
+    }
+    return eb;
 }
