@@ -72,6 +72,7 @@ int ppTxqEmpty(void);
 void *ppGetTaskHdl(void);
 void ppSetInterface(uint8_t ifidx, void *vap);
 void ppSetBarRate(uint8_t rate);
+void ppCalFrameTimes(struct esf_buf *eb);
 int pp_attach(uint32_t static_tx_num);
 int esf_buf_setup(uint32_t static_tx_num);
 void pp_deattach(void);

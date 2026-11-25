@@ -854,7 +854,7 @@ void ppDiscardMPDU(struct esf_buf *eb)
     pp_post(16, 0);
 }
 
-WIFI_IRAM_SECTION(67) void ppCalFrameTimes(void)
+WIFI_IRAM_SECTION(67) void ppCalFrameTimes(struct esf_buf *eb)
 {
 }
 
