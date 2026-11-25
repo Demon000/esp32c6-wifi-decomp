@@ -44,6 +44,7 @@ void hal_he_set_bf_report_rate(uint32_t he, uint32_t rate, uint32_t arg2, uint32
 void hal_he_set_ersu_ack_rate(uint32_t rate);
 uint8_t rssi_margin(uint8_t snr, uint8_t rate);
 void rcUpdateRate(struct trc *trc);
+extern void wifi_assert(bool expr, const char *file, const char *func, int line) __attribute__((weak));
 
 uint32_t s_fix_rate_mask;
 uint32_t s_fix_rate[TRC_IF_NUM];
@@ -726,6 +727,25 @@ uint32_t TRC_AMPDU_PER_UP_THRESHOLD(struct trc *trc)
     default:
         return 121;
     }
+}
+
+void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo)
+{
+    uint8_t idx;
+
+    wifi_assert(true, "trc.c", __FUNCTION__, 2253);
+    txinfo->sched = trc->sched;
+    if (trc->half12 & TRC_FLAG_BIT2) {
+        txinfo->rate = trc->byte10;
+        return;
+    }
+    if (trc->state_bit3)
+        return;
+    idx = trc->rate2sched_idx(trc->ampdu_rate) + trc->ampdu_sched_offset;
+    if (idx > trc->rate2sched_idx(WIFI_PHY_RATE_MCS0_LGI))
+        idx = trc->rate2sched_idx(WIFI_PHY_RATE_MCS0_LGI);
+    txinfo->rate = trc->sched_tbl[idx].series[0].rate;
+    rcSetTxAmpduLimit(trc, rx11NRate2AMPDULimit(txinfo->rate));
 }
 
 WIFI_IRAM_SECTION(16) void rcGetSched(struct trc *trc, struct esf_tx_info *txinfo)
