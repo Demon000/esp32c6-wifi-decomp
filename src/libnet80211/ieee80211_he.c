@@ -83,6 +83,45 @@ struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
 
+void wifi_htc_omc_txcb(struct esf_buf *eb);
+int pp_register_tx_cb(void *cb, uint32_t id, bool cb2);
+int ppTxPkt(void *pkt, int arg);
+struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
+
+int wifi_set_htc_omc(const uint32_t *config)
+{
+    int error = -1;
+    struct ieee80211_node *ni = ieee80211_search_node(WIFI_IF_STA, NULL, &error);
+
+    if (!ni)
+        return error;
+    if (ni->ni_phymode != IEEE80211_PHYMODE_11AX) {
+        WIFI_LOGW(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(omc)phy mode is not 11ax");
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (config) {
+        uint32_t control = *config;
+
+        if ((control & (1u << 17)) && !(ni->ni_hecap[8] & 0x10)) {
+            WIFI_LOGW(69, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(omc)the associated AP does not support interpretation UL MU Data Disable subfield of the OMC");
+            return ESP_ERR_INVALID_STATE;
+        }
+        ni->byte902 = 1;
+        *(uint32_t *)&ni->pad903[1] = control;
+        pp_register_tx_cb(wifi_htc_omc_txcb, 17, true);
+    } else {
+        ni->byte902 = 0;
+    }
+    ni->pad903[0] = 0;
+
+    struct esf_buf *eb = ieee80211_encap_null_data(false, true, 0, 1);
+
+    if (!eb)
+        return -1;
+    return ppTxPkt(eb, 1) ? -1 : 0;
+}
+
 extern bool g_bss_color_collision_detection_enabled[2];
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 esp_err_t esp_wifi_sta_report_bsscolor_collision(void);
