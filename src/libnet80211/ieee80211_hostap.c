@@ -843,3 +843,69 @@ void ieee80211_hostap_attach(struct ieee80211com *ic)
     BcnIntvl = ic_get_next_tbtt();
     g_osi_funcs_p->_timer_arm(&beacon_timer, BcnIntvl, false);
 }
+
+void ftm_responder_cleanup(void);
+void ieee80211_empty_txq(int ifidx);
+void clear_mac_queue(int type);
+void hal_disable_softap_tsf(void);
+void clear_ic_key(int index);
+void hal_mac_color_clr_bitmap(void);
+
+static void softap_stop_free(void)
+{
+    struct ieee80211vap *ap = g_ic.ic_vap[WIFI_IF_AP];
+
+    ap->iv_flags &= ~16;
+    uint8_t *state = &ap->byte168;
+    *state = 0;
+    ap->iv_aid_node[0]->ni_flags = 0;
+    if (ap->iv_hostap_private) {
+        NET80211_ASSERT(10, g_ic.wpa_cb, "ieee80211_hostap.c", 489);
+        g_ic.wpa_cb->wpa_ap_deinit(ap->iv_hostap_private);
+        ap->iv_hostap_private = NULL;
+    }
+}
+
+int wifi_softap_stop(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    int flags = g_ic.byte476;
+    uint8_t aid;
+
+    if (!vap || !(aid = vap->byte321 & 1))
+        return 0;
+    ftm_responder_cleanup();
+    for (; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        struct ieee80211_node *ni;
+
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = vap->iv_aid_node[aid];
+        else
+            ni = vap->iv_aid_node_ext[aid - 11];
+        if (ni) {
+            pwrsave_flushq(ni, 1);
+            ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DISASSOC, 2);
+            ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DEAUTH, 2);
+            ni->half1260 = 2;
+            pwrsave_flushq(ni, 0);
+            cnx_node_leave(ni);
+        }
+    }
+    ieee80211_empty_txq(1);
+    clear_mac_queue(0);
+    clear_mac_queue(1);
+    TmpSTAAPCloseAP = 1;
+    g_osi_funcs_p->_timer_disarm(&beacon_timer);
+    g_osi_funcs_p->_timer_done(&beacon_timer);
+    hal_disable_softap_tsf();
+    ic_disable_crypto(1, g_ic.espnow_init_flag);
+    ic_del_key_all(1, g_ic.ic_mt_key_mask[1]);
+    clear_ic_key(2);
+    clear_ic_key(3);
+    ic_set_vif(1, 1, NULL, 1, (flags >> 5) & 1, g_ic.espnow_init_flag);
+    softap_stop_free();
+    vap->byte321 &= ~1;
+    wifi_event_post(13, NULL, 0);
+    hal_mac_color_clr_bitmap();
+    return 0;
+}
