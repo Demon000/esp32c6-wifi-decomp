@@ -38,7 +38,7 @@
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 void ieee80211_sta_new_state(struct ieee80211com *ic, int state, int arg);
-void cnx_do_handoff(void);
+int cnx_do_handoff(void);
 bool pm_is_twt_start(void);
 int ieee80211_setup_rateset(uint8_t *rs, const uint8_t *rates, const uint8_t *xrates, int flags);
 int cnx_obss_scan(void);
@@ -468,5 +468,25 @@ void cnx_connect_next_ap(void)
         g_osi_funcs_p->_timer_arm(g_cnxMgr.timer5236, 0, false);
         CNX_LOGD(29, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
         g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
+    }
+}
+
+void pm_wake_done(void);
+
+void cnx_start_handoff_cb(void *arg, int status)
+{
+    CNX_LOGD(33, "handoff_cb: status=%d", status);
+    if (!status) {
+        if (cnx_do_handoff() == 1)
+            pm_wake_done();
+    } else {
+        pm_wake_done();
+        if (g_ic.ic_mesh) {
+            wifi_event_sta_disconnected_t event;
+
+            event.reason = 106;
+            CNX_LOGD(34, "Send disconnect event, reason=%d", event.reason);
+            wifi_event_post(5, &event, sizeof(event));
+        }
     }
 }
