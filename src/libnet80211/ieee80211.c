@@ -61,7 +61,6 @@ void ieee80211_send_action_register(int category, int action, void *func);
 void ieee80211_ht_deattach(struct ieee80211vap *vap);
 void ieee80211_free_beacon_eb(void);
 int chm_get_current_band(void);
-int ieee80211_phy_init(struct ieee80211vap *vap, uint8_t band, uint8_t phymode);
 void ieee80211_ht_attach(struct ieee80211vap *vap);
 void ieee80211_he_attach(struct ieee80211vap *vap);
 void ieee80211_he_deattach(struct ieee80211vap *vap);

@@ -231,7 +231,6 @@ void pm_mac_sleep(void);
 bool ieee80211_is_40mhz_valid_bw(int arg);
 void scan_reset_default_app_params(void);
 int wifi_sta_set_scan_default_params(void *params);
-int ieee80211_phy_init(struct ieee80211vap *vap, uint8_t band, uint8_t phymode);
 void ieee80211_ht_attach(struct ieee80211vap *vap);
 void ieee80211_ht_deattach(struct ieee80211vap *vap);
 void ieee80211_he_attach(struct ieee80211vap *vap);

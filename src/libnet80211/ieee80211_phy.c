@@ -17,7 +17,6 @@
 #define IEEE80211_RATES_ALL 0xfff
 
 int chm_get_current_band(void);
-int ieee80211_setup_ratetable(struct ieee80211vap *vap, uint8_t band, uint8_t phymode);
 int esp_wifi_vnd_lora_disable(uint8_t ifidx);
 
 const char *phymode2str(int mode)
