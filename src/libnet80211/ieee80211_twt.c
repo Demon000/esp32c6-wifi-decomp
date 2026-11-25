@@ -10,6 +10,7 @@
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
 
@@ -277,4 +278,49 @@ void ieee80211_close_all_twt_sessions(void)
     flow.type = TWT_TYPE_BROADCAST;
     pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 1);
     twt_update_inactive_time_secs(ni, 0, FLOW_ID_ALL, 0, 0, 0);
+}
+
+struct esf_buf *ieee80211_getmgtframe(uint8_t **frame, int headroom, int length);
+
+struct itwt_protected_node {
+    uint8_t pad0[1113];
+    uint8_t pmf_enabled;
+};
+
+_Static_assert(offsetof(struct itwt_protected_node, pmf_enabled) == 1113, "TWT PMF state");
+
+int he_send_action_twt_information(struct ieee80211_node *ni, int category, int action, uint8_t *request)
+{
+    NET80211_ASSERT(45, ni, TWT_FILE, 1354);
+    uint8_t *frame = NULL;
+    int length = request[2] & 0x60 ? 11 : 3;
+    const struct itwt_protected_node *protected = (const void *)ni;
+    struct esf_buf *eb;
+
+    if (protected->pmf_enabled && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
+        eb = ieee80211_get_robustmgtframe(&frame, sizeof(struct ieee80211_frame), length, ni);
+        if (!eb) {
+            WIFI_LOGE(46, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", length);
+            goto allocation_failed;
+        }
+        eb->txinfo->flags |= 1;
+        request[0] = 23;
+        request[1] = 6;
+    } else {
+        eb = ieee80211_getmgtframe(&frame, sizeof(struct ieee80211_frame), length);
+        if (!eb) {
+            WIFI_LOGE(47, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", length);
+            goto allocation_failed;
+        }
+    }
+    memcpy(frame, request, length);
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    *(uint8_t *)&eb->half56 = 1;
+    eb->payload_len = length;
+    eb->txinfo->tx_cb_bitmap |= 0x100000;
+    return ht_action_output(ni, eb);
+
+allocation_failed:
+    he_twt_information_event_post(ESP_ERR_NO_MEM, 0, NULL);
+    return ESP_ERR_NO_MEM;
 }
