@@ -83,6 +83,31 @@ struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
 
+uint8_t hal_he_get_bss_color(uint32_t ifidx);
+
+uint8_t softap_choose_bss_color_without_conflict(uint64_t bitmap)
+{
+    uint8_t station_color = hal_he_get_bss_color(WIFI_IF_STA);
+    uint64_t available = ~(bitmap | (UINT64_C(1) << station_color) | UINT64_C(1));
+    uint32_t count = __builtin_popcountll(available);
+
+    if (!available) {
+        WIFI_LOGW(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "(softap)All bss color has value assigned, no need to switch to another value");
+        return 1;
+    }
+
+    uint8_t remaining = g_osi_funcs_p->_random() % count + 1;
+
+    for (unsigned int color = 0; color < 64; color++) {
+        if ((available >> color) & 1) {
+            if (--remaining == 0)
+                return color;
+        }
+    }
+    return 1;
+}
+
 ETSTimer color_change_timer;
 
 int cnx_sta_color_change_fn(void *arg);
