@@ -1395,3 +1395,21 @@ void esp_wifi_set_sigma_internal(bool flag)
 {
     g_ic.byte680 = flag;
 }
+
+int esp_wifi_disarm_sta_connection_timer_internal(void)
+{
+    struct ieee80211vap *vap;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (vap) {
+        void *timer = vap->iv_mgt_timer;
+
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        g_osi_funcs_p->_timer_disarm(timer);
+        g_osi_funcs_p->_timer_done(timer);
+    } else {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    }
+    return 0;
+}
