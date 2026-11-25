@@ -210,9 +210,17 @@ struct ieee80211_node {
             uint16_t ni_erp;
             uint8_t pad46_0[4];
         };
+        struct {
+            uint8_t pad40_1[8];
+            uint8_t ni_rsn_ie_len;
+            uint8_t pad49;
+        };
     };
     uint8_t ni_phymode;
-    uint8_t pad51[64];
+    union {
+        uint8_t pad51[64];
+        uint8_t ni_rsn_ie[64];
+    };
     /* The rate set that cnx_update_bss() takes from the beacon. */
     uint8_t ni_rates[16];
     uint8_t ni_lr_only;
@@ -254,6 +262,11 @@ struct ieee80211_node {
             uint8_t pad172_0[2];
             uint16_t half174[17];
         };
+        struct {
+            uint8_t pad172_1[38];
+            uint16_t ni_rxseqs[18];
+            uint8_t ni_rxseq_reset[18];
+        };
     };
     struct ieee80211_psq ni_psq;
     uint8_t pad304[4];
@@ -272,7 +285,10 @@ struct ieee80211_node {
     };
     /* hal_now() when ieee80211_pwrsave_txcb() saw a frame of this node sent. */
     uint32_t word336;
-    uint8_t pad340[8];
+    union {
+        uint8_t pad340[8];
+        uint32_t ni_rc_rssi_time;
+    };
     uint16_t ni_htcap;
     uint8_t ni_htparam;
     union {
@@ -300,7 +316,13 @@ struct ieee80211_node {
      * ieee80211_phy_mode_show() prints as "lr". */
     bool ni_lr;
     uint8_t byte651;
-    uint8_t pad652[32];
+    union {
+        uint8_t pad652[32];
+        struct {
+            uint8_t pad652_0[28];
+            uint32_t ni_last_rx_time;
+        };
+    };
     /* The country of the BSS, from its Country element. */
     wifi_country_t ni_country;
     uint8_t ni_ant;
@@ -401,7 +423,15 @@ struct ieee80211_node {
     uint8_t ni_ssid[32];
     /* hal_now() when the SA Query of ni_sa_query_pending started. */
     uint32_t ni_sa_query_start;
-    uint8_t pad1248[10];
+    union {
+        uint8_t pad1248[10];
+        struct {
+            uint8_t ni_sae_sequence;
+            uint8_t pad1249[3];
+            const uint8_t *ni_rsnxe;
+            uint16_t ni_rsnxe_len;
+        } __attribute__((packed));
+    };
     /* A wifi_cipher_type_t, set when the softAP installs the pairwise key. */
     uint8_t ni_pairwise_cipher;
     uint8_t pad1259;
@@ -420,6 +450,15 @@ struct ieee80211_node {
             uint8_t byte1280;
             uint8_t pad1281[15];
         };
+        struct {
+            uint8_t ni_nonht;
+            uint8_t pad1267[9];
+            const uint8_t *ni_owe_transition;
+            uint8_t pad1280_0[4];
+            const uint8_t *ni_owe_dh;
+            uint8_t ni_owe_dh_len;
+            uint8_t pad1289[7];
+        } __attribute__((packed));
     };
 };
 
@@ -462,6 +501,28 @@ struct ieee80211_scanparams {
             const uint8_t *wps;
             uint8_t pad104[40];
         };
+        struct {
+            uint8_t pad48_1[28];
+            const uint8_t *hecap;
+            const uint8_t *heopr;
+            const uint8_t *mu_edca;
+            const uint8_t *spatial_reuse;
+            const uint8_t *uora;
+            const uint8_t *csa;
+            uint8_t pad100_0[4];
+            const uint8_t *mesh_association;
+            const uint8_t *mesh_group;
+            const uint8_t *mesh_network;
+            const uint8_t *mesh_crypto;
+            const uint8_t *mesh_id;
+            const uint8_t *mesh_config;
+            const uint8_t *mesh_channel_switch;
+            uint8_t mesh_lr;
+            uint8_t pad133;
+            uint16_t half134;
+            const uint8_t *obss_scan;
+            const uint8_t *extcap;
+        };
     };
     /* From the Multiple BSSID element. */
     uint8_t mbssid_max_indicator;
@@ -473,6 +534,23 @@ struct ieee80211_scanparams {
             uint8_t pad152_0[4];
             const uint8_t *owe_transition;
             uint8_t pad160[36];
+        };
+        struct {
+            uint8_t authmode;
+            uint8_t spp_capable;
+            uint8_t spp_required;
+            uint8_t pad155;
+            uint8_t pad156_0[4];
+            const uint8_t *rsnxe;
+            const uint8_t *color_change;
+            const uint8_t *twt;
+            uint8_t incompatible;
+            uint8_t pad173[3];
+            uint32_t akm;
+            int32_t rssi;
+            uint8_t lr_rates[4];
+            const uint8_t *rsne_override;
+            const uint8_t *rsnxe_override;
         };
     };
 };
