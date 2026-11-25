@@ -85,6 +85,46 @@ uint8_t *ieee80211_add_ie_vendor_esp_freq_annon(uint8_t *frm, uint8_t arg1, uint
     return frm + 11;
 }
 
+enum {
+    ESPNOW_IE_MAX_LEN = 250,
+    ESPNOW_IE_VERSION = 2,
+    ESP_IE_TYPE_ESP_NOW = 4,
+};
+
+struct ieee80211_espnow_element {
+    uint8_t id;
+    uint8_t length;
+    uint8_t oui[3];
+    uint8_t type;
+    uint8_t version : 4;
+    uint8_t more_data : 1;
+    uint8_t reserved : 3;
+} __attribute__((packed));
+
+uint8_t *ieee80211_add_ie_vendor_esp_now(uint8_t *frm, const uint8_t *data, uint16_t len)
+{
+    do {
+        uint16_t count = len;
+
+        if (len > ESPNOW_IE_MAX_LEN)
+            count = ESPNOW_IE_MAX_LEN;
+        frm[1] = count + 5;
+        frm[0] = IEEE80211_ELEMID_VENDOR;
+        memcpy(frm + 2, g_espnow_user_oui, ESP_IE_OUI_LEN);
+        struct ieee80211_espnow_element *element = (void *)frm;
+
+        element->version = ESPNOW_IE_VERSION;
+        element->more_data = (int)len - (int)count > 0;
+        element->reserved = 0;
+        frm[5] = ESP_IE_TYPE_ESP_NOW;
+        memcpy(frm + ESP_IE_HDR_LEN, data, count);
+        len -= count;
+        frm += count + ESP_IE_HDR_LEN;
+        data += count;
+    } while (len);
+    return frm;
+}
+
 uint8_t *ieee80211_add_ie_vendor_esp_ssid(uint8_t *frm, const uint8_t *ssid, uint8_t len)
 {
     uint8_t version = g_mesh_init_ps_type ? 2 : 1;
