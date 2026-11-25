@@ -69,10 +69,15 @@ struct pm {
     uint8_t byte9;
     uint8_t byte10;
     uint8_t dtim_period;
-    uint8_t coex_period;
-    uint8_t byte13;
-    bool byte14;
-    bool on_channel;
+    union {
+        uint32_t word12;
+        struct {
+            uint8_t coex_period;
+            uint8_t byte13;
+            bool byte14;
+            bool on_channel;
+        };
+    };
     bool sending_probe;
     uint8_t byte17;
     bool update_at_next_beacon;

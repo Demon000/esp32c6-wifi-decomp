@@ -31,6 +31,33 @@ struct pm_coex_schm_phase {
 void pm_update_at_next_beacon(void);
 void pm_coex_pwr_update(void);
 void hal_set_rx_beacon_pti(uint32_t pti, uint32_t timer_pti);
+uint8_t pm_coex_schm_overall_period_get(void);
+
+IRAM_SECTION(2) uint32_t pm_get_null_max_tx_time(bool sleep, uint32_t start)
+{
+    uint32_t time = g_pm.beacon_interval;
+    uint32_t period, slice, now, sleep_time, beacon_interval;
+
+    if (!g_osi_funcs_p->_coex_status_get() || (g_pm.word12 & 0xffff0000) != 0x01010000)
+        return time;
+
+    if (sleep) {
+        if (g_pm.byte1131)
+            return 5000;
+        return g_pm.non_wifi_slice_time;
+    }
+
+    time = WIFI_PWR_NOW_REG - start;
+    period = pm_coex_schm_overall_period_get();
+    beacon_interval = g_pm.beacon_interval;
+    slice = g_pm.non_wifi_slice_time;
+    now = g_osi_funcs_p->_esp_timer_get_time();
+    sleep_time = g_pm.wifi_slice_sleep_time;
+    if (now < sleep_time && time < period * beacon_interval - slice)
+        time += sleep_time - now;
+
+    return time;
+}
 
 bool pm_coex_reconnect_policy(void)
 {
