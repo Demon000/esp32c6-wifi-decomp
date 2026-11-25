@@ -1007,3 +1007,54 @@ failed:
     pp_task_hdl = NULL;
     return 257;
 }
+
+void ppSelectNextQueue(uint8_t ac);
+
+WIFI_IRAM_SECTION(57) struct esf_buf *ppSearchTxframe(uint8_t ac)
+{
+    uint8_t current;
+    uint32_t queues;
+    uint32_t mask;
+    uint32_t bitmap;
+    struct esf_buf *eb;
+
+    if (ac == 4)
+        return ppGetTxframe(2);
+    ppSelectNextQueue(ac);
+    current = pTxRx->cur_queue[ac];
+    if (!ac && (!((pTxRx->queue_bitmaps[0] >> current) & 1) || !pTxRx->ac[current].byte17)) {
+        eb = ppGetTxframe(0);
+        if (eb)
+            return eb;
+        eb = ppGetTxframe(1);
+        if (eb)
+            return eb;
+    }
+    queues = pTxRx->queue_bitmaps[ac];
+    mask = ~0U << current;
+    bitmap = queues & mask;
+    while (bitmap) {
+        uint32_t q = __builtin_ctz(bitmap);
+
+        eb = ppGetTxframe((uint8_t)q);
+        if (eb) {
+            pTxRx->cur_queue[ac] = q;
+            pTxRx->ac[q].byte17 = 1;
+            return eb;
+        }
+        bitmap &= ~(1U << q);
+    }
+    bitmap = queues & ~mask;
+    while (bitmap) {
+        uint32_t q = __builtin_ctz(bitmap);
+
+        eb = ppGetTxframe((uint8_t)q);
+        if (eb) {
+            pTxRx->cur_queue[ac] = q;
+            pTxRx->ac[q].byte17 = 1;
+            return eb;
+        }
+        bitmap &= ~(1U << q);
+    }
+    return NULL;
+}
