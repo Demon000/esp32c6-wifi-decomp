@@ -774,3 +774,72 @@ __attribute__((weak)) void ieee80211_free_beacon_eb(void)
     }
     g_beacon_eb_allocated = 0;
 }
+
+int wifi_get_macaddr(uint8_t ifidx, uint8_t *mac);
+void ieee80211_gpsq_init(struct ieee80211_gpsq *queue);
+
+static const uint32_t hostap_private_token;
+
+void ieee80211_hostap_attach(struct ieee80211com *ic)
+{
+    struct ieee80211vap *vap = ic->ic_vap[WIFI_IF_AP];
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    struct ieee80211_node *ni = vap->iv_aid_node[0];
+    uint8_t mac[6];
+    struct ieee80211_beacon_offsets offsets;
+    uint8_t *frame;
+
+    hostap_delete_ptk();
+    switch (g_wifi_nvs->ap_authmode) {
+    case 2:
+    case 3:
+    case 4:
+    case 6:
+    case 7:
+    case 9: {
+        struct ieee80211vap *ap = g_ic.ic_vap[WIFI_IF_AP];
+
+        if (ap) {
+            ap->iv_flags |= 16;
+            ap->byte168 = 3;
+            ap->iv_aid_node[0]->ni_flags |= 1;
+        }
+        NET80211_ASSERT(8, g_ic.wpa_cb, "ieee80211_hostap.c", 468);
+        NET80211_ASSERT(9, !ap->iv_hostap_private, "ieee80211_hostap.c", 469);
+        if (!g_ic.wpa_cb->wpa_ap_init())
+            ap->iv_hostap_private = (void *)&hostap_private_token;
+        break;
+    }
+    }
+    wifi_get_macaddr(1, mac);
+    ieee80211_gpsq_init(&vap->iv_gpsq);
+    ic->half436 = 0;
+    vap->iv_state = IEEE80211_S_RUN;
+    ic_register_tx_cb(ieee80211_hostapd_beacon_txcb, 4, false);
+    ic_register_tx_cb(ieee80211_hostapd_ps_txcb, 12, false);
+    if (!g_beacon_eb_allocated) {
+        struct esf_buf *beacon;
+        uint8_t *tim;
+
+        g_beacon_idx = 0;
+        g_beacon_eb[0] = ieee80211_beacon_alloc(ni, &offsets);
+        g_beacon_idx = 1;
+        g_beacon_eb[1] = ieee80211_beacon_alloc(ni, &offsets);
+        g_beacon_eb_allocated = 1;
+        beacon = g_beacon_eb[g_beacon_idx];
+        tim = offsets.bo_tim;
+        if (beacon->bit13)
+            frame = (uint8_t *)beacon->desc->buf + 32;
+        else
+            frame = (uint8_t *)beacon->desc->buf + 24;
+        tim_offset = tim - frame - nvs->ap_ssid.len;
+    }
+    if (!g_beacon_eb[0] || !g_beacon_eb[1])
+        WIFI_LOGW(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6) | WIFI_LOG_SUBMODULE(17), "b a f\n");
+    g_osi_funcs_p->_timer_disarm(&beacon_timer);
+    g_osi_funcs_p->_timer_done(&beacon_timer);
+    g_osi_funcs_p->_timer_setfn(&beacon_timer, (void (*)(void *))ieee80211_hostap_send_beacon, NULL);
+    ic_reset_tbtt();
+    BcnIntvl = ic_get_next_tbtt();
+    g_osi_funcs_p->_timer_arm(&beacon_timer, BcnIntvl, false);
+}
