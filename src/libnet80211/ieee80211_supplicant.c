@@ -73,7 +73,6 @@ int wifi_send_mgmt_frame(struct ieee80211_ioctl_req *req);
 int wifi_action_tx_process(struct ieee80211_ioctl_req *req);
 int wifi_roc_process(struct ieee80211_ioctl_req *req);
 int esp_wifi_ipc_internal(wifi_ipc_config_t *cfg, bool sync);
-void ieee80211_sta_new_state(struct ieee80211com *ic, int nstate, int arg);
 bool wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 int esp_mesh_map_deauth(uint8_t *mac, uint32_t reason);
 void wifi_sta_reg_eapol_txdone_cb(void *fn);

@@ -157,7 +157,6 @@ int misc_nvs_deinit(void);
 int wifi_menuconfig_init(const wifi_init_config_t *config);
 
 bool current_task_is_wifi_task(void);
-void ieee80211_sta_new_state(struct ieee80211com *ic, int state, int arg);
 void cnx_assoc_timeout(void *arg);
 
 static bool s_net80211_data_init;

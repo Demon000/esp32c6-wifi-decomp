@@ -51,14 +51,13 @@ void pm_enable_send_wake_null_on_channel(void);
 void pm_send_nullfunc(void);
 void set_rx_sense(int8_t threshold);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
-void ieee80211_sta_new_state(struct ieee80211com *ic, int nstate, int arg);
 
 extern void *sta_rxcb;
 
 uint8_t esp_test_dump_htc;
 uint8_t in_rssi_adjust;
 uint8_t rssi_index;
-int8_t rssi_saved[8];
+int32_t rssi_saved[2];
 static uint8_t s_disconnect_evt_pending;
 void *s_eapol_txdone_cb;
 static uint8_t s_pending_disconnect_evt[41];
@@ -276,8 +275,8 @@ int sta_update_power_off_reset_flag(int state)
     return ret;
 }
 
-void sta_auth_ft(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t *end,
-                 int algorithm, int sequence, int status)
+void sta_auth_ft(struct ieee80211_node *ni, const uint8_t *frame, int rssi,
+                 int noise, int sequence, int status)
 {
     if (!ni || !ni->ni_vap || sequence == 2)
         return;
@@ -287,8 +286,8 @@ void sta_auth_ft(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t 
                            (WIFI_REASON_AUTH_FAIL << 8) | IEEE80211_FC0_SUBTYPE_AUTH);
 }
 
-void sta_auth_open(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t *end,
-                   int algorithm, int sequence, int status)
+void sta_auth_open(struct ieee80211_node *ni, const uint8_t *frame, int rssi,
+                   int noise, int sequence, int status)
 {
     struct ieee80211vap *vap;
 

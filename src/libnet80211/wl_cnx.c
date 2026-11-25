@@ -38,7 +38,6 @@
 #define JOIN_DENY_STACONNECTED_EVENT 0x4
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
-void ieee80211_sta_new_state(struct ieee80211com *ic, int state, int arg);
 int cnx_do_handoff(void);
 bool pm_is_twt_start(void);
 int ieee80211_setup_rateset(uint8_t *rs, const uint8_t *rates, const uint8_t *xrates, int flags);

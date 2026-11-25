@@ -65,7 +65,6 @@ struct he_muedca_param_ie {
 };
 
 void ieee80211_tx_mgt_cb(void *arg);
-void ieee80211_sta_new_state(struct ieee80211com *ic, int nstate, int arg);
 
 uint8_t g_wifi_improve_contention_ability;
 
