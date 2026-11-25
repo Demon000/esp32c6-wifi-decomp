@@ -160,6 +160,8 @@ void trc_set_80211_tx_rate_config(uint8_t ifidx, const wifi_tx_rate_config_t *co
 void pm_attach(void);
 void pm_deattach(void);
 void pm_sleep(void);
+int pm_on_data_tx(uint32_t ifidx, int data);
+void pm_on_data_tx_done(int acked, int multicast, int data, int twt_awake);
 void pm_enable_keep_alive_timer(void);
 uint64_t hal_get_time_to_sta_next_tbtt(void);
 void sta_twt_null_data_max_retry_times_reached(void);

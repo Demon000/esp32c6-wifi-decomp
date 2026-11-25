@@ -123,7 +123,7 @@ void pm_tx_null_data_done_process(bool sleep, uint8_t arg1, uint32_t arg2);
 void pm_on_coex_schm_status_config(int arg);
 void pm_update_by_connectionless_status(void);
 void pm_rx_data_process(bool multicast, bool more_data);
-void pm_tx_data_process(void *arg0, void *arg1, void *arg2);
+int pm_tx_data_process(uint32_t ifidx, int data);
 void pm_tx_data_done_process(int acked, int multicast, int data);
 void hal_tsf_clear_soc_wakeup_request(void);
 void pwr_hal_clear_mac_modem_state_wakeup_protect_signal(void);
@@ -1465,12 +1465,12 @@ WIFI_RX_IRAM_SECTION(69) void pm_on_data_rx(const uint8_t *addr, void *arg1, con
         pm_rx_data_process(da[0] & 1, (fc1 >> 5) & 1);
 }
 
-WIFI_EXTRA_IRAM_SECTION(70) void pm_on_data_tx(void *arg0, void *arg1, void *arg2)
+WIFI_EXTRA_IRAM_SECTION(70) int pm_on_data_tx(uint32_t ifidx, int data)
 {
-    pm_tx_data_process(arg0, arg1, arg2);
+    return pm_tx_data_process(ifidx, data);
 }
 
-void pm_on_data_tx_done(int acked, int multicast, int data)
+void pm_on_data_tx_done(int acked, int multicast, int data, int twt_awake)
 {
     pm_tx_data_done_process(acked, multicast, data);
 }
