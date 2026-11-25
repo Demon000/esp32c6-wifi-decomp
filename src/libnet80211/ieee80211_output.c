@@ -377,7 +377,7 @@ uint8_t *ieee80211_add_probe_req_ies(uint8_t *frm, struct ieee80211com *ic)
     return frm;
 }
 
-uint8_t *ieee80211_add_wme_param(uint8_t *frm)
+uint8_t *ieee80211_add_wme_param(uint8_t *frm, struct ieee80211_wme_state *wme)
 {
     struct wme_info {
         uint8_t id;
@@ -464,7 +464,7 @@ uint8_t *ieee80211_add_rm_enable_cap(uint8_t *frm)
     return frm + 2 + sizeof(caps);
 }
 
-uint8_t *ieee80211_add_supportedchannels(uint8_t *frm)
+uint8_t *ieee80211_add_supportedchannels(uint8_t *frm, struct ieee80211_node *ni)
 {
     struct wifi_nvs *nvs = g_wifi_nvs;
 
