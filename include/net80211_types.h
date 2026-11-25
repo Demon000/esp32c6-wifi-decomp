@@ -12,8 +12,24 @@
 #include "esp_mesh_quick.h"
 #include "chm_types.h"
 
+struct ieee80211_wapi_ie {
+    int proto;
+    int pairwise_cipher;
+    int group_cipher;
+    int key_mgmt;
+    int capabilities;
+    uint8_t pad20[8];
+};
+
 struct ieee80211_wapi_callbacks {
-    uint8_t pad0[20];
+    union {
+        uint8_t pad0[20];
+        struct {
+            uint8_t pad0_0[4];
+            int (*callback4)(const uint8_t *ie, uint8_t len, struct ieee80211_wapi_ie *parsed);
+            uint8_t pad8[12];
+        };
+    };
     void (*callback20)(void);
     void (*callback24)(const char *password, int arg);
 };
