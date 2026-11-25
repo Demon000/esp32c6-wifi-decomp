@@ -909,3 +909,65 @@ append:
     memcpy(frm, element, sizeof(element));
     return frm + sizeof(element);
 }
+
+void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb, int type, int tid,
+                          const uint8_t *source, const uint8_t *destination, const uint8_t *bssid)
+{
+    struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+    uint16_t sequence = 0;
+
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+
+    if (!ni) {
+        WIFI_LOGE(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 1397);
+        while (1) {
+        }
+    }
+    if (!ni->ni_vap) {
+        WIFI_LOGE(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 1398);
+        while (1) {
+        }
+    }
+
+    wh->i_fc[0] = type;
+    if ((type & IEEE80211_FC0_TYPE_MASK) == IEEE80211_FC0_TYPE_DATA) {
+        switch (ni->ni_vap->iv_ifidx) {
+        case WIFI_IF_STA:
+            wh->i_fc[1] = IEEE80211_FC1_DIR_TODS;
+            memcpy(wh->i_addr1, bssid, sizeof(wh->i_addr1));
+            memcpy(wh->i_addr2, source, sizeof(wh->i_addr2));
+            memcpy(wh->i_addr3, destination, sizeof(wh->i_addr3));
+            break;
+        case WIFI_IF_AP:
+            wh->i_fc[1] = IEEE80211_FC1_DIR_FROMDS;
+            memcpy(wh->i_addr1, destination, sizeof(wh->i_addr1));
+            memcpy(wh->i_addr2, bssid, sizeof(wh->i_addr2));
+            memcpy(wh->i_addr3, source, sizeof(wh->i_addr3));
+            break;
+        }
+    } else {
+        wh->i_fc[1] = IEEE80211_FC1_DIR_NODS;
+        memcpy(wh->i_addr1, destination, sizeof(wh->i_addr1));
+        memcpy(wh->i_addr2, source, sizeof(wh->i_addr2));
+        memcpy(wh->i_addr3, bssid, sizeof(wh->i_addr3));
+    }
+
+    int frame_type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    int subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+
+    wh->i_dur = 0;
+    if ((frame_type == IEEE80211_FC0_TYPE_MGT && subtype != IEEE80211_FC0_SUBTYPE_BEACON) ||
+        (frame_type == IEEE80211_FC0_TYPE_DATA && subtype !=
+         (IEEE80211_FC0_SUBTYPE_QOS | IEEE80211_FC0_SUBTYPE_NODATA))) {
+        sequence = ni->half174[tid];
+        ni->half174[tid] = sequence + 1;
+    }
+
+    eb->seqno = sequence;
+    wh->i_seq = sequence << 4;
+    if (destination[0] & 1)
+        eb->txinfo->flags |= PP_TXINFO_FLAG_BIT1 | PP_TXINFO_FLAG_BIT10;
+}
