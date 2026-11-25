@@ -190,7 +190,14 @@ struct ieee80211_node {
     uint8_t byte36;
     uint8_t pad37;
     uint16_t ni_associd;
-    uint8_t pad40[10];
+    union {
+        uint8_t pad40[10];
+        struct {
+            uint8_t pad40_0[2];
+            uint16_t ni_capinfo;
+            uint8_t pad44_0[6];
+        };
+    };
     uint8_t ni_phymode;
     uint8_t pad51[64];
     /* The rate set that cnx_update_bss() takes from the beacon. */
@@ -599,6 +606,11 @@ struct ieee80211vap {
     union {
         uint8_t pad568[4];
         uint8_t byte568;
+        struct {
+            uint8_t pad568_0;
+            uint8_t iv_bss_max_idle_protected;
+            uint16_t iv_bss_max_idle_period;
+        };
     };
     union {
         uint32_t word572;
