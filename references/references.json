@@ -1,8 +1,8 @@
 {
   "freebsd-net80211": {
     "title": "FreeBSD net80211",
-    "url": "https://github.com/freebsd/freebsd-src/tree/release/8.0.0/sys/net80211",
-    "pinned": "release/8.0.0 (8.0 to 12.0 share the same 108 names with the C6 libraries; 7.0 shares 69)",
+    "url": "https://github.com/freebsd/freebsd-src/tree/0917631f163bec73c3022ef86ac2199c0756f567/sys/net80211",
+    "pinned": "0917631f163bec73c3022ef86ac2199c0756f567 (18 March 2010 mainline comparison baseline; original donor unresolved)",
     "provides": "Source for the functions listed in freebsd-net80211-names.txt: A-MPDU and BA sessions, HT, input and output, crypto encap and decap, power save queues, the station and hostap modes",
     "names": "freebsd-net80211-names.txt",
     "objects": ["libnet80211/ieee80211_ht", "libnet80211/ieee80211_output", "libnet80211/ieee80211_input",
