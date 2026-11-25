@@ -1,3 +1,30 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2007-2008 Sam Leffler, Errno Consulting
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -78,6 +105,35 @@ void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
 
 uint8_t esp_test_baparas_support_amsdu;
 uint8_t g_phy_cap_rx_stbc = 1;
+
+void sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int noise);
+void ieee80211_process_bar_info(struct ieee80211_node *ni, uint16_t barctl, uint16_t seqctl);
+
+void WIFI_RX_IRAM_SECTION(43) ampdu_dispatch(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    NET80211_ASSERT(44, ni && ni->ni_vap, "ieee80211_ht.c", 1287);
+
+    struct ieee80211vap *vap = ni->ni_vap;
+
+    eb->rxinfo->flags |= 0x20;
+    if (vap == g_ic.ic_vap[WIFI_IF_STA])
+        sta_input(vap, eb, 0, 0);
+    else
+        ((void (*)(struct ieee80211vap *, struct esf_buf *, int, int,
+                   struct ieee80211_node *))net80211_funcs->_hostap_input)(vap, eb, 0, 0, ni);
+}
+
+void ieee80211_recv_bar(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    NET80211_ASSERT(57, ni && eb, "ieee80211_ht.c", 1954);
+
+    uint8_t *frm = (uint8_t *)eb->desc->buf;
+
+    if (eb->half36 & 0x2000)
+        frm += 8;
+    ieee80211_process_bar_info(ni, frm[16] | (frm[17] << 8), frm[18] | (frm[19] << 8));
+}
+
 void addba_stop_timeout(struct ieee80211_tx_ampdu *tap)
 {
     g_osi_funcs_p->_timer_disarm(tap->txa_timer);
