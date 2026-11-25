@@ -36,6 +36,19 @@ struct hmac_rx_cnt {
     uint16_t amsdu;
 };
 
+struct hmac_ap_rx_cnt {
+    uint32_t all;
+    uint32_t data;
+    uint16_t ctl;
+    uint16_t mgmt;
+    uint16_t bcn_probe;
+    uint8_t auth;
+    uint8_t assoc;
+    uint8_t deauth;
+    uint8_t action;
+    uint16_t amsdu;
+};
+
 enum {
     HMAC_CNT_STA = 0,
     HMAC_CNT_AP = 1,
@@ -43,7 +56,8 @@ enum {
 
 /* g_hmac_cnt in ieee80211_debug.o, 64 bytes. */
 struct hmac_cnt {
-    struct hmac_rx_cnt rx[2];
+    struct hmac_rx_cnt sta_rx;
+    struct hmac_ap_rx_cnt ap_rx;
     uint32_t ap_tx;
     uint32_t sta_tx;
     uint16_t psq_tx;

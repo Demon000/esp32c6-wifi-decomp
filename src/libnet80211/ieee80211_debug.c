@@ -35,8 +35,8 @@ void wifi_log(uint32_t module, uint32_t submodule, wifi_log_level_t level, const
 
 void dbg_hmac_rxtx_statis_dump(void)
 {
-    struct hmac_rx_cnt *sta = &g_hmac_cnt.rx[HMAC_CNT_STA];
-    struct hmac_rx_cnt *ap = &g_hmac_cnt.rx[HMAC_CNT_AP];
+    struct hmac_rx_cnt *sta = &g_hmac_cnt.sta_rx;
+    struct hmac_ap_rx_cnt *ap = &g_hmac_cnt.ap_rx;
 
     HMAC_LOGI(2, "");
     HMAC_LOGI(3, " HMAC RX:");
@@ -47,7 +47,7 @@ void dbg_hmac_rxtx_statis_dump(void)
     HMAC_LOGI(8, " %-3s %-8s %-8s %-6s %-6s %-5s", "ifx", "auth", "assoc", "deauth", "action", "amsdu");
     HMAC_LOGI(9, " %-3s %-8u %-8u %-6u %-6u %-5u", "sta", sta->auth, sta->assoc, sta->deauth, sta->action,
               sta->amsdu);
-    HMAC_LOGI(10, " %-3s %-8u %-8u %-6u %-6u %-5u", "ap", ap->assoc, ap->auth, ap->deauth, ap->action, ap->amsdu);
+    HMAC_LOGI(10, " %-3s %-8u %-8u %-6u %-6u %-5u", "ap", ap->auth, ap->assoc, ap->deauth, ap->action, ap->amsdu);
     HMAC_LOGI(11, "");
     HMAC_LOGI(12, " HMAC TX:");
     HMAC_LOGI(13, " %-8s %-8s %-6s %-6s %-6s %-6s %-7s %-5s %-5s", "sta_tx", "ap_tx", "psq_tx", "psq_mc", "psq_uc",
