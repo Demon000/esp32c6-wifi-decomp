@@ -577,3 +577,121 @@ uint8_t scan_get_scan_id(void)
 
     return id;
 }
+
+struct scan_params_view {
+    const uint8_t *bssid;
+    uint8_t channel;
+    uint8_t byte5;
+    uint16_t capinfo;
+    uint8_t pad8[28];
+    const uint8_t *ssid;
+    const uint8_t *rates;
+    const uint8_t *xrates;
+    const uint8_t *tim;
+    const uint8_t *wpa;
+    const uint8_t *wapi;
+    const uint8_t *rsn;
+    uint8_t pad64[4];
+    const uint8_t *htcap;
+    uint8_t pad72[28];
+    const uint8_t *wps;
+    uint8_t pad104[52];
+    const uint8_t *owe_transition;
+};
+
+struct scan_wps_info {
+    const uint8_t *bssid;
+    uint8_t channel;
+    uint8_t byte5;
+    uint16_t capinfo;
+    const uint8_t *ssid;
+    const uint8_t *wpa;
+    const uint8_t *rsn;
+    const uint8_t *wps;
+};
+
+int scan_fill_wps_scan_ie(const struct scan_params_view *params, struct scan_wps_info *info)
+{
+    info->bssid = params->bssid;
+    info->channel = params->channel;
+    info->capinfo = params->capinfo;
+    info->ssid = params->ssid;
+    info->wpa = params->wpa;
+    info->rsn = params->rsn;
+    info->wps = params->wps;
+    return 0;
+}
+
+void scan_get_owe_channel_info(uint8_t *info, const uint8_t *bssid, const uint8_t *transition_bssid)
+{
+    unsigned found = 1;
+
+    for (struct scan_bss *bss = g_ic.bss_queue.stqh_first; bss && !(found & 4); bss = bss->next) {
+        if (!memcmp(bss->bssid, bssid, 6)) {
+            info[0] = bss->primary;
+            info[1] = bss->pad94[0];
+            info[5] = bss->pad94[1];
+            found <<= 1;
+        } else if (!memcmp(bss->bssid, transition_bssid, 6)) {
+            info[2] = bss->primary;
+            info[3] = bss->pad94[0];
+            info[4] = bss->pad94[1];
+            found <<= 1;
+        }
+    }
+}
+
+const char *wifi_sta_get_prof_password(void);
+
+int scan_validate_owe_scenarios(const struct scan_params_view *params, int owe)
+{
+    if (params->owe_transition && *wifi_sta_get_prof_password()) {
+        SCAN_LOGD(132, "Ignoring OWE beacon as config doesn't match");
+        return 0;
+    }
+
+    if (!owe)
+        return 1;
+
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    unsigned len = params->ssid[1];
+
+    if ((nvs->sta_ssid.len != len || memcmp(nvs->sta_ssid.ssid, params->ssid + 2, len)) && len)
+        return owe;
+
+    if (nvs->sta_minauth == WIFI_AUTH_OWE && params->owe_transition) {
+        SCAN_LOGD(133, "Owe only mode configured but beacon has transition IE");
+        return 0;
+    }
+
+    if (!nvs->sta_pmf_required && params->owe_transition) {
+        SCAN_LOGD(134, "Pmf is required for OWE");
+        return 0;
+    }
+
+    return owe;
+}
+
+struct scan_htcap_view {
+    uint8_t id;
+    uint8_t len;
+    uint16_t cap;
+};
+
+int scan_parse_ht2040_coex(const struct scan_params_view *params)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_node *node = vap->iv_bss;
+
+    if (node && vap->iv_state == 5) {
+        if (!params->htcap) {
+            ((uint32_t *)node->pad736)[0] |= 1u << params->channel;
+            WIFI_LOGI(124, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "rx 11g in channel %d", params->channel);
+        } else if (((const struct scan_htcap_view *)params->htcap)->cap & 0x4000) {
+            WIFI_LOGI(125, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "rx 40M intolerant in chan %d", params->channel);
+            ((uint32_t *)node->pad736)[1] |= 4;
+        }
+    }
+
+    return 0;
+}
