@@ -821,3 +821,43 @@ uint8_t scan_prefer_chan(const char *ssid)
     SCAN_LOGV(42, "ssid=%s no mathch, scan 1 firstly", ssid);
     return 1;
 }
+
+int scan_set_default_params(wifi_scan_default_params_t *params)
+{
+    if (params->scan_time.active.max) {
+        if (params->scan_time.active.max > SCAN_ACTIVE_TIME_MAX)
+            return ESP_ERR_INVALID_ARG;
+    } else {
+        params->scan_time.active.max = SCAN_DEFAULT_ACTIVE_MAX;
+    }
+
+    if (params->scan_time.active.min && params->scan_time.active.min > params->scan_time.active.max)
+        return ESP_ERR_INVALID_ARG;
+
+    if (params->scan_time.passive) {
+        if (params->scan_time.passive > SCAN_PASSIVE_TIME_MAX)
+            return ESP_ERR_INVALID_ARG;
+    } else {
+        params->scan_time.passive = SCAN_DEFAULT_PASSIVE;
+    }
+
+    if (params->home_chan_dwell_time) {
+        if (params->home_chan_dwell_time < SCAN_HOME_CHAN_DWELL_MIN ||
+            params->home_chan_dwell_time > SCAN_HOME_CHAN_DWELL_MAX)
+            return ESP_ERR_INVALID_ARG;
+    } else {
+        params->home_chan_dwell_time = SCAN_DEFAULT_HOME_CHAN_DWELL;
+    }
+
+    app_scan_params.scan_time.active.min = params->scan_time.active.min;
+    uint32_t passive = params->scan_time.passive;
+    uint32_t active_max = params->scan_time.active.max;
+
+    app_scan_params.scan_time.passive = passive;
+    uint8_t home_chan_dwell_time = params->home_chan_dwell_time;
+
+    app_scan_params.scan_time.active.max = active_max;
+    app_scan_params.home_chan_dwell_time = home_chan_dwell_time;
+    scan_set_global_scan_times(&app_scan_params);
+    return ESP_OK;
+}
