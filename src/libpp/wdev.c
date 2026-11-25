@@ -112,7 +112,7 @@ extern void hal_beacon_ie_crc_get(uint32_t *crc);
 extern void hal_ba_session_restore(uint32_t *session0, uint32_t *session1, uint32_t *session2);
 extern void hal_ba_session_store(uint32_t *session0, uint32_t *session1, uint32_t *session2);
 extern struct esf_dma_desc *hal_mac_rx_get_last_dscr(void);
-extern uint32_t hal_get_tsf_time(uint32_t n);
+extern uint64_t hal_get_tsf_time(uint32_t n);
 extern void hal_mac_tsf_reset(uint32_t n);
 extern void hal_mac_tsf_set_time(uint32_t n, uint32_t lo, uint32_t hi);
 extern void hal_sniffer_enable(void);
