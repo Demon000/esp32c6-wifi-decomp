@@ -627,3 +627,117 @@ struct esf_buf *ieee80211_decap1(struct esf_buf *eb, uint32_t *length)
 
     return NULL;
 }
+
+int hostap_ht_operation_update(struct ieee80211vap *vap)
+{
+    uint16_t cur_op_mode = vap->iv_ht_op_mode;
+    uint16_t new_op_mode = HT_PROT_NON_HT_MIXED;
+
+    WIFI_LOGD(87, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(18), "%s current operation mode=0x%X", __func__,
+              cur_op_mode);
+    if (!(vap->word572 & 0x00ffff00))
+        new_op_mode = 0;
+    if (new_op_mode == cur_op_mode)
+        return 0;
+    vap->iv_ht_op_mode = new_op_mode;
+    return 1;
+}
+
+int ieee80211_has_ht40_bss(void)
+{
+    uint32_t mode = g_wifi_nvs->mode;
+
+    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
+        struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
+
+        if (sta && sta->iv_bss) {
+            struct ieee80211_node *ni = sta->iv_bss;
+            uint8_t channel;
+
+            if (ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE) {
+                channel = ni->ni_chan - 1;
+            } else if (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW) {
+                channel = ni->ni_chan - 5;
+            } else {
+                goto ap;
+            }
+            if (channel < 9)
+                return 1;
+        }
+    }
+ap:
+    if (mode - WIFI_MODE_AP > 1u)
+        return 0;
+    struct ieee80211vap *ap = g_ic.ic_vap[WIFI_IF_AP];
+
+    if (!ap)
+        return 0;
+    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        struct ieee80211_node *ni;
+
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = ap->iv_aid_node[aid];
+        else
+            ni = ap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+        if (ni && ni->ni_associd) {
+            if ((ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE &&
+                 (uint8_t)(ni->ni_chan - 1) < 9) ||
+                (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW &&
+                 (uint8_t)(ni->ni_chan - 5) < 9))
+                return 1;
+        }
+    }
+    return 0;
+}
+
+extern void *sta_rxcb;
+extern void *ap_rxcb;
+int ieee80211_output(uint8_t ifx, void *buffer, uint16_t len);
+
+int ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb)
+{
+    uint32_t length;
+    uint16_t remaining = eb->payload_len;
+
+    eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf + 14);
+    eb->payload_len = remaining - 14;
+    for (;;) {
+        if (!ieee80211_decap1(eb, &length))
+            break;
+        int frame_length = length;
+        struct esf_buf *frame = ic_ebuf_alloc(NULL, 7, frame_length);
+
+        if (!frame)
+            break;
+        uint16_t payload_length = frame_length;
+
+        frame->rxinfo->flags |= 0x80;
+        memcpy(frame->desc->buf, eb->desc->buf, frame_length);
+        if (vap == g_ic.ic_vap[WIFI_IF_STA]) {
+            if (sta_rxcb)
+                ((int (*)(void *, uint16_t, void *))sta_rxcb)(frame->desc->buf,
+                                                           payload_length, frame);
+        } else if (ap_rxcb) {
+            uint8_t *buffer = (uint8_t *)frame->desc->buf;
+            uint8_t *destination = buffer;
+
+            if (frame->half36 & 0x2000)
+                destination += 8;
+            if ((destination[0] & 1) || memcmp(destination, g_ic.ap_macaddr, 6))
+                ieee80211_output(WIFI_IF_AP, buffer, payload_length);
+            ((int (*)(void *, uint16_t, void *))ap_rxcb)(frame->desc->buf,
+                                                      payload_length, frame);
+        }
+        remaining = eb->payload_len;
+        eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf + frame_length);
+        eb->payload_len = remaining - payload_length;
+        if (eb->payload_len < 22)
+            break;
+        int padding = ((frame_length + 3) & ~3) - frame_length;
+
+        eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf + padding);
+        eb->payload_len = remaining - ((payload_length + 3) & ~3u);
+    }
+    ic_ebuf_recycle_rx(eb);
+    return 0;
+}
