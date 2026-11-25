@@ -494,3 +494,18 @@ int ieee80211_ftm_detach(void)
 {
     return 0;
 }
+
+void pm_wake_up(void);
+
+int ftm_initiator_negotiate_session(struct ftm_initiator *ini)
+{
+    pm_wake_up();
+    ieee80211_send_action(ini->ni, IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_REQUEST, NULL);
+    ini->byte36++;
+    g_osi_funcs_p->_timer_disarm(&ftm_req_expiry_timer);
+    g_osi_funcs_p->_timer_done(&ftm_req_expiry_timer);
+    g_osi_funcs_p->_timer_setfn(&ftm_req_expiry_timer, (void (*)(void *))ftm_request_timeout, ini);
+    g_osi_funcs_p->_timer_arm(&ftm_req_expiry_timer, 500, false);
+    s_ftm_initiator->state = FTM_INITIATOR_REQUEST;
+    return 0;
+}
