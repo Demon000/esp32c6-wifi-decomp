@@ -5986,3 +5986,43 @@ esp_err_t esp_wifi_sta_itwt_setup(wifi_itwt_setup_config_t *config)
     req->process = wifi_sta_itwt_setup_process;
     return ieee80211_ioctl(req);
 }
+
+esp_err_t esp_wifi_get_protocols(wifi_interface_t ifx, wifi_protocols_t *protocols)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!protocols)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_PROTOCOLS;
+    req->process = wifi_get_protocols_process;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+
+    req->byte8 = ifx;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    uint32_t bands = nvs->band_mode;
+
+    uintptr_t two_g = bands & WIFI_BAND_MODE_2G_ONLY;
+
+    if (two_g)
+        two_g = (uintptr_t)&protocols->ghz_2g;
+    req->arg.value = two_g;
+    uintptr_t five_g = bands & WIFI_BAND_MODE_5G_ONLY;
+
+    if (five_g)
+        five_g = (uintptr_t)&protocols->ghz_5g;
+    req->extra.value = five_g;
+
+    return ieee80211_ioctl(req);
+}
