@@ -7,6 +7,7 @@
 #include "pp_api.h"
 #include "pp_types.h"
 #include "trc_types.h"
+#include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -36,6 +37,7 @@ struct trc_ctl {
 
 extern struct trc *g_per_conn_trc[TRC_CONN_NUM];
 extern uint8_t s_ht_ampdu_density_us;
+extern uint8_t g_mesh_is_started;
 extern uint16_t s_he_min_len_bytes[3][10];
 extern uint16_t s_he_dcm_min_len_bytes[3][5];
 
@@ -44,6 +46,7 @@ void hal_he_set_bf_report_rate(uint32_t he, uint32_t rate, uint32_t arg2, uint32
 void hal_he_set_ersu_ack_rate(uint32_t rate);
 uint8_t rssi_margin(uint8_t snr, uint8_t rate);
 void rcUpdateRate(struct trc *trc);
+void rcTxUpdatePer(struct trc *trc, uint8_t tries);
 extern void wifi_assert(bool expr, const char *file, const char *func, int line) __attribute__((weak));
 
 uint32_t s_fix_rate_mask;
@@ -1147,4 +1150,53 @@ void trc_set_80211_tx_rate(uint8_t ifidx, uint32_t rate)
 void trc_set_80211_tx_rate_config(uint8_t ifidx, const wifi_tx_rate_config_t *config)
 {
     memcpy(&g_80211_tx_rate_config[ifidx], config, sizeof(*config));
+}
+
+WIFI_IRAM_SECTION(13) void rcUpdateTxDone(struct trc *trc, struct esf_tx_info *txinfo)
+{
+    uint8_t tries;
+
+    if (!trc)
+        return;
+    if (trc->half12 & TRC_FLAG_BIT7)
+        return;
+    if (txinfo->sched != trc->sched)
+        return;
+    if (trc->half12 & TRC_FLAG_BIT2)
+        return;
+    trc->tx_done_count++;
+    if (txinfo->byte19 == 1) {
+        if (!trc->scan_bit2)
+            rcUpdateAckSnr(trc, txinfo->ack_rssi + wDevCtrl.byte46);
+        rcTxUpdatePer(trc, txinfo->tries);
+    } else if (txinfo->byte19 == 2 || txinfo->byte19 == 3) {
+        tries = trc->sched->max_tries;
+        if (g_mesh_is_started)
+            rcTxUpdatePer(trc, tries > 11 ? 11 : tries);
+        else
+            rcTxUpdatePer(trc, tries);
+    }
+}
+
+WIFI_IRAM_SECTION(17) void rcGetDCMMaxRate(struct esf_tx_info *txinfo)
+{
+    if (!txinfo->is_qosnull)
+        return;
+    switch (txinfo->bits0) {
+    default:
+        txinfo->he_dcm.dcm = 0;
+        return;
+    case 1:
+        txinfo->he_dcm.dcm = 1;
+        txinfo->rate = WIFI_PHY_RATE_MCS0_LGI;
+        break;
+    case 2:
+        txinfo->he_dcm.dcm = 1;
+        txinfo->rate = WIFI_PHY_RATE_MCS1_LGI;
+        break;
+    case 3:
+        txinfo->he_dcm.dcm = 1;
+        txinfo->rate = WIFI_PHY_RATE_MCS3_LGI;
+        break;
+    }
 }
