@@ -792,3 +792,11 @@ int wifi_nvs_compare_cfg_diff(unsigned index, const void *value)
 
     return different;
 }
+
+int wifi_nvs_validate_ap_ssid(void)
+{
+    if (g_wifi_nvs->ap_ssid.len == 0 || g_wifi_nvs->ap_ssid.len == UINT32_MAX)
+        wifi_set_default_ssid();
+
+    return 0;
+}
