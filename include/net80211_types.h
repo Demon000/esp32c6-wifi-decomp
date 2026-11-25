@@ -263,7 +263,13 @@ struct ieee80211_node {
     /* The SA Query exchange of the softAP with this station, as
      * ieee80211_recv_sa_query_resp() checks a response against it. */
     bool ni_sa_query_pending;
-    uint8_t pad766[2];
+    union {
+        uint8_t pad766[2];
+        struct {
+            uint8_t byte766;
+            uint8_t pad767;
+        };
+    };
     uint16_t ni_sa_query_trans_id;
     int ni_sa_query_count;
     uint8_t timer776[20];
@@ -417,7 +423,8 @@ struct ieee80211vap {
     union {
         uint8_t pad168[60];
         struct {
-            uint8_t pad168_0[8];
+            uint8_t byte168;
+            uint8_t pad169[7];
             uint8_t *iv_challenge;
             uint8_t pad180[48];
         };
@@ -484,7 +491,10 @@ struct ieee80211vap {
     uint8_t pad556[8];
     /* hal_now() when esp_wifi_sta_itwt_send_probe_req() was called. */
     uint32_t iv_itwt_probe_time;
-    uint8_t pad568[4];
+    union {
+        uint8_t pad568[4];
+        uint8_t byte568;
+    };
     union {
         uint32_t word572;
         struct {

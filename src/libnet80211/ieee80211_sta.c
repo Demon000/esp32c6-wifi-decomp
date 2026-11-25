@@ -340,6 +340,12 @@ WIFI_RX_IRAM_SECTION(62) int sta_rx_cb(struct esf_buf *eb, void *rx_ctrl, void *
 
 bool ieee80211_alloc_challenge(struct ieee80211vap *vap);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
+void hal_enable_sta_tsf(void);
+void hal_disable_sta_tsf(void);
+void ieee80211_update_bandwidth(struct ieee80211vap *vap);
+void ftm_initiator_cleanup(void);
+void wifi_disconnect_process(int reason);
+void clear_bss_queue(void);
 
 void sta_auth_shared(struct ieee80211_node *ni, const uint8_t *frame,
                      const uint8_t *elements, const uint8_t *end,
@@ -446,4 +452,59 @@ void sta_try_sa_query_process(void)
     }
     ieee80211_send_action(ni, 8, 0, &ni->ni_sa_query_trans_id);
     ni->ni_sa_query_count++;
+}
+
+int wifi_station_start(uint8_t *mac)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    int flags = g_ic.byte476;
+
+    if (!vap)
+        return 0x3007;
+    if (vap->byte321 & 2)
+        return 0;
+    s_disconnect_evt_pending = 0;
+    if (g_ic.wpa_cb) {
+        g_ic.bss_queue.stqh_first = NULL;
+        g_ic.bss_queue.stqh_last = &g_ic.bss_queue.stqh_first;
+        g_ic.wpa_cb->wpa_sta_init();
+    }
+    hal_enable_sta_tsf();
+    WIFI_LOGI(102, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "enable tsf");
+    ic_set_vif(0, 0, mac, 0, (flags >> 4) & 1, g_ic.espnow_init_flag);
+    WIFI_LOGD(103, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+              "connect status %d -> %d", g_ic.ic_vap[0]->byte320, 0);
+    g_ic.ic_vap[0]->byte320 = 0;
+    vap->byte321 |= 2;
+    wifi_event_post(2, NULL, 0);
+    if (g_ic.ic_vap[WIFI_IF_AP])
+        ieee80211_update_bandwidth(g_ic.ic_vap[WIFI_IF_AP]);
+    return 0;
+}
+
+int wifi_station_stop(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    int flags;
+
+    if (!vap || !(vap->byte321 & 2))
+        return 0;
+    flags = g_ic.byte476;
+    ftm_initiator_cleanup();
+    WIFI_LOGD(104, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+              "connect status %d -> %d", g_ic.ic_vap[0]->byte320, 0);
+    g_ic.ic_vap[0]->byte320 = 0;
+    vap->byte321 &= ~2;
+    wifi_disconnect_process(0);
+    if (s_disconnect_evt_pending) {
+        wifi_event_post(WIFI_EVENT_STA_DISCONNECTED, s_pending_disconnect_evt, sizeof(s_pending_disconnect_evt));
+        s_disconnect_evt_pending = 0;
+    }
+    ic_set_vif(0, 1, NULL, 0, (flags >> 4) & 1, g_ic.espnow_init_flag);
+    hal_disable_sta_tsf();
+    clear_bss_queue();
+    if (g_ic.wpa_cb)
+        g_ic.wpa_cb->wpa_sta_deinit();
+    wifi_event_post(3, NULL, 0);
+    return 0;
 }

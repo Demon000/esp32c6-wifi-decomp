@@ -259,6 +259,11 @@ __attribute__((weak)) int add_mic_ie_bip(struct esf_buf *eb)
 }
 
 extern void *mac_list_lock;
+extern int g_mesh_init_ps_type;
+extern uint8_t g_mesh_is_root;
+uint32_t ic_get_next_tbtt(void);
+bool ieee80211_sta_is_connected(void);
+int pm_is_open(void);
 void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age);
 bool cnx_node_is_existing(struct ieee80211_node *ni);
 struct ieee80211_node *cnx_node_alloc(const uint8_t *mac);
@@ -468,4 +473,183 @@ void ap_try_sa_query_process(struct ieee80211_node *ni)
     }
     ieee80211_send_action(ni, 8, 0, &ni->ni_sa_query_trans_id);
     ni->ni_sa_query_count++;
+}
+
+void ieee80211_hostapd_beacon_txcb(struct esf_buf *eb)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+
+    beacon_send_start_flag &= ~1;
+    if (!TmpSTAAPCloseAP) {
+        if (!g_ic.ic_mesh || !g_mesh_init_ps_type || !ieee80211_sta_is_connected() ||
+            g_mesh_is_root || !pm_is_open()) {
+            BcnIntvl = ic_get_next_tbtt();
+            g_osi_funcs_p->_timer_disarm(&beacon_timer);
+            g_osi_funcs_p->_timer_arm(&beacon_timer, BcnIntvl, false);
+        }
+    } else if (beacon_send_start_flag & 2) {
+        beacon_send_start_flag &= ~2;
+        if (net80211_funcs->_wifi_softap_start)
+            ((void (*)(void))net80211_funcs->_wifi_softap_start)();
+    }
+    if (vap && vap->iv_aid_node[0] && g_beacon_dtim_send_mc)
+        pwrsave_flushq(vap->iv_aid_node[0], 0);
+}
+
+extern void *mesh_rxcb;
+void ic_ebuf_recycle_rx(void *pkt);
+int ieee80211_output(int ifidx, void *buffer, int length);
+int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
+
+void hostap_auth_open(struct ieee80211_node *ni, const uint8_t *frame, int algorithm,
+                      int arg, int sequence, int status)
+{
+    struct ieee80211vap *vap;
+    struct ieee80211_node *station;
+    const uint8_t *mac;
+    bool flag;
+    struct {
+        uint8_t mac[6];
+        uint8_t aid;
+        uint8_t pad;
+        uint16_t reason;
+    } event;
+
+    NET80211_ASSERT(28, ni && ni->ni_vap, "ieee80211_hostap.c", 1670);
+    vap = ni->ni_vap;
+    flag = ni->byte762;
+    if (vap->byte168 == 2) {
+        if (vap->iv_challenge) {
+            g_osi_funcs_p->_free(vap->iv_challenge);
+            vap->iv_challenge = NULL;
+        }
+        return;
+    }
+    if (sequence != 1)
+        return;
+    mac = frame + 10;
+    station = cnx_node_search((uint8_t *)mac);
+    if (!station) {
+        station = cnx_node_alloc(mac);
+        if (!station) {
+            WIFI_LOGI(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "max connection, deauth!");
+            ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], mac, 5);
+            return;
+        }
+    } else {
+        if (station->ni_flags & 1) {
+            memcpy(event.mac, station->ni_macaddr, 6);
+            event.aid = station->ni_associd;
+            event.reason = 2;
+            wifi_event_post(15, &event, sizeof(event));
+        }
+        station->ni_flags &= 0xfdffffff;
+    }
+    station->byte762 = flag;
+    ieee80211_send_mgmt(station, IEEE80211_FC0_SUBTYPE_AUTH, 2);
+    station->pad310 = 1;
+    station->word336 = hal_now();
+    memcpy(station->ni_macaddr, mac, 6);
+    pwrsave_flushq(station, 1);
+    ieee80211_psq_init(&station->ni_psq, 0);
+    g_osi_funcs_p->_timer_disarm(station->timer316);
+    g_osi_funcs_p->_timer_done(station->timer316);
+    g_osi_funcs_p->_timer_setfn(station->timer316, (void (*)(void *))hostap_handle_timer, station);
+    g_osi_funcs_p->_timer_arm(station->timer316, 2000, true);
+    station->ni_flags |= 0x20020;
+}
+
+void hostap_deliver_data(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    uint8_t *buffer;
+    uint8_t *frame;
+    uint8_t *rx_ctrl;
+    int rate;
+
+    if (g_ic.ic_mesh && eb && (*(uint32_t *)eb->pad28 & BIT(16))) {
+        buffer = (uint8_t *)eb->desc->buf;
+        frame = buffer;
+        if (eb->bit13)
+            frame += 8;
+        rx_ctrl = eb->buf;
+        rate = rx_ctrl[1] & 31;
+        if ((rx_ctrl[39] & 15) == 2) {
+            int mcs = *(int *)(rx_ctrl + 4);
+            rate = (mcs & 127) + ((mcs < 0) ? 26 : 16);
+        }
+        if (mesh_rxcb)
+            ((void (*)(int, uint8_t *, int, uint8_t *, uint16_t, int))mesh_rxcb)(
+                1, buffer, eb->payload_len, frame + 6, *(uint16_t *)eb->pad28, rate);
+    } else if (eb) {
+        if (ap_rxcb) {
+            buffer = (uint8_t *)eb->desc->buf;
+            frame = buffer;
+            if (eb->bit13)
+                frame += 8;
+            if ((frame[0] & 1) || memcmp(frame, g_ic.ap_macaddr, 6))
+                ieee80211_output(1, buffer, eb->payload_len);
+            ((void (*)(void *, int, struct esf_buf *))ap_rxcb)(eb->desc->buf, eb->payload_len, eb);
+            return;
+        }
+    } else {
+        return;
+    }
+    ic_ebuf_recycle_rx(eb);
+}
+
+void hostap_handle_timer_process(struct ieee80211_node *ni)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    uint32_t now;
+    uint32_t elapsed;
+    uint32_t elapsed_ms;
+    uint32_t timeout;
+    int disassoc_result;
+    int deauth_result;
+
+    NET80211_ASSERT(12, ni, "ieee80211_hostap.c", 698);
+    if (!cnx_node_is_existing(ni)) {
+        WIFI_LOGW(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(16),
+                  "inactive timer, bss(%p) is removed", ni);
+        return;
+    }
+    if (ni->byte766) {
+        pwrsave_flushq(ni, 0);
+        return;
+    }
+    now = hal_now();
+    elapsed = now - ni->word336;
+    elapsed_ms = elapsed / 1000;
+    timeout = vap->iv_inactive_time;
+    if (ni->ni_bss_max_idle_period && vap->byte568)
+        timeout = (ni->ni_bss_max_idle_period << 10) / 1000;
+    if (g_ic.ic_mesh)
+        timeout = esp_mesh_quick_funcs.callback40() * 1000;
+    else
+        timeout *= 1000;
+    if (elapsed_ms >= timeout) {
+        WIFI_LOGW(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(16),
+                  "inactive timer: now=%x last_rx_time=%x diff=%x, aid[%d]%02x:%02x:%02x:%02x:%02x:%02x leave",
+                  now, ni->word336, elapsed_ms, ni->ni_associd & 0x3fff,
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+        pwrsave_flushq(ni, 1);
+        disassoc_result = ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DISASSOC, 4);
+        deauth_result = ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DEAUTH, 2);
+        ni->half1260 = 4;
+        if (disassoc_result && deauth_result)
+            cnx_node_leave(ni);
+        pwrsave_flushq(ni, 0);
+    } else if (g_ic.ic_mesh) {
+        pwrsave_flushq(ni, 5120000);
+    } else if (!(ni->ni_flags & 1) && elapsed >= 15000000) {
+        pwrsave_flushq(ni, 1);
+        deauth_result = ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DEAUTH, 2);
+        ni->half1260 = 2;
+        if (deauth_result)
+            cnx_node_leave(ni);
+        pwrsave_flushq(ni, 0);
+    } else {
+        pwrsave_flushq(ni, 1024000);
+    }
 }

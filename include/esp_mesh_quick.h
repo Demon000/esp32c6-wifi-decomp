@@ -5,7 +5,14 @@
 
 /* The mesh hooks in ieee80211_mesh_quick.o, 176 bytes. */
 struct esp_mesh_quick_funcs {
-    uint8_t pad0[48];
+    union {
+        uint8_t pad0[48];
+        struct {
+            uint8_t pad0_0[40];
+            unsigned (*callback40)(void);
+            uint8_t pad44[4];
+        };
+    };
     int (*is_roots_found)(int arg);
     uint8_t pad52[60];
     bool (*fn112)(void);
