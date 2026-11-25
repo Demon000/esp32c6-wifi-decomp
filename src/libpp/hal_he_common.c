@@ -8,8 +8,6 @@
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 
-uint8_t wifi_he_get_hetb_tid_bitmap(void);
-
 /* The index of an AC in the A-MPDU length bitmaps of the transmit queues:
  * BE, VO, VI, then BK. */
 #define MPLEN_TXQ_BITMAP_IDX(ac, idx) \
@@ -156,4 +154,3 @@ WIFI_IRAM_SECTION(9) void dbg_hal_check_set_mplen_bitmap(struct esf_buf *eb, uin
         WIFI_IPENCIL(16, 175);
     }
 }
-

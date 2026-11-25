@@ -47,6 +47,7 @@ void hal_he_set_co_hosted_bss(bool enable, uint8_t max_indicator);
 void hal_init_tb_power(void);
 void hal_init_imrsp_power(void);
 void hal_he_init(void);
+uint8_t wifi_he_get_hetb_tid_bitmap(void);
 extern const uint8_t mu_mimo_special_cfg_user_num_2[][8];
 extern const uint8_t mu_mimo_special_cfg_user_num_3[][8];
 extern const uint8_t mu_mimo_special_cfg_user_num_4[][8];

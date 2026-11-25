@@ -25,7 +25,6 @@ extern void hal_he_set_tx_protection(uint32_t queue, uint32_t enable, uint32_t b
 extern uint32_t hal_he_get_bss_color(uint32_t ifidx);
 extern uint32_t esp_wifi_cert_tx_bcc;
 extern struct lmac_txq *GetAccess(uint32_t queue);
-extern uint32_t wifi_he_get_hetb_tid_bitmap(void);
 extern int is_use_muedca(uint32_t queue);
 extern void esp_test_tx_enab_statistics(uint32_t queue);
 
@@ -278,7 +277,7 @@ WIFI_IRAM_SECTION(20) int mac_tx_set_tb(struct lmac_txq *txq, struct tx_rx_cxt *
 {
     struct esf_buf *eb = txq->eb;
 
-    if (!((wifi_he_get_hetb_tid_bitmap() >> eb->txinfo->tid) & 1))
+    if (!(((uint32_t)wifi_he_get_hetb_tid_bitmap() >> eb->txinfo->tid) & 1))
         return 0;
 
     uint32_t queue = txq->queue;
@@ -521,7 +520,7 @@ WIFI_IRAM_SECTION(34) void hal_mac_txq_enable(uint32_t queue)
 
     txq->muedca = 0;
     if (eb->txinfo->format == PP_TXINFO_FORMAT_HE_TB &&
-        ((wifi_he_get_hetb_tid_bitmap() >> eb->txinfo->tid) & 1)) {
+        (((uint32_t)wifi_he_get_hetb_tid_bitmap() >> eb->txinfo->tid) & 1)) {
         complete_ena_tb_seqno = eb->seqno;
         complete_ena_tb_final = txq->tb_final;
         complete_ena_tb_count = eb->ampdu_count;
