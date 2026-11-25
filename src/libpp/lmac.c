@@ -53,7 +53,6 @@ extern void ppEnqueueTxDone(struct esf_buf *eb);
 extern void ppProcTxDone(uint32_t arg0);
 extern void ppProcessTxQ(uint8_t ac);
 extern struct esf_buf *ppDequeueTxQ(uint8_t ac);
-extern void rcUpdateTxDone(struct trc *trc);
 extern bool trc_isTxAmpduOperational(struct trc *trc);
 extern void ppRegressAmpdu(struct esf_buf *eb, uint32_t arg1);
 extern void ppRecordBarRRC(uint8_t ac, uint8_t count);
