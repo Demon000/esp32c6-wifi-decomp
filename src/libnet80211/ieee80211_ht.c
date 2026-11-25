@@ -840,3 +840,71 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
     frm[20] = extcaps >> 8;
     return frm + 26;
 }
+
+uint8_t wifi_he_get_hetb_tid_bawin(uint32_t tid);
+static int tokens;
+
+static void addba_start_timeout(struct ieee80211_tx_ampdu *tap)
+{
+    g_osi_funcs_p->_timer_disarm(&tap->txa_timer_obj);
+    g_osi_funcs_p->_timer_done(&tap->txa_timer_obj);
+    g_osi_funcs_p->_timer_setfn(&tap->txa_timer_obj, addba_timeout, tap);
+    if (tap->txa_attempts > 2)
+        g_osi_funcs_p->_timer_arm(&tap->txa_timer_obj, 10000, false);
+    else
+        g_osi_funcs_p->_timer_arm(&tap->txa_timer_obj, 1000, false);
+    tap->txa_flags |= IEEE80211_AGGR_XCHGPEND;
+}
+
+static int ieee80211_addba_request(struct ieee80211_node *ni,
+                                 struct ieee80211_tx_ampdu *tap,
+                                 int dialogtoken, int baparamset, int batimeout)
+{
+    tap->txa_flags |= 1;
+    tap->txa_wnd = baparamset >> 6;
+    uint8_t *token = &tap->txa_token;
+
+    *token = dialogtoken;
+    addba_start_timeout(tap);
+    return 1;
+}
+
+int ieee80211_ampdu_request(struct ieee80211_node *ni, uint32_t tid)
+{
+    uint32_t window = 64;
+
+    if (ni->ni_phymode == 7)
+        window = wifi_he_get_hetb_tid_bawin(tid);
+    hal_now();
+    struct ieee80211_tx_ampdu *tap = ni->ni_tx_ampdu[tid];
+
+    if (!tap) {
+        tap = g_osi_funcs_p->_wifi_zalloc(sizeof(*tap));
+        if (!tap)
+            return 1;
+        tap->txa_ni = ni;
+        tap->txa_tid = tid;
+        ni->ni_tx_ampdu[tid] = tap;
+    }
+    if (!(tap->txa_flags & 8))
+        tap->txa_flags |= 8;
+    tap->txa_flags &= ~0x10;
+    int dialog = (tokens + 1) % 63;
+    uint16_t args[5];
+    int parameters = ((tid << 2) & 0x3c) | (window << 6) | 2;
+
+    tap->txa_start = ni->ni_txseqs[tid];
+    args[0] = dialog;
+    args[1] = 0;
+    args[2] = parameters;
+    args[3] = 0;
+    if (ni->ni_flags & IEEE80211_NODE_AMSDU_TX)
+        args[2] |= 1;
+    ieee80211_addba_request(ni, tap, dialog, args[2], args[3]);
+    tokens = dialog;
+    args[4] = (tap->txa_start << 4) & 0xfff0;
+    WIFI_LOGI(36, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+              "[ADDBA]TX addba request, tid:%d, dialogtoken:%d, bufsize:%d, A-MSDU:%d(%s), policy:%d(%s), ssn:%d(0x%x)",
+              tid, dialog, window, 0, "not supported", 1, "IMR", args[3], args[4]);
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_BA, 0, args);
+}
