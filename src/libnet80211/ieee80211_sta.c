@@ -508,6 +508,20 @@ int wifi_station_stop(void)
     return 0;
 }
 
+void ieee80211_set_bss_max_idle_period(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    if (!ie)
+        return;
+
+    uint16_t period = LE_READ_2(ie + 2);
+    uint8_t options = ie[4];
+
+    ni->ni_bss_max_idle_period = period;
+    ni->ni_bss_max_idle_protected = options & 1;
+    WIFI_LOGI(92, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "BSS max idle period:%d(1000TU), protected keep alive:%s",
+              ni->ni_bss_max_idle_period, (ie[4] & 1) ? "TRUE" : "FALSE");
+}
+
 int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
 {
     uint8_t *node = (uint8_t *)ni;
