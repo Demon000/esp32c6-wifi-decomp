@@ -16,10 +16,23 @@ struct phy_params {
             uint8_t byte9;
             uint8_t byte10;
             uint8_t byte11;
-            uint8_t pad12[10];
+            union {
+                uint8_t pad12[10];
+                struct {
+                    uint8_t pad12_20[8];
+                    uint8_t byte20;
+                    uint8_t pad21;
+                };
+            };
             uint8_t byte22;
             uint8_t byte23;
-            uint8_t pad24[2];
+            union {
+                uint8_t pad24[2];
+                struct {
+                    int8_t byte24;
+                    uint8_t pad25;
+                };
+            };
             uint16_t half26;
             uint16_t half28;
             uint8_t pad30[2];
@@ -48,21 +61,44 @@ struct phy_params {
             int8_t data103[9];
             int8_t data112[52];
             uint32_t word164;
-            uint8_t pad168[40];
+            union {
+                uint8_t pad168[40];
+                uint16_t data168[20];
+            };
             uint16_t half208;
             uint8_t pad210[2];
             uint16_t data212[4];
             uint8_t data220[6];
-            uint8_t pad226[6];
+            union {
+                uint8_t pad226[6];
+                struct {
+                    uint8_t pad226_230[4];
+                    uint16_t half230;
+                };
+            };
             uint8_t byte232;
             uint8_t byte233;
             uint8_t byte234;
             uint8_t pad235[2];
             uint8_t data237[4];
-            uint8_t pad241[19];
+            union {
+                uint8_t pad241[19];
+                struct {
+                    int8_t data241[3];
+                    int8_t data244[3];
+                    int8_t byte247;
+                    uint8_t pad248[12];
+                };
+            };
             uint16_t data260[8];
             uint8_t pad276[8];
-            uint16_t half284;
+            union {
+                uint16_t half284;
+                struct {
+                    uint8_t byte284;
+                    uint8_t byte285;
+                };
+            };
             uint8_t byte286;
             int8_t byte287;
             union {
@@ -92,8 +128,17 @@ struct phy_params {
             uint8_t pad415;
             uint8_t byte416;
             uint8_t byte417;
-            uint8_t pad418[3];
-            uint8_t byte421;
+            union {
+                struct {
+                    uint8_t pad418[3];
+                    uint8_t byte421;
+                };
+                struct {
+                    uint16_t half418;
+                    uint8_t byte420;
+                    uint8_t pad421;
+                };
+            };
             uint8_t byte422;
             uint8_t byte423;
         };
@@ -102,27 +147,46 @@ struct phy_params {
 };
 
 struct phy_functions {
-    uint32_t (*callback0)(void);
-    void (*callback4)(uint32_t value);
-    uint8_t pad8[4];
-    void (*callback12)(uint8_t value);
-    uint8_t pad16[64];
-    uint8_t (*i2c_read_reg)(uint8_t block, uint8_t host, uint8_t reg);
-    uint8_t pad84[4];
-    void (*callback88)(uint8_t block, uint8_t host, uint8_t reg, uint8_t value);
-    uint8_t pad92[4];
-    void (*i2c_write_reg_mask)(uint8_t block, uint8_t host, uint8_t reg,
-                             uint8_t msb, uint8_t lsb, uint8_t value);
-    void (*callback100)(const uint8_t *data, uint8_t channel);
-    uint8_t pad104[4];
-    uint32_t (*callback108)(uint8_t block, uint8_t reg);
-    uint32_t (*callback112)(uint8_t block, uint8_t reg);
-    void (*callback116)(uint8_t block, uint8_t reg, uint16_t value);
-    uint16_t (*callback120)(uint8_t block, uint8_t reg);
-    uint8_t pad124[4];
-    void (*callback128)(void);
-    void (*pbus_xpd_rx_on)(uint8_t value);
-    void (*callback136)(void);
+    union {
+        struct {
+            uint32_t (*callback0)(void);
+            void (*callback4)(uint32_t value);
+            uint8_t pad8[4];
+            void (*callback12)(uint8_t value);
+            uint8_t pad16[64];
+            uint8_t (*i2c_read_reg)(uint8_t block, uint8_t host, uint8_t reg);
+            uint8_t pad84[4];
+            void (*callback88)(uint8_t block, uint8_t host, uint8_t reg, uint8_t value);
+            union {
+                uint8_t pad92[4];
+                uint8_t (*callback92)(uint8_t block, uint8_t host, uint8_t reg, uint8_t msb, uint8_t lsb);
+            };
+            void (*i2c_write_reg_mask)(uint8_t block, uint8_t host, uint8_t reg,
+                                     uint8_t msb, uint8_t lsb, uint8_t value);
+            void (*callback100)(const uint8_t *data, uint8_t channel);
+            uint8_t pad104[4];
+            uint32_t (*callback108)(uint8_t block, uint8_t reg);
+            uint32_t (*callback112)(uint8_t block, uint8_t reg);
+            void (*callback116)(uint8_t block, uint8_t reg, uint16_t value);
+            union {
+                uint16_t (*callback120)(uint8_t block, uint8_t reg);
+                uint32_t (*callback120_word)(uint8_t block, uint8_t reg);
+            };
+            uint8_t pad124[4];
+            void (*callback128)(void);
+            void (*pbus_xpd_rx_on)(uint8_t value);
+            void (*callback136)(void);
+            void (*callback140)(uint8_t value, uint8_t mode);
+            uint8_t pad144[4];
+            void (*callback148)(void);
+            void (*callback152)(uint32_t enable0, int32_t step0, int32_t phase0,
+                                uint32_t enable1, int32_t step1, int32_t phase1);
+            void (*callback156)(uint8_t value);
+            void (*callback160)(uint32_t mode, uint32_t samples);
+            void (*callback164)(void);
+        };
+        void (*address_slots[43])(void);
+    };
 };
 
 struct phy_cal_data {

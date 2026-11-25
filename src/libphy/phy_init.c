@@ -1,7 +1,102 @@
+#include <stdio.h>
 #include <string.h>
-
-#include "phy_api.h"
+#include "phy_types.h"
 #include "wifi_phy_reg.h"
+
+void ets_delay_us(uint32_t delay);
+void phy_get_mac_addr(uint8_t *output);
+void phy_rfcal_data_sub(struct phy_cal_data *data, uint8_t backup);
+void rc_cal_new(const uint8_t *reference, const uint8_t *divisors, const uint8_t *filter_divisors);
+uint32_t rtc_clk_xtal_freq_get(void);
+void iq_corr_enable(void);
+void agc_reg_init_new(uint8_t arg0, uint8_t arg1);
+void wifi_agc_sat_gain(uint32_t value);
+void bb_reg_init_new(void);
+void bb_wdg_cfg(void);
+void tx_paon_set_new(void);
+void rx_11b_opt(uint8_t enable);
+void tx_pwctrl_bg_init(void);
+void noise_floor_auto_set_new(void);
+void phy_ant_init(void);
+void bt_filter_reg_new(void);
+void mac_enable_bb(uint8_t enable);
+void phy_bbpll_cal(uint8_t enable);
+void bias_reg_set(uint8_t enable);
+void phy_set_tsens_power(uint8_t enable);
+void open_i2c_xpd_new(uint8_t enable);
+void force_txrx_off(uint8_t enable);
+void pbus_clear_reg(void);
+void i2c_clk_sel(uint8_t value);
+void fe_txrx_reset(void);
+void i2c_master_reset(void);
+void i2c_bbpll_set(uint8_t enable);
+void i2cmst_reg_init(void);
+void freq_reg_init(uint8_t arg0, uint8_t arg1);
+void fe_reg_init(void);
+void pwdet_reg_init_new(void);
+void phy_i2c_init2(void);
+void freq_i2c_data_write_new(void);
+void filter_dcap_set(void);
+void write_chan_freq(uint8_t channel);
+void set_pbus_reg(void);
+void set_chan_reg(uint8_t enable);
+void set_rx_comp_new(void);
+void enable_agc(void);
+void disable_agc(void);
+void phy_wait_freq_set_busy(void);
+void phy_en_hw_set_freq(void);
+void phy_wifi_enable_set(uint8_t enable);
+void tsens_read_init_new(uint8_t enable, uint8_t range);
+void tsens_temp_read_new(void);
+void i2c_rc_cal_set(uint8_t arg0, uint8_t arg1);
+void phy_i2c_init1(void);
+void rfpll_chgp_cal(void);
+void phy_i2c_master_cmd_mem_init(void);
+void i2c_sar2_init_code(uint16_t code);
+void set_chan_freq_hw_init(uint8_t arg0, uint8_t arg1);
+void txdc_cal_init_new(uint16_t *data, uint8_t arg1, uint8_t arg2, uint8_t bt);
+void pwdet_code_cal(void);
+void tx_cap_init_loop(void);
+void tx_pwctrl_init_new(uint8_t arg0);
+void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain);
+void txiq_cal_init_new(void);
+void bt_tx_gain_init(void);
+void set_pbus_mem(void);
+void rxiq_cal_init(uint8_t arg0, uint32_t *flags, uint8_t arg2);
+void phy_rx_table_init(void);
+void rfrx_sat_rst(uint8_t enable);
+void phy_check_rx_sat(void);
+void set_rx_gain_table(uint16_t value, uint8_t mode);
+void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth);
+void phy_param_addr(struct phy_params *data);
+struct phy_functions *phy_get_romfuncs(void);
+void ram_chip_i2c_readReg_org(void);
+void ram_get_i2c_hostid(void);
+void ram_get_i2c_read_mask(void);
+void ram_get_i2c_mst0_mask(void);
+void ram_set_chan_freq_sw_start(void);
+void ram_pbus_rd_addr(void);
+void ram_pbus_rd_shift(void);
+void ram_start_tx_tone_step(void);
+void ram_pbus_xpd_tx_on(void);
+void ram_pwdet_tone_start(void);
+void ram_read_sar_dout(void);
+void ram_pwdet_wait_idle(void);
+void ram_stop_tx_tone(void);
+void ram_bb_gain_index(void);
+void ram_set_chan_cal_interp(void);
+void ram_bb_bss_cbw40(void);
+void ram_txcal_debuge_mode(void);
+void ram_set_loopback_gain(void);
+void ram_pbus_xpd_rx_on(void);
+void phy_i2c_enter_critical(void);
+void phy_i2c_exit_critical(void);
+void ram_pbus_force_mode(void);
+void ram_rfpll_set_freq(void);
+
+void esp_phy_efuse_get_mac(uint32_t *output) __attribute__((weak));
+
+struct phy_functions *g_phyFuns = 0;
 
 struct phy_params phy_param = {
     .words = {
@@ -26,6 +121,107 @@ PHY_IRAM void reg_set_new(void)
     WIFI_PHY_REG_7428 = (WIFI_PHY_REG_7428 & ~0x3f00) | 0x1500;
 }
 
+PHY_IRAM void phy_get_xtal_freq(void)
+{
+    uint32_t frequency = rtc_clk_xtal_freq_get();
+    uint8_t code = 2;
+
+    if (frequency != 32)
+        code = frequency == 26;
+    phy_param.byte81 = code;
+    WIFI_PHY_REG_96130 = (WIFI_PHY_REG_96130 & ~0xff) | ((frequency - 1) & 0xff);
+}
+
+PHY_IRAM void phy_reg_init(void)
+{
+    reg_set_new();
+    iq_corr_enable();
+    agc_reg_init_new(phy_param.byte289, phy_param.byte288);
+    wifi_agc_sat_gain(0x81825);
+    bb_reg_init_new();
+    bb_wdg_cfg();
+    tx_paon_set_new();
+    rx_11b_opt(1);
+    tx_pwctrl_bg_init();
+    noise_floor_auto_set_new();
+    phy_ant_init();
+    bt_filter_reg_new();
+    mac_enable_bb(1);
+}
+
+PHY_IRAM void phy_wakeup_init_(void)
+{
+    phy_bbpll_cal(1);
+    bias_reg_set(1);
+    uint32_t saved = g_phyFuns->callback0();
+    uint32_t clock = WIFI_PHY_REG_9814;
+    WIFI_PHY_REG_9814 |= 0x404;
+    WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~0x18000000) | 0x10000000;
+    phy_set_tsens_power(1);
+    phy_get_xtal_freq();
+    open_i2c_xpd_new(0);
+    force_txrx_off(1);
+    pbus_clear_reg();
+    i2c_clk_sel(8);
+    fe_txrx_reset();
+    i2c_master_reset();
+    i2c_bbpll_set(0);
+    i2cmst_reg_init();
+    freq_reg_init(2, 4);
+    fe_reg_init();
+    pwdet_reg_init_new();
+    phy_i2c_init2();
+    freq_i2c_data_write_new();
+    filter_dcap_set();
+    write_chan_freq(phy_param.byte284);
+    set_pbus_reg();
+    phy_reg_init();
+    set_chan_reg(1);
+    set_rx_comp_new();
+    enable_agc();
+    phy_wait_freq_set_busy();
+    phy_en_hw_set_freq();
+    phy_bbpll_cal(0);
+    force_txrx_off(0);
+    phy_param.byte23 = 0;
+    phy_param.byte413 = 0;
+    WIFI_PHY_FREQ_MEM_CTRL_REG &= ~0x18000000;
+    WIFI_PHY_REG_9814 = clock;
+    if (phy_param.byte414)
+        phy_wifi_enable_set(0);
+    g_phyFuns->callback4(saved);
+}
+
+void phy_get_romfunc_addr(void)
+{
+    phy_param_addr(&phy_param);
+    struct phy_functions *functions = phy_get_romfuncs();
+    g_phyFuns = functions;
+    functions->address_slots[18] = ram_chip_i2c_readReg_org;
+    functions->address_slots[17] = ram_get_i2c_hostid;
+    functions->address_slots[15] = ram_get_i2c_read_mask;
+    functions->address_slots[16] = ram_get_i2c_mst0_mask;
+    functions->address_slots[5] = ram_set_chan_freq_sw_start;
+    functions->address_slots[27] = ram_pbus_rd_addr;
+    functions->address_slots[28] = ram_pbus_rd_shift;
+    functions->address_slots[38] = ram_start_tx_tone_step;
+    functions->address_slots[35] = ram_pbus_xpd_tx_on;
+    functions->address_slots[9] = ram_pwdet_tone_start;
+    functions->address_slots[11] = ram_read_sar_dout;
+    functions->address_slots[10] = ram_pwdet_wait_idle;
+    functions->address_slots[39] = ram_stop_tx_tone;
+    functions->address_slots[42] = ram_bb_gain_index;
+    functions->address_slots[2] = ram_set_chan_cal_interp;
+    functions->address_slots[4] = ram_bb_bss_cbw40;
+    functions->address_slots[37] = ram_txcal_debuge_mode;
+    functions->address_slots[36] = ram_set_loopback_gain;
+    functions->address_slots[33] = ram_pbus_xpd_rx_on;
+    functions->address_slots[13] = phy_i2c_enter_critical;
+    functions->address_slots[14] = phy_i2c_exit_critical;
+    functions->address_slots[26] = ram_pbus_force_mode;
+    functions->address_slots[12] = ram_rfpll_set_freq;
+}
+
 void rc_cal_init(void)
 {
     uint8_t reference[4];
@@ -45,6 +241,63 @@ void rc_cal_init(void)
     rc_cal_new(reference, divisors, filter_divisors);
 }
 
+void rf_init(void)
+{
+    phy_bbpll_cal(1);
+    bias_reg_set(1);
+    open_i2c_xpd_new(1);
+    pbus_clear_reg();
+    i2c_clk_sel(8);
+    i2c_bbpll_set(1);
+    i2cmst_reg_init();
+    pwdet_reg_init_new();
+    fe_reg_init();
+    reg_set_new();
+    tsens_read_init_new(1, phy_param.byte22);
+    tx_pwctrl_bg_init();
+    i2c_rc_cal_set(3, 1);
+    rc_cal_init();
+    filter_dcap_set();
+    phy_param.byte406 = g_phyFuns->i2c_read_reg(0x62, 1, 15);
+    phy_i2c_init1();
+    rfpll_chgp_cal();
+    phy_i2c_master_cmd_mem_init();
+    if (!g_phyFuns->callback92(0x69, 0, 4, 3, 0))
+        i2c_sar2_init_code(1400);
+    set_chan_freq_hw_init(2, 4);
+}
+
+void bb_init(void)
+{
+    WIFI_PHY_REG_E000 |= 0x20000000;
+    WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~0x18000000) | 0x10000000;
+    if (!(phy_param.word164 & 8)) {
+        txdc_cal_init_new(phy_param.data168, 15, 0, 0);
+        pwdet_code_cal();
+        tx_cap_init_loop();
+        tsens_temp_read_new();
+        tx_pwctrl_init_new(0);
+        txdc_cal_pwdet_init(1, 0);
+        txiq_cal_init_new();
+        phy_param.word164 |= 8;
+    }
+    bt_tx_gain_init();
+    set_pbus_mem();
+    tsens_temp_read_new();
+    rxiq_cal_init(0, &phy_param.word164, 0);
+    phy_rx_table_init();
+    rfrx_sat_rst(0);
+    phy_check_rx_sat();
+    set_rx_gain_table(0x985, 0);
+    rfrx_sat_rst(1);
+    phy_reg_init();
+    chip_v7_set_chan(11, 0);
+    WIFI_PHY_FREQ_MEM_CTRL_REG &= ~0x18000000;
+    WIFI_PHY_REG_E000 &= ~0x20000000;
+    if (phy_param.byte414)
+        phy_wifi_enable_set(0);
+}
+
 void register_chipv7_phy_init_param(const uint8_t *data)
 {
     phy_param.byte80 = data[0];
@@ -59,6 +312,21 @@ void register_chipv7_phy_init_param(const uint8_t *data)
         phy_param.data112[i + 28] = data[i + 53];
     for (uint32_t i = 0; i < 9; i++)
         phy_param.data103[i] = data[i + 67];
+}
+
+void phy_xpd_rf(void)
+{
+    disable_agc();
+    WIFI_PHY_WIFI_ENABLE_REG &= ~2;
+    ets_delay_us(1);
+    g_phyFuns->callback88(0x67, 1, 2, 6);
+    WIFI_PHY_REG_B0154 &= 0x0fffffff;
+}
+
+void esp_phy_efuse_get_mac(uint32_t *output)
+{
+    output[0] = WIFI_PHY_REG_B0844;
+    output[1] = WIFI_PHY_REG_B0848;
 }
 
 void phy_set_mac_data(uint8_t *output, uint32_t data)

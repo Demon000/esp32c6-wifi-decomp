@@ -1,0 +1,61 @@
+#include <stdio.h>
+#include <string.h>
+#include "phy_types.h"
+#include "wifi_phy_reg.h"
+
+int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
+void pbus_debugmode(void);
+void pbus_workmode(void);
+void set_channel_rfpll_freq(uint8_t channel, uint8_t xtal, uint8_t arg2);
+void txcal_work_mode(void);
+void pwdet_ref_code(uint16_t value);
+void txdc_cal_new(uint16_t *data);
+void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
+                     int16_t tone, int8_t attenuation, uint8_t mode);
+void tx_pwctrl_init_cal_new(uint8_t bt, int8_t *attenuation, int8_t *power, int8_t *calibration);
+
+void bt_txdc_cal_new(void)
+{
+    if (phy_param.word164 & 0x1000)
+        return;
+    pbus_debugmode();
+    g_phyFuns->callback140(15, 0);
+    void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
+    uint16_t value = g_phyFuns->callback120_word(1, 1);
+    write(1, 1, value | 2);
+    g_phyFuns->callback116(4, 2, phy_param.byte20 << 3);
+    txdc_cal_new(&phy_param.data260[0]);
+    g_phyFuns->pbus_xpd_rx_on(0);
+    pbus_workmode();
+    phy_param.word164 |= 0x1000;
+}
+
+void txiq_cal_init_new(void)
+{
+    if (phy_param.word164 & 0x4000)
+        return;
+    int16_t attenuation = phy_param.byte24;
+    int8_t selected = attenuation < 0 ? 0 : attenuation;
+    uint16_t dco[4];
+
+    rfcal_txiq_new(0, &phy_param.data168[0], &phy_param.half208, 128, selected, 0);
+    if (attenuation < 0)
+        attenuation = 0;
+    selected = get_data_sat((int16_t)(attenuation - 20), 120, 0);
+    rfcal_txiq_new(0, dco, &phy_param.half230, 128, selected, 2);
+    phy_param.word164 |= 0x4000;
+}
+
+void tx_pwctrl_init_new(uint8_t arg0)
+{
+    if (phy_param.word164 & 0x100000)
+        return;
+    g_phyFuns->callback148();
+    set_channel_rfpll_freq(1, phy_param.byte81, 0);
+    g_phyFuns->callback100(&phy_param.data220[0], 1);
+    pwdet_ref_code(80);
+    tx_pwctrl_init_cal_new(0, &phy_param.data241[0], &phy_param.byte247, &phy_param.data244[0]);
+    txcal_work_mode();
+    phy_param.word164 |= 0x100000;
+    phy_param.half284 = 11;
+}
