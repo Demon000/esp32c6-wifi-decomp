@@ -529,3 +529,17 @@ void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, boo
         g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 10000, false);
     }
 }
+
+struct ieee80211_node *cnx_rc_search(const uint8_t *bssid)
+{
+    size_t count = g_cnxMgr.candidate_count;
+
+    for (uint8_t i = 0; count != i; i++) {
+        struct ieee80211_node *ni = g_cnxMgr.candidates[i];
+
+        if (ni && !memcmp(ni->ni_macaddr, bssid, IEEE80211_ADDR_LEN))
+            return ni;
+    }
+
+    return NULL;
+}
