@@ -278,7 +278,7 @@ WIFI_IRAM_SECTION(5) void pp_process_hmac_waiting_txq(void)
         g_net80211_tx_func();
 }
 
-void pp_default_event_handler(void)
+void pp_default_event_handler(uint32_t event, uint32_t payload)
 {
     PP_ASSERT_FAIL(6, 376);
 }

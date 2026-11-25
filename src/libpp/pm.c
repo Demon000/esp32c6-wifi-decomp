@@ -1856,7 +1856,7 @@ WIFI_SLP_RX_IRAM_SECTION(40) void pm_beacon_monitor_timeout_process(struct pm *p
     wifi_gpio_debug(2, 2);
 }
 
-__attribute__((weak)) WIFI_SLP_RX_IRAM_SECTION(47) void pm_on_mac_modem_beacon_miss(void)
+__attribute__((weak)) WIFI_SLP_RX_IRAM_SECTION(47) void pm_on_mac_modem_beacon_miss(uint32_t payload)
 {
     if (g_pm_cfg.beacon_monitor_enable && !g_pm.tbtt_quick_wake) {
         if (g_pm.byte14 && g_pm.tbtt_count < g_pm.beacon_miss_limit)

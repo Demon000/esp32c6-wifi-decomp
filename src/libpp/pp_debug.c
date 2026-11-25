@@ -1,6 +1,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "private/esp_coexist_debug.h"
+
 #include "lmac_types.h"
 #include "pp_api.h"
 #include "wifi_log.h"
@@ -20,15 +22,15 @@ struct lmac_cnt g_lmac_cnt;
 struct pm_cnt g_pm_cnt;
 static uint32_t s_t_old;
 static uint32_t s_total;
-static void (*s_gpio_debug_cb)(void) WIFI_DRAM_SECTION(2);
+static void (*s_gpio_debug_cb)(int, coex_gpio_debug_sig_t) WIFI_DRAM_SECTION(2);
 
-IRAM_SECTION(3) void wifi_gpio_debug(void)
+IRAM_SECTION(3) void wifi_gpio_debug(int event, int level)
 {
     if (s_gpio_debug_cb)
-        s_gpio_debug_cb();
+        s_gpio_debug_cb(event, level);
 }
 
-IRAM_SECTION(4) void wifi_set_gpio_debug_cb(void (*cb)(void))
+IRAM_SECTION(4) void wifi_set_gpio_debug_cb(void (*cb)(int, coex_gpio_debug_sig_t))
 {
     if (cb)
         s_gpio_debug_cb = cb;

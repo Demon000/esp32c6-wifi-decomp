@@ -831,7 +831,7 @@ WIFI_SLP_RX_IRAM_SECTION(29) void wDev_ProcessBeaconMemoryRxSuc(struct esf_dma_d
     wDev_IndicateBeaconMemoryFrame(true, 0, last, 1, rx_ctrl->timestamp);
 }
 
-WIFI_SLP_RX_IRAM_SECTION(31) void wdevProcessModemStateRxBeacon(void)
+WIFI_SLP_RX_IRAM_SECTION(31) void wdevProcessModemStateRxBeacon(uint32_t payload)
 {
     struct esf_dma_desc desc;
 
