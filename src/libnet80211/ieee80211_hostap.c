@@ -269,7 +269,6 @@ bool cnx_node_is_existing(struct ieee80211_node *ni);
 struct ieee80211_node *cnx_node_alloc(const uint8_t *mac);
 void cnx_node_leave(struct ieee80211_node *ni);
 void ieee80211_psq_init(struct ieee80211_psq *psq, int arg);
-void ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *mac, int reason);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 
 __attribute__((weak)) bool hostap_query_mac_in_list(const uint8_t *mac, int type)

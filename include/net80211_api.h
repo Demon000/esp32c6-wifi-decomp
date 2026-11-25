@@ -74,6 +74,7 @@ bool ieee80211_regdomain_chan_in_range(uint8_t chan);
 extern wpa_crypto_funcs_t wpa_crypto_funcs;
 void wifi_nvs_deinit(void);
 int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, int arg);
+int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *mac, int reason);
 bool is_fid_setup(int flow_id);
 bool is_fid_suspended(int flow_id);
 bool is_fid_resumed(int flow_id);
