@@ -186,7 +186,14 @@ struct ieee80211_node {
     uint8_t ni_macaddr[6];
     uint8_t pad10[2];
     uint32_t ni_flags;
-    uint8_t pad16[20];
+    union {
+        uint8_t pad16[20];
+        struct {
+            uint8_t pad16_0[8];
+            uint64_t ni_tstamp;
+            uint32_t ni_tsf_rx_time;
+        } __attribute__((packed));
+    };
     uint8_t byte36;
     uint8_t pad37;
     uint16_t ni_associd;
@@ -196,6 +203,12 @@ struct ieee80211_node {
             uint8_t pad40_0[2];
             uint16_t ni_capinfo;
             uint8_t pad44_0[6];
+        };
+        struct {
+            uint16_t ni_intval;
+            uint8_t pad42_0[2];
+            uint16_t ni_erp;
+            uint8_t pad46_0[4];
         };
     };
     uint8_t ni_phymode;
@@ -371,7 +384,10 @@ struct ieee80211_node {
     uint8_t pad909[19];
     /* Per individual TWT flow ID. */
     uint64_t dword928[8];
-    uint8_t pad992[4];
+    union {
+        uint8_t pad992[4];
+        uint8_t ni_itwt_probe_pending;
+    };
     uint32_t ni_itwt_target_wake_time_offset;
     uint64_t dword1000[8];
     uint8_t pad1064[48];
@@ -392,7 +408,10 @@ struct ieee80211_node {
     uint16_t half1260;
     /* The authentication algorithm of the last Authentication frame sent. */
     uint16_t ni_auth_alg;
-    uint8_t pad1264;
+    union {
+        uint8_t pad1264;
+        uint8_t ni_assoc_comeback_count;
+    };
     uint8_t byte1265;
     union {
         uint8_t pad1266[30];
@@ -539,6 +558,10 @@ struct ieee80211vap {
             uint8_t pad169[7];
             uint8_t *iv_challenge;
             uint8_t pad180[48];
+        };
+        struct {
+            uint8_t pad168_0[4];
+            uint32_t iv_jointime;
         };
     };
     struct ieee80211_node *iv_bss;
