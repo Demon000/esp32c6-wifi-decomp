@@ -52,7 +52,16 @@ struct esp_mesh_quick_funcs {
             uint8_t pad52_0[24];
             int (*callback76)(const uint8_t *ie);
             int (*callback80)(const uint8_t *ie);
-            uint8_t pad84[20];
+            union {
+                uint8_t pad84[20];
+                struct {
+                    int (*callback84)(const uint8_t *ie);
+                    int (*callback88)(const uint8_t *ie);
+                    int (*callback92)(const uint8_t *ie);
+                    int (*callback96)(const uint8_t *ie);
+                    int (*callback100)(const uint8_t *ie);
+                };
+            };
             int (*callback104)(const uint8_t *ie);
             uint8_t pad108[4];
         };

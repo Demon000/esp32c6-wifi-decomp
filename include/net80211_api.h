@@ -94,6 +94,8 @@ struct ieee80211_node *cnx_node_search(const uint8_t *mac);
 void cnx_node_leave(struct ieee80211_node *ni);
 struct scan_bss;
 struct ieee80211_scanparams;
+int ieee80211_parse_beacon(struct ieee80211_node *ni, struct esf_buf *eb,
+                          struct ieee80211_scanparams *params, int isprobe, int rssi);
 int ieee80211_parse_rsn(struct ieee80211_scanparams *params, const uint8_t *ie);
 int ieee80211_parse_wpa(struct ieee80211_scanparams *params);
 int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie);
