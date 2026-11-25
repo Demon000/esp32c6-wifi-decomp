@@ -79,6 +79,7 @@ void hal_mac_color_clr_bitmap(void);
 void cnx_sta_pm(int enable, struct ieee80211_node *ni);
 bool cnx_auth_done(void);
 bool offchan_in_progress(void);
+int offchan_recv_action(uint8_t *hdr, uint8_t *payload, size_t len, uint8_t channel);
 int offchan_roc_req(wifi_roc_req_t *req, uint8_t type);
 struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pktlen, struct ieee80211_node *ni);
 int ht_action_output(struct ieee80211_node *ni, struct esf_buf *eb);
@@ -88,6 +89,8 @@ extern wpa_crypto_funcs_t wpa_crypto_funcs;
 void wifi_nvs_deinit(void);
 int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, int arg);
 int ieee80211_recv_action(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                          const uint8_t *frm, const uint8_t *efrm);
+int ieee80211_parse_action(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                           const uint8_t *frm, const uint8_t *efrm);
 int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *mac, int reason);
 bool is_fid_setup(int flow_id);
