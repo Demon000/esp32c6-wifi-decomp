@@ -30,6 +30,28 @@ extern esp_test_tx_statistics_t *esp_test_tx_statistics[ESP_WIFI_ACI_MAX];
 extern esp_test_tx_tb_statistics_t *esp_test_tx_tb_statistics[ESP_WIFI_ACI_MAX];
 extern struct esp_test_tx_fail_statistics_ac esp_test_tx_fail_statistics[ESP_WIFI_ACI_MAX];
 
+struct lmac_txq *GetAccess(uint8_t queue);
+int hal_mac_get_txq_complete(struct lmac_txq *txq, uint8_t queue, struct hal_txq_complete *result,
+                             struct hal_txq_end *end);
+int esp_test_tx_process_complete(esp_wifi_aci_t aci, const struct test_txq_result *result, const uint32_t *end);
+
+WIFI_IRAM_SECTION(5) int esp_test_tx_process_txq_state(uint32_t arg, const uint32_t *state)
+{
+    struct hal_txq_end end = { 0 };
+    struct hal_txq_complete result = { 0 };
+    uint32_t queue;
+
+    for (uint32_t pending = *state & 15; pending; pending &= ~(1u << queue)) {
+        queue = __builtin_ctz(pending);
+
+        GetAccess((uint8_t)queue)->bit2 = 1;
+        hal_mac_get_txq_complete(GetAccess((uint8_t)queue), queue, &result, &end);
+        GetAccess((uint8_t)queue)->bit2 = 0;
+        esp_test_tx_process_complete(queue, (const struct test_txq_result *)&result, (const uint32_t *)&end);
+    }
+    return 0;
+}
+
 static inline bool test_tx_statistics_enabled(esp_wifi_aci_t aci)
 {
     uint32_t bitmap = esp_test_tx_statistics_aci_bitmap;
