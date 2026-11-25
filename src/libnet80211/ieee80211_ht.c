@@ -164,7 +164,9 @@ void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
     if (vap->iv_flags_ht & IEEE80211_FHT_USEHT40) {
         if (ni->ni_htcap & 0x4000) {
             ni->ni_second_chan = 0;
-            vap->pad578[0]++;
+            uint8_t *count = &vap->byte578;
+
+            (*count)++;
             WIFI_LOGD(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
                       "ht40 intolerant sta bss->bss_channel prim %d second %d \n", ni->ni_chan, 0);
             ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW20, band);

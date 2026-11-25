@@ -860,7 +860,10 @@ struct ieee80211vap {
     };
     /* The beacon timeout that sta_get_beacon_timeout() uses while TWT runs. */
     uint16_t half576;
-    uint8_t pad578[2];
+    union {
+        uint8_t pad578[2];
+        uint8_t byte578;
+    };
     struct ieee80211_node *iv_aid_node_ext[5];
 };
 
