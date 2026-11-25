@@ -6157,3 +6157,67 @@ esp_err_t esp_wifi_get_protocol(wifi_interface_t ifx, uint8_t *protocol_bitmap)
 
     return ieee80211_ioctl(req);
 }
+
+esp_err_t esp_wifi_set_protocol(wifi_interface_t ifx, uint8_t protocol_bitmap)
+{
+    struct ieee80211_ioctl_req *req;
+    uint8_t lr = protocol_bitmap & (WIFI_PROTOCOL_11A | WIFI_PROTOCOL_11AC);
+    uint8_t phymode = 0;
+
+    if (lr) {
+        WIFI_LOGE(24, WIFI_LOG_MODULE_WIFI, 3, "this chip do not support 5G, please use 2G protocol");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (g_osi_funcs_p->_wifi_disable_ac_ax() && (protocol_bitmap & WIFI_PROTOCOL_11AX)) {
+        WIFI_LOGE(25, WIFI_LOG_MODULE_WIFI, 3, "can not set wifi ptorocol 11ac/11ax when 11ac/11ax is disabled");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (g_wifi_nvs->band_mode == WIFI_BAND_MODE_2G_ONLY) {
+        switch (protocol_bitmap) {
+        case WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N:
+        case WIFI_PROTOCOL_LR | WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N:
+            phymode = 3;
+            break;
+        case WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G:
+        case WIFI_PROTOCOL_LR | WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G:
+            phymode = 2;
+            break;
+        case WIFI_PROTOCOL_11B:
+        case WIFI_PROTOCOL_LR | WIFI_PROTOCOL_11B:
+            phymode = 1;
+            break;
+        case WIFI_PROTOCOL_LR:
+            phymode = 4;
+            break;
+        case WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_11AX:
+        case WIFI_PROTOCOL_LR | WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_11AX:
+            phymode = 7;
+            break;
+        default:
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        lr = (protocol_bitmap & WIFI_PROTOCOL_LR) != 0;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_SET_PROTOCOL;
+    req->byte8 = ifx;
+    req->byte9 = phymode;
+    req->byte10 = lr;
+    req->process = wifi_set_protocol_process;
+    req->arg.value = 0;
+
+    return ieee80211_ioctl(req);
+}
