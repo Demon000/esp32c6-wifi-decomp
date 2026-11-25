@@ -337,7 +337,7 @@ int ieee80211_cal_tx_pps(struct ieee80211vap *vap, int ac)
     return 0;
 }
 
-int ieee80211_ampdu_enable(struct ieee80211_node *ni, struct ieee80211_tx_ampdu *tap)
+int ieee80211_ampdu_enable(struct ieee80211_node *ni, uint8_t tid)
 {
     return 1;
 }
