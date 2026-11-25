@@ -1,3 +1,31 @@
+/*-
+ * SPDX-License-Identifier: BSD-2-Clause
+ *
+ * Copyright (c) 2001 Atsushi Onoe
+ * Copyright (c) 2002-2009 Sam Leffler, Errno Consulting
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -623,4 +651,34 @@ uint8_t *ieee80211_vnd_ie_set(uint8_t *frm, wifi_vendor_ie_type_t type)
     }
 
     return frm;
+}
+
+struct ieee80211_node *ieee80211_search_node(uint32_t ifx, const uint8_t *data, int *error);
+uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
+
+bool ieee80211_amsdu_encap_check(struct esf_buf *head, struct esf_buf *next)
+{
+    const uint8_t *destination = (const uint8_t *)head->desc->buf;
+    uint32_t ifx;
+    struct ieee80211_node *ni;
+    int error;
+
+    if (head->bit13)
+        destination += 8;
+    const uint8_t *data = (const uint8_t *)next->desc->buf;
+    const uint8_t *next_destination = data;
+
+    if (next->bit13)
+        next_destination += 8;
+    ifx = next->txinfo->ifidx;
+    if (ifx != head->txinfo->ifidx)
+        return false;
+    ni = ieee80211_search_node(ifx, data, &error);
+    if (!ni)
+        return false;
+    if (ifx && memcmp(destination, next_destination, 6))
+        return false;
+    uint32_t tid = ieee80211_classify(ni, next);
+
+    return head->txinfo->tid == tid;
 }
