@@ -779,3 +779,76 @@ int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *desti
     g_ic.ic_pending_ebq.stqh_last = &eb->next;
     return 0;
 }
+
+int hostap_del_mac_info_from_list(const uint8_t *mac, int type);
+void create_new_bss_for_sa_query_failed_sta(const uint8_t *mac);
+void clear_ic_key(uint32_t idx);
+void ic_del_key_all(uint32_t ifidx, uint32_t keep);
+bool offchan_in_progress(void);
+void offchan_send_action_tx_status(int ifx, uint32_t status);
+void ieee80211_sta_tx_disconnect_cb(void);
+
+void ieee80211_tx_mgt_cb(struct esf_buf *eb)
+{
+    struct ieee80211_frame *wh = (void *)eb->desc->buf;
+
+    if (eb->bit13)
+        wh = (void *)((uint8_t *)wh + 8);
+    if ((wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) != IEEE80211_FC0_TYPE_MGT)
+        return;
+    uint8_t subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+
+    if (eb->txinfo->ifidx &&
+        (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH)) {
+        if (!g_ic.ic_vap[WIFI_IF_AP])
+            return;
+        if (subtype == IEEE80211_FC0_SUBTYPE_DEAUTH && hostap_query_mac_in_list(wh->i_addr1, 0))
+            hostap_del_mac_info_from_list(wh->i_addr1, 0);
+        if (wh->i_addr1[0] & 1) {
+            struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+
+            for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+                struct ieee80211_node *ni;
+
+                if (aid <= IEEE80211_AID_NODE_MAX)
+                    ni = vap->iv_aid_node[aid];
+                else
+                    ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+                if (ni)
+                    cnx_node_leave(ni);
+            }
+        } else {
+            struct ieee80211_node *ni = cnx_node_search(wh->i_addr1);
+
+            if (ni)
+                cnx_node_leave(ni);
+        }
+        if (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC && hostap_query_mac_in_list(wh->i_addr1, 1)) {
+            create_new_bss_for_sa_query_failed_sta(wh->i_addr1);
+            hostap_del_mac_info_from_list(wh->i_addr1, 1);
+        }
+    }
+    if (!eb->txinfo->ifidx &&
+        (!g_ic.ic_vap[WIFI_IF_STA] || g_ic.ic_vap[WIFI_IF_STA]->byte320 == 6) &&
+        (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH)) {
+        ic_clear_data_ifx_tx_queue(WIFI_IF_STA);
+        if (g_ic.sta_pmf_enabled) {
+            g_ic.sta_pmf_enabled = 0;
+            g_ic.sta_mgmt_group_cipher = 0;
+            if (g_ic.ic_vap[WIFI_IF_STA]) {
+                WIFI_LOGD(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "connect status %d -> %d", g_ic.ic_vap[WIFI_IF_STA]->byte320, 0);
+                g_ic.ic_vap[WIFI_IF_STA]->byte320 = 0;
+            }
+            ic_del_key_all(WIFI_IF_STA, g_ic.ic_mt_key_mask[0]);
+            clear_ic_key(4);
+            clear_ic_key(0);
+            clear_ic_key(1);
+        }
+    }
+    if (offchan_in_progress() && subtype == IEEE80211_FC0_SUBTYPE_ACTION)
+        offchan_send_action_tx_status(eb->txinfo->ifidx, eb->txinfo->byte19 != 1);
+    if (!eb->txinfo->ifidx &&
+        (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH))
+        ieee80211_sta_tx_disconnect_cb();
+}
