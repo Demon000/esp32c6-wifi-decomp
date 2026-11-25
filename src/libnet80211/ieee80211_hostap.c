@@ -224,10 +224,10 @@ void wifi_ap_reg_rxcb(void *cb)
     ap_rxcb = cb;
 }
 
-int ap_rx_cb(struct esf_buf *eb, void *rx_ctrl, void *arg)
+int ap_rx_cb(struct esf_buf *eb, int rssi, int noise)
 {
-    return ((int (*)(struct ieee80211vap *, struct esf_buf *, void *, void *, int))
-            net80211_funcs->_hostap_input)(g_ic.ic_vap[WIFI_IF_AP], eb, rx_ctrl, arg, 0);
+    return ((int (*)(struct ieee80211vap *, struct esf_buf *, int, int, struct ieee80211_node *))
+            net80211_funcs->_hostap_input)(g_ic.ic_vap[WIFI_IF_AP], eb, rssi, noise, NULL);
 }
 
 WIFI_IRAM_SECTION(58) int wifi_softap_cur_max_ap_bss_num(void)

@@ -2,6 +2,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_private/wifi.h"
+
 #include "ieee80211.h"
 #include "pp_api.h"
 #include "pp_types.h"
@@ -64,7 +66,7 @@ extern void (*g_net80211_tx_func)(void);
 extern void *g_config_func;
 extern void *g_timer_func;
 extern void *s_michael_mic_failure_cb;
-extern void *g_tx_done_cb_func;
+extern wifi_tx_done_cb_t g_tx_done_cb_func;
 extern void *s_pp_task_del_sem;
 extern void *g_wifi_global_lock;
 

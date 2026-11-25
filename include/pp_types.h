@@ -300,7 +300,7 @@ struct tx_rx_cxt {
     uint16_t half920;
     uint8_t pad922[2];
     void (*tx_cb[PP_TX_CB_NUM])(struct esf_buf *eb);
-    int (*rx_cb[2])(void *buf, uint16_t len, void *eb);
+    int (*rx_cb[2])(struct esf_buf *eb, int rssi, int noise);
     void (*promis_rx_cb)(void *buf, uint32_t type);
     uint32_t sig_count;
     uint32_t word1024;

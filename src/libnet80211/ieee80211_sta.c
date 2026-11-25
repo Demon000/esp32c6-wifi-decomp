@@ -44,7 +44,7 @@ struct dynamic_cs {
 };
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
-int sta_input(struct ieee80211vap *vap, struct esf_buf *eb, void *rx_ctrl, void *arg);
+int sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int noise);
 void sta_eapol_txdone_cb(struct esf_buf *eb);
 bool is_off_channel(void);
 void pm_enable_send_wake_null_on_channel(void);
@@ -333,9 +333,9 @@ void sta_sa_query_process_timeout(void)
     ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, WIFI_REASON_SA_QUERY_TIMEOUT << 8);
 }
 
-WIFI_RX_IRAM_SECTION(62) int sta_rx_cb(struct esf_buf *eb, void *rx_ctrl, void *arg)
+WIFI_RX_IRAM_SECTION(62) int sta_rx_cb(struct esf_buf *eb, int rssi, int noise)
 {
-    return sta_input(g_ic.ic_vap[WIFI_IF_STA], eb, rx_ctrl, arg);
+    return sta_input(g_ic.ic_vap[WIFI_IF_STA], eb, rssi, noise);
 }
 
 bool ieee80211_alloc_challenge(struct ieee80211vap *vap);
