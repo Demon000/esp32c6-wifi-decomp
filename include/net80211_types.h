@@ -88,15 +88,28 @@ extern struct hmac_cnt g_hmac_cnt;
 
 /* The transmit A-MPDU state of one TID of a node. */
 struct ieee80211_tx_ampdu {
-    uint8_t pad0[4];
+    union {
+        uint8_t pad0[4];
+        struct ieee80211_node *txa_ni;
+    };
     /* The ETSTimer of the ADDBA exchange. */
     uint32_t txa_timer[5];
     uint8_t pad24[20];
     uint16_t txa_flags;
     uint8_t pad46;
     uint8_t txa_tid;
-    uint8_t pad48[28];
+    union {
+        uint8_t pad48[28];
+        struct {
+            uint8_t txa_token;
+            uint8_t pad49[21];
+            uint16_t txa_start;
+            uint8_t pad72[2];
+            uint16_t txa_wnd;
+        };
+    };
     uint8_t txa_attempts;
+    uint8_t pad77[43];
 };
 
 struct esf_buf;
@@ -276,6 +289,10 @@ struct ieee80211_node {
                 struct {
                     uint8_t pad172_0[2];
                     uint16_t half174[17];
+                };
+                struct {
+                    uint8_t pad172_2[2];
+                    uint16_t ni_txseqs[8];
                 };
                 struct {
                     uint8_t pad172_1[38];
