@@ -496,6 +496,10 @@ struct ieee80211_node {
             uint32_t word916;
             uint8_t pad920_0[8];
         };
+        struct {
+            uint8_t pad900_0[12];
+            uint64_t dword912;
+        } __attribute__((packed));
     };
     /* Per individual TWT flow ID. */
     uint64_t dword928[8];
