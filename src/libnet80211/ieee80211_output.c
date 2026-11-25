@@ -577,7 +577,7 @@ WIFI_EXTRA_IRAM_SECTION(7) int esp_wifi_internal_tx(wifi_interface_t ifx, void *
     return ieee80211_output_do(ifx, buffer, len, 0, NULL);
 }
 
-struct esf_buf *ieee80211_alloc_deauth(struct ieee80211_node *ni, void *arg1, uint16_t reason)
+struct esf_buf *ieee80211_alloc_deauth(struct ieee80211_node *ni, void *arg1, int reason)
 {
     uint8_t *frm;
     struct esf_buf *eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), sizeof(uint16_t));
@@ -734,3 +734,48 @@ int ieee80211_send_nulldata(struct ieee80211_node *ni)
 
 _Static_assert(offsetof(struct if_ctrl, addr) == 0, "interface address");
 _Static_assert(sizeof(struct if_ctrl) == 10, "interface state");
+
+bool hostap_query_mac_in_list(const uint8_t *mac, int type);
+int hostap_add_in_mac_list(const uint8_t *mac, int type);
+
+int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *destination, int reason)
+{
+    uint8_t source[6];
+    struct esf_buf *eb;
+
+    if (hostap_query_mac_in_list(destination, 0)) {
+        WIFI_LOGW(49, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "no need to send deauth when softap is sending deauth");
+        return 1;
+    }
+    if (!ni || !ni->ni_vap) {
+        WIFI_LOGE(50, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 5268);
+        while (1) {
+        }
+    }
+    wifi_get_macaddr(ni->ni_vap != g_ic.ic_vap[WIFI_IF_STA], source);
+    eb = ieee80211_alloc_deauth(ni, (void *)destination, reason);
+    if (!eb)
+        return 1;
+    struct esf_dma_desc *desc = eb->desc;
+    uint16_t header_len = eb->prefix_len;
+    uint16_t payload_len = eb->payload_len;
+    uint32_t length = payload_len + header_len;
+
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = length;
+    ieee80211_send_setup(ni, eb, IEEE80211_FC0_SUBTYPE_DEAUTH, 16,
+                         source, destination, source);
+    ieee80211_set_tx_desc(ni, eb, 7, 16, 0);
+    eb->txinfo->tx_cb_bitmap |= 4;
+    hostap_add_in_mac_list(destination, 0);
+    if (chm_is_at_home_channel())
+        return ic_tx_pkt(eb);
+    eb->next = NULL;
+    *g_ic.ic_pending_ebq.stqh_last = eb;
+    g_ic.ic_pending_ebq.stqh_last = &eb->next;
+    return 0;
+}
