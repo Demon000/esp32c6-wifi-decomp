@@ -208,11 +208,19 @@ struct ieee80211_node {
         uint8_t byte170;
     };
     uint8_t ni_chan;
-    uint8_t ni_second_chan;
-    uint8_t pad173[3];
-    /* The shared key authentication challenge, IEEE80211_CHALLENGE_LEN bytes. */
-    uint8_t *ni_challenge;
-    uint8_t pad180[84];
+    union {
+        struct {
+            uint8_t ni_second_chan;
+            uint8_t pad173[3];
+            /* The shared key authentication challenge, IEEE80211_CHALLENGE_LEN bytes. */
+            uint8_t *ni_challenge;
+            uint8_t pad180[84];
+        };
+        struct {
+            uint8_t pad172_0[2];
+            uint16_t half174[17];
+        };
+    };
     struct ieee80211_psq ni_psq;
     uint8_t pad304[4];
     /* Indices into g_ic.ic_keys: the pairwise key, the group key, and the
