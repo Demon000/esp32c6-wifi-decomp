@@ -85,6 +85,33 @@ struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
 
+struct he_operation_ie {
+    uint8_t id;
+    uint8_t len;
+    uint8_t extension;
+    uint32_t params : 24;
+    uint8_t bss_color;
+    uint16_t basic_mcs;
+} __attribute__((packed));
+
+uint8_t *ieee80211_add_heopr(uint8_t *frm, struct ieee80211_node *ni)
+{
+    NET80211_ASSERT(6, ni, HE_FILE, 476);
+
+    struct he_operation_ie *opr = (void *)frm;
+    uint8_t disabled = !esp_wifi_opr_bss_color.enabled;
+    uint8_t color = esp_wifi_opr_bss_color.color;
+    uint16_t basic_mcs = g_wifi_nvs->he_mcs9 == 1 ? 0xfffd : 0xfffc;
+
+    opr->id = IEEE80211_ELEMID_EXTN;
+    opr->len = 7;
+    opr->extension = IEEE80211_ELEMID_EXT_HE_OPERATION;
+    opr->params = 0x3ff4;
+    opr->bss_color = (disabled << 7) | (color & 0x3f);
+    opr->basic_mcs = basic_mcs;
+    return frm + sizeof(*opr);
+}
+
 struct he_tx_flags {
     uint8_t omc : 1;
     uint8_t : 7;
