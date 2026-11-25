@@ -971,3 +971,31 @@ void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb, int typ
     if (destination[0] & 1)
         eb->txinfo->flags |= PP_TXINFO_FLAG_BIT1 | PP_TXINFO_FLAG_BIT10;
 }
+
+struct ieee80211_timeout_interval {
+    uint8_t element_id;
+    uint8_t length;
+    uint8_t type;
+    uint32_t interval;
+} __attribute__((packed));
+
+uint8_t *ieee80211_add_tie_param(uint8_t *frm, struct ieee80211_node *ni)
+{
+    uint32_t interval = IEEE80211_ASSOC_COMEBACK_TIME;
+
+    if (ni->ni_sa_query_pending) {
+        uint32_t elapsed = (hal_now() - ni->ni_sa_query_start) >> 10;
+
+        interval -= elapsed;
+        if (elapsed > IEEE80211_ASSOC_COMEBACK_TIME)
+            interval = 100;
+    }
+
+    frm[0] = IEEE80211_ELEMID_TIMEOUT_INTERVAL;
+    frm[1] = 5;
+    frm[2] = IEEE80211_TIE_ASSOC_COMEBACK;
+    struct ieee80211_timeout_interval *tie = (void *)frm;
+
+    tie->interval = interval;
+    return frm + sizeof(*tie);
+}
