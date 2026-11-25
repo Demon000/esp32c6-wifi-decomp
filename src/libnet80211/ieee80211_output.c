@@ -100,6 +100,9 @@ int ieee80211_output_process(void);
 int ieee80211_encap_amsdu(void);
 struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep);
 struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
+bool ftm_is_initiator_supported(void);
+bool ftm_is_responder_supported(void);
+bool ieee80211_is_he_cipher(void);
 
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
@@ -851,4 +854,58 @@ void ieee80211_tx_mgt_cb(struct esf_buf *eb)
     if (!eb->txinfo->ifidx &&
         (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH))
         ieee80211_sta_tx_disconnect_cb();
+}
+
+uint8_t *ieee80211_add_extcap(uint8_t *frm, struct ieee80211_node *ni)
+{
+    uint8_t element[14] = { 0 };
+    bool present = false;
+
+    if (!ni) {
+        WIFI_LOGE(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 3324);
+        while (1) {
+        }
+    }
+
+    struct ieee80211vap *vap = ni->ni_vap;
+    if (vap == g_ic.ic_vap[WIFI_IF_AP] && ftm_is_responder_supported()) {
+        element[10] = 0x40;
+        present = true;
+    }
+    if (vap == g_ic.ic_vap[WIFI_IF_STA] && ftm_is_initiator_supported()) {
+        element[10] |= 0x80;
+        present = true;
+    }
+    if (g_ic.word580 & 1) {
+        element[2] = 1;
+        present = true;
+    }
+    if (vap == g_ic.ic_vap[WIFI_IF_AP] && g_ic.byte674 == 2) {
+        element[2] = 1;
+        present = true;
+    }
+    if (g_wifi_nvs->sta_btm_enabled) {
+        element[4] = 8;
+        present = true;
+    }
+
+    if (!(vap->word552 & 1) || !(ni->ni_flags & (1u << 21)) || !ieee80211_is_he_cipher()) {
+        if (vap != g_ic.ic_vap[WIFI_IF_AP])
+            goto append;
+    }
+    if (vap == g_ic.ic_vap[WIFI_IF_STA]) {
+        element[2] |= 0x80;
+        element[4] |= 0x40;
+        element[11] = 0x20;
+        present = true;
+    }
+append:
+    if (!present)
+        return frm;
+
+    element[0] = 127;
+    element[1] = sizeof(element) - 2;
+    memcpy(frm, element, sizeof(element));
+    return frm + sizeof(element);
 }
