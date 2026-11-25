@@ -943,3 +943,67 @@ uint32_t ppMessageInQ(void)
 {
     return g_osi_funcs_p->_queue_msg_waiting(xphyQueue);
 }
+
+extern void *s_pp_task_create_sem;
+int config_get_wifi_task_stack_size(void);
+void ppTask(void *arg);
+
+int pp_create_task(void)
+{
+    uint32_t core = g_wifi_menuconfig.wifi_task_core_id;
+    uint8_t priority = g_osi_funcs_p->_task_get_max_priority();
+
+    if (pp_task_hdl) {
+        WIFI_LOGW(48, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "create wifi task: task not null");
+        g_osi_funcs_p->_task_delete(pp_task_hdl);
+    }
+    if (s_wifi_queue) {
+        WIFI_LOGW(49, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "create wifi task: queue not null");
+        g_osi_funcs_p->_wifi_delete_queue(s_wifi_queue);
+    }
+    s_wifi_queue = g_osi_funcs_p->_wifi_create_queue(200, sizeof(struct pp_sig));
+    if (!s_wifi_queue) {
+        WIFI_LOGE(50, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "create wifi task: failed to create queue");
+        return 257;
+    }
+    xphyQueue = ((wifi_static_queue_t *)s_wifi_queue)->handle;
+    if (!xphyQueue) {
+        WIFI_LOGE(51, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "create wifi task: failed to create queue");
+        goto failed;
+    }
+    s_pp_task_create_sem = g_osi_funcs_p->_semphr_create(1, 0);
+    if (!s_pp_task_create_sem) {
+        WIFI_LOGE(52, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "create wifi task: failed to create sem");
+        goto failed;
+    }
+    if (g_osi_funcs_p->_task_create_pinned_to_core(ppTask, "wifi", config_get_wifi_task_stack_size(),
+                                                  NULL, g_osi_funcs_p->_task_get_max_priority() - 2,
+                                                  &pp_task_hdl, core) != 1) {
+        WIFI_LOGE(53, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "create wifi task: failed to create task");
+        goto failed;
+    }
+    g_osi_funcs_p->_semphr_take(s_pp_task_create_sem, OSI_FUNCS_TIME_BLOCKING);
+    g_osi_funcs_p->_task_delay(1);
+    g_osi_funcs_p->_semphr_delete(s_pp_task_create_sem);
+    {
+        void *task = pp_task_hdl;
+        int stack;
+
+        s_pp_task_create_sem = NULL;
+        stack = config_get_wifi_task_stack_size();
+        WIFI_LOGI(54, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0),
+                  "wifi driver task: %x, prio:%d, stack:%d, core=%d",
+                  task, (uint8_t)(priority - 2), stack, core);
+    }
+    return 0;
+
+failed:
+    if (s_wifi_queue) {
+        g_osi_funcs_p->_wifi_delete_queue(s_wifi_queue);
+        s_wifi_queue = NULL;
+    }
+    if (s_pp_task_create_sem)
+        g_osi_funcs_p->_semphr_delete(s_pp_task_create_sem);
+    pp_task_hdl = NULL;
+    return 257;
+}
