@@ -6026,3 +6026,134 @@ esp_err_t esp_wifi_get_protocols(wifi_interface_t ifx, wifi_protocols_t *protoco
 
     return ieee80211_ioctl(req);
 }
+
+esp_err_t esp_wifi_get_bandwidths(wifi_interface_t ifx, wifi_bandwidths_t *bw)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!bw)
+        return ESP_ERR_INVALID_ARG;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_BW;
+    req->process = wifi_get_bw_process;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+
+    req->byte8 = ifx;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    uint32_t bands = nvs->band_mode;
+    uintptr_t two_g = bands & WIFI_BAND_MODE_2G_ONLY;
+
+    if (two_g)
+        two_g = (uintptr_t)&bw->ghz_2g;
+    req->arg.value = two_g;
+    uintptr_t five_g = bands & WIFI_BAND_MODE_5G_ONLY;
+
+    if (five_g)
+        five_g = (uintptr_t)&bw->ghz_5g;
+    req->extra.value = five_g;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_bandwidth(wifi_interface_t ifx, wifi_bandwidth_t *bw)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!bw)
+        return ESP_ERR_INVALID_ARG;
+
+    if (g_wifi_nvs->band_mode == WIFI_BAND_MODE_AUTO) {
+        WIFI_LOGE(58, WIFI_LOG_MODULE_WIFI, 3, "can not get wifi bandwidth under WiFi band mode WIFI_BAND_MODE_AUTO, "
+                  "please use esp_wifi_get_bandwidths instead");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_BW;
+    req->process = wifi_get_bw_process;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+
+    req->byte8 = ifx;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    uint32_t bands = nvs->band_mode;
+
+    uintptr_t two_g = 0;
+
+    if (bands == WIFI_BAND_MODE_2G_ONLY)
+        two_g = (uintptr_t)bw;
+    req->arg.value = two_g;
+    uintptr_t five_g = 0;
+
+    if (bands == WIFI_BAND_MODE_5G_ONLY)
+        five_g = (uintptr_t)bw;
+    req->extra.value = five_g;
+
+    return ieee80211_ioctl(req);
+}
+
+esp_err_t esp_wifi_get_protocol(wifi_interface_t ifx, uint8_t *protocol_bitmap)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_WIFI_IF;
+
+    if (!protocol_bitmap)
+        return ESP_ERR_INVALID_ARG;
+
+    if (g_wifi_nvs->band_mode == WIFI_BAND_MODE_AUTO) {
+        WIFI_LOGE(26, WIFI_LOG_MODULE_WIFI, 3, "can not get wifi protocol under WiFi band mode WIFI_BAND_MODE_AUTO, "
+                  "please use esp_wifi_get_protocols instead");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (!req)
+        return ESP_ERR_NO_MEM;
+
+    req->cmd = WIFI_IOCTL_GET_PROTOCOL;
+    req->process = wifi_get_protocol_process;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+
+    req->byte8 = ifx;
+    req->byte9 = 0;
+    req->byte10 = 0;
+    uint32_t bands = nvs->band_mode;
+
+    uintptr_t two_g = 0;
+
+    if (bands == WIFI_BAND_MODE_2G_ONLY)
+        two_g = (uintptr_t)protocol_bitmap;
+    req->arg.value = two_g;
+    uintptr_t five_g = 0;
+
+    if (bands == WIFI_BAND_MODE_5G_ONLY)
+        five_g = (uintptr_t)protocol_bitmap;
+    req->extra.value = five_g;
+
+    return ieee80211_ioctl(req);
+}
