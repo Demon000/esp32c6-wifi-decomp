@@ -191,7 +191,10 @@ struct ieee80211_htrateset {
 struct ieee80211_node {
     struct ieee80211vap *ni_vap;
     uint8_t ni_macaddr[6];
-    uint8_t pad10[2];
+    union {
+        uint8_t pad10[2];
+        uint8_t byte10;
+    };
     uint32_t ni_flags;
     union {
         uint8_t pad16[20];
@@ -233,7 +236,10 @@ struct ieee80211_node {
     uint8_t ni_lr_only;
     uint8_t ni_lr_nrates;
     uint8_t ni_lr_rates[2];
-    uint8_t pad135[29];
+    union {
+        uint8_t pad135[29];
+        uint8_t ni_wme_params[29];
+    };
     union {
         uint8_t byte164;
         int8_t ni_rc_rssi;
@@ -445,11 +451,25 @@ struct ieee80211_node {
     uint8_t pad1064[48];
     /* Set when the AP does not accept TWT Information frames. */
     uint8_t byte1112;
-    uint8_t pad1113[23];
+    union {
+        uint8_t pad1113[23];
+        uint8_t ni_sta_rsnxe_bit4;
+    };
     /* From the BSS Max Idle Period element, in units of 1000 TU. */
     uint16_t ni_bss_max_idle_period;
     uint8_t ni_bss_max_idle_protected;
-    uint8_t pad1139[73];
+    union {
+        uint8_t pad1139[73];
+        struct {
+            uint8_t pad1139_0;
+            uint8_t *ni_sta_rsnxe;
+            uint8_t ni_connect_retry_count;
+            uint8_t ni_sta_rsn_ie_len;
+            uint8_t ni_sta_rsn_ie[64];
+            uint8_t ni_sta_sae_h2e;
+            uint8_t ni_sta_sae_pk;
+        } __attribute__((packed));
+    };
     uint8_t ni_ssid[32];
     /* hal_now() when the SA Query of ni_sa_query_pending started. */
     uint32_t ni_sa_query_start;
@@ -488,6 +508,12 @@ struct ieee80211_node {
             const uint8_t *ni_owe_dh;
             uint8_t ni_owe_dh_len;
             uint8_t pad1289[7];
+        } __attribute__((packed));
+        struct {
+            uint8_t pad1266_1[2];
+            uint8_t *ni_sta_rsne_override;
+            uint8_t *ni_sta_rsnxe_override;
+            uint8_t pad1276[20];
         } __attribute__((packed));
     };
 };
