@@ -28,8 +28,8 @@ rank,library,object,functions,bytes,total_score,max_score,median_score,matched,t
 27,libpp,wdev,77,12644,6982,958.0,25.0,71,esp-2022r1,esp-wifi-drv esp32-open-mac esp32sim-c6
 28,libpp,trc,84,10154,7650,795.0,51.0,58,esp-2022r1,esp-wifi-drv
 29,libnet80211,ieee80211_ht,54,12658,9257,1241.0,111.0,22,esp-2022r1,freebsd-net80211
-30,libnet80211,ieee80211_hostap,35,14692,11598,4347.0,103.0,22,esp-2022r1,freebsd-net80211 open-esplibs
-31,libnet80211,ieee80211_sta,42,15448,11729,2734.0,50.5,29,esp-2022r1,freebsd-net80211 open-esplibs
+30,libnet80211,ieee80211_hostap,35,14692,11598,4347.0,103.0,26,esp-2022r1,freebsd-net80211 open-esplibs
+31,libnet80211,ieee80211_sta,42,15448,11729,2734.0,50.5,31,esp-2022r1,freebsd-net80211 open-esplibs
 32,libnet80211,ieee80211_scan,57,16620,12325,2852.0,78.0,36,esp-2022r1,freebsd-net80211
 33,libnet80211,wl_cnx,80,19606,12853,1206.0,84.0,31,esp-2022r1,open-esplibs
 34,libpp,pp,110,18944,13249,1117.0,36.0,75,esp-2022r1,esp-wifi-drv esp32c6-open-mac freebsd-net80211

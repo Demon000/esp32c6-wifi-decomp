@@ -9,8 +9,8 @@ orders whole objects by total score. Work with a specific reference
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | straight-line leaf | 0 to 20 | 1065 | 17840 | 1041 | 607 |
 | 2 | small with branches | 20 to 60 | 699 | 45750 | 639 | 487 |
-| 3 | medium | 60 to 150 | 727 | 103596 | 544 | 491 |
-| 4 | large | 150 to 400 | 430 | 156630 | 148 | 334 |
+| 3 | medium | 60 to 150 | 727 | 103596 | 545 | 491 |
+| 4 | large | 150 to 400 | 430 | 156630 | 153 | 334 |
 | 5 | state machine | 400 and over | 120 | 129350 | 6 | 94 |
 
 0 functions (0 bytes) come from objects whose compiler is not set up, and are ranked last.
@@ -48,8 +48,8 @@ orders whole objects by total score. Work with a specific reference
 | 27 | libpp/wdev | 77 | 12644 | 6982 | 71 | esp-wifi-drv esp32-open-mac esp32sim-c6 |
 | 28 | libpp/trc | 84 | 10154 | 7650 | 58 | esp-wifi-drv |
 | 29 | libnet80211/ieee80211_ht | 54 | 12658 | 9257 | 22 | freebsd-net80211 |
-| 30 | libnet80211/ieee80211_hostap | 35 | 14692 | 11598 | 22 | freebsd-net80211 open-esplibs |
-| 31 | libnet80211/ieee80211_sta | 42 | 15448 | 11729 | 29 | freebsd-net80211 open-esplibs |
+| 30 | libnet80211/ieee80211_hostap | 35 | 14692 | 11598 | 26 | freebsd-net80211 open-esplibs |
+| 31 | libnet80211/ieee80211_sta | 42 | 15448 | 11729 | 31 | freebsd-net80211 open-esplibs |
 | 32 | libnet80211/ieee80211_scan | 57 | 16620 | 12325 | 36 | freebsd-net80211 |
 | 33 | libnet80211/wl_cnx | 80 | 19606 | 12853 | 31 | open-esplibs |
 | 34 | libpp/pp | 110 | 18944 | 13249 | 75 | esp-wifi-drv esp32c6-open-mac freebsd-net80211 |
