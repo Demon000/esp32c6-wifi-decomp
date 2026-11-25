@@ -77,7 +77,7 @@ int he_send_action_bsscolor_collision(struct ieee80211_node *ni, int category, i
 int he_recv_action_bsscolor_inuse(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
                                   const uint8_t *efrm);
 int he_send_action_bsscolor_inuse(struct ieee80211_node *ni, int category, int action, void *arg);
-void wifi_softap_process_bsscolor_collision(uint64_t bitmap);
+int wifi_softap_process_bsscolor_collision(uint64_t bitmap);
 
 extern uint8_t g_phy_cap_rx_stbc;
 
