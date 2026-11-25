@@ -509,3 +509,17 @@ int ftm_initiator_negotiate_session(struct ftm_initiator *ini)
     s_ftm_initiator->state = FTM_INITIATOR_REQUEST;
     return 0;
 }
+
+uint64_t ftm_resp_get_burst_inst_delay(struct ftm_resp_session *sess, uint64_t tsf)
+{
+    uint32_t beacon_interval = (uint32_t)g_wifi_nvs->beacon_interval << 10;
+    uint32_t slot_duration = (beacon_interval - 6000) / 3000 * 1000;
+    uint64_t target = tsf + 6000 + beacon_interval - tsf % beacon_interval;
+
+    for (unsigned i = 0; i < FTM_BURST_SLOT_NUM; i++) {
+        if ((sess->burst_slot >> i) & 1)
+            break;
+        target += slot_duration;
+    }
+    return target;
+}
