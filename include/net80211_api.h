@@ -86,6 +86,9 @@ int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8
 struct ieee80211_node *cnx_node_search(const uint8_t *mac);
 void cnx_node_leave(struct ieee80211_node *ni);
 struct scan_bss;
+struct ieee80211_scanparams;
+int ieee80211_parse_rsn(struct ieee80211_scanparams *params, const uint8_t *ie);
+int ieee80211_parse_wpa(struct ieee80211_scanparams *params);
 void free_bss_info(struct scan_bss *bss);
 struct ieee80211_ioctl_req;
 int wifi_stop_process(struct ieee80211_ioctl_req *req);
