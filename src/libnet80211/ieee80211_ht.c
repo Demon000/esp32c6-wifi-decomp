@@ -107,6 +107,16 @@ void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
 uint8_t esp_test_baparas_support_amsdu;
 uint8_t g_phy_cap_rx_stbc = 1;
 
+int ieee80211_ampdu_start_age_timer(uint32_t usec)
+{
+    if (!g_ic.ic_ampdu_age_timer_armed) {
+        NET80211_ASSERT(52, g_ic.byte592, "ieee80211_ht.c", 1601);
+        g_osi_funcs_p->_timer_arm_us(g_ic.ic_ampdu_age_timer, usec, false);
+        g_ic.ic_ampdu_age_timer_armed = 1;
+    }
+    return 0;
+}
+
 uint8_t chm_get_current_band(void);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_update_channel(uint8_t *channel);
