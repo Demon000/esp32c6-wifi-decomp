@@ -6,6 +6,7 @@
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "scan_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -441,4 +442,31 @@ void ieee80211_cnx_attach(void)
     g_cnxMgr.flags = 2;
     g_cnxMgr.utility_flags = 15;
     ic_register_tx_cb(cnx_probe_rc_tx_cb, 0, true);
+}
+
+extern struct scan_ctx gScanStruct;
+extern bool g_mesh_is_root;
+
+void _cnx_start_connect_without_scan(void)
+{
+    struct ieee80211vap *vap;
+
+    CNX_LOGD(3, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
+    vap = g_ic.ic_vap[NET80211_IF_STA];
+    vap->byte320 = 1;
+    vap->iv_flags &= ~0x40;
+    g_cnxMgr.flags |= 0x10;
+    gScanStruct.byte68 = 2;
+}
+
+void cnx_connect_next_ap(void)
+{
+    if ((!g_ic.ic_mesh || g_mesh_is_root) && g_cnxMgr.candidate_count) {
+        g_osi_funcs_p->_timer_disarm(g_cnxMgr.timer5236);
+        g_osi_funcs_p->_timer_done(g_cnxMgr.timer5236);
+        g_osi_funcs_p->_timer_setfn(g_cnxMgr.timer5236, cnx_connect_next_ap_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(g_cnxMgr.timer5236, 0, false);
+        CNX_LOGD(29, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
+    }
 }
