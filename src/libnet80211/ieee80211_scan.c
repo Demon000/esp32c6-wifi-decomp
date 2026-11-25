@@ -674,3 +674,43 @@ int scan_parse_ht2040_coex(const struct ieee80211_scanparams *params)
 
     return 0;
 }
+
+uint8_t chm_get_channel_index(uint8_t channel);
+
+void scan_start_handler(void *arg, uint8_t status)
+{
+    if (status == 4) {
+        SCAN_LOGD(8, "scan is cancelled");
+        return;
+    }
+
+    if (!(g_scan->byte70 & 1)) {
+        SCAN_LOGD(9, "scan is already cancelled");
+        return;
+    }
+
+    WIFI_LOGD(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3),
+              "filter: set rx policy=%d", 3);
+    wifi_set_rx_policy(3);
+
+    struct scan_ctx *scan = g_scan;
+
+    if (!(scan->type & BIT(12))) {
+        if (scan->type & 0x40100)
+            scan->byte69 = 0;
+        else
+            scan->byte69 = chm_get_channel_index(scan->des_chan);
+    }
+
+    clear_bss_queue();
+    SCAN_LOGD(11, "start scan: type=0x%x, priority=%d, cb=%p, arg=%p, ss_state=0x%x, time=%d, index=%d",
+              g_scan->type, g_scan->byte68, g_scan->done_cb, g_scan->done_arg,
+              g_scan->byte70, hal_now(), g_scan->byte69);
+
+    uint32_t flags = g_ic.cnx_mgr->flags;
+
+    if (flags & 2)
+        scan_inter_channel_timeout_process(NULL);
+    else
+        WIFI_LOGW(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "scan not start, cnx_state=%d", flags);
+}
