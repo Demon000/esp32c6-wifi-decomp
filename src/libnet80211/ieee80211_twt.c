@@ -260,6 +260,21 @@ extern uint32_t s_btwt_id_bitmap;
 
 _Static_assert(sizeof(struct itwt_pm_flow) == 8, "individual TWT power management flow");
 
+void he_twt_teardown_post_event(uint8_t flow_id, wifi_itwt_teardown_status_t status)
+{
+    if (status == ITWT_TEARDOWN_SUCCESS) {
+        struct itwt_pm_flow flow = { .type = TWT_TYPE_INDIVIDUAL, .flow_id = flow_id };
+
+        pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, status);
+    }
+
+    wifi_event_sta_itwt_teardown_t evt = { 0 };
+
+    evt.flow_id = flow_id;
+    evt.status = status;
+    wifi_event_post(WIFI_EVENT_ITWT_TEARDOWN, &evt, sizeof(evt));
+}
+
 void ieee80211_close_all_twt_sessions(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
