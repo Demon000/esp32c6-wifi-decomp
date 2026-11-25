@@ -97,7 +97,7 @@ struct ieee80211_rx_ampdu {
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, int arg2, int arg3, int arg4);
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
-uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni);
+static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 void ampdu_tx_stop(struct ieee80211_node *ni, uint32_t tid);
@@ -740,4 +740,87 @@ int ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb)
     }
     ic_ebuf_recycle_rx(eb);
     return 0;
+}
+
+static int htcap_density(int params)
+{
+    return (params >> 2) & 7;
+}
+
+static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni)
+{
+    NET80211_ASSERT(75, ni && ni->ni_vap, "ieee80211_ht.c", 2696);
+    struct ieee80211vap *vap = ni->ni_vap;
+    uint16_t caps = vap->iv_htcaps;
+    int rxmax;
+    int density;
+
+    if (__builtin_expect(!!(vap->iv_flags_ht & IEEE80211_FHT_USEHT40), 1))
+        caps |= IEEE80211_HTCAP_CHWIDTH40;
+    else
+        caps &= ~IEEE80211_HTCAP_CHWIDTH40;
+    if (__builtin_expect(vap->iv_ifidx == WIFI_IF_STA, 1)) {
+        rxmax = ni->ni_htparam & 3;
+        int local_rxmax = vap->iv_ampdu_params & 3;
+
+        if (local_rxmax - rxmax < 0)
+            rxmax = local_rxmax;
+        int peer_density = (ni->ni_htparam >> 2) & 0x1c;
+        int local_density = (vap->iv_ampdu_params >> 2) & 0x1c;
+
+        if (__builtin_expect(peer_density - local_density > 0, 1))
+            density = htcap_density(ni->ni_htparam);
+        else
+            density = htcap_density(vap->iv_ampdu_params);
+    } else {
+        rxmax = 0;
+        density = 0;
+    }
+    if (__builtin_expect(!(vap->iv_flags_ht & IEEE80211_FHT_SHORTGI20), 1))
+        caps &= ~IEEE80211_HTCAP_SHORTGI20;
+    else
+        caps |= IEEE80211_HTCAP_SHORTGI20;
+    if (__builtin_expect(!(vap->iv_flags_ht & IEEE80211_FHT_SHORTGI40) ||
+                         !(caps & IEEE80211_HTCAP_CHWIDTH40), 1))
+        caps &= ~IEEE80211_HTCAP_SHORTGI40;
+    else
+        caps |= IEEE80211_HTCAP_SHORTGI40;
+    frm[0] = caps;
+    frm[1] = caps >> 8;
+    frm[2] = rxmax | (density << 2);
+
+    uint8_t *mcs = frm + 3;
+
+    memset(mcs, 0, 23);
+    struct ieee80211vap *ratevap = ni->ni_vap;
+
+    for (int i = 0; i < ratevap->iv_rxstream * 8; i++)
+        mcs[i / 8] |= 1 << (i % 8);
+    if ((ratevap->iv_flags_ht & IEEE80211_FHT_USEHT40) && (ratevap->iv_htcaps & IEEE80211_HTC_RXMCS32))
+        frm[7] |= 1;
+    if (ratevap->iv_htcaps & IEEE80211_HTC_RXUNEQUAL) {
+        if (ratevap->iv_rxstream >= 2)
+            frm[7] |= 0x7e;
+        if (ratevap->iv_rxstream >= 3) {
+            for (int i = 39; i < 53; i++)
+                mcs[i / 8] |= 1 << (i % 8);
+        }
+        if (ratevap->iv_txstream >= 4) {
+            for (int i = 53; i < 77; i++)
+                mcs[i / 8] |= 1 << (i % 8);
+        }
+    }
+    uint8_t txparams = 1;
+
+    if (ratevap->iv_rxstream != ratevap->iv_txstream) {
+        txparams = ((ratevap->iv_txstream - 1) << 2) | 3;
+        if (ratevap->iv_htcaps & IEEE80211_HTC_TXUNEQUAL)
+            txparams |= 0x10;
+    }
+    frm[15] = txparams;
+    uint16_t extcaps = vap->iv_htextcaps;
+
+    frm[19] = extcaps;
+    frm[20] = extcaps >> 8;
+    return frm + 26;
 }
