@@ -485,3 +485,307 @@ void ieee80211_amsdu_negotiate(struct ieee80211_node *ni, uint8_t capable, uint8
     }
     ni->byte760 = spp;
 }
+
+#include "esp_mesh_quick.h"
+
+static __inline int iswpaoui(const uint8_t *frm)
+{
+    return frm[1] > 3 && LE_READ_4(frm + 2) == WPA_SEL(1);
+}
+
+static __inline int iswmeparam(const uint8_t *frm)
+{
+    return frm[1] > 5 && LE_READ_4(frm + 2) == WPA_SEL(2) && frm[6] == 1;
+}
+
+static __inline int iswmeinfo(const uint8_t *frm)
+{
+    return frm[1] > 5 && LE_READ_4(frm + 2) == WPA_SEL(2) && frm[6] == 0;
+}
+
+static __inline int ishtcapoui(const uint8_t *frm)
+{
+    return frm[1] > 3 && LE_READ_4(frm + 2) == 0x334c9000;
+}
+
+static __inline int ishtinfooui(const uint8_t *frm)
+{
+    return frm[1] > 3 && LE_READ_4(frm + 2) == 0x344c9000;
+}
+
+struct ieee80211_beacon_fixed {
+    uint32_t timestamp[2];
+    uint16_t interval;
+    uint16_t capability;
+};
+
+void ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender);
+
+static inline int beacon_is_wme_param(const uint8_t *frm, unsigned int len)
+{
+    return len > 5 && LE_READ_4(frm + 2) == WPA_SEL(2) && frm[6] == 1;
+}
+
+static inline int beacon_is_wme_info(const uint8_t *frm, unsigned int len)
+{
+    return len > 5 && LE_READ_4(frm + 2) == WPA_SEL(2) && frm[6] == 0;
+}
+
+static inline bool beacon_is_rsnxe_override_oui(const uint8_t *frm, unsigned int len)
+{
+    return len > 3 && LE_READ_4(frm + 2) == 0x2b9a6f50;
+}
+
+static inline int beacon_is_wps_oui(const uint8_t *frm, unsigned int len)
+{
+    return len > 3 && LE_READ_4(frm + 2) == WPA_SEL(4);
+}
+
+static inline int beacon_is_owe_transition_oui(const uint8_t *frm, unsigned int len)
+{
+    return len > 3 && LE_READ_4(frm + 2) == 0x1c9a6f50;
+}
+
+static inline int beacon_is_manufacturer_oui(const uint8_t *frm)
+{
+    return frm[1] > 3 && LE_READ_4(frm + 2) == 0xdd34fe18;
+}
+
+static inline int beacon_is_other_vendor_oui(const uint8_t *frm)
+{
+    return frm[1] > 3 && (LE_READ_4(frm + 2) & 0xffffff) != 0x34fe18;
+}
+
+int ieee80211_parse_beacon(struct ieee80211_node *ni, struct esf_buf *eb,
+                          struct ieee80211_scanparams *scan, int isprobe, int rssi)
+{
+    const uint8_t *frm;
+    const uint8_t *efrm;
+    const uint8_t *sender;
+    const struct ieee80211_beacon_fixed *fixed;
+    uint16_t payload_len;
+    bool has_ssid = false;
+    bool has_ds = false;
+    unsigned int status = 0;
+
+    NET80211_ASSERT(10, ni && ni->ni_vap, "ieee80211_input.c", 663);
+    frm = (const uint8_t *)eb->desc->buf;
+    if (eb->half36 & 0x2000)
+        frm += 8;
+    fixed = (const void *)(frm + sizeof(struct ieee80211_frame));
+    sender = frm + offsetof(struct ieee80211_frame, i_addr2);
+    payload_len = eb->payload_len;
+    if (payload_len < 12)
+        return 1;
+    efrm = (const uint8_t *)fixed + payload_len;
+    memset(&scan->chan, 0, sizeof(*scan) - offsetof(struct ieee80211_scanparams, chan));
+    scan->rssi = rssi;
+    scan->tstamp = (const uint8_t *)fixed;
+    scan->bssid = sender;
+    scan->bintval = fixed->interval;
+    scan->capinfo = fixed->capability;
+    frm = (const uint8_t *)(fixed + 1);
+    scan->bchan = eb->rxinfo->channel;
+    scan->chan = scan->bchan;
+    scan->ies = frm;
+    scan->ies_len = efrm - frm;
+    while (efrm - frm > 1) {
+        unsigned int len = frm[1];
+
+        if (efrm - frm < (int)len + 2)
+            return 1;
+        switch (*frm) {
+        case 0:
+            if (!has_ssid) {
+                scan->ssid = frm;
+                has_ssid = true;
+            }
+            break;
+        case 1:
+            scan->rates = frm;
+            break;
+        case 7:
+            scan->country = frm;
+            break;
+        case 37:
+            scan->csa = frm;
+            break;
+        case 3:
+            has_ds = true;
+            scan->chan = frm[2];
+            break;
+        case 5:
+        {
+            const uint8_t *start;
+
+            scan->tim = frm;
+            start = (const uint8_t *)eb->desc->buf;
+            if (eb->half36 & 0x2000)
+                start += 8;
+            scan->timoff = frm - start;
+            break;
+        }
+        case 50:
+            scan->xrates = frm;
+            break;
+        case 42:
+            if (len == 1)
+                scan->erp = frm[2] | 0x100;
+            break;
+        case 48:
+            scan->rsn = frm;
+            break;
+        case 68:
+            scan->wapi = frm;
+            break;
+        case 74:
+            scan->obss_scan = frm;
+            break;
+        case 45:
+            scan->htcap = frm;
+            break;
+        case 61:
+            scan->htinfo = frm;
+            break;
+        case 127:
+            scan->extcap = frm;
+            ieee80211_parse_extcap(ni, frm, 128, sender);
+            break;
+        case 216:
+            scan->twt = frm;
+            break;
+        case 255:
+            if (len) {
+                if (frm[2] == 35) {
+                    scan->hecap = frm;
+                } else {
+                    switch (frm[2]) {
+                    case 36:
+                        scan->heopr = frm;
+                        break;
+                    case 38:
+                        scan->mu_edca = frm;
+                        break;
+                    case 39:
+                        scan->spatial_reuse = frm;
+                        break;
+                    case 37:
+                        scan->uora = frm;
+                        break;
+                    case 42:
+                        scan->color_change = frm;
+                        break;
+                    }
+                }
+            }
+            break;
+        case 244:
+            scan->rsnxe = frm;
+            break;
+        case 221:
+            if (len > 3 && LE_READ_4(frm + 2) == WPA_SEL(1))
+                scan->wpa = frm;
+            else if (is_rsne_override_oui(frm) && !g_wifi_nvs->sta_wpa3_com_d && g_wifi_nvs->sta_pmf_capable)
+                scan->rsne_override = frm;
+            else if (beacon_is_rsnxe_override_oui(frm, len) &&
+                     !g_wifi_nvs->sta_wpa3_com_d && g_wifi_nvs->sta_pmf_capable)
+                scan->rsnxe_override = frm;
+            else if (beacon_is_wme_param(frm, len) || beacon_is_wme_info(frm, len))
+                scan->wme = frm;
+            else if (beacon_is_wps_oui(frm, len))
+                scan->wps = frm;
+            else if (beacon_is_owe_transition_oui(frm, len))
+                scan->owe_transition = frm;
+            else if (g_ic.ic_lora_ie[0] && len > 3 && LE_READ_4(frm + 2) == 0x0734fe18) {
+                scan->mesh_lr = 1;
+                memcpy(scan->lr_rates, frm + 7, sizeof(scan->lr_rates));
+            } else if (g_ic.ic_mesh && !esp_mesh_quick_funcs.callback8(frm, sender)) {
+                if (esp_mesh_quick_funcs.callback76(frm))
+                    scan->mesh_association = frm;
+                else if (esp_mesh_quick_funcs.callback84(frm))
+                    scan->ssid = frm + 7;
+                else if (esp_mesh_quick_funcs.callback88(frm))
+                    scan->mesh_group = frm;
+                else if (esp_mesh_quick_funcs.callback92(frm))
+                    scan->mesh_network = frm;
+                else if (esp_mesh_quick_funcs.callback96(frm))
+                    scan->mesh_crypto = frm;
+                else if (esp_mesh_quick_funcs.callback100(frm))
+                    scan->mesh_id = frm;
+                else if (esp_mesh_quick_funcs.callback80(frm))
+                    scan->mesh_config = frm;
+                else if (esp_mesh_quick_funcs.callback104(frm))
+                    scan->mesh_channel_switch = frm;
+            } else if (frm[1] > 3 && LE_READ_4(frm + 2) == 0x0334fe18) {
+            } else if (beacon_is_manufacturer_oui(frm)) {
+                if (g_ic.ic_user_ie_manufacturer_recv_cb) {
+                    uint8_t kind = isprobe << 1;
+
+                    ((void (*)(int, const uint8_t *, const uint8_t *, const uint8_t *, uint8_t, int))
+                     g_ic.ic_user_ie_manufacturer_recv_cb)(kind, sender, frm + 7, frm + 10, frm[1] - 8, rssi);
+                }
+            } else if (ni->ni_vap->iv_flags_ht & 0x10000000) {
+                if (ishtcapoui(frm)) {
+                    if (!scan->htcap)
+                        scan->htcap = frm;
+                } else if (ishtinfooui(frm)) {
+                    if (!scan->htinfo)
+                        scan->htcap = frm;
+                }
+            } else if (beacon_is_other_vendor_oui(frm) && g_ic.vnd_ie_cb) {
+                ((void (*)(void *, int, const uint8_t *, const uint8_t *, int))g_ic.vnd_ie_cb)
+                    (g_ic.vnd_ie_cb_ctx, isprobe << 1, sender, frm, rssi);
+            }
+            break;
+        }
+        frm += frm[1] + 2;
+    }
+    if (!scan->rates)
+        status |= 2;
+    else if (scan->rates[1] > 15)
+        status |= 2;
+    if (scan->rates && scan->xrates) {
+        if (scan->xrates[1] > 15 - scan->rates[1])
+            status |= 4;
+    }
+    if (!scan->ssid)
+        status |= 8;
+    else if (scan->ssid[1] > 32)
+        status |= 8;
+    if (scan->country) {
+        if (scan->country[1] < 3U)
+            scan->country = NULL;
+    }
+    if (g_ic.ic_mesh && scan->csa) {
+        if (scan->csa[1] < 3U)
+            status |= 0x80;
+    }
+    if (scan->htcap) {
+        if (scan->htcap[1] < (scan->htcap[0] == 221 ? 30U : 26U))
+            scan->htcap = NULL;
+    }
+    if (scan->htinfo) {
+        if (scan->htinfo[1] < (scan->htinfo[0] == 221 ? 26U : 22U))
+            scan->htinfo = NULL;
+        if (!has_ds && scan->htinfo) {
+            const uint8_t *info = scan->htinfo;
+
+            if (info[0] == 221)
+                info += 4;
+            if (ieee80211_regdomain_chan_in_range(info[2]))
+                scan->chan = info[2];
+        }
+    } else if (!has_ds) {
+        scan->chan = eb->rxinfo->channel;
+    }
+    if (!ieee80211_regdomain_chan_in_range(scan->chan)) {
+        WIFI_LOGD(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "illegal channel number in ap ds, drop it , dsss is %d", scan->chan);
+        return -1;
+    }
+    return status;
+}
+
+_Static_assert(sizeof(struct ieee80211_beacon_fixed) == 12, "beacon fixed body size");
+_Static_assert(offsetof(struct ieee80211_beacon_fixed, interval) == 8, "beacon interval position");
+_Static_assert(offsetof(struct ieee80211_beacon_fixed, capability) == 10, "beacon capability position");
