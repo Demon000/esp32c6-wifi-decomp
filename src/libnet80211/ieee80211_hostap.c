@@ -1,3 +1,28 @@
+/*-
+ * Copyright (c) 2007-2008 Sam Leffler, Errno Consulting
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -650,5 +675,81 @@ void hostap_handle_timer_process(struct ieee80211_node *ni)
         pwrsave_flushq(ni, 0);
     } else {
         pwrsave_flushq(ni, 1024000);
+    }
+}
+
+void ieee80211_recv_bar(struct ieee80211_node *ni, struct esf_buf *eb);
+int ieee80211_send_nulldata(struct ieee80211_node *ni);
+bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
+bool chm_is_at_home_channel(void);
+
+void hostap_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype)
+{
+    struct ieee80211vap *vap;
+    uint8_t *frame;
+    uint16_t aid;
+    uint16_t poll_aid;
+    struct esf_buf *pkt;
+    int length;
+
+    switch (subtype) {
+    case 0xa0:
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+        NET80211_ASSERT(54, ni, "ieee80211_hostap.c", 3477);
+        frame = (uint8_t *)eb->desc->buf;
+        if (eb->bit13)
+            frame += 8;
+        aid = ni->ni_associd << 2;
+        aid >>= 2;
+        if (!aid) {
+            struct ieee80211_node *bss = vap->iv_aid_node[0];
+
+            if (ni == bss)
+                ieee80211_send_deauth_no_bss(bss, frame + 10, 7);
+            else if (ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DISASSOC, 7))
+                cnx_node_leave(ni);
+            return;
+        }
+        poll_aid = *(uint16_t *)(frame + 2) << 2;
+        poll_aid >>= 2;
+        if (aid != poll_aid)
+            return;
+        pkt = ni->ni_psq.psq_head[0].head;
+        if (!pkt) {
+            if (!ni->ni_psq.psq_sent) {
+                ieee80211_send_nulldata(ni);
+                ieee80211_set_tim(ni, 0);
+            }
+            return;
+        }
+        length = --ni->ni_psq.psq_len;
+        vap->iv_gpsq.len--;
+        if (!length) {
+            ni->ni_psq.psq_head[0].tail = NULL;
+            ni->ni_psq.psq_head[0].head = NULL;
+        } else {
+            ni->ni_psq.psq_head[0].head = pkt->next;
+        }
+        ni->ni_psq.psq_head[0].len--;
+        frame = (uint8_t *)pkt->desc->buf;
+        if (pkt->bit13)
+            frame += 8;
+        if (length)
+            frame[1] |= IEEE80211_FC1_MORE_DATA;
+        if (chm_is_at_home_channel()) {
+            ic_tx_pkt(pkt);
+        } else {
+            eb->next = NULL;
+            *g_ic.ic_pending_ebq.stqh_last = eb;
+            g_ic.ic_pending_ebq.stqh_last = &eb->next;
+        }
+        ni->ni_psq.psq_sent++;
+        vap->iv_gpsq.sent++;
+        return;
+    case 0x80:
+        ieee80211_recv_bar(ni, eb);
+        return;
+    default:
+        return;
     }
 }
