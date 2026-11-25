@@ -450,3 +450,38 @@ struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame
     }
     return eb;
 }
+
+void ieee80211_amsdu_negotiate(struct ieee80211_node *ni, uint8_t capable, uint8_t required)
+{
+    uint16_t local = 0;
+
+    if (ni->ni_vap->iv_ifidx == 0)
+        local = g_ic.spp_attr[0];
+    else if (ni->ni_vap->iv_ifidx == 1)
+        local = g_ic.spp_attr[1];
+    int16_t peer = (capable << 10) | (required << 11);
+    uint8_t spp = 0;
+
+    ni->ni_flags &= ~0x80000;
+    switch (local) {
+    case 0:
+        if (!(peer & ~0x7ff))
+            ni->ni_flags |= 0x80000;
+        break;
+    case 0x400:
+        if (!peer) {
+            ni->ni_flags |= 0x80000;
+        } else if ((peer & ~0x800) == 0x400) {
+            ni->ni_flags |= 0x80000;
+            spp = 1;
+        }
+        break;
+    case 0xc00:
+        if ((peer & ~0x800) == 0x400) {
+            ni->ni_flags |= 0x80000;
+            spp = 1;
+        }
+        break;
+    }
+    ni->byte760 = spp;
+}
