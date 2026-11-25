@@ -115,7 +115,10 @@ struct ieee80211_tx_ampdu {
         struct ieee80211_node *txa_ni;
     };
     /* The ETSTimer of the ADDBA exchange. */
-    uint32_t txa_timer[5];
+    union {
+        uint32_t txa_timer[5];
+        ETSTimer txa_timer_obj;
+    };
     uint8_t pad24[20];
     uint16_t txa_flags;
     uint8_t pad46;
