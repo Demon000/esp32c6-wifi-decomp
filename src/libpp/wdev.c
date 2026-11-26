@@ -663,11 +663,10 @@ __attribute__((section(".wifiorslpiram.19"))) int wDev_GetNoiseFloor(void)
     return wDevCtrl.noise_floor;
 }
 
-void wDev_ftm_record_t1t4(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4, uint32_t arg5,
-                          uint32_t arg6)
+void wDev_ftm_record_t1t4(const uint8_t *addr, uint8_t dialog_token, uint64_t t1, uint64_t t4, int8_t rssi)
 {
     if (g_wdev_record_t1t4_cb)
-        g_wdev_record_t1t4_cb(arg0, arg1, arg2, arg3, arg4, arg5, arg6, 0);
+        g_wdev_record_t1t4_cb(addr, dialog_token, t1, t4, rssi, 0);
 }
 
 void wDev_ftm_record_t2t3(const uint8_t *addr, uint8_t dialog_token, uint64_t t2, uint64_t t3, int8_t rssi,

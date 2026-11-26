@@ -139,8 +139,8 @@ _Static_assert(sizeof(struct wdev_rx_ctrl) == sizeof(esp_wifi_rxctrl_t), "wdev_r
 
 extern struct wifi_menuconfig g_wifi_menuconfig;
 
-typedef void (*wdev_ftm_t1t4_cb_t)(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg4,
-                                   uint32_t arg5, uint32_t arg6, uint32_t arg7);
+typedef void (*wdev_ftm_t1t4_cb_t)(const uint8_t *addr, uint8_t dialog_token, uint64_t t1, uint64_t t4, int8_t rssi,
+                                   uint32_t arg7);
 typedef void (*wdev_ftm_t2t3_cb_t)(const uint8_t *addr, uint8_t dialog_token, uint64_t t2, uint64_t t3, int8_t rssi,
                                    uint32_t arg7);
 typedef void (*wdev_ftm_set_t1t4_cb_t)(void *arg);
