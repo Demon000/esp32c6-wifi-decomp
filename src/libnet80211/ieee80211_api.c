@@ -90,13 +90,6 @@ struct wifi_send_assoc_req {
     uint32_t word12;
 };
 
-enum wifi_init_state {
-    WIFI_INIT_STATE_DEINIT = 1,
-    WIFI_INIT_STATE_INITIALIZING = 2,
-    WIFI_INIT_STATE_DONE = 3,
-    WIFI_INIT_STATE_DEINITIALIZING = 4,
-};
-
 /* byte8 of a WIFI_IOCTL_IPC request. ieee80211_ioctl() returns at once for
  * WIFI_IPC_ASYNC and the Wi-Fi task frees the copied configuration. */
 enum {

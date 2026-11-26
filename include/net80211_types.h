@@ -1641,3 +1641,11 @@ struct ieee80211_ioctl_req {
 };
 
 int ieee80211_ioctl(struct ieee80211_ioctl_req *req);
+
+/* The state of esp_wifi_init() that wifi_get_init_state() returns. */
+enum wifi_init_state {
+    WIFI_INIT_STATE_DEINIT = 1,
+    WIFI_INIT_STATE_INITIALIZING = 2,
+    WIFI_INIT_STATE_DONE = 3,
+    WIFI_INIT_STATE_DEINITIALIZING = 4,
+};

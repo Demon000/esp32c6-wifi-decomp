@@ -234,6 +234,10 @@ void chm_deinit(void);
 void pm_noise_check_disable(void);
 bool pm_is_sleeping(void);
 void pm_disconnected_stop(void);
+int wifi_api_lock(void);
+int wifi_api_unlock(void);
+int wifi_get_init_state(void);
+bool wifi_is_stop_in_progress(void);
 void pm_noise_check_enable(void);
 void pm_disconnected_start(void);
 int esp_wifi_get_mode(wifi_mode_t *mode);
@@ -1121,7 +1125,6 @@ void wifi_hw_stop(uint8_t user)
     if (user == 0)
         pm_disconnected_stop();
 }
-
 
 int wifi_set_promis_process(struct ieee80211_ioctl_req *req)
 {
