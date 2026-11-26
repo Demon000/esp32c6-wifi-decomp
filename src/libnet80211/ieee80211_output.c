@@ -1271,6 +1271,59 @@ bool ieee80211_amsdu_encap_check(struct esf_buf *head, struct esf_buf *next)
     return head->txinfo->tid == tid;
 }
 
+static void ieee80211_check_beacon_probe_head(struct ieee80211com *ic)
+{
+    struct wifi_appie *head = ic->ic_appie_beacon_probe_head;
+
+    if (!head) {
+        WIFI_LOGW(23, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "hosted beacon/probe head not set by host\n");
+        return;
+    }
+
+    if (head->ie_len <= 2 || head->ie_data[2] != 0)
+        WIFI_LOGW(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "hosted head len=%d does not start at capinfo+SSID (elem=%d)\n",
+                  head->ie_len, head->ie_len > 2 ? head->ie_data[2] : -1);
+}
+
+struct esf_buf *ieee80211_alloc_proberesp(struct ieee80211_node *ni, int legacy)
+{
+    uint8_t *frm;
+    uint16_t pktlen, head_len, tail_len, app_len;
+    int lora_len, vendor_len;
+    struct esf_buf *eb;
+
+    NET80211_ASSERT(45, ni && ni->ni_vap, "ieee80211_output.c", 4814);
+    ieee80211_check_beacon_probe_head(&g_ic);
+    lora_len = ieee80211_vnd_lora_ie_size(WIFI_VND_IE_TYPE_PROBE_RESP);
+    vendor_len = ieee80211_vnd_ie_size(WIFI_VND_IE_TYPE_PROBE_RESP);
+    head_len = 10;
+    if (g_ic.ic_appie_beacon_probe_head)
+        head_len += g_ic.ic_appie_beacon_probe_head->ie_len;
+    tail_len = g_ic.ic_appie_beacon_probe_tail ? g_ic.ic_appie_beacon_probe_tail->ie_len : 0;
+    app_len = g_ic.ic_appie_probe_resp ? g_ic.ic_appie_probe_resp->ie_len : 0;
+    pktlen = lora_len + vendor_len + head_len + tail_len + app_len;
+    eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), pktlen);
+    if (!eb)
+        return NULL;
+
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    memset(frm, 0, 8);
+    frm += 8;
+    *(uint16_t *)frm = g_wifi_nvs->beacon_interval;
+    frm += 2;
+    frm = ieee80211_add_beacon_probe_head_app_ies(frm, &g_ic);
+    frm = ieee80211_add_beacon_probe_tail_app_ies(frm, &g_ic);
+    frm = ieee80211_add_probe_resp_app_ies(frm, &g_ic);
+    frm = ieee80211_vnd_lora_ie_set(frm, WIFI_VND_IE_TYPE_PROBE_RESP);
+    frm = ieee80211_vnd_ie_set(frm, WIFI_VND_IE_TYPE_PROBE_RESP);
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    eb->payload_len = frm - ((uint8_t *)eb->desc->buf + sizeof(struct ieee80211_frame));
+    NET80211_ASSERT(46, eb->payload_len <= pktlen, "ieee80211_output.c", 4864);
+
+    return eb;
+}
+
 void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb,
                          int type, int tid, const uint8_t *sa,
                          const uint8_t *da, const uint8_t *bssid);
@@ -2054,6 +2107,59 @@ int ieee80211_add_node(wifi_interface_t ifx, const uint8_t *mac, uint16_t aid, c
     g_osi_funcs_p->_timer_setfn(ni->timer316, (void (*)(void *))hostap_handle_timer, ni);
 
     return 0;
+}
+
+struct esf_buf *ieee80211_beacon_alloc(struct ieee80211_node *ni,
+                                     struct ieee80211_beacon_offsets *bo)
+{
+    uint8_t broadcast[6] = { 255, 255, 255, 255, 255, 255 };
+    uint8_t destination[6];
+    uint8_t source[6];
+    uint8_t *frm;
+    int pktlen;
+    struct esf_buf *eb;
+
+    NET80211_ASSERT(63, ni && ni->ni_vap, "ieee80211_output.c", 5734);
+    ieee80211_check_beacon_probe_head(&g_ic);
+    pktlen = 18;
+    if (g_ic.ic_appie_beacon_probe_head)
+        pktlen += g_ic.ic_appie_beacon_probe_head->ie_len;
+    int dsparams_len = chm_get_band_from_chan(*chm_get_home_channel()) == WIFI_BAND_2G ? 3 : 0;
+
+    pktlen += dsparams_len;
+    uint32_t tail_len = g_ic.ic_appie_beacon_probe_tail ? g_ic.ic_appie_beacon_probe_tail->ie_len : 0;
+
+    pktlen += tail_len;
+    uint32_t app_len = g_ic.ic_appie_beacon ? g_ic.ic_appie_beacon->ie_len : 0;
+
+    pktlen += app_len;
+    pktlen += ieee80211_vnd_lora_ie_size(WIFI_VND_IE_TYPE_BEACON);
+    pktlen += ieee80211_vnd_ie_size(WIFI_VND_IE_TYPE_BEACON);
+    eb = ieee80211_getbcnframe(&frm, sizeof(struct ieee80211_frame), pktlen);
+    if (!eb) {
+        WIFI_LOGW(64, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "m f beacon l=%d\n", pktlen);
+    } else {
+        eb->prefix_len = sizeof(struct ieee80211_frame);
+        ieee80211_beacon_construct(eb, frm, bo, ni);
+        NET80211_ASSERT(65, eb->payload_len <= pktlen, "ieee80211_output.c", 5773);
+
+        struct esf_dma_desc *desc = eb->desc;
+        uint16_t length = eb->payload_len + eb->prefix_len;
+
+        desc->owner = 1;
+        desc->eof = 1;
+        desc->sosf = 0;
+        desc->length = length;
+        memcpy(destination, broadcast, sizeof(destination));
+        wifi_get_macaddr(WIFI_IF_AP, source);
+        ieee80211_send_setup(ni, eb, 128, 16, source, destination, source);
+        ieee80211_set_tx_desc(ni, eb, 7, 16, 0);
+        ieee80211_set_tx_pti(eb, 4);
+        eb->txinfo->tx_cb_bitmap = 16;
+    }
+
+    return eb;
 }
 
 int hostap_del_mac_info_from_list(const uint8_t *mac, int type);
