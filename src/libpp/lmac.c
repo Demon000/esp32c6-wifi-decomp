@@ -976,6 +976,98 @@ uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue)
     return count;
 }
 
+WIFI_IRAM_SECTION(11) void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool next, bool retry)
+{
+    struct esf_buf *eb = txq->eb;
+    struct esf_tx_info *txinfo;
+
+    if (!retry) {
+        if (txq->state == 6) {
+            txq->state = LMAC_TXQ_IDLE;
+            if (next) {
+                txq->byte19 = 10;
+            } else {
+                WIFI_ASSERT(eb != NULL, 1162);
+                txq->byte19 = 9;
+            }
+
+            txinfo = eb->txinfo;
+            if (txinfo->flags & BIT(21)) {
+                ppRecordBarRRC(txinfo->ac, txinfo->tries + 2);
+                ppResortTxAMPDU(eb->txinfo->ac);
+            } else if (txinfo->flags & PP_TXINFO_FLAG_AMPDU) {
+                ppRecycleAmpdu(eb, 1);
+            } else if (txinfo->byte6 >= lmacConfMib.short_retry_limit) {
+                lmacDiscardMSDU(txq, eb, 2, txq->state == LMAC_TXQ_IDLE);
+            } else if (txinfo->byte7 >= lmacConfMib.long_retry_limit) {
+                lmacDiscardMSDU(txq, eb, 3, txq->state == LMAC_TXQ_IDLE);
+            } else {
+                lmacDiscardMSDU(txq, eb, 4, txq->state == LMAC_TXQ_IDLE);
+            }
+        } else if (txq->state == LMAC_TXQ_DONE) {
+            txq->state = LMAC_TXQ_IDLE;
+            WIFI_ASSERT(true, 1194);
+            txinfo = eb->txinfo;
+            if (txinfo->flags & PP_TXINFO_FLAG_BIT30) {
+                txq->byte19 = 3;
+                ppResortTxAMPDU(txinfo->ac);
+                return;
+            }
+
+            txinfo = txq->eb->txinfo;
+            if (txinfo->flags & PP_TXINFO_FLAG_BIT19) {
+                struct hal_mac_tx_blockack ba = { .tid = txinfo->tid };
+
+                hal_mac_tx_get_blockack(txq->queue, &ba);
+                txinfo = txq->eb->txinfo;
+                if (!(txinfo->flags & BIT(21))) {
+                    pTxRx->ac[txinfo->ac].cbw40 = hal_mac_tx_is_cbw40(txq->queue);
+                    ppTxqUpdateBitmap(txq->eb->txinfo->ac, ba.ssn, ba.bitmap1, ba.bitmap0, 0);
+                } else {
+                    ppTxqUpdateBitmap(txinfo->ac, ba.ssn, ba.bitmap1, ba.bitmap0, txinfo->tries + 1);
+                }
+
+                eb = txq->eb;
+                if ((eb->txinfo->flags & PP_TXINFO_FLAG_DISCARD) && eb->type != 5)
+                    ppRecycleAmpdu(eb, 1);
+                else
+                    ppResortTxAMPDU(eb->txinfo->ac);
+                txq->byte19 = 1;
+            } else if (txinfo->flags & PP_TXINFO_FLAG_AMPDU) {
+                WIFI_ASSERT(false, 1225);
+                txq->byte19 = 2;
+                if (trc_isTxAmpduOperational(txq->eb->trc))
+                    ppReSendBar(txq->eb->txinfo->tid, txq->eb->txinfo->ac);
+                else
+                    ppRegressAmpdu(txq->eb, 1);
+            } else {
+                txq->byte19 = 3;
+                lmacRecycleMPDU(txq, txq->eb, true);
+            }
+        } else {
+            WIFI_ASSERT(false, 1240);
+        }
+    } else {
+        WIFI_ASSERT(txq->state == 1 || txq->state == LMAC_TXQ_TXOP, 1243);
+        if (!next) {
+            txq->state = 3;
+            lmacRetryTxFrame(txq, false);
+            txq->byte19 = 5;
+            return;
+        }
+
+        if ((eb->txinfo->flags & PP_TXINFO_FLAG_BIT30) || !(txq->eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU) ||
+            txq->eb->txinfo->tries < lmacConfMib.long_ampdu ||
+            (!lmacIsLongFrame(txq->eb) && txq->eb->txinfo->tries < lmacConfMib.short_ampdu)) {
+            txq->state = 3;
+            lmacRetryTxFrame(txq, false);
+            txq->byte19 = 7;
+        } else {
+            lmacEndRetryAMPDUFail(txq, txq->eb);
+        }
+    }
+}
+
 WIFI_IRAM_SECTION(5) void lmacProcessTBSuccess(uint32_t ac, uint8_t ack_rssi)
 {
     struct lmac_txq *txq;
