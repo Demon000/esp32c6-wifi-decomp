@@ -19,6 +19,11 @@ struct esf_buf;
 
 int ppCheckTxQIdle(int arg);
 void rcUpdateTxDone(struct trc *trc, struct esf_tx_info *txinfo);
+void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo);
+struct esf_buf *ppCalTxHEAMPDULength(struct esf_buf *eb);
+struct esf_buf *ppCalTxAMPDULength(struct esf_buf *eb);
+uint16_t ppCalSubFrameLength(struct esf_buf *eb);
+uint16_t ppEmptyDelimiterLength(struct esf_buf *eb);
 void pm_active_timeout_process(void *data);
 void pm_twt_process(wifi_twt_type_t type, bool awake);
 

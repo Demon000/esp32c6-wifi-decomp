@@ -26,10 +26,7 @@ extern int esp_wifi_cert_tx_ersu;
 int roundup2(int x, int n);
 void ppResumeTxAMPDU(uint8_t q);
 int ppCalDeliNum(struct esf_buf *eb, int len, struct esf_buf *eb2);
-void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo);
 void rcGetSMPDURate(struct esf_tx_info *txinfo);
-struct esf_buf *ppCalTxHEAMPDULength(struct esf_buf *eb);
-struct esf_buf *ppCalTxAMPDULength(struct esf_buf *eb);
 int ppRemoveHTC(struct esf_buf *eb);
 
 uint32_t estimated_rts_cts_len[10] = { 130, 234, 336, 379, 568, 758, 852, 947, 1136, 1262 };

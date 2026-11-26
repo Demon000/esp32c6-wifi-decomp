@@ -172,7 +172,8 @@ struct esf_tx_info {
 union esf_buf_head {
     struct {
         uint32_t len : 14;
-        uint32_t : 10;
+        uint32_t : 2;
+        uint32_t seqno : 8;
         uint32_t single : 1;
         uint32_t pre_fec_padding : 3;
         uint32_t pe_disambiguity : 1;
