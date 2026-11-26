@@ -35,9 +35,11 @@ struct scan_ctx {
     uint8_t pad73[3];
     uint8_t *chan_list;
     /* scan_add_probe_ssid() accepts an index of 2, whose length then
-     * overlaps probe_ssid_type. */
+     * overlaps probe_ssid_type and whose type overlaps probe_index. */
     struct wifi_ssid probe_ssid[2];
-    uint8_t probe_ssid_type[3];
+    uint8_t probe_ssid_type[2];
+    /* The probe_ssid entry that scan_send_probe() sends next. */
+    uint8_t probe_index;
     uint8_t des_chan;
     uint8_t bssid[6];
     uint8_t bssid_set;

@@ -56,6 +56,18 @@ static void scan_next_channel(void);
 void scan_enter_oper_channel_handler(void *arg, uint8_t status);
 void wifi_gpio_debug(int gpio, int level);
 void wifi_scan_restore_random_mac(void);
+bool pm_is_force_return_home_chan(void);
+void pm_coex_update_wifi_time_slice_state(uint64_t now, bool force);
+void pm_coex_customized_wifi_time_slice(uint64_t start, uint64_t duration);
+const struct chm_chan_info *chm_get_chan_info(uint8_t chan);
+struct chm_chan *chm_get_home_channel(void);
+bool ieee80211_regdomain_is_active_scan(uint8_t chan);
+int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source, const uint8_t *destination,
+                            const uint8_t *bssid, const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
+int wifi_get_macaddr(wifi_interface_t ifx, uint8_t *mac);
+int chm_start_op(const struct chm_chan *chan, uint32_t min_dur, uint32_t max_dur, chm_op_cb_t start_cb,
+                 chm_op_cb_t end_cb, void *arg);
+extern const uint8_t ieee80211_ethbroadcast[6];
 
 static void scan_enter_oper_channel(void *arg)
 {
