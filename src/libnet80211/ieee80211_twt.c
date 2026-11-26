@@ -781,6 +781,17 @@ void twt_dump_information(const uint8_t *frame, const char *label)
     WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Next TWT               :%llu", information->next_twt);
 }
 
+int get_suspend_sp_number(struct ieee80211_node *ni, uint8_t flow_id, uint64_t now)
+{
+    uint64_t elapsed = now - ni->dword1000[flow_id];
+    uint64_t n = elapsed / ni->dword928[flow_id];
+
+    if (elapsed % ni->dword928[flow_id] == 0)
+        return n;
+
+    return n + 1;
+}
+
 void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, int all)
 {
     if (all) {
