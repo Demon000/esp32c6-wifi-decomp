@@ -1053,6 +1053,61 @@ uint8_t scan_prefer_chan(const char *ssid)
     return 1;
 }
 
+bool scan_update_scan_history(const char *ssid, uint8_t chan, uint8_t len, uint8_t byte35)
+{
+    struct scan_history *h;
+    uint8_t oldest = 0;
+    uint8_t max_age = 0;
+    uint8_t found = 0;
+
+    if (!ssid)
+        return false;
+
+    if (!(g_scan->byte70 & 1))
+        return false;
+
+    if (len >= 32) {
+        SCAN_LOGV(43, "len=%d invalid, discard add ssid=%s, channel=%d", len, ssid, chan);
+        return false;
+    }
+
+    for (uint8_t i = 0; i < g_scan->history_num; i++) {
+        h = &g_scan->history[i];
+        h->age++;
+        if (!strncmp(ssid, (const char *)h->ssid, 32)) {
+            h->age = 0;
+            h->chan = chan;
+            h->byte35 = byte35;
+            SCAN_LOGV(44, "update scan history ssid=%s, channel=%d", ssid, chan);
+            found = 1;
+        } else if (!found && h->age > max_age) {
+            max_age = h->age;
+            oldest = i;
+        }
+    }
+
+    if (found)
+        return true;
+
+    if (g_scan->history_num < 3) {
+        SCAN_LOGV(45, "scan histroy table is not full yet, add");
+        oldest = g_scan->history_num++;
+    }
+
+    memcpy(g_scan->history[oldest].ssid, ssid, len);
+    len++;
+    g_scan->history[oldest].ssid[len] = '\0';
+    g_scan->history[oldest].chan = chan;
+    g_scan->history[oldest].age = 0;
+    g_scan->history[oldest].byte35 = byte35;
+    SCAN_LOGV(46, "add ssid=%s, chan=%d to scan history", ssid, chan);
+
+    return true;
+}
+
+
+
+
 int scan_set_default_params(wifi_scan_default_params_t *params)
 {
     if (params->scan_time.active.max) {
