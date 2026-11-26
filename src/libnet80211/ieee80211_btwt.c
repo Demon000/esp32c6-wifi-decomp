@@ -191,7 +191,7 @@ int ieee80211_update_twt(struct ieee80211_node *ni, const struct twt_ie *ie)
     for (i = 0; i < BTWT_ID_ALL; i++) {
         uint8_t id = ie->btwt[i].btwt_id;
 
-        memcpy(&ni->ni_btwt_params[id * sizeof(struct btwt_param)], &ie->btwt[i], sizeof(struct btwt_param));
+        memcpy(&ni->ni_btwt_params[id], &ie->btwt[i], sizeof(struct btwt_param));
         ni->ni_btwt_id_present[id] = 1;
         if (ie->btwt[i].last || ie->len < (i + 2) * sizeof(struct btwt_param) + 1)
             break;

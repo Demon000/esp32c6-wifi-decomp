@@ -590,7 +590,7 @@ struct ieee80211_node {
             uint8_t pad1115;
             uint64_t *ni_btwt_wake_interval;
             uint8_t *ni_btwt_id_present;
-            uint8_t *ni_btwt_params;
+            struct btwt_param *ni_btwt_params;
             uint64_t dword1128;
         } __attribute__((packed));
     };
