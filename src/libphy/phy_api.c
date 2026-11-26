@@ -46,6 +46,14 @@ void phy_bt_power_track(uint8_t value)
     phy_param.byte11 = value;
 }
 
+void phy_xpd_tsens(void)
+{
+    if (!phy_param.byte413)
+        phy_set_tsens_power(0);
+
+    phy_param.byte413 = 1;
+}
+
 void bb_wdt_rst_enable(uint32_t enable)
 {
     WIFI_PHY_WDT_CTRL_REG = (WIFI_PHY_WDT_CTRL_REG & ~WIFI_PHY_WDT_RESET_EN_M) |
