@@ -20,8 +20,6 @@
 
 extern void coex_dbg_output(int evt, coex_gpio_debug_sig_t sig);
 
-static int coex_schm_change_phase(int restart);
-
 COEX_SCHM_WEAK const struct coex_schm coex_schm_all_default = {
     2, 1, { { 40, 0x03, 0x00, 0x00 }, { 60, 0x00, 0x00, 0x00 } },
 };
@@ -769,7 +767,7 @@ static void coex_schm_status_change(void)
     }
 }
 
-static bool coex_schm_is_loop_allowed(void)
+static int coex_schm_is_loop_allowed(void)
 {
     uint8_t active = coex_schm_env.wifi_st != 0;
 
@@ -798,6 +796,63 @@ COEX_IRAM_SECTION(2) int coex_schm_unlock(void)
         return ESP_ERR_INVALID_STATE;
 
     return g_coa_funcs_p->_semphr_give(coex_schm_env.semphr) == pdTRUE ? ESP_OK : ESP_FAIL;
+}
+
+static int coex_schm_change_phase(int restart)
+{
+    int ret = ESP_FAIL;
+    void (*wifi_cb)(int arg);
+    void (*bt_cb)(int arg);
+
+    if (coex_schm_lock())
+        return ret;
+
+    const struct coex_schm *scheme = coex_schm_env.scheme;
+
+    if (!scheme)
+        goto fail;
+
+    ret = ESP_OK;
+    if (!restart && coex_schm_env.phase_idx >= scheme->phase_num - 1) {
+        if (!COEX_SCHM_WIFI_ST_LOOPS(coex_schm_env.wifi_st))
+            goto fail;
+        restart = coex_schm_is_loop_allowed();
+        if (!restart)
+            goto fail;
+    }
+
+    g_coa_funcs_p->_timer_disarm(&coex_schm_env.timer);
+
+    uint8_t idx = 0;
+
+    if (!restart)
+        idx = coex_schm_env.phase_idx + 1;
+    coex_schm_env.phase_idx = idx;
+    if (idx != scheme->phase_num - 1 ||
+        (COEX_SCHM_WIFI_ST_LOOPS(coex_schm_env.wifi_st) && coex_schm_is_loop_allowed()))
+        g_coa_funcs_p->_timer_arm_us(&coex_schm_env.timer,
+                                     scheme->period * coex_schm_env.interval * scheme->phases[idx].percent, false);
+
+    const struct coex_schm_phase *phase = &coex_schm_env.scheme->phases[coex_schm_env.phase_idx];
+
+    wifi_cb = phase->wifi ? coex_schm_env.wifi_cb : NULL;
+    bt_cb = phase->byte2 || phase->byte3 ? coex_schm_env.bt_cb : NULL;
+    goto out;
+
+fail:
+    wifi_cb = NULL;
+    bt_cb = NULL;
+    ret = ESP_FAIL;
+
+out:
+    coex_schm_unlock();
+    coex_dbg_output(4, COEX_GPIO_DEBUG_SIG_NEGA + 1);
+    if (wifi_cb)
+        wifi_cb(0);
+    if (bt_cb)
+        bt_cb(0);
+
+    return ret;
 }
 
 static void coex_schm_timeout_process(void *arg)
