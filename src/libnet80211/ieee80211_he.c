@@ -9,7 +9,9 @@
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
+#include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -33,6 +35,51 @@
 #define SR_CTRL_NON_SRG_OFFSET_PRESENT 0x04
 #define SR_CTRL_SRG_INFO_PRESENT 0x08
 #define OBSS_PD_MIN 82
+
+#define HE_TXOP_RTS_THRESHOLD_DISABLED 1023
+
+/* The HE Operation element, IEEE 802.11ax 9.4.2.249. */
+struct he_opr_ie {
+    uint8_t eid;
+    uint8_t len;
+    uint8_t ext_id;
+    union {
+        struct {
+            uint32_t default_pe : 3;
+            uint32_t twt_required : 1;
+            uint32_t txop_rts_threshold : 10;
+            uint32_t vht_info_present : 1;
+            uint32_t co_hosted_bss : 1;
+            uint32_t er_su_disable : 1;
+            uint32_t six_ghz_info_present : 1;
+            uint32_t : 6;
+        } __attribute__((packed));
+        struct {
+            uint32_t params : 24;
+        } __attribute__((packed));
+    };
+    union {
+        struct {
+            uint8_t bss_color : 6;
+            uint8_t partial_bss_color : 1;
+            uint8_t bss_color_disabled : 1;
+        };
+        uint8_t bss_color_info;
+    };
+    uint16_t basic_mcs;
+    uint8_t variable[];
+} __attribute__((packed));
+
+#define IEEE80211_FC0_SUBTYPE_TRIGGER 0x20
+#define IEEE80211_FC0_SUBTYPE_BFRP 0x40
+#define IEEE80211_FC0_SUBTYPE_NDPA 0x50
+#define IEEE80211_FC0_SUBTYPE_BAR 0x80
+
+/* The Sounding Dialog Token of an NDP Announcement frame, and the bytes of
+ * the frame around its STA Info fields, the FCS included. */
+#define NDPA_TOKEN_HE 0x02
+#define NDPA_HE_OVERHEAD 21
+#define NDPA_AID_DISALLOWED_SUBCHANNELS 2047
 
 #define IEEE80211_ACTION_CAT_WNM 10
 #define IEEE80211_ACTION_CAT_S1G 22
@@ -102,6 +149,11 @@ void ieee80211_parse_heopr(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_muedca_updateparams(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, const uint8_t *heopr,
                                                     const uint8_t *ie);
+void ieee80211_recv_bar(struct ieee80211_node *ni, struct esf_buf *eb);
+void hal_he_set_default_pe(uint8_t pe);
+void hal_he_disable_rts_threshold(void);
+void ic_set_he_rts_threshold_bytes_tab(uint16_t threshold, uint8_t arg);
+void hal_he_set_ersu(bool disable);
 void ieee80211_parse_spatial_reuse(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_parse_he_mu_edca(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_event_report_bsscolor_collision(struct ieee80211_node *ni);

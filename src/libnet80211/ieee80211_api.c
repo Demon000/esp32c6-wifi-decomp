@@ -412,7 +412,7 @@ void wifi_rf_phy_enable(void);
 void wifi_softap_cur_max_ap_bss_num(void);
 void ieee80211_gettid(void);
 void ieee80211_encap_esfbuf_htc(void);
-void hal_he_set_ersu(void);
+void hal_he_set_ersu(bool disable);
 void sta_reset_beacon_timeout(void);
 void wifi_process_bsscolor_collision(void);
 void wifi_create_softap(void);
