@@ -227,6 +227,56 @@ void offchan_send_action_tx_status(uint8_t ifx, uint32_t status)
     wifi_event_post(WIFI_EVENT_ACTION_TX_STATUS, &evt, sizeof(evt));
 }
 
+static void offchan_txop_end(void *arg, int status)
+{
+    struct chm_chan *home;
+    struct timeval now;
+    struct esf_buf *eb;
+
+    if (pm_offchan_is_waiting())
+        pm_offchan_execute_ready_cb(4);
+    home = chm_get_home_channel();
+    g_osi_funcs_p->_get_time(&now);
+    OFFCHAN_LOGD(7, "OFFCHAN-Tx: Ending op at %llu.%llu, returning to Channel %u", now.tv_sec, (int64_t)now.tv_usec,
+                 home->chan);
+
+    for (eb = g_ic.ic_pending_ebq.stqh_first; eb; eb = eb->next) {
+        if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT16))
+            continue;
+
+        struct esf_buf *first = g_ic.ic_pending_ebq.stqh_first;
+
+        if (first == eb) {
+            if (!(g_ic.ic_pending_ebq.stqh_first = first->next))
+                g_ic.ic_pending_ebq.stqh_last = &g_ic.ic_pending_ebq.stqh_first;
+        } else {
+            struct esf_buf *prev = first;
+            struct esf_buf *next;
+
+            while ((next = prev->next) != eb)
+                prev = next;
+            if (!(prev->next = prev->next->next))
+                g_ic.ic_pending_ebq.stqh_last = &prev->next;
+        }
+        ic_ebuf_recycle_tx(eb);
+    }
+
+    offchan_tx_progress_in = false;
+    chm_return_home_channel();
+    if (!g_offchan_ctx.on_home_channel)
+        pm_on_channel();
+    pm_wake_done();
+    if (status == 4)
+        offchan_send_action_tx_status(g_offchan_ctx.ifx, WIFI_ACTION_TX_OP_CANCELLED);
+    else if (status == 0)
+        offchan_send_action_tx_status(g_offchan_ctx.ifx, WIFI_ACTION_TX_DURATION_COMPLETED);
+    chm_release_lock();
+    if (arg)
+        g_osi_funcs_p->_free(arg);
+    memset(&g_offchan_ctx, 0, sizeof(g_offchan_ctx));
+    g_offchan_packet_lifetime = 0;
+}
+
 static void offchan_action_tx_sess_handler(void *arg, uint8_t status)
 {
     struct offchan_tx_session *sess = arg;
