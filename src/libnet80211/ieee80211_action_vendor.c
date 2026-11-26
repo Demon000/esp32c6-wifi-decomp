@@ -288,11 +288,6 @@ int ieee80211_construct_action_vendor_spec(wifi_interface_t ifx, const uint8_t *
     return ESP_OK;
 }
 
-
-
-
-
-
 int ieee80211_send_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
                                       int send_cb, const esp_now_rate_config_t *rate_config)
 {
