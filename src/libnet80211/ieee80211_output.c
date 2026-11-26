@@ -72,6 +72,9 @@
 
 #define IEEE80211_MAX_AMSDU_LEN 1547
 
+#define IEEE80211_FC1_PWR_MGT 0x10
+
+#define ETHERTYPE_IP 0x0800
 #define ETHERTYPE_PAE 0x888e
 #define ETHERTYPE_WAI 0x88b4
 
@@ -131,6 +134,7 @@ struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, i
 bool ftm_is_initiator_supported(void);
 bool ftm_is_responder_supported(void);
 bool ieee80211_is_he_cipher(void);
+struct esf_buf *ieee80211_encap_esfbuf(struct ieee80211_node *ni, struct esf_buf *eb, int tid);
 uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
 int chm_get_band_from_chan(uint8_t channel);
 struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
