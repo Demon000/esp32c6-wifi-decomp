@@ -1337,6 +1337,26 @@ void ppClearAlldataTxq_ifx(uint8_t ifidx)
     }
 }
 
+void pp_stop_sw_txq(void)
+{
+    struct esf_buf *eb;
+    uint8_t q;
+
+    for (int i = 0; i < 2; i++) {
+        while ((eb = pTxRx->wait_txq[i].head)) {
+            if (!(pTxRx->wait_txq[i].head = eb->next))
+                pTxRx->wait_txq[i].tail = &pTxRx->wait_txq[i].head;
+            eb->next = NULL;
+            esf_buf_recycle(eb);
+        }
+    }
+    for (q = 0; q < PP_TXQ_NUM; q++)
+        ppClearTxq(q);
+    while ((eb = ppDequeueTxDone_Locked()))
+        esf_buf_recycle(eb);
+    ppClearRxFragment();
+}
+
 WIFI_EXTRA_IRAM_SECTION(69) void ppRecycleAmpdu(struct esf_buf *eb, uint32_t arg)
 {
     uint8_t q = eb->txinfo->ac;
