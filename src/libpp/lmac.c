@@ -37,8 +37,6 @@ extern bool hal_mac_is_txq_valid(uint8_t ac);
 extern void hal_mac_set_txq_invalid(uint8_t ac);
 extern void hal_mac_txq_disable(uint8_t ac);
 extern void hal_mac_tx_clr_mplen(struct esf_buf *eb, uint8_t ac);
-extern uint32_t hal_mac_get_txq_state(uint32_t kind);
-extern void hal_mac_clr_txq_state(uint32_t kind, uint8_t ac);
 extern void esp_test_tx_count_timeout(uint8_t ac);
 extern void esp_test_tx_count_collision(uint8_t ac);
 extern void ppDirectRecycleAmpdu(void);
@@ -47,6 +45,7 @@ void lmacDisableTransmit(uint8_t ac);
 void lmacStopTransmit(uint8_t ac);
 uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
 void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
+void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t arg3);
 extern void lmacReleaseTxopQueue(uint8_t ac);
 extern void ppProcTxCallback(struct esf_buf *eb, uint32_t arg1);
 extern void ppEnqueueTxDone(struct esf_buf *eb);
@@ -89,6 +88,17 @@ bool lmacIsIdle(uint8_t ac)
     return our_instances_ptr[ac].state == LMAC_TXQ_IDLE;
 }
 
+struct esf_buf *lmacGetTxFrame(uint8_t ac)
+{
+    struct lmac_txq *txq = our_instances_ptr;
+
+    txq += ac;
+    if (txq->state == LMAC_TXQ_IDLE)
+        return NULL;
+
+    return txq->eb;
+}
+
 bool lmacReachShortLimit(uint32_t count)
 {
     return count >= lmacConfMib.short_retry_limit;
@@ -126,6 +136,26 @@ WIFI_IRAM_SECTION(3) void lmacProcessShortFrameSuccess(struct lmac_txq *txq)
     else
         txq->cw = txq->cwmin;
     txq->short_retry = 0;
+}
+
+void lmacReleaseTxopQueue(uint8_t ac)
+{
+    struct lmac_txq *txq = our_instances_ptr;
+
+    txq += ac;
+    g_txop_queue_status[txq->txop_index] = 1;
+    txq->txop_index = LMAC_TXOP_QUEUE_NONE;
+}
+
+void lmacSetMuEDCAParam(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer)
+{
+    struct lmac_txq *txq = our_instances_ptr;
+
+    txq += ac;
+    txq->mu_aifsn = aifsn;
+    txq->mu_ecw_min = ecw_min;
+    txq->mu_ecw_max = ecw_max;
+    txq->mu_timer = timer;
 }
 
 void lmacInitAc(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint16_t txop)
@@ -420,6 +450,23 @@ void lmacRxDone(struct esf_buf *eb)
     pp_post(17, 0);
 }
 
+void lmacProcessTxTimeout(void)
+{
+    uint32_t state = hal_mac_get_txq_state(HAL_TXQ_STATE_ERROR_HIGH);
+
+    if (!state)
+        return;
+
+    do {
+        int ac = __builtin_ctz(state);
+
+        esp_test_tx_count_timeout(ac);
+        lmacDisableTransmit(ac);
+        hal_mac_clr_txq_state(HAL_TXQ_STATE_ERROR_HIGH, ac);
+        state &= ~(1 << ac);
+    } while (state);
+}
+
 struct lmac_txq *dbg_lmac_get_acs(void)
 {
     return our_instances_ptr;
@@ -538,3 +585,36 @@ uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue)
     }
     return count;
 }
+
+void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1)
+{
+    struct lmac_txq *txq;
+
+    if (ac == 10)
+        ac = our_tx_eb->txinfo->lmac_ac;
+
+    txq = our_instances_ptr;
+    txq += ac;
+    WIFI_ASSERT(txq->state == 1 || txq->state == LMAC_TXQ_TXOP, 1929);
+    lmacProcessShortRetryFail(txq, false, true, arg1);
+}
+
+void lmacProcessCollisions_task(void)
+{
+    uint32_t state = hal_mac_get_txq_state(HAL_TXQ_STATE_ERROR);
+
+    if (!state)
+        return;
+
+    do {
+        int ac = __builtin_ctz(state);
+
+        esp_test_tx_count_collision(ac);
+        hal_mac_txq_disable(ac);
+        hal_mac_tx_clr_mplen(our_instances_ptr[ac].eb, ac);
+        state &= ~(1 << ac);
+        hal_mac_clr_txq_state(HAL_TXQ_STATE_ERROR, ac);
+        lmacProcessCollision(ac);
+    } while (state);
+}
+

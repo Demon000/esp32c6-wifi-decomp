@@ -121,6 +121,8 @@ int hal_mac_set_csi(bool enable);
 void hal_mac_set_csi_filter(const wifi_csi_acquire_config_t *config);
 int hal_mac_init(void);
 int hal_mac_deinit(void);
+uint32_t hal_mac_get_txq_state(enum hal_txq_state_kind kind);
+int hal_mac_clr_txq_state(enum hal_txq_state_kind kind, uint8_t queue);
 void hal_init(void);
 void hal_deinit(void);
 uint32_t hal_random(void);
@@ -135,7 +137,7 @@ void lmacInit(void);
 bool lmacIsIdle(uint8_t ac);
 bool lmacIsLongFrame(struct esf_buf *eb);
 uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length);
-void lmacSetAcParam(uint32_t ac, uint32_t aifs, uint32_t cwmin, uint32_t cwmax, uint32_t txop);
+void lmacSetAcParam(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop);
 void lmacSetMuEDCAParam(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer);
 int lmac_stop_hw_txq(void);
 

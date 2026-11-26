@@ -633,7 +633,7 @@ WIFI_IRAM_SECTION(39) uint32_t hal_mac_get_txq_state(enum hal_txq_state_kind kin
     return state & 0xf;
 }
 
-WIFI_IRAM_SECTION(41) int hal_mac_clr_txq_state(enum hal_txq_state_kind kind, uint32_t queue)
+WIFI_IRAM_SECTION(41) int hal_mac_clr_txq_state(enum hal_txq_state_kind kind, uint8_t queue)
 {
     switch (kind) {
     case HAL_TXQ_STATE_ERROR:
