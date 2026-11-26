@@ -158,7 +158,7 @@ void set_rx_gain_cal_iq_new(uint8_t bt, uint16_t gain, uint16_t *output, uint8_t
 
         g_phyFuns->callback116(1, 1, 0);
         g_phyFuns->callback116(1, 1, 505);
-        g_phyFuns->callback152(1, gain, (uint8_t)attenuation, 0, 0, 0);
+        g_phyFuns->callback152(1, gain, attenuation, 0, 0, 0);
         g_phyFuns->callback160(1, 1023);
         power = (int32_t)WIFI_PHY_REG_0490 >> 7;
         if (print)

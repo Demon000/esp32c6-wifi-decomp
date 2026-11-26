@@ -201,8 +201,8 @@ struct phy_functions {
             void (*callback140)(uint8_t value, uint8_t mode);
             void (*set_loopback_gain)(uint16_t tx_gain, uint16_t arg1, uint16_t rx_gain);
             void (*callback148)(void);
-            void (*callback152)(uint32_t enable0, int32_t step0, int32_t phase0,
-                                uint32_t enable1, int32_t step1, int32_t phase1);
+            void (*callback152)(uint32_t enable0, int32_t step0, uint8_t attenuation0,
+                                uint32_t enable1, int32_t step1, uint8_t attenuation1);
             void (*callback156)(uint8_t value);
             void (*callback160)(uint32_t mode, uint32_t samples);
             void (*callback164)(void);
