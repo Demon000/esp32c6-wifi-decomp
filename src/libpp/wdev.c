@@ -738,6 +738,108 @@ WIFI_SLP_RX_IRAM_SECTION(21) uint32_t get_sublen_offset(const struct wdev_rx_ctr
     return ((len + 3) & 0x7fc) + WDEV_RX_CTRL_HEAD_LEN;
 }
 
+void wDev_SnifferRxData(struct esf_dma_desc *last, uint8_t nblocks, uint8_t rx_state)
+{
+    struct wdev_rx_ctrl *rx_ctrl = wDevCtrl.rx_base->rx_ctrl;
+    struct wdev_promis_pkt *pkt;
+    struct esf_dma_desc *desc;
+    uint8_t *buf;
+    uint8_t *dst;
+    uint32_t filter;
+    uint32_t type;
+    uint16_t length;
+    uint16_t offset;
+    uint32_t csi_len;
+    uint16_t fc;
+    uint16_t sublen = 0;
+
+    if ((rx_state & 0xf8) == 0x78) {
+        csi_len = 0;
+        length = WDEV_RX_CTRL_LEN;
+        type = 3;
+        filter = 8;
+    } else {
+        csi_len = rx_ctrl->rx_channel_estimate_len;
+        fc = *(uint16_t *)((uint8_t *)rx_ctrl + WDEV_RX_CTRL_LEN + csi_len);
+        length = 0;
+        for (desc = wDevCtrl.rx_base; desc != last; desc = desc->next)
+            length += desc->length;
+        length += last->length;
+
+        switch (fc & 0xf) {
+        case 0:
+            type = 0;
+            filter = 1;
+            break;
+        case 4:
+            type = 1;
+            filter = 2;
+            break;
+        default:
+            type = 2;
+            filter = 0x14;
+            break;
+        }
+    }
+
+    if (!(filter & wDevCtrl.promis_filter))
+        return;
+
+    pkt = g_osi_funcs_p->_wifi_malloc(sizeof(*pkt));
+    if (!pkt)
+        return;
+
+    buf = g_osi_funcs_p->_wifi_malloc(length);
+    if (!buf) {
+        g_osi_funcs_p->_free(pkt);
+        return;
+    }
+
+    offset = get_sublen_offset(rx_ctrl, &sublen);
+    if ((rx_state & 0xf8) == 0x78) {
+        memcpy(buf, rx_ctrl, WDEV_RX_CTRL_HEAD_LEN);
+        memcpy(buf + WDEV_RX_CTRL_HEAD_LEN, (uint8_t *)rx_ctrl + offset, 8);
+    } else {
+        if (nblocks < 2) {
+            memcpy(buf, rx_ctrl, WDEV_RX_CTRL_HEAD_LEN);
+            memcpy(buf + WDEV_RX_CTRL_HEAD_LEN, (uint8_t *)rx_ctrl + offset,
+                   wDevCtrl.rx_base->length - offset);
+        } else {
+            bool first = true;
+
+            dst = buf;
+            for (desc = wDevCtrl.rx_base; desc != last; desc = desc->next) {
+                if (first) {
+                    memcpy(dst, desc->buf, WDEV_RX_CTRL_HEAD_LEN);
+                    rx_ctrl = desc->rx_ctrl;
+                    offset = get_sublen_offset(rx_ctrl, &sublen);
+                    memcpy(dst + WDEV_RX_CTRL_HEAD_LEN, (uint8_t *)rx_ctrl + offset, desc->length - offset);
+                    dst += desc->length;
+                } else {
+                    memcpy(dst, desc->buf, desc->length);
+                    dst += desc->length;
+                }
+                first = false;
+            }
+            memcpy(dst, desc->buf, desc->length);
+            dst += desc->length;
+        }
+        if (rx_ctrl->cur_bb_format && csi_len) {
+            struct wdev_rx_ctrl *copied = (struct wdev_rx_ctrl *)buf;
+
+            wdev_csi_rx_process((int8_t *)wDevCtrl.rx_base->buf + WDEV_RX_CTRL_HEAD_LEN,
+                               csi_len, copied, buf + WDEV_RX_CTRL_LEN, copied->sig_len, 0);
+        }
+    }
+    pkt->type = type;
+    pkt->buf = buf;
+    if (pp_post(PP_SIG_PROMIS_RX, (uint32_t)pkt) != 1)
+        return;
+
+    g_osi_funcs_p->_free(buf);
+    g_osi_funcs_p->_free(pkt);
+}
+
 bool is_ndpa_to_dut(const uint8_t *ndpa, uint32_t sig_len)
 {
     const struct wdev_ndpa *frame = (const struct wdev_ndpa *)ndpa;
