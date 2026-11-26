@@ -9,7 +9,6 @@
 #include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
-#include "pp_api.h"
 #include "scan_types.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
@@ -126,8 +125,11 @@ extern uint32_t esp_wifi_cert_tx_ltf;
 extern uint32_t esp_wifi_cert_tx_gi;
 extern uint32_t esp_wifi_cert_tx_nss;
 extern uint32_t esp_wifi_cert_tx_ersu;
+extern bool g_bss_color_collision_detection_enabled[2];
 
 int ieee80211_timer_process(uint32_t type, uint32_t sig, uint32_t par);
+bool pp_post(uint32_t sig, uint32_t par);
+void wifi_set_rx_policy(uint8_t policy);
 int cnx_start_obss_scan(void);
 void cnx_stop_obss_scan(void);
 int cnx_sta_scan_cmd(void *arg0, void *arg1, void *bss_queue);
@@ -3388,6 +3390,82 @@ int ieee80211_ioctl_init(void)
 int ieee80211_ioctl_deinit(void)
 {
     s_wifi_task_hdl = NULL;
+    return 0;
+}
+
+int ieee80211_ioctl(struct ieee80211_ioctl_req *req)
+{
+    uint8_t flags;
+    int ret;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    if (req->cmd > WIFI_IOCTL_GET_PARTIAL_RU_MAX_TXPWR) {
+        g_osi_funcs_p->_free(req);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    req->flags = 0;
+    if (!current_task_is_wifi_task())
+        req->flags |= 1;
+    if (req->cmd != WIFI_IOCTL_IPC || req->byte8 != WIFI_IPC_ASYNC)
+        req->flags |= 2;
+
+    if ((req->flags & 3) == 3) {
+        req->sem = g_osi_funcs_p->_wifi_thread_semphr_get();
+        if (!req->sem) {
+            g_osi_funcs_p->_free(req);
+            IOCTL_LOGW(170, LOG_IOCTL, "ioctl: failed to get wifi thread sem");
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    flags = req->flags;
+    if (flags & 1) {
+        ret = wifi_api_lock();
+        if (ret) {
+            g_osi_funcs_p->_free(req);
+            return ret;
+        }
+
+        if (wifi_get_init_state() != WIFI_INIT_STATE_DONE && req->cmd != WIFI_IOCTL_INIT &&
+            req->cmd != WIFI_IOCTL_DEINIT) {
+            wifi_api_unlock();
+            g_osi_funcs_p->_free(req);
+            return ESP_ERR_WIFI_NOT_INIT;
+        }
+
+        if (wifi_is_stop_in_progress() && req->cmd != WIFI_IOCTL_STOP && req->cmd != WIFI_IOCTL_SET_RXCB) {
+            wifi_api_unlock();
+            g_osi_funcs_p->_free(req);
+            return ESP_ERR_WIFI_STOP_STATE;
+        }
+
+        if (pp_post(6, (uint32_t)req)) {
+            IOCTL_LOGW(171, LOG_IOCTL, "ioctl: failed to post WiFi task %d", req->cmd);
+            wifi_api_unlock();
+            g_osi_funcs_p->_free(req);
+            return ESP_ERR_WIFI_POST;
+        }
+
+        wifi_api_unlock();
+        if (!(flags & 2))
+            return 0;
+
+        if (g_osi_funcs_p->_semphr_take(req->sem, OSI_FUNCS_TIME_BLOCKING) == 1)
+            ret = req->arg.ret;
+
+        g_osi_funcs_p->_free(req);
+        return ret;
+    } else {
+        ret = ieee80211_ioctl_process(req);
+        if (flags & 2) {
+            g_osi_funcs_p->_free(req);
+            return ret;
+        }
+    }
+
     return 0;
 }
 
