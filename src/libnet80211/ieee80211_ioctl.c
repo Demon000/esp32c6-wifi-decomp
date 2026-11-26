@@ -2702,6 +2702,80 @@ int wifi_get_country(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+int wifi_set_band_mode_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_band_mode_t band_mode = req->byte8;
+    wifi_band_mode_t old = g_wifi_nvs->band_mode;
+    wifi_mode_t mode = g_wifi_nvs->mode;
+    struct ieee80211vap *sta;
+    struct ieee80211vap *ap;
+    bool busy = false;
+    bool restart = true;
+    int ret;
+    int i;
+
+    g_ic.ic_band_mode = band_mode;
+    if (band_mode == old) {
+        if (wifi_nvs_compare_cfg_diff(WIFI_NVS_BAND_MODE, &band_mode)) {
+            g_wifi_nvs->band_mode = band_mode;
+            ret = wifi_nvs_set(WIFI_NVS_BAND_MODE, band_mode, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+            if (ret)
+                return ret;
+        }
+    } else {
+        g_wifi_nvs->band_mode = band_mode;
+        ret = wifi_nvs_set(WIFI_NVS_BAND_MODE, band_mode, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+
+        IOCTL_LOGI(129, LOG_IOCTL, "wifi set band mode, new band mode %d, old band mode %d", band_mode, old);
+        sta = g_ic.ic_vap[NET80211_IF_STA];
+        ap = g_ic.ic_vap[NET80211_IF_AP];
+        if ((mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) && sta)
+            busy = sta->iv_state != 0;
+
+        if (mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) {
+            for (i = 1; i <= g_wifi_nvs->ap_max_connection; i++) {
+                if (ap && (i <= IEEE80211_AID_NODE_MAX ? ap->iv_aid_node[i] :
+                                                        ap->iv_aid_node_ext[i - IEEE80211_AID_NODE_MAX - 1])) {
+                    busy = true;
+                    break;
+                }
+            }
+        }
+
+        if (busy) {
+            if (old == WIFI_BAND_MODE_2G_ONLY) {
+                if (band_mode & WIFI_BAND_MODE_2G_ONLY)
+                    restart = false;
+            } else if (old == WIFI_BAND_MODE_5G_ONLY) {
+                if (band_mode & WIFI_BAND_MODE_5G_ONLY)
+                    restart = false;
+            } else {
+                uint8_t home = chm_get_band_from_chan(chm_get_home_channel()->chan);
+                wifi_band_t current = chm_get_band_from_chan(chm_get_current_channel()->chan);
+
+                if (((band_mode == WIFI_BAND_MODE_2G_ONLY && home == WIFI_BAND_2G) ||
+                     (band_mode == WIFI_BAND_MODE_5G_ONLY && home == WIFI_BAND_5G)) &&
+                    !(gScanStruct.byte70 & 1) && (!is_off_channel() || current == home))
+                    restart = false;
+            }
+        }
+
+        if (restart) {
+            _do_wifi_stop(mode);
+            ieee80211_scan_deattach();
+            chm_init(&g_ic);
+            ieee80211_scan_attach(&g_ic);
+            _do_wifi_start(mode);
+        }
+
+        g_ic.byte540 = 1;
+    }
+
+    return wifi_nvs_commit();
+}
+
 int wifi_restart_process(struct ieee80211_ioctl_req *req)
 {
     wifi_mode_t mode = g_wifi_nvs->mode;
