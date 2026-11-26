@@ -26,6 +26,7 @@ void ant_btrx_cfg_rom(bool enable_auto, uint8_t ant0, uint8_t ant1);
 int8_t ram_temp_to_power(int16_t temperature, int16_t reference, bool bt);
 void bt_set_tx_gain(uint8_t arg0);
 void wifi_set_tx_gain(uint16_t channel, uint8_t arg1);
+void wifi_get_target_power_new(uint16_t channel, int8_t *output);
 void pbus_debugmode(void);
 void pbus_workmode(void);
 void phy_set_most_tpw(int8_t power);
