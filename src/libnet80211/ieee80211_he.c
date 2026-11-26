@@ -1357,6 +1357,95 @@ esp_err_t esp_wifi_sta_report_bsscolor_inuse(void)
     return ESP_OK;
 }
 
+int ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender)
+{
+    struct ieee80211_he_extcap caps;
+    uint8_t len;
+
+    if (!ie)
+        return 0;
+
+    memset(&caps, 0, sizeof(caps));
+
+    len = ie[1];
+    if (g_ic.word580 & 1) {
+        ni->ni_ht2040_coex = 0;
+        if (ie[2] & EXTCAP_2040_COEX) {
+            ni->ni_ht2040_coex = 1;
+            WIFI_LOGD(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "ap support 2040 coexit");
+        }
+    }
+
+    if (len > 1) {
+        if (ie[4] & 0x40)
+            caps.mbssid = 1;
+        if (len > 7 && (ie[9] & 0x40))
+            caps.opmode_notif = 1;
+        if (len > 9) {
+            if (ie[11] & 0x20)
+                caps.twt_requester = 1;
+            if (ie[11] & 0x40)
+                caps.twt_responder = 1;
+            if (ie[11] & 0x80)
+                caps.obss_narrow_bw_ru = 1;
+        }
+        if (len > 10) {
+            if (ie[12] & 0x01)
+                caps.complete_nontx_bssid = 1;
+            if (ie[12] & 0x08)
+                caps.ema = 1;
+        }
+        if (len > 11 && (ie[13] & 0x02))
+            caps.twt_parameters_range = 1;
+    }
+
+    if (subtype == IEEE80211_FC0_SUBTYPE_ASSOC_RESP) {
+        WIFI_LOGI(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "(assoc)RESP, Extended Capabilities length:%d, operating_mode_notification:%d", len,
+                  ni->ni_he_extcap.opmode_notif);
+        WIFI_LOGI(56, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "(assoc)RESP, Extended Capabilities, MBSSID:%d, TWT Responder:%d, OBSS Narrow Bandwidth RU In "
+                  "OFDMA Tolerance:%d",
+                  ni->ni_he_extcap.mbssid, ni->ni_he_extcap.twt_responder, ni->ni_he_extcap.obss_narrow_bw_ru);
+    }
+
+    if (!memcmp(&ni->ni_he_extcap, &caps, sizeof(caps)))
+        return 0;
+
+    ni->ni_he_extcap = caps;
+    if (subtype != IEEE80211_FC0_SUBTYPE_ASSOC_RESP)
+        return 0;
+
+    if (caps.mbssid)
+        WIFI_LOGI(57, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "Extended Capabilities length:%d, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, Multiple BSSID Support",
+                  len, subtype, sender[0], sender[1], sender[2], sender[3], sender[4], sender[5]);
+    WIFI_LOGI(58, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+              "Extended Capabilities length:%d, operating_mode_notification:%d", len, ni->ni_he_extcap.opmode_notif);
+    if (ni->ni_he_extcap.obss_narrow_bw_ru)
+        WIFI_LOGI(59, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "Extended Capabilities length:%d, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, OBSS Narrow Bandwidth "
+                  "RU In OFDMA Tolerance Support",
+                  len, subtype, sender[0], sender[1], sender[2], sender[3], sender[4], sender[5]);
+    if (ni->ni_he_extcap.complete_nontx_bssid)
+        WIFI_LOGI(60, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "Extended Capabilities length:%d, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, Complete List of "
+                  "NonTxBSSID Profiles",
+                  len, subtype, sender[0], sender[1], sender[2], sender[3], sender[4], sender[5]);
+    if (ni->ni_he_extcap.ema)
+        WIFI_LOGI(61, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "Extended Capabilities length:%d, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, Enhanced Multi-BSSID "
+                  "Advertisement Support",
+                  len, subtype, sender[0], sender[1], sender[2], sender[3], sender[4], sender[5]);
+    if (ni->ni_he_extcap.twt_parameters_range)
+        WIFI_LOGI(62, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "Extended Capabilities length:%d, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, TWT Parameters Range "
+                  "Support",
+                  len, subtype, sender[0], sender[1], sender[2], sender[3], sender[4], sender[5]);
+
+    return 0;
+}
+
 esp_err_t esp_wifi_enable_htc_uph(bool enable)
 {
     int err = 0;
