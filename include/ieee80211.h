@@ -15,6 +15,11 @@ struct ieee80211_frame {
     uint16_t i_seq;
 };
 
+/* The frame control field at the start of a frame, read as one halfword. */
+struct ieee80211_frame_fc {
+    uint16_t fc;
+};
+
 /* The fixed fields at the start of a beacon body. */
 struct ieee80211_beacon_body {
     uint64_t timestamp;

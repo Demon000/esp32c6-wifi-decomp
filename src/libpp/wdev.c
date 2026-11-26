@@ -750,6 +750,7 @@ void wDev_SnifferRxData(struct esf_dma_desc *last, uint8_t nblocks, uint8_t rx_s
     uint16_t length;
     uint16_t offset;
     uint32_t csi_len;
+    const struct ieee80211_frame_fc *wh;
     uint16_t fc;
     uint16_t sublen = 0;
 
@@ -760,7 +761,8 @@ void wDev_SnifferRxData(struct esf_dma_desc *last, uint8_t nblocks, uint8_t rx_s
         filter = 8;
     } else {
         csi_len = rx_ctrl->rx_channel_estimate_len;
-        fc = *(uint16_t *)((uint8_t *)rx_ctrl + WDEV_RX_CTRL_LEN + csi_len);
+        wh = (const struct ieee80211_frame_fc *)((uint8_t *)rx_ctrl + WDEV_RX_CTRL_LEN + csi_len);
+        fc = wh->fc;
         length = 0;
         for (desc = wDevCtrl.rx_base; desc != last; desc = desc->next)
             length += desc->length;
