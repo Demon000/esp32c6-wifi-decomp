@@ -21,12 +21,81 @@ uint32_t bt_bb_to_index(uint16_t gain);
 void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
 void pwdet_ref_code(uint16_t value);
 void txdc_cal_new(uint16_t *data);
+void txdc_cal_pwdet(uint16_t *dc, uint8_t print);
 void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
                      uint16_t tone, int8_t attenuation, uint8_t mode);
 int16_t get_power_db(uint16_t tone);
 void rfcal_pwrctrl_new(uint8_t gain, uint8_t *base, uint8_t count, int8_t offset, int8_t *output, uint16_t tone,
                        int8_t attenuation, uint8_t print);
 void tx_pwctrl_init_cal_new(uint8_t bt, int8_t *attenuation, int8_t *power, int8_t *calibration);
+
+void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain)
+{
+    uint8_t print = (phy_param.half16 >> 4) & 1;
+    uint8_t saved_081c;
+    uint32_t saved_ctrl;
+    uint16_t *entry = phy_param.data398;
+    uint16_t dc[2];
+
+    phy_param.data398[0] = phy_param.data168[0];
+    phy_param.data398[1] = phy_param.data168[1];
+    phy_param.data398[2] = phy_param.data168[4];
+    phy_param.data398[3] = phy_param.data168[5];
+    saved_081c = WIFI_PHY_REG_081C;
+    saved_ctrl = WIFI_PHY_PWDET_CTRL_REG;
+    WIFI_PHY_REG_081C = (WIFI_PHY_REG_081C & ~0xff) | 0xf0;
+    WIFI_PHY_PWDET_CTRL_REG = (WIFI_PHY_PWDET_CTRL_REG & ~0xff0) | 0x780;
+    set_txclk_en(1);
+    g_phyFuns->callback28();
+    pbus_debugmode();
+    g_phyFuns->callback136();
+    g_phyFuns->callback128();
+    g_phyFuns->callback152(1, 512, 120, 0, 0, 0);
+    ets_delay_us(1);
+    g_phyFuns->callback140(63, 0);
+
+    for (int i = 0; i < 2; i++, entry += 2) {
+        uint16_t gain;
+
+        dc[0] = entry[0];
+        dc[1] = entry[1];
+        gain = index_to_txbbgain(i);
+        g_phyFuns->callback116(1, 2, gain);
+        if (i == 0) {
+            uint16_t sum0 = 0;
+            uint16_t sum1 = 0;
+
+            for (uint8_t n = 0; n < 4; n++) {
+                txdc_cal_pwdet(dc, print);
+                sum0 += dc[0];
+                sum1 += dc[1];
+            }
+            entry[0] = (sum0 + 2) >> 2;
+            entry[1] = (sum1 + 2) >> 2;
+        } else {
+            txdc_cal_pwdet(dc, print);
+            entry[0] = dc[0];
+            entry[1] = dc[1];
+        }
+    }
+
+    if (retain)
+        return;
+
+    uint16_t dco[4];
+
+    dco[0] = 256;
+    dco[1] = 256;
+    dco[2] = 256;
+    dco[3] = 256;
+    pbus_set_dco(dco);
+    g_phyFuns->callback136();
+    g_phyFuns->callback152(0, 128, 120, 0, 0, 0);
+    pbus_workmode();
+    set_txclk_en(0);
+    WIFI_PHY_REG_081C = (WIFI_PHY_REG_081C & ~0xff) | saved_081c;
+    WIFI_PHY_PWDET_CTRL_REG = (saved_ctrl & 0xff0) | (WIFI_PHY_PWDET_CTRL_REG & ~0xff0);
+}
 
 void bt_txdc_cal_new(void)
 {
