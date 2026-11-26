@@ -210,6 +210,10 @@ struct esf_buf {
             uint8_t byte32;
             uint8_t pad33;
         } __attribute__((packed));
+        struct {
+            uint32_t : 16;
+            uint32_t word28_bit16 : 1;
+        } __attribute__((packed, aligned(2)));
     };
     uint16_t msdu_len;
     union {

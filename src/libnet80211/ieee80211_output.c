@@ -271,12 +271,18 @@ int ieee80211_output_pending_eb(void)
     return 0;
 }
 
-
-
-
-
-
-
+void ieee80211_copy_eb_header(struct esf_buf *dst, struct esf_buf *src)
+{
+    dst->txinfo->ifidx = src->txinfo->ifidx;
+    dst->word28_bit16 = src->word28_bit16;
+    if (src->txinfo->flags & BIT(14)) {
+        memcpy(dst->desc, src->desc, 4);
+        memcpy(dst->txinfo, src->txinfo, sizeof(*dst->txinfo));
+        dst->prefix_len = src->prefix_len;
+        dst->payload_len = src->payload_len;
+        dst->trc = src->trc;
+    }
+}
 
 
 
