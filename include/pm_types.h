@@ -118,8 +118,13 @@ struct pm {
     uint32_t coex_active_cnt;
     uint32_t word80;
     uint32_t word84;
-    uint32_t word88;
-    uint32_t word92;
+    union {
+        uint64_t time88;
+        struct {
+            uint32_t word88;
+            uint32_t word92;
+        };
+    };
     uint64_t last_tbtt_time;
     uint64_t time104;
     uint64_t wifi_slice_end;
