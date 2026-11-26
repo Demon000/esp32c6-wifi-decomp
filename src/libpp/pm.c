@@ -138,7 +138,7 @@ void pm_tx_null_data_done_process(bool sleep, uint8_t arg1, uint32_t arg2);
 void pm_on_coex_schm_status_config(int arg);
 void pm_update_by_connectionless_status(void);
 void pm_rx_data_process(bool multicast, bool more_data);
-int pm_tx_data_process(uint32_t ifidx, int data);
+bool pm_tx_data_process(uint32_t ifidx, int data);
 void pm_tx_data_done_process(int acked, int multicast, int data);
 void hal_tsf_clear_soc_wakeup_request(void);
 void pwr_hal_clear_mac_modem_state_wakeup_protect_signal(void);
@@ -1809,7 +1809,7 @@ WIFI_RX_IRAM_SECTION(69) void pm_on_data_rx(const uint8_t *addr, void *arg1, con
         pm_rx_data_process(da[0] & 1, (fc1 >> 5) & 1);
 }
 
-WIFI_EXTRA_IRAM_SECTION(70) int pm_on_data_tx(uint32_t ifidx, int data)
+WIFI_EXTRA_IRAM_SECTION(70) bool pm_on_data_tx(uint32_t ifidx, int data)
 {
     return pm_tx_data_process(ifidx, data);
 }
@@ -2399,6 +2399,101 @@ WIFI_SLP_RX_IRAM_SECTION(39) void pm_process_tim(bool unicast, bool multicast)
     }
     if (pm_is_twt_start())
         g_pm.byte20 = 0;
+}
+
+WIFI_EXTRA_IRAM_SECTION(60) bool pm_tx_data_process(uint32_t ifidx, int data)
+{
+    bool ret = false;
+    uint64_t now;
+    int wake;
+    bool mesh_started;
+
+    if (ifidx == 0 && pm_is_twt_start()) {
+        if (g_pm.sending_keep_alive || g_pm.byte694)
+            return false;
+        return g_pm.state != PM_STATE_WAKED;
+    }
+
+    mesh_started = g_mesh_is_started;
+    if (mesh_started && !g_mesh_is_root && g_mesh_init_ps_type) {
+        esp_mesh_quick_funcs.fn128(&ret);
+        return ret;
+    }
+
+    if (g_pm.byte2 != ifidx)
+        return ret;
+
+    if (mesh_started) {
+        if (!pm_check_state())
+            return ret;
+    } else {
+        pm_check_state();
+    }
+
+    if (!g_pm.byte14) {
+        now = g_osi_funcs_p->_esp_timer_get_time();
+        if (pm_is_in_wifi_slice_threshold(now, 5000)) {
+            if (now < g_pm.wifi_slice_end)
+                g_osi_funcs_p->_coex_wifi_request(1, 0, g_pm.wifi_slice_end - now);
+            pm_disconnected_wake();
+        } else {
+            uint64_t next = g_pm.wifi_slice_end + g_pm.non_wifi_slice_time;
+
+            if (now < next) {
+                g_osi_funcs_p->_timer_disarm(&g_pm.timer1096);
+                g_osi_funcs_p->_timer_arm_us(&g_pm.timer1096, next - now, false);
+            } else {
+                pm_coex_schm_process_restart();
+            }
+        }
+        return ret;
+    }
+
+    if (g_pm.state == PM_STATE_DREAM) {
+        now = g_osi_funcs_p->_esp_timer_get_time();
+        if (pm_is_in_wifi_slice_threshold(now, 5000)) {
+            if (now < g_pm.wifi_slice_end && g_pm.on_channel)
+                g_osi_funcs_p->_coex_wifi_request(1, 0, g_pm.wifi_slice_end - now);
+            if (!data)
+                return ret;
+            wake = pm_go_to_wake(0, 1);
+            if (wake == 0 || wake == 1)
+                ret = true;
+        } else {
+            if (!data)
+                return ret;
+            g_pm.byte27 = true;
+            ret = true;
+            pm_force_soc_wakeup();
+        }
+    } else if (g_pm.state == PM_STATE_SLEEP) {
+        now = g_osi_funcs_p->_esp_timer_get_time();
+        if (pm_is_in_wifi_slice_threshold(now, 5000)) {
+            if (now < g_pm.wifi_slice_end && g_pm.on_channel)
+                g_osi_funcs_p->_coex_wifi_request(1, 0, g_pm.wifi_slice_end - now);
+            pm_dream();
+            if (data) {
+                wake = pm_go_to_wake(0, 1);
+                if (wake == 0 || wake == 1)
+                    ret = true;
+            }
+        } else if (data) {
+            g_pm.byte27 = true;
+            ret = true;
+            pm_force_soc_wakeup();
+        }
+        g_pm_cnt.txwake++;
+    } else if (g_pm.state == PM_STATE_WAKED) {
+        if (!data)
+            return ret;
+        if (g_pm.sleep_type)
+            pm_enable_active_timer();
+    }
+
+    if (data)
+        pm_incr_coex_active_cnt();
+
+    return ret;
 }
 
 WIFI_SLP_IRAM_SECTION(21) void pm_update_by_connectionless_status(void)
