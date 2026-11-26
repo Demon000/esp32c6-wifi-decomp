@@ -1,11 +1,24 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
+#include <sys/time.h>
 
+#include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_types.h"
+#include "wifi_log.h"
+#include "wifi_osi.h"
 
 #define WIFI_EVENT_ACTION_TX_STATUS 19
+#define WIFI_EVENT_ROC_DONE 20
+
+#define OFFCHAN_LOGE(n, format, ...) \
+    WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), format, ##__VA_ARGS__)
+
+#define OFFCHAN_LOGD(n, format, ...) \
+    WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), format, ##__VA_ARGS__)
 
 /* The off-channel operation in progress, an action frame transmission or a
  * remain-on-channel request. */
@@ -15,20 +28,162 @@ struct offchan_ctx {
     uint8_t channel;
     uint8_t pad3;
     wifi_action_rx_cb_t rx_cb;
-    uint8_t pad8[4];
+    wifi_interface_t ifx;
     uint8_t op_id;
-    uint8_t pad13[11];
+    uint8_t pad13[3];
+    wifi_action_roc_done_cb_t done_cb;
+    wifi_second_chan_t second;
     uint8_t type;
-    uint8_t pad25[3];
+    bool allow_broadcast;
+    uint8_t rx_policy;
+    bool on_home_channel;
+};
+
+struct roc_session {
+    uint8_t channel;
+    uint32_t wait_time_ms;
+    wifi_action_rx_cb_t rx_cb;
+    wifi_second_chan_t second;
+};
+
+/* An action frame transmission waiting for the channel. */
+struct offchan_tx_session {
+    wifi_action_tx_req_t *req;
+    uint8_t channel;
+    uint32_t wait_time_ms;
+    wifi_second_chan_t second;
 };
 
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
+uint32_t chm_acquire_lock(uint32_t priority, chm_op_cb_t cb, void *arg);
+void chm_cancel_op(void);
+struct chm_chan *chm_get_current_channel(void);
+struct chm_chan *chm_get_home_channel(void);
+void chm_release_lock(void);
+void chm_return_home_channel(void);
+int chm_start_op(const struct chm_chan *chan, uint32_t min_dur, uint32_t max_dur,
+                 chm_op_cb_t start_cb, chm_op_cb_t end_cb, void *arg);
+int ftm_initiator_offchan_negotiate_sess(void);
+bool pm_offchan_is_waiting(void);
+void pm_offchan_execute_ready_cb(int status);
+void pm_on_channel(void);
+void pm_wake_done(void);
+void pm_wake_up(void);
+int wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second);
+void wifi_set_rx_policy(uint8_t policy);
 
 struct offchan_ctx g_offchan_ctx;
+static uint8_t g_offchan_current_op_id;
+uint32_t g_offchan_packet_lifetime;
+bool offchan_tx_progress_in;
 
-bool offchan_roc_in_progress(void)
+extern struct chm_context *g_chm;
+
+static void roc_op_end(void *arg, int status)
 {
-    return g_offchan_ctx.roc_in_progress;
+    struct timeval now;
+
+    if (pm_offchan_is_waiting())
+        pm_offchan_execute_ready_cb(4);
+    chm_get_home_channel();
+    g_osi_funcs_p->_get_time(&now);
+    chm_return_home_channel();
+    chm_release_lock();
+    if (!g_offchan_ctx.on_home_channel)
+        pm_on_channel();
+    pm_wake_done();
+
+    if (g_ic.byte696 == 13) {
+        WIFI_LOGD(4, WIFI_LOG_MODULE_WIFI, 12, "filter: set rx policy=%d", g_offchan_ctx.rx_policy);
+        wifi_set_rx_policy(g_offchan_ctx.rx_policy);
+    }
+
+    if (g_offchan_ctx.type != 2) {
+        if (g_offchan_ctx.done_cb) {
+            OFFCHAN_LOGD(5, "ROC: Running registered roc done cb for ROC operation with ID %d", g_offchan_ctx.op_id);
+            g_offchan_ctx.done_cb((uint32_t)g_offchan_ctx.rx_cb, g_offchan_ctx.op_id, status != 0);
+        } else {
+            wifi_event_roc_done_t evt = { 0 };
+
+            evt.context = (uint32_t)g_offchan_ctx.rx_cb;
+            evt.op_id = g_offchan_ctx.op_id;
+            evt.channel = g_offchan_ctx.channel;
+            if (status)
+                evt.status = WIFI_ROC_FAIL;
+            OFFCHAN_LOGD(6, "ROC: Posting ROC done event for ROC operation with ID %d", evt.op_id);
+            wifi_event_post(WIFI_EVENT_ROC_DONE, &evt, sizeof(evt));
+        }
+    }
+
+    memset(&g_offchan_ctx, 0, sizeof(g_offchan_ctx));
+}
+
+static void roc_op_start(void *arg, int status);
+static void offchan_txop_start(void *arg, int status);
+static void offchan_txop_end(void *arg, int status);
+
+static void roc_sess_handler(void *arg, uint8_t status)
+{
+    struct roc_session *session = arg;
+
+    if (status == 0 || status == 1) {
+        struct chm_chan chan = { session->channel, session->second };
+
+        g_offchan_ctx.roc_in_progress = true;
+        if (chm_start_op(&chan, 0, session->wait_time_ms, roc_op_start, roc_op_end, session->rx_cb)) {
+            wifi_event_roc_done_t evt = { 0 };
+
+            chm_release_lock();
+            evt.status = WIFI_ROC_FAIL;
+            evt.context = (uint32_t)g_offchan_ctx.rx_cb;
+            evt.op_id = g_offchan_ctx.op_id;
+            evt.channel = g_offchan_ctx.channel;
+            if (g_offchan_ctx.done_cb) {
+                OFFCHAN_LOGD(13, "ROC: Running registered roc done cb for ROC operation with ID %d", evt.op_id);
+                g_offchan_ctx.done_cb(evt.context, evt.op_id, evt.status);
+                g_offchan_ctx.done_cb = NULL;
+            } else {
+                OFFCHAN_LOGD(14, "ROC: Posting ROC done event for ROC operation with ID %d", evt.op_id);
+                wifi_event_post(WIFI_EVENT_ROC_DONE, &evt, sizeof(evt));
+            }
+            if (!g_offchan_ctx.on_home_channel)
+                pm_on_channel();
+            pm_wake_done();
+            memset(&g_offchan_ctx, 0, sizeof(g_offchan_ctx));
+            OFFCHAN_LOGE(15, "ROC operation start failed");
+        } else {
+            OFFCHAN_LOGD(16, "ROC operation started!");
+        }
+    } else {
+        OFFCHAN_LOGD(17, "ROC operation was cancelled");
+        if (!session)
+            return;
+    }
+
+    g_osi_funcs_p->_free(session);
+}
+
+static void roc_op_start(void *arg, int status)
+{
+    struct timeval now;
+
+    WIFI_LOGD(2, WIFI_LOG_MODULE_WIFI, 12, "filter: set rx policy=%d", 13);
+    wifi_set_rx_policy(13);
+    chm_get_current_channel();
+    g_osi_funcs_p->_get_time(&now);
+    if (g_offchan_ctx.type == 2) {
+        int ret = ftm_initiator_offchan_negotiate_sess();
+
+        if (ret) {
+            OFFCHAN_LOGE(3, "ROC: FTM negotiation failed with error 0x%x, canceling operation", ret);
+            chm_cancel_op();
+        }
+    }
+}
+
+bool offchan_in_progress(void)
+{
+    return g_offchan_ctx.tx_in_progress || g_offchan_ctx.roc_in_progress;
 }
 
 bool offchan_tx_in_progress(void)
@@ -36,9 +191,9 @@ bool offchan_tx_in_progress(void)
     return g_offchan_ctx.tx_in_progress;
 }
 
-bool offchan_in_progress(void)
+bool offchan_roc_in_progress(void)
 {
-    return g_offchan_ctx.tx_in_progress || g_offchan_ctx.roc_in_progress;
+    return g_offchan_ctx.roc_in_progress;
 }
 
 int offchan_recv_action(uint8_t *hdr, uint8_t *payload, size_t len, uint8_t channel)
@@ -62,4 +217,208 @@ void offchan_send_action_tx_status(uint8_t ifx, uint32_t status)
     evt.op_id = g_offchan_ctx.op_id;
     evt.channel = g_offchan_ctx.channel;
     wifi_event_post(WIFI_EVENT_ACTION_TX_STATUS, &evt, sizeof(evt));
+}
+
+static void offchan_action_tx_sess_handler(void *arg, uint8_t status)
+{
+    struct offchan_tx_session *sess = arg;
+
+    if (status == 0 || status == 1) {
+        struct chm_chan chan = { sess->channel, sess->second };
+
+        g_offchan_ctx.tx_in_progress = true;
+        if (chm_start_op(&chan, 0, sess->wait_time_ms, offchan_txop_start, offchan_txop_end, sess->req)) {
+            offchan_txop_end(sess->req, 4);
+            OFFCHAN_LOGE(10, "Offchan action tx operation start failed");
+        } else {
+            OFFCHAN_LOGD(11, "Offchan action tx operation started");
+        }
+    } else {
+        OFFCHAN_LOGD(12, "Offchan action tx operation was cancelled");
+        if (!sess)
+            return;
+    }
+
+    g_osi_funcs_p->_free(sess);
+}
+
+int offchan_roc_req(wifi_roc_req_t *req, uint8_t type)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    struct roc_session *session;
+    struct chm_chan *cur;
+    uint32_t ret;
+
+    if (req->type == WIFI_ROC_REQ || req->type == WIFI_ROC_CONNECTING_REQ) {
+        if (!wifi_check_chan_param(req->channel, req->sec_channel)) {
+            OFFCHAN_LOGE(18, "ROC channel validation failed: primary=%d second=%d", req->channel, req->sec_channel);
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        if (req->allow_broadcast && g_wifi_nvs->mode == WIFI_MODE_APSTA) {
+            OFFCHAN_LOGE(19, "allow_broadcast flag is not supported with AP+STA mode");
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        if (req->type != WIFI_ROC_CONNECTING_REQ && req->ifx == WIFI_IF_STA && vap && vap->byte320 == 1) {
+            WIFI_LOGE(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "Do not go offchannel when sta is connecting, return error");
+            return -1;
+        }
+
+        if (chm_acquire_lock(3, roc_op_end, NULL)) {
+            OFFCHAN_LOGE(21, "fail to get chan lock");
+            return -1;
+        }
+
+        session = g_osi_funcs_p->_wifi_zalloc(sizeof(*session));
+        if (!session) {
+            OFFCHAN_LOGE(22, "failed to allocate memory during roc");
+            chm_release_lock();
+            return ESP_ERR_NO_MEM;
+        }
+
+        req->op_id = ++g_offchan_current_op_id;
+        OFFCHAN_LOGD(23, "Listen on channel %d for %d mSec with id %d and done_cb as %d",
+                     req->channel, req->wait_time_ms, req->op_id, req->done_cb);
+        memset(&g_offchan_ctx, 0, sizeof(g_offchan_ctx));
+        g_offchan_ctx.ifx = req->ifx;
+        g_offchan_ctx.rx_cb = req->rx_cb;
+        g_offchan_ctx.op_id = req->op_id;
+        g_offchan_ctx.done_cb = req->done_cb;
+        g_offchan_ctx.channel = req->channel;
+        g_offchan_ctx.second = req->sec_channel;
+        g_offchan_ctx.type = type;
+        g_offchan_ctx.allow_broadcast = req->allow_broadcast;
+        session->channel = req->channel;
+        session->wait_time_ms = req->wait_time_ms;
+        session->rx_cb = req->rx_cb;
+        session->second = req->sec_channel;
+
+        cur = chm_get_current_channel();
+        g_offchan_ctx.on_home_channel = cur->chan == req->channel;
+        pm_wake_up();
+        if (cur->chan != req->channel) {
+            ret = pm_offchan_ready_or_defer(roc_sess_handler, session);
+            if (ret == 0) {
+                roc_sess_handler(session, 0);
+            } else if (ret == 2) {
+                g_osi_funcs_p->_free(session);
+                chm_release_lock();
+                pm_wake_done();
+                memset(&g_offchan_ctx, 0, sizeof(g_offchan_ctx));
+                OFFCHAN_LOGE(24, "fail to go offchannel");
+                return -1;
+            }
+        } else {
+            roc_sess_handler(session, 0);
+        }
+    } else if (req->type == WIFI_ROC_CANCEL) {
+        if (g_chm->lock_cb == roc_op_end)
+            chm_cancel_op();
+    } else {
+        OFFCHAN_LOGE(25, "Unknown ROC action");
+        return -1;
+    }
+
+    return 0;
+}
+
+int offchan_action_tx_req(wifi_action_tx_req_t *req, uint8_t type)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    wifi_action_tx_t action = req->type;
+    uint8_t channel = req->channel;
+    wifi_second_chan_t second = req->sec_channel;
+    uint32_t wait_time_ms = req->wait_time_ms;
+    struct offchan_tx_session *sess;
+    wifi_action_tx_req_t *copy;
+    struct chm_chan *cur;
+    uint8_t op_id;
+    uint32_t ret;
+
+    if (action == WIFI_OFFCHAN_TX_REQ || action == WIFI_OFFCHAN_TX_CONNECTING_REQ) {
+        if (!wifi_check_chan_param(channel, second)) {
+            OFFCHAN_LOGE(26, "Offchan TX channel validation failed: primary=%d second=%d", channel, second);
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        if (action != WIFI_OFFCHAN_TX_CONNECTING_REQ && req->ifx == WIFI_IF_STA && vap && vap->byte320 == 1) {
+            WIFI_LOGE(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "Do not req offchan action tx when sta is connecting, return error");
+            return -1;
+        }
+
+        sess = g_osi_funcs_p->_wifi_zalloc(sizeof(*sess));
+        if (!sess) {
+            OFFCHAN_LOGE(28, "failed to allocate memory during offchan action tx");
+            return ESP_ERR_NO_MEM;
+        }
+
+        copy = g_osi_funcs_p->_wifi_zalloc(req->data_len + sizeof(*req));
+        if (!copy) {
+            OFFCHAN_LOGE(29, "failed to allocate memory for offchan action tx req");
+            g_osi_funcs_p->_free(sess);
+            return ESP_ERR_NO_MEM;
+        }
+
+        if (chm_acquire_lock(3, offchan_txop_end, copy)) {
+            OFFCHAN_LOGE(30, "fail to get chan lock");
+            g_osi_funcs_p->_free(sess);
+            g_osi_funcs_p->_free(copy);
+            return -1;
+        }
+
+        OFFCHAN_LOGD(31, "Send frame on channel %d(%d) to %02x:%02x:%02x:%02x:%02x:%02x\n", channel, second,
+                     req->dest_mac[0], req->dest_mac[1], req->dest_mac[2], req->dest_mac[3], req->dest_mac[4],
+                     req->dest_mac[5]);
+        memcpy(copy, req, req->data_len + sizeof(*req));
+        op_id = ++g_offchan_current_op_id;
+        copy->op_id = op_id;
+        memset(&g_offchan_ctx, 0, sizeof(g_offchan_ctx));
+        g_offchan_ctx.rx_cb = copy->rx_cb;
+        g_offchan_ctx.ifx = copy->ifx;
+        g_offchan_ctx.type = type;
+        g_offchan_ctx.op_id = op_id;
+        g_offchan_ctx.second = second;
+        g_offchan_ctx.channel = channel;
+        g_offchan_packet_lifetime = wait_time_ms;
+        req->op_id = op_id;
+        sess->req = copy;
+        sess->channel = channel;
+        sess->second = second;
+        sess->wait_time_ms = wait_time_ms;
+
+        cur = chm_get_current_channel();
+        g_offchan_ctx.on_home_channel = cur->chan == channel;
+        pm_wake_up();
+        if (cur->chan != channel) {
+            ret = pm_offchan_ready_or_defer(offchan_action_tx_sess_handler, sess);
+            if (ret == 1)
+                return 0;
+
+            if (ret == 0) {
+                offchan_action_tx_sess_handler(sess, 0);
+            } else if (ret == 2) {
+                OFFCHAN_LOGE(32, "fail to go offchannel");
+                g_osi_funcs_p->_free(sess);
+                g_osi_funcs_p->_free(copy);
+                chm_release_lock();
+                pm_wake_done();
+                memset(&g_offchan_ctx, 0, sizeof(g_offchan_ctx));
+                g_offchan_packet_lifetime = 0;
+                return -1;
+            }
+        } else {
+            offchan_action_tx_sess_handler(sess, 0);
+        }
+    } else if (action == WIFI_OFFCHAN_TX_CANCEL) {
+        if (g_chm->lock_cb == offchan_txop_end)
+            chm_cancel_op();
+    } else {
+        OFFCHAN_LOGE(33, "Unknown type of action");
+        return -1;
+    }
+
+    return 0;
 }

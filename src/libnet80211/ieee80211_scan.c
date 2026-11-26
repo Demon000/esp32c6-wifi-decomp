@@ -739,7 +739,7 @@ void scan_start_handler(void *arg, uint8_t status)
 
 static wifi_scan_channel_bitmap_t passive_scan_send_probereq;
 
-int chm_acquire_lock(uint32_t priority, void (*callback)(void *, int), void *arg);
+uint32_t chm_acquire_lock(uint32_t priority, void (*callback)(void *, int), void *arg);
 
 int scan_start(uint32_t flags, uint32_t priority, void (*callback)(void *, int), void *arg)
 {

@@ -115,7 +115,7 @@ void chm_cancel_op(void)
         g_chm->lock_cb(g_chm->lock_arg, 4);
 }
 
-int chm_acquire_lock(uint8_t prio, chm_op_cb_t cb, void *arg)
+uint32_t chm_acquire_lock(uint8_t prio, chm_op_cb_t cb, void *arg)
 {
     struct chm_context *chm;
 
