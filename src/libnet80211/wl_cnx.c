@@ -1384,7 +1384,7 @@ struct ieee80211_node *cnx_get_next_rc(void)
     return NULL;
 }
 
-static __attribute__((noinline, noclone)) void cnx_traverse_rc_lis_done(void *arg, int status)
+static __attribute__((noipa)) void cnx_traverse_rc_lis_done(void *arg, int status)
 {
     chm_op_cb_t *cb = g_cnx_probe_rc_list_cb;
 
