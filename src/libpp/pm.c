@@ -116,6 +116,8 @@ void pm_go_to_sleep(void);
 void tsf_hal_clear_mac_modem_rf_power_state(void);
 uint32_t tsf_hal_get_mac_modem_rf_power_state(void);
 void pm_coex_go_to_sleep(bool arg);
+void ieee80211_twt_teardown_all(void);
+void pm_coex_pwr_update(void);
 int ppCheckTxConnTrafficIdle(int arg);
 int pm_go_to_wake(int arg0, int arg1);
 void pm_on_channel(void);
@@ -1603,6 +1605,43 @@ void pm_deattach(void)
         hal_set_sta_tsf_wakeup(true);
         g_pm.byte0 = 0;
     }
+}
+
+void pm_set_sleep_type(int type)
+{
+    int old;
+
+    WIFI_LOGI(76, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "Set ps type: %d, coexist: %d\n", type,
+              g_osi_funcs_p->_coex_status_get());
+    if (type == WIFI_PS_NONE && g_osi_funcs_p->_coex_status_get())
+        WIFI_LOGI(77, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
+                  "Coexist!!! Wi-Fi station would only keep waked when available\n");
+
+    if (g_pm.byte14 && g_pm.sleep_type != type)
+        pm_update_at_next_beacon();
+
+    old = g_pm.sleep_type;
+    g_pm.sleep_type = type;
+    if (pm_is_twt_start() && type == WIFI_PS_NONE) {
+        g_pm.byte1040 = 1;
+        ieee80211_twt_teardown_all();
+    }
+
+    if (g_pm.byte14 && g_osi_funcs_p->_coex_status_get() != 1) {
+        if (old == WIFI_PS_NONE) {
+            if (type == WIFI_PS_MIN_MODEM || type == WIFI_PS_MAX_MODEM)
+                pm_enable_active_timer();
+        } else if (type == WIFI_PS_NONE && (old == WIFI_PS_MIN_MODEM || old == WIFI_PS_MAX_MODEM)) {
+            if (g_pm.state) {
+                pm_dream();
+                pm_set_state(PM_STATE_WAKED);
+                pm_go_to_wake(0, 0);
+            }
+            pm_disable_active_timer();
+        }
+    }
+
+    pm_coex_pwr_update();
 }
 
 int pm_get_sleep_type(void)
