@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "esp_wifi.h"
+#include "esp_mesh_decls.h"
 
 #include "ieee80211.h"
 #include "net80211_api.h"
@@ -16,9 +17,6 @@
 #define IEEE80211_NONQOS_TID 16
 #define IEEE80211_ACTION_CAT_PUBLIC 4
 #define IEEE80211_ACTION_PUBLIC_VENDOR 9
-
-/* ESP-IDF esp_mesh.h esp_mesh_topology_t. */
-#define MESH_TOPO_CHAIN 1
 
 /* The OUI and ESP defined IE type at the start of a mesh networking IE. */
 #define MESH_IE_OUI_TYPE_ASSOC 0x0134fe18
@@ -111,7 +109,7 @@ extern void *g_wifi_global_lock;
 struct mesh_appie *esp_mesh_appie;
 struct mesh_ps_duty esp_mesh_ps_duty;
 struct esp_mesh_quick_funcs esp_mesh_quick_funcs;
-uint32_t g_mesh_topology;
+esp_mesh_topology_t g_mesh_topology;
 uint8_t g_mesh_self_organized = 1;
 uint8_t g_mesh_is_started DRAM_SECTION(2);
 int g_mesh_init_ps_type DRAM_SECTION(3);

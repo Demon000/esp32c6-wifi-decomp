@@ -5,6 +5,7 @@
 
 #include "esp_private/wifi.h"
 #include "esp_wifi.h"
+#include "esp_mesh_decls.h"
 #include "esp_mesh_quick.h"
 #include "esp_now.h"
 
@@ -177,8 +178,8 @@ extern int *g_mesh_init_ps_type_ptr;
 extern bool g_mesh_is_started;
 extern bool *g_mesh_is_started_ptr;
 extern volatile bool *g_mesh_is_root_ptr;
-extern uint32_t g_mesh_topology;
-extern uint32_t *g_mesh_topology_ptr;
+extern esp_mesh_topology_t g_mesh_topology;
+extern esp_mesh_topology_t *g_mesh_topology_ptr;
 
 const char *esp_net80211_rom_version_get(void);
 void ieee80211_register_hostap_timer(void);
