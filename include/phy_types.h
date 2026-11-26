@@ -130,7 +130,7 @@ struct phy_params {
             int16_t half408;
             uint8_t byte410;
             uint8_t ble_chan_base;
-            uint8_t pad412;
+            uint8_t byte412;
             uint8_t byte413;
             uint8_t byte414;
             uint8_t pad415;

@@ -4,6 +4,10 @@ void txpwr_cal_track(bool bt, uint8_t update, uint8_t print);
 void rfpll_cap_track(uint8_t print);
 void phy_rfpll_cap_track_new(uint8_t print);
 void phy_cal_param_track(uint8_t print);
+int abs_temp(int value);
+void phy_dis_hw_set_freq_new(void);
+void phy_en_hw_set_freq_new(void);
+int16_t phy_rfpll_cap_correct_new(uint8_t print);
 
 void txpwr_correct(bool bt, int8_t *power, const int16_t *limits, int16_t temperature, int16_t reference)
 {

@@ -85,7 +85,7 @@ int16_t rfpll_cap_correct_new(bool print)
     return correction;
 }
 
-int16_t phy_rfpll_cap_correct_new(bool print)
+int16_t phy_rfpll_cap_correct_new(uint8_t print)
 {
     int16_t correction = phy_rfpll_cap_init_cal_new();
 
