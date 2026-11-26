@@ -62,6 +62,53 @@ struct pm_twt_timers g_pm_twt = {
     .timer = { 0, 3 },
 };
 
+static IRAM_SECTION(2) uint8_t pm_twt_choose_target_time(int index, bool wake)
+{
+    uint32_t time_index = !wake;
+    uint8_t limit = !index ? 8 : PM_TWT_FLOW_NUM;
+    struct pm_twt *twt = &g_pm.twt[index];
+    uint32_t bitmap;
+    uint8_t selected;
+    uint64_t target;
+    uint8_t i;
+
+    if (wake) {
+        bitmap = twt->word12;
+        twt->flow_bitmap = 0;
+    } else {
+        bitmap = twt->awake_bitmap;
+        twt->word0 = 0;
+    }
+
+    hal_get_tsf_time(0);
+    target = UINT64_MAX;
+    selected = 0;
+    i = 0;
+    do {
+        if ((bitmap >> i) & 1) {
+            uint64_t time = twt->flows[i]->time[time_index];
+
+            if (time < target) {
+                target = time;
+                selected = i;
+            }
+        }
+    } while (++i < limit);
+
+    target += 500;
+    i = 0;
+    do {
+        if (((bitmap >> i) & 1) && twt->flows[i]->time[time_index] < target) {
+            if (wake)
+                twt->flow_bitmap |= 1u << i;
+            else
+                twt->word0 |= 1u << i;
+        }
+    } while (++i < limit);
+
+    return selected;
+}
+
 void pm_twt_set_config(const wifi_twt_config_t *config)
 {
     g_pm_cfg.twt_post_wakeup_event = config->post_wakeup_event;
@@ -150,6 +197,45 @@ bool pm_is_twt_send_null(void)
     return send;
 }
 
+WIFI_IRAM_SECTION(4) int pm_twt_set_target_tsf(int index)
+{
+    int64_t tsf = hal_get_tsf_time(0);
+    struct pm_twt *twt = &g_pm.twt[index];
+    uint32_t bitmap = twt->word12;
+
+    while (bitmap) {
+        int flow_id = __builtin_ctz(bitmap);
+        struct pm_twt_flow *flow = twt->flows[flow_id];
+        uint32_t bit = 1u << flow_id;
+
+        if (flow->target_wake_time < tsf + 500) {
+            twt->awake_bitmap |= bit;
+            flow->wake_end = flow->target_wake_time + flow->wake_duration;
+            flow->target_wake_time += flow->wake_interval;
+        }
+        bitmap &= ~bit;
+    }
+
+    uint8_t selected = pm_twt_choose_target_time(index, true);
+
+    twt->byte144 = selected;
+
+    uint64_t target = twt->flows[selected]->target_wake_time - g_pm.word732;
+    uint64_t now;
+
+    now = hal_get_tsf_time(0);
+    if ((target & 0x7ffffffffULL) < (now & 0x7ffffffffULL)) {
+        hal_tsf_timer_set_target(g_pm_twt.timer[index], UINT32_MAX, 7);
+        g_pm_twt.target[index] = target;
+    } else {
+        hal_tsf_timer_set_target(g_pm_twt.timer[index], target, target >> 32);
+        g_pm_twt.target[index] = 0;
+    }
+    hal_enable_tsf_timer(g_pm_twt.timer[index]);
+
+    return 0;
+}
+
 void pm_twt_wake_up(void)
 {
     pm_wake_up();
@@ -176,6 +262,31 @@ bool pm_twt_disallow_tx(void)
         return sleeping;
 
     return pm_is_twt_sleeping();
+}
+
+IRAM_SECTION(12) int pm_twt_set_target_wdev_time(int index)
+{
+    int64_t tsf = hal_get_tsf_time(0);
+    struct pm_twt *twt = &g_pm.twt[index];
+
+    for (int i = 0; i < PM_TWT_FLOW_NUM; i++) {
+        if (((twt->awake_bitmap >> i) & 1) && twt->flows[i]->wake_end < tsf + 500)
+            twt->awake_bitmap &= ~(1u << i);
+    }
+
+    if (twt->awake_bitmap) {
+        uint8_t selected = pm_twt_choose_target_time(index, false);
+        uint32_t now = hal_get_tsf_time(0);
+        uint32_t delta;
+
+        hal_wdev_timer_target_enable(g_pm_twt.byte16[index], true);
+        delta = WIFI_PWR_NOW_REG - now;
+        hal_wdev_timer_set_target(g_pm_twt.byte16[index], twt->flows[selected]->wake_end + delta);
+
+        return -1;
+    }
+
+    return 0;
 }
 
 WIFI_IRAM_SECTION(13) int pm_on_isr_set_twt_target(int index)
