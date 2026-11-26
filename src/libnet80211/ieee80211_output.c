@@ -128,6 +128,8 @@ int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void 
 void wifi_gpio_debug(int gpio, int level);
 bool pp_post(uint32_t sig, uint32_t par);
 int ieee80211_output_process(void);
+int ieee80211_output_raw_process(uint8_t ifx, struct esf_buf *eb);
+int ieee80211_pwrsave(struct ieee80211_node *ni, struct esf_buf *eb);
 void ieee80211_encap_amsdu(struct esf_buf **ebp);
 bool ieee80211_amsdu_send_check(struct esf_buf *eb);
 struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep);
@@ -157,7 +159,7 @@ int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
-extern void *s_encap_amsdu_func;
+extern void (*s_encap_amsdu_func)(struct esf_buf **ebp);
 extern uint8_t g_itwt_fid;
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 void ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni, struct esf_buf *eb, uint8_t *qos);
@@ -1436,7 +1438,6 @@ uint16_t ieee80211_getcapinfo(struct ieee80211_node *ni)
 bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb);
 void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf *eb);
 int add_mic_ie_bip(struct esf_buf *eb);
-int ieee80211_pwrsave(struct ieee80211_node *ni, struct esf_buf *eb);
 
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int type)
 {
