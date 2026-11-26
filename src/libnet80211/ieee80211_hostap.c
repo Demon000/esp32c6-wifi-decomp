@@ -677,6 +677,20 @@ void hostap_handle_timer_process(struct ieee80211_node *ni)
     }
 }
 
+void wifi_set_default_ssid(void);
+uint8_t chm_get_current_band(void);
+void chm_set_snd_chan(struct chm_chan *chan);
+void chm_set_home_channel(struct chm_chan *chan);
+void chm_set_current_channel(const struct chm_chan *chan);
+int ieee80211_adjust_2nd_chan(void);
+void ieee80211_ht_deattach(struct ieee80211vap *vap);
+int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
+bool ieee80211_is_40mhz_valid_bw(uint8_t chan);
+uint8_t softap_choose_bss_color_without_conflict(uint64_t bitmap);
+void wifi_init_bss_color(bool enabled, uint8_t color);
+void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
+void ieee80211_update_bandwidth(struct ieee80211vap *vap);
+void ieee80211_hostap_attach(struct ieee80211com *ic);
 void ieee80211_recv_bar(struct ieee80211_node *ni, struct esf_buf *eb);
 int ieee80211_send_nulldata(struct ieee80211_node *ni);
 bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
