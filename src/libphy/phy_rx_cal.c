@@ -7,7 +7,7 @@ void ets_delay_us(uint32_t delay);
 int32_t linear_to_db(int32_t value, uint8_t arg1);
 int8_t txiq_set_reg(int8_t value, uint8_t gain);
 void get_iq_value(int8_t *iq, uint32_t word);
-void rxiq_cover_mg_mp_new(uint8_t shift, uint8_t *gain, uint8_t *phase, uint8_t print);
+void rxiq_cover_mg_mp_new(uint8_t shift, int8_t *gain, int8_t *phase, uint8_t print);
 void pbus_debugmode(void);
 void pbus_workmode(void);
 void pbus_set_dco(const uint16_t *data);
@@ -97,11 +97,34 @@ void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result)
     g_phyFuns->callback164();
 }
 
+void rxiq_cover_mg_mp_new(uint8_t shift, int8_t *gain_out, int8_t *phase_out, uint8_t print)
+{
+    int8_t gain = 0;
+    int8_t phase = 0;
+    int8_t mismatch[2];
+
+    for (uint8_t remaining = 2; remaining; remaining--) {
+        gain = rxiq_set_reg(gain, 1);
+        phase = rxiq_set_reg(phase, 0);
+        rxiq_get_mis_new(shift, mismatch, print);
+        gain += mismatch[0];
+        phase -= mismatch[1];
+    }
+
+    gain = get_data_sat(gain, 31, -31);
+    phase = get_data_sat(phase, 63, -63);
+    rxiq_set_reg(gain, 1);
+    rxiq_set_reg(phase, 0);
+
+    *gain_out = gain;
+    *phase_out = phase;
+}
+
 void rfcal_rxiq_new(uint8_t shift, uint16_t tone, uint8_t attenuation,
                      int8_t *output, uint8_t print)
 {
-    uint8_t gain;
-    uint8_t phase;
+    int8_t gain;
+    int8_t phase;
 
     WIFI_PHY_REG_0450 |= 0x20000000;
     WIFI_PHY_REG_0450 &= ~0x40000000;
