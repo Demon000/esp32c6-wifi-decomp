@@ -1404,8 +1404,8 @@ void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb, int typ
     if ((frame_type == IEEE80211_FC0_TYPE_MGT && subtype != IEEE80211_FC0_SUBTYPE_BEACON) ||
         (frame_type == IEEE80211_FC0_TYPE_DATA && subtype !=
          (IEEE80211_FC0_SUBTYPE_QOS | IEEE80211_FC0_SUBTYPE_NODATA))) {
-        sequence = ni->half174[tid];
-        ni->half174[tid] = sequence + 1;
+        sequence = ni->ni_txseqs[tid];
+        ni->ni_txseqs[tid] = sequence + 1;
     }
 
     eb->seqno = sequence;

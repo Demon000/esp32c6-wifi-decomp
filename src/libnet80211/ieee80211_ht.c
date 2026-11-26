@@ -510,15 +510,15 @@ void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
     ieee80211_parse_htcap(ni, htcapie);
     if (vap->iv_flags_ht & IEEE80211_FHT_USEHT40) {
         if (ni->ni_htcap & 0x4000) {
-            ni->ni_second_chan = 0;
+            ni->ni_channel.second = 0;
             uint8_t *count = &vap->byte578;
 
             (*count)++;
             WIFI_LOGD(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
-                      "ht40 intolerant sta bss->bss_channel prim %d second %d \n", ni->ni_chan, 0);
+                      "ht40 intolerant sta bss->bss_channel prim %d second %d \n", ni->ni_channel.chan, 0);
             ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW20, band);
         } else if (ni->ni_htcap & IEEE80211_HTCAP_CHWIDTH40) {
-            ni->ni_second_chan = vap->byte323;
+            ni->ni_channel.second = vap->byte323;
         }
     }
     ieee80211_update_channel(&ni->ni_channel);
@@ -1223,10 +1223,10 @@ int ieee80211_has_ht40_bss(void)
             struct ieee80211_node *ni = sta->iv_bss;
             uint8_t channel;
 
-            if (ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE) {
-                channel = ni->ni_chan - 1;
-            } else if (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW) {
-                channel = ni->ni_chan - 5;
+            if (ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE) {
+                channel = ni->ni_channel.chan - 1;
+            } else if (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW) {
+                channel = ni->ni_channel.chan - 5;
             } else {
                 goto ap;
             }
@@ -1249,10 +1249,10 @@ ap:
         else
             ni = ap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
         if (ni && ni->ni_associd) {
-            if ((ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE &&
-                 (uint8_t)(ni->ni_chan - 1) < 9) ||
-                (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW &&
-                 (uint8_t)(ni->ni_chan - 5) < 9))
+            if ((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE &&
+                 (uint8_t)(ni->ni_channel.chan - 1) < 9) ||
+                (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW &&
+                 (uint8_t)(ni->ni_channel.chan - 5) < 9))
                 return 1;
         }
     }

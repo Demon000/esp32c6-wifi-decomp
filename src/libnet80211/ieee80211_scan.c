@@ -808,8 +808,8 @@ uint8_t scan_prefer_chan(const char *ssid)
     struct ieee80211_node *node;
 
     if (vap && (node = vap->iv_bss) && !strncmp(ssid, (const char *)nvs->sta_ssid.ssid, 32)) {
-        SCAN_LOGV(37, "ssid=%s mathch eap, scan %d channel firstly", ssid, node->ni_chan);
-        return vap->iv_bss->ni_chan;
+        SCAN_LOGV(37, "ssid=%s mathch eap, scan %d channel firstly", ssid, node->ni_channel.chan);
+        return vap->iv_bss->ni_channel.chan;
     }
 
     for (uint8_t i = 0; i < g_scan->history_num; i++) {

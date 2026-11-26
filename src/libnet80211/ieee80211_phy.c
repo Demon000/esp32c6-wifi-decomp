@@ -125,8 +125,8 @@ int ieee80211_phy_type_get(struct ieee80211_node *ni)
         return 0;
     case IEEE80211_PHYMODE_11BGN:
     case IEEE80211_PHYMODE_11AX:
-        if ((ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE && ni->ni_chan >= 1 && ni->ni_chan <= 9) ||
-            (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW && ni->ni_chan >= 5 && ni->ni_chan <= 13))
+        if ((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && ni->ni_channel.chan >= 1 && ni->ni_channel.chan <= 9) ||
+            (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW && ni->ni_channel.chan >= 5 && ni->ni_channel.chan <= 13))
             return ((ni->ni_flags >> 15) & 1) + 4;
         return ((ni->ni_flags >> 15) & 1) + 2;
     default:

@@ -347,38 +347,20 @@ struct ieee80211_node {
     };
     /* The age of this node as a roaming candidate, cnx_rc_update_age(). */
     uint8_t ni_rc_age;
+    uint8_t byte170;
+    struct chm_chan ni_channel;
+    uint8_t pad173;
+    /* The vendor code keeps the shared key authentication challenge,
+     * IEEE80211_CHALLENGE_LEN bytes, over the sequence numbers. */
     union {
-        uint8_t pad170;
-        uint8_t byte170;
-    };
-    union {
+        uint16_t ni_txseqs[18];
         struct {
-            uint8_t ni_chan;
-            union {
-                struct {
-                    uint8_t ni_second_chan;
-                    uint8_t pad173[3];
-                    /* The shared key authentication challenge, IEEE80211_CHALLENGE_LEN bytes. */
-                    uint8_t *ni_challenge;
-                    uint8_t pad180[84];
-                };
-                struct {
-                    uint8_t pad172_0[2];
-                    uint16_t half174[17];
-                };
-                struct {
-                    uint8_t pad172_2[2];
-                    uint16_t ni_txseqs[18];
-                };
-                struct {
-                    uint8_t pad172_1[38];
-                    uint16_t ni_rxseqs[18];
-                    uint8_t ni_rxseq_reset[18];
-                };
-            };
+            uint8_t pad174[2];
+            uint8_t *ni_challenge;
         } __attribute__((packed));
-        struct chm_chan ni_channel;
     };
+    uint16_t ni_rxseqs[18];
+    uint8_t ni_rxseq_reset[18];
     struct ieee80211_psq ni_psq;
     /* The supplicant state machine of a softAP station. */
     void *ni_wpa_sm;

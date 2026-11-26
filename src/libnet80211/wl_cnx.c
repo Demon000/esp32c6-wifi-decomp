@@ -226,7 +226,7 @@ static void cnx_probe_rc(void *arg, int status)
     uint8_t macaddr[IEEE80211_ADDR_LEN];
 
     wifi_get_macaddr(0, macaddr);
-    if (ni->ni_chan != chan->chan) {
+    if (ni->ni_channel.chan != chan->chan) {
         chm_start_op(&ni->ni_channel, 0, 0, cnx_probe_rc, NULL, ni);
         return;
     }
@@ -1193,7 +1193,7 @@ struct ieee80211_node *cnx_get_next_rc(void)
     while (g_cnxMgr.next_candidate < g_cnxMgr.candidate_count) {
         ni = g_cnxMgr.candidates[g_cnxMgr.next_candidate];
         g_cnxMgr.next_candidate++;
-        if (!(chm_get_chan_info(ni->ni_chan)->flags & BIT(9)))
+        if (!(chm_get_chan_info(ni->ni_channel.chan)->flags & BIT(9)))
             return ni;
     }
 
@@ -1278,7 +1278,7 @@ int cnx_sta_connect_cmd(uint8_t channel)
 
             if (ni) {
                 if (g_wifi_nvs->sta_bssid_set && !memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN) &&
-                    g_wifi_nvs->sta_channel == ni->ni_chan) {
+                    g_wifi_nvs->sta_channel == ni->ni_channel.chan) {
                     _cnx_start_connect_without_scan();
                     return cnx_do_handoff();
                 }

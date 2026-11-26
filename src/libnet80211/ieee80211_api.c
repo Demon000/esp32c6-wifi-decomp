@@ -550,8 +550,8 @@ int esp_wifi_get_negotiated_channel_local(struct wifi_chan_query *query)
         if (!vap->iv_bss)
             return ESP_ERR_WIFI_NOT_CONNECT;
 
-        *primary = vap->iv_bss->ni_chan;
-        *second = vap->iv_bss->ni_second_chan;
+        *primary = vap->iv_bss->ni_channel.chan;
+        *second = vap->iv_bss->ni_channel.second;
 
         return ESP_OK;
     }
@@ -567,8 +567,8 @@ int esp_wifi_get_negotiated_channel_local(struct wifi_chan_query *query)
     if (!ni || !ni->ni_associd)
         return ESP_ERR_WIFI_NOT_CONNECT;
 
-    *primary = ni->ni_chan;
-    *second = ni->ni_second_chan;
+    *primary = ni->ni_channel.chan;
+    *second = ni->ni_channel.second;
 
     return ESP_OK;
 }
@@ -609,8 +609,8 @@ int esp_wifi_get_negotiated_bw_local(struct wifi_chan_query *query)
         if (!ni)
             return ESP_ERR_WIFI_NOT_CONNECT;
 
-        chan = ni->ni_chan;
-        second = ni->ni_second_chan;
+        chan = ni->ni_channel.chan;
+        second = ni->ni_channel.second;
         if (second == WIFI_SECOND_CHAN_NONE)
             *bw = WIFI_BW20;
         else if ((second == WIFI_SECOND_CHAN_ABOVE && chan >= 1 && chan <= 9) ||
@@ -628,8 +628,8 @@ int esp_wifi_get_negotiated_bw_local(struct wifi_chan_query *query)
         if (!ni || !ni->ni_associd)
             return ESP_ERR_WIFI_NOT_CONNECT;
 
-        chan = ni->ni_chan;
-        second = ni->ni_second_chan;
+        chan = ni->ni_channel.chan;
+        second = ni->ni_channel.second;
         if (second == WIFI_SECOND_CHAN_NONE)
             *bw = WIFI_BW20;
         else if ((second == WIFI_SECOND_CHAN_ABOVE && chan >= 1 && chan <= 9) ||
@@ -677,8 +677,8 @@ int esp_wifi_sta_get_negotiated_phymode_local(wifi_phy_mode_t *phymode)
         *phymode = WIFI_PHY_MODE_11G;
         break;
     case 3:
-        if ((ni->ni_second_chan == WIFI_SECOND_CHAN_ABOVE && ni->ni_chan >= 1 && ni->ni_chan <= 9) ||
-            (ni->ni_second_chan == WIFI_SECOND_CHAN_BELOW && ni->ni_chan >= 5 && ni->ni_chan <= 13))
+        if ((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && ni->ni_channel.chan >= 1 && ni->ni_channel.chan <= 9) ||
+            (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW && ni->ni_channel.chan >= 5 && ni->ni_channel.chan <= 13))
             *phymode = WIFI_PHY_MODE_HT40;
         else
             *phymode = WIFI_PHY_MODE_HT20;
