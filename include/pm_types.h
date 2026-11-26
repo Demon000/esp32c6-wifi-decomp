@@ -229,7 +229,7 @@ struct pm {
     ETSTimer twt_keep_alive_timer;
     uint32_t twt_active_cnt;
     uint32_t word732;
-    uint8_t pad736[4];
+    uint32_t word736;
     bool byte740;
     bool byte741;
     uint8_t pad742[2];

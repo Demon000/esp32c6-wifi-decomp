@@ -110,7 +110,7 @@ void hal_set_ofdma_sequence_pti(void)
               WIFI_MAC_AX_PTI0_REG, WIFI_MAC_AX_PTI1_REG);
 }
 
-void hal_set_itwt_pti(uint32_t enable, uint32_t pti)
+void hal_set_itwt_pti(uint8_t enable, uint32_t pti)
 {
     WIFI_REG_SET_FIELD(WIFI_PWR_REG_09C, WIFI_PWR_ITWT_BITS0, !enable);
     WIFI_REG_SET_FIELD(WIFI_PWR_REG_0A0, WIFI_PWR_TIMER_PTI, pti);

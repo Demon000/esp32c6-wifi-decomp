@@ -58,6 +58,12 @@ void hal_disable_tsf_timer_wakeup(uint32_t timer);
 void hal_disable_tsf_timer(uint32_t timer);
 void hal_clr_itwt_pti(uint32_t timer);
 void hal_enable_sta_btwt_tsf(bool enable);
+void hal_mac_tsf_set_time(uint32_t n, uint32_t lo, uint32_t hi);
+void hal_disable_sta_tbtt(void);
+void hal_enable_tsf_timer_wakeup(uint32_t timer);
+void hal_set_itwt_pti(uint8_t enable, uint32_t pti);
+void pm_mac_try_enable_modem_state(struct pm *pm);
+bool pm_is_dream(void);
 void pm_update_at_next_beacon(void);
 bool pm_is_waked(void);
 void pm_dream(void);
@@ -71,6 +77,8 @@ void pm_tbtt_process(int *twt_index);
 bool g_is_pm_show;
 static bool s_legacy_ps_started;
 static bool s_pm_twt_already_stopped;
+static uint32_t s_twt_id_bitmap[PM_TWT_NUM];
+static uint32_t s_twt_suspend_id_bitmap[PM_TWT_NUM];
 uint32_t g_pm_on_tbtt_us = 300;
 struct pm_twt_timers g_pm_twt = {
     .byte16 = { 0, 1 },
