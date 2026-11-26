@@ -11,6 +11,9 @@ void rxiq_cover_mg_mp_new(uint8_t shift, uint8_t *gain, uint8_t *phase, uint8_t 
 void pbus_debugmode(void);
 void pbus_workmode(void);
 void pbus_set_dco(const uint16_t *data);
+int8_t rxiq_set_reg(int8_t value, uint8_t gain);
+uint8_t get_data_sat(int16_t value, int8_t max, int8_t min);
+void rxiq_get_mis_new(uint8_t shift, int8_t *mismatch, uint8_t print);
 
 void phy_force_rx_gain_trig(void)
 {
@@ -39,6 +42,34 @@ void ram_iq_est_enable(uint32_t mode, uint32_t samples)
             (*count)++;
     }
 }
+
+void dc_iq_est_new(uint32_t mode, int32_t samples, int32_t *result, uint8_t high)
+{
+    uint8_t shift = high ? 4 : 6;
+
+    ram_iq_est_enable(mode, samples);
+
+    int32_t count = samples + 1;
+    int32_t i = ((int32_t)WIFI_PHY_REG_0488 >> shift) / count;
+
+    result[0] = i;
+
+    int32_t q = ((int32_t)WIFI_PHY_REG_048C >> shift) / count;
+
+    result[1] = q;
+
+    int32_t power = (int32_t)WIFI_PHY_REG_0490 / count * 8;
+    int32_t dc = i * i + q * q;
+
+    if (high)
+        dc >>= 4;
+    power -= dc;
+    if (power < 0)
+        power = 0;
+    result[2] = (linear_to_db(power, 0) + 8) >> 4;
+    g_phyFuns->callback164();
+}
+
 
 void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result)
 {
@@ -69,6 +100,26 @@ void rfcal_rxiq_new(uint8_t shift, uint16_t tone, uint8_t attenuation,
     g_phyFuns->callback156(1);
     output[0] = gain;
     output[1] = phase;
+}
+
+void rxdc_est_min_new(int32_t samples, uint8_t arg1, int32_t *output, uint8_t high)
+{
+    uint8_t count;
+    int32_t minimum = 100;
+    int32_t sample[3];
+
+    for (count = 0; count < 8; count++) {
+        dc_iq_est_new(1, samples, sample, high);
+        if (sample[2] < minimum && (!phy_param.half418 || phy_param.byte420 == 1)) {
+            output[2] = sample[2];
+            output[0] = sample[0];
+            output[1] = sample[1];
+            minimum = sample[2];
+        }
+        if (minimum < 48 && (count > 1 || minimum < 36))
+            return;
+    }
+    output[2] = 56;
 }
 
 void set_lb_txiq_new(uint32_t word)
