@@ -81,7 +81,8 @@ struct trc {
     uint8_t addr[6];
     uint8_t byte39;
     uint8_t byte40;
-    uint8_t pad41[3];
+    uint8_t byte41;
+    uint8_t pad42[2];
     uint32_t tx_tries;
     uint32_t tx_count;
     uint32_t lower_time;
