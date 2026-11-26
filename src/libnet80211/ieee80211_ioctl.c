@@ -2694,7 +2694,6 @@ nomem:
     return ESP_ERR_NO_MEM;
 }
 
-
 int wifi_set_rssi_threshold(struct ieee80211_ioctl_req *req)
 {
     g_ic.rssi_threshold = req->arg.value;

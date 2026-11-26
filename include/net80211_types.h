@@ -1011,7 +1011,9 @@ struct ieee80211com {
     union {
         uint8_t pad84[32];
         struct {
-            uint8_t pad84_0[12];
+            /* Set for an IE of ic_appie that points to the caller's buffer. */
+            uint8_t ic_appie_nocopy[11];
+            uint8_t pad95;
             struct wifi_appie *ic_appie96;
             struct wifi_appie *ic_appie100;
             struct wifi_appie *ic_appie104;
@@ -1138,10 +1140,17 @@ struct ieee80211com {
     uint8_t byte640;
     uint8_t pad641[3];
     /* IEs appended to the frames that the ieee80211_add_*_app_ies() helpers build. */
-    struct wifi_appie *ic_appie_beacon;
-    struct wifi_appie *ic_appie_probe_resp;
-    struct wifi_appie *ic_appie_auth;
-    uint8_t pad656[8];
+    union {
+        struct {
+            struct wifi_appie *ic_appie_beacon;
+            struct wifi_appie *ic_appie_probe_resp;
+            struct wifi_appie *ic_appie_auth;
+            struct wifi_appie *ic_appie_ap_auth;
+        };
+        /* Indexed by wifi_appie_ram_t of ESP-IDF, from WIFI_APPIE_RAM_BEACON. */
+        struct wifi_appie *ic_appie_ram[4];
+    };
+    uint8_t ic_appie_ram_nocopy[4];
     uint8_t byte664;
     uint8_t sta_sae_pk;
     uint8_t sta_sae_pk_only;
@@ -1185,9 +1194,15 @@ struct ieee80211com {
     uint8_t sta_dpp_configured;
     bool sta_wpa3_disabled;
     uint8_t pad766[2];
-    struct wifi_appie *ic_appie_beacon_probe_head;
-    struct wifi_appie *ic_appie_beacon_probe_tail;
-    uint8_t pad776[4];
+    union {
+        struct {
+            struct wifi_appie *ic_appie_beacon_probe_head;
+            struct wifi_appie *ic_appie_beacon_probe_tail;
+        };
+        struct wifi_appie *ic_appie_beacon_probe[2];
+    };
+    uint8_t ic_appie_beacon_probe_nocopy[2];
+    uint8_t pad778[2];
 };
 
 extern struct ieee80211com g_ic;
