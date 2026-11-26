@@ -168,6 +168,21 @@ WIFI_IRAM_SECTION(3) void lmacProcessShortFrameSuccess(struct lmac_txq *txq)
     txq->short_retry = 0;
 }
 
+bool lmacRequestTxopQueue(uint8_t ac)
+{
+    struct lmac_txq *txq = &our_instances[ac];
+
+    for (uint8_t i = 0; i < LMAC_TXOP_QUEUE_NUM; i++) {
+        if (g_txop_queue_status[i]) {
+            g_txop_queue_status[i] = false;
+            txq->txop_index = i;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void lmacReleaseTxopQueue(uint8_t ac)
 {
     struct lmac_txq *txq = our_instances;
