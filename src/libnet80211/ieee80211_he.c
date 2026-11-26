@@ -1081,6 +1081,27 @@ void ieee80211_parse_heopr(struct ieee80211_node *ni, const uint8_t *ie)
     }
 }
 
+int ieee80211_parse_he_mu_edca(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    const uint8_t *be = ie + 4;
+    const uint8_t *bk = ie + 7;
+    const uint8_t *vi = ie + 10;
+    const uint8_t *vo = ie + 13;
+
+    if (ni->ni_muedca_qosinfo == ie[3] && !memcmp(ni->ni_muedca_ac[0], be, 3) &&
+        !memcmp(ni->ni_muedca_ac[1], bk, 3) && !memcmp(ni->ni_muedca_ac[2], vi, 3) &&
+        !memcmp(ni->ni_muedca_ac[3], vo, 3))
+        return 1;
+
+    ni->ni_muedca_qosinfo = ie[3];
+    memcpy(ni->ni_muedca_ac[0], be, 3);
+    memcpy(ni->ni_muedca_ac[1], bk, 3);
+    memcpy(ni->ni_muedca_ac[2], vi, 3);
+    memcpy(ni->ni_muedca_ac[3], vo, 3);
+
+    return 0;
+}
+
 int cnx_sta_color_change_fn_process(void *arg)
 {
     hal_he_set_bss_color(0, true, (uint8_t)(uintptr_t)arg, false);
