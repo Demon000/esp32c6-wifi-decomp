@@ -632,6 +632,42 @@ void ppAssembleMicHdr(struct ieee80211_frame *wh, uint8_t *hdr)
     hdr[15] = 0;
 }
 
+void ppCalTkipMic(const uint8_t *key, struct esf_buf *eb, uint16_t hdrlen, uint8_t *mic)
+{
+    int len = s_fragment.len - hdrlen;
+    uint32_t copy = len - 8;
+    uint32_t size = roundup2(len + 13, 4);
+    uint32_t end = len + 8;
+    uint32_t pad = size - end - 1;
+    uint8_t buf[size];
+    struct ieee80211_frame *wh = PP_EB_FRAME(eb);
+    uint32_t l;
+    uint32_t r;
+
+    ppAssembleMicHdr(wh, buf);
+    memcpy(buf + 16, (uint8_t *)wh + hdrlen, copy);
+    buf[end] = 0x5a;
+    for (uint8_t i = 0; i < pad; i++)
+        buf[end + 1 + i] = 0;
+
+    l = getle32(key + 16);
+    r = getle32(key + 20);
+    for (uint32_t i = 0; i < size; i += 4) {
+        l ^= getle32(buf + i);
+        r ^= rotl(l, 17);
+        l += r;
+        r ^= xswap(l);
+        l += r;
+        r ^= rotl(l, 3);
+        l += r;
+        r ^= rotr(l, 2);
+        l += r;
+    }
+
+    putle32(mic, l);
+    putle32(mic + 4, r);
+}
+
 void ppClearRxFragment(void)
 {
     if (s_fragment.eb) {
