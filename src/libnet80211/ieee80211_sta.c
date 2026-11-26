@@ -28,6 +28,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_mesh_decls.h"
 #include "esp_wifi.h"
 #include "rom/ets_sys.h"
 
