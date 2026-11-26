@@ -230,7 +230,7 @@ void ic_rx_disable_bssid_check(uint32_t ifidx);
 void ic_rx_enable_bssid_check(uint32_t ifidx);
 void ic_set_bar_rate(uint8_t rate);
 void ic_trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p);
-uint32_t ic_get_espnow_rate(uint8_t ifidx);
+uint32_t ic_get_espnow_rate(wifi_interface_t ifidx);
 uint32_t ic_get_80211_tx_rate(uint8_t ifidx);
 void ic_get_80211_tx_rate_config(uint8_t ifidx, wifi_tx_rate_config_t *config);
 void ic_set_80211_tx_rate(uint8_t ifidx, uint32_t rate);
