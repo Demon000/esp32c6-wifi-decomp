@@ -194,7 +194,7 @@ struct phy_functions {
                 uint16_t (*callback120)(uint8_t block, uint8_t reg);
                 uint32_t (*callback120_word)(uint8_t block, uint8_t reg);
             };
-            uint8_t pad124[4];
+            void (*callback124)(uint32_t value);
             void (*callback128)(void);
             void (*pbus_xpd_rx_on)(uint8_t value);
             void (*callback136)(void);

@@ -16,6 +16,11 @@ uint8_t get_data_sat(int16_t value, int8_t max, int8_t min);
 void rxiq_get_mis_new(uint8_t shift, int8_t *mismatch, uint8_t print);
 int abs_temp(int value);
 int phy_printf(const char *format, ...);
+void chip_v7_set_chan_ana(uint16_t channel);
+void set_rxclk_en(uint32_t enable);
+void set_txclk_en(uint32_t enable);
+void rx_pbus_reset(uint32_t enable);
+void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, uint16_t *dco, uint8_t *state);
 void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
 uint16_t get_rfcal_rxiq_data_new(uint16_t gain, uint8_t attenuation, uint8_t print);
 
@@ -230,6 +235,25 @@ void rx_chan_dc_sort(struct phy_rx_dc *dc, const uint8_t *state)
         dc[i].q = dc_q;
     }
 }
+
+uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain)
+{
+    uint16_t wifi_gains[8] = { 0x40, 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
+    uint16_t bt_gains[7] = { 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
+    uint8_t count = bt ? 7 : 8;
+    uint8_t i;
+
+    for (i = 0; i < count; i++) {
+        uint16_t value = bt ? bt_gains[i] : wifi_gains[i];
+
+        if (value == gain)
+            break;
+    }
+
+    return i;
+}
+
+
 
 void phy_check_rx_sat(void)
 {
