@@ -464,6 +464,39 @@ void ftm_free_resp_session(struct ftm_resp_session *sess)
     g_osi_funcs_p->_free(sess);
 }
 
+void ftm_record_t1t4_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t1, uint64_t t4, int8_t rssi,
+                        uint32_t arg7)
+{
+    struct ftm_resp_session *sess = ftm_get_resp_session_for_peer(addr);
+
+    if (!sess)
+        return;
+
+    if (!dialog_token) {
+        ftm_free_resp_session(sess);
+        return;
+    }
+
+    if (!t1) {
+        sess->dialog_token = dialog_token;
+        return;
+    }
+
+    t1 += sess->phy_comp;
+    sess->t1 = t1 * 1562 + (t1 >> 1);
+    sess->t4 = t4 * 1562 + (t4 >> 1);
+    sess->rssi = rssi;
+    if (g_t1_offset_psec) {
+        uint64_t t1_adjusted = sess->t1 + g_t1_offset_psec;
+
+        if (sess->t4 != t1_adjusted)
+            sess->t1 = t1_adjusted;
+    }
+    sess->dialog_token = dialog_token;
+    sess->follow_up_token = dialog_token;
+}
+
+
 void ftm_responder_cleanup(void)
 {
     for (int i = 0; i < FTM_RESP_SESSION_MAX; i++) {
