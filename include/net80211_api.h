@@ -116,6 +116,10 @@ int ieee80211_parse_beacon(struct ieee80211_node *ni, struct esf_buf *eb,
                           struct ieee80211_scanparams *params, int isprobe, int rssi);
 int ieee80211_parse_rsn(struct ieee80211_scanparams *params, const uint8_t *ie);
 int ieee80211_parse_wpa(struct ieee80211_scanparams *params);
+bool sta_is_wpa3_enabled(void);
+bool sta_is_11r_enabled(void);
+bool sta_is_wifi_ent_enabled(void);
+extern bool g_authmode_threshold_failure;
 int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_setup_lr_rates(struct ieee80211_node *ni, const uint8_t *rates, int flags);
 int ieee80211_ampdu_enable(struct ieee80211_node *ni, uint8_t tid);

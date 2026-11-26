@@ -1175,7 +1175,7 @@ struct ieee80211com {
     uint8_t byte664;
     uint8_t sta_sae_pk;
     uint8_t sta_sae_pk_only;
-    uint8_t sta_wpa2_authmode_disabled;
+    bool sta_wpa2_authmode_disabled;
     struct ieee80211vap *vap668;
     /* Set while the dynamic carrier sense algorithm runs. */
     uint8_t dynamic_cs;

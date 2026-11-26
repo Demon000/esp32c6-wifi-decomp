@@ -60,6 +60,39 @@
 #define RSN_CSE_GCMP_256 9
 #define RSN_CSE_AES_GMAC 11
 #define RSN_CSE_AES_GMAC_256 12
+#define RSN_VERSION 1
+#define RSN_ASE_8021X_UNSPEC 1
+#define RSN_ASE_8021X_PSK 2
+#define RSN_ASE_FT_PSK 4
+#define RSN_ASE_8021X_SHA256 5
+#define RSN_ASE_PSK_SHA256 6
+#define RSN_ASE_SAE 8
+#define RSN_ASE_FT_SAE 9
+#define RSN_ASE_8021X_SUITE_B_192 12
+#define RSN_ASE_OWE 18
+#define RSN_ASE_SAE_EXT_KEY 24
+#define RSN_CAP_MFPR BIT(6)
+#define RSN_CAP_MFPC BIT(7)
+#define RSN_CAP_SPP_AMSDU_CAPABLE BIT(10)
+#define RSN_CAP_SPP_AMSDU_REQUIRED BIT(11)
+#define PMKID_LEN 16
+
+/* The WFA OUI with the DPP AKM suite type. */
+#define DPP_AKM_SEL 0x029a6f50
+
+/* The AKM bits of ieee80211_scanparams.akm. */
+#define RSN_AKM_8021X BIT(4)
+#define RSN_AKM_PSK BIT(5)
+#define RSN_AKM_PSK_SHA256 BIT(8)
+#define RSN_AKM_SAE BIT(9)
+#define RSN_AKM_8021X_SHA256 BIT(10)
+#define RSN_AKM_SUITE_B_192 BIT(13)
+#define RSN_AKM_FT_PSK BIT(14)
+#define RSN_AKM_OWE BIT(15)
+#define RSN_AKM_SAE_EXT_KEY BIT(16)
+#define RSN_AKM_DPP BIT(17)
+#define RSN_AKM_FT_SAE BIT(18)
+#define RSN_AKM_WPA3_PERSONAL (RSN_AKM_SAE | RSN_AKM_SAE_EXT_KEY | RSN_AKM_FT_SAE)
 
 /* The WFA OUI with the type of the RSNE Override element. */
 #define RSNE_OVERRIDE_OUI_TYPE 0x299a6f50
