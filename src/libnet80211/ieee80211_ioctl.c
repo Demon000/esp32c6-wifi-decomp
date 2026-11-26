@@ -289,7 +289,7 @@ int wifi_ioctl_ht2040_get(uint8_t *enable)
     return 0;
 }
 
-static bool wifi_pmk_is_valid(const uint8_t *pmk)
+bool wifi_pmk_is_valid(const uint8_t *pmk)
 {
     uint8_t invalid[32];
 
