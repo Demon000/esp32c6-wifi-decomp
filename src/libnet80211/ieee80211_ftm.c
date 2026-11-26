@@ -16,6 +16,8 @@
 
 void pm_wake_done(void);
 void ieee80211_register_ftm_timer(void);
+void ftm_record_t1t4_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t1, uint64_t t4, int8_t rssi, uint32_t arg7);
+void ftm_set_t1t4_cb(void *arg);
 int ieee80211_send_action_register(int category, int action, void *func);
 int ieee80211_recv_action_register(int category, int action, void *func);
 
@@ -129,7 +131,7 @@ struct ftm_resp_session {
     int8_t rssi;
     uint8_t dialog_token;
     uint8_t follow_up_token;
-    uint8_t asap;
+    bool asap;
     uint32_t rx_time;
     uint8_t byte72;
     uint8_t format_bw;
@@ -176,6 +178,12 @@ struct ieee80211_ftm_sync_info {
     uint8_t len;
     uint8_t ext_id;
     uint32_t tsf_sync;
+} __attribute__((packed));
+
+struct ieee80211_ftm_params_ie {
+    uint8_t id;
+    uint8_t len;
+    struct ieee80211_ftm_params params;
 } __attribute__((packed));
 
 struct ieee80211_ftm_request {
@@ -226,6 +234,7 @@ static uint8_t g_ftm_report_num_entries;
 int g_t1_offset_psec;
 static struct ftm_initiator *s_ftm_initiator;
 
+uint64_t ftm_resp_get_burst_inst_delay(struct ftm_resp_session *sess, uint64_t tsf);
 int ftm_resp_allocate_para(struct ftm_resp_session *sess, const struct ieee80211_ftm_params *req);
 struct ftm_resp_session *ftm_create_responder_session(uint8_t *status, const uint8_t *peer,
                                                       const struct ieee80211_ftm_params *req);
