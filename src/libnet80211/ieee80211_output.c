@@ -1135,6 +1135,114 @@ int ieee80211_send_nulldata(struct ieee80211_node *ni)
     return 0;
 }
 
+WIFI_IRAM_SECTION(8) int ieee80211_output_process(void)
+{
+    int error = 0;
+    struct esf_buf *ceb;
+    struct esf_buf *eb;
+    struct ieee80211_node *ni;
+    struct ether_header *eh;
+    struct esf_tx_info *txinfo;
+    bool home;
+    uint32_t ifx;
+    uint32_t tid;
+
+    home = chm_is_at_home_channel();
+    if (g_ic.ic_pending_ebq.stqh_first && home)
+        ieee80211_output_pending_eb();
+
+    while (1) {
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        ceb = s_tx_cacheq.stqh_first;
+        if (ceb) {
+            s_tx_cacheq.stqh_first = ceb->next;
+            if (!s_tx_cacheq.stqh_first)
+                s_tx_cacheq.stqh_last = &s_tx_cacheq.stqh_first;
+        }
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        if (!ceb)
+            return 0;
+
+        ifx = ceb->txinfo->ifidx;
+        if (config_is_cache_tx_buf_enabled()) {
+
+            WIFI_LOGV(9, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                      "tx process: alloc static tx buf, pb=%p l=%d hdr=%d data=%d", (void *)ceb->word0,
+                      ceb->payload_len + ceb->prefix_len, ceb->prefix_len, ceb->payload_len);
+            ni = ieee80211_search_node(ifx, (const uint8_t *)ceb->desc->buf, &error);
+            if (ni && is_wapi_alloc_tx_buf(ni))
+                eb = ieee80211_wapi_alloc_tx_buf((uint8_t *)ceb->desc->buf, ceb->prefix_len + ceb->payload_len);
+            else
+                eb = ic_ebuf_alloc(ceb->desc->buf, WIFI_EB_TYPE_TX, ceb->payload_len + ceb->prefix_len);
+            if (eb) {
+                ieee80211_copy_eb_header(eb, ceb);
+                ieee80211_recycle_cache_eb(ceb);
+                if (s_encap_amsdu_func)
+                    s_encap_amsdu_func(&eb);
+            } else {
+                g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+                ceb->next = s_tx_cacheq.stqh_first;
+                if (!s_tx_cacheq.stqh_first)
+                    s_tx_cacheq.stqh_last = &ceb->next;
+                s_tx_cacheq.stqh_first = ceb;
+                g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+                return ESP_ERR_NO_MEM;
+            }
+        } else {
+            eb = ceb;
+        }
+
+        if (eb->txinfo->flags & PP_TXINFO_FLAG_BIT14) {
+            ieee80211_output_raw_process(ifx, eb);
+            continue;
+        }
+
+        eh = (struct ether_header *)eb->desc->buf;
+        ni = ieee80211_search_node(ifx, (const uint8_t *)eh, &error);
+        if (!ni) {
+            ic_ebuf_recycle_tx(eb);
+            continue;
+        }
+
+        txinfo = eb->txinfo;
+        if (!(txinfo->flags & PP_TXINFO_FLAG_BIT15)) {
+            uint16_t type = __builtin_bswap16(eh->ether_type);
+
+            if (type == ETHERTYPE_PAE || type == ETHERTYPE_WAI) {
+                txinfo->flags |= 4;
+                if (ifx == WIFI_IF_STA) {
+                    if (type == ETHERTYPE_WAI) {
+                        if (((uint8_t *)eh)[17] == 12)
+                            txinfo->tx_cb_bitmap = 0x10000;
+                    } else {
+                        txinfo->tx_cb_bitmap = 8;
+                    }
+                }
+            }
+        }
+
+        if (txinfo->tid == 15)
+            tid = ieee80211_classify(ni, eb);
+        else
+            tid = txinfo->tid;
+        eb = ieee80211_encap_esfbuf(ni, eb, tid);
+        if (!eb)
+            continue;
+
+        if ((ni->ni_flags & IEEE80211_NODE_PWR_MGT) && ifx) {
+            ieee80211_pwrsave(ni, eb);
+            g_hmac_cnt.psq_tx++;
+        } else if (home) {
+            ppTxPkt(eb, 1);
+        } else {
+            eb->next = NULL;
+            *g_ic.ic_pending_ebq.stqh_last = eb;
+            g_ic.ic_pending_ebq.stqh_last = &eb->next;
+        }
+    }
+}
+
 struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
