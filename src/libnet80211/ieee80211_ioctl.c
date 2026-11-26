@@ -3235,6 +3235,21 @@ int wifi_mesh_rssi_threshold_get_progress(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+int wifi_mesh_is_roots_found_progress(struct ieee80211_ioctl_req *req)
+{
+    uint8_t found = 0;
+    uint8_t *result;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    if (esp_mesh_quick_funcs.is_roots_found)
+        found = esp_mesh_quick_funcs.is_roots_found(0) != 0;
+    result = req->arg.ptr;
+    *result = found;
+    return 0;
+}
+
 int wifi_mesh_switch_channel_progress(struct ieee80211_ioctl_req *req)
 {
     struct ieee80211_csa_ie csa;
