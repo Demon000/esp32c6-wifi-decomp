@@ -195,7 +195,7 @@ uint32_t read_rf_freq_mem_new(uint16_t addr, uint8_t bank)
     return WIFI_PHY_FREQ_MEM_DATA_REG;
 }
 
-void freq_i2c_mem_write_new(uint32_t addr, uint32_t data, uint8_t mask)
+void freq_i2c_mem_write_new(uint16_t addr, uint32_t data, uint8_t mask)
 {
     WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~WIFI_PHY_FREQ_MEM_ADDR_M) |
                                 ((addr << WIFI_PHY_FREQ_MEM_ADDR_S) & WIFI_PHY_FREQ_MEM_ADDR_M);

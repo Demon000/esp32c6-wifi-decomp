@@ -15,7 +15,7 @@ void freq_module_resetn(void);
 int phy_printf(const char *format, ...);
 uint32_t get_freq_mem_param(uint8_t type);
 uint16_t get_freq_mem_addr(uint8_t arg0, uint8_t arg1, uint8_t channel, uint8_t word);
-void freq_i2c_mem_write_new(uint32_t addr, uint32_t data, uint8_t mask);
+void freq_i2c_mem_write_new(uint16_t addr, uint32_t data, uint8_t mask);
 uint8_t get_rc_dout(void);
 void phy_set_tsens_power(uint8_t power);
 void ant_dft_cfg_rom(bool ant1);
