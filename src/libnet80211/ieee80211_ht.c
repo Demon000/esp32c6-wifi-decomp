@@ -157,6 +157,34 @@ int ieee80211_ampdu_start_age_timer(uint32_t usec)
     return 0;
 }
 
+void ampdu_process_multicast_address_qos_frame(struct ieee80211_rx_ampdu *rap, uint16_t seqno)
+{
+    uint32_t ssn;
+    uint32_t bitmap0 = 0;
+    uint32_t bitmap1 = 0;
+    int off = (seqno + 4096 - rap->rxa_start) & 0xfff;
+
+    if (off < rap->rxa_wnd || ((seqno + 4096 - rap->rxa_start) & 0x800))
+        return;
+
+    ssn = rap->rxa_start;
+    if (off >= 2 * rap->rxa_wnd && rap->rxa_qframes) {
+        for (int i = 0; i < rap->rxa_wnd; i++) {
+            if (!rap->rxa_m[i])
+                continue;
+
+            /* For i of 32 and above, the shift uses only the low five bits of i. */
+            if (i < 32)
+                bitmap1 |= BIT(i);
+            else
+                bitmap0 |= BIT(i);
+        }
+    }
+
+    hal_ba_session_restore_by_hw_index(rap->rxa_ba_index, &ssn, &bitmap0, &bitmap1);
+}
+
+
 uint8_t chm_get_current_band(void);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie);
