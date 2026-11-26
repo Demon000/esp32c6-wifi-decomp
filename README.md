@@ -30,11 +30,8 @@ reproduce it are `-Os -march=rv32imc -mabi=ilp32 -msmall-data-limit=0
 section, although many hold variables of a few bytes, hence the small data
 limit of 0.
 
-The libnet80211 and libpp objects build with GCC's defaults for `-Os`,
-plus `-fno-ipa-reference-addressable`. Without that flag, GCC deletes stores
-to a static variable that no recovered function reads, while the vendor
-objects keep them because their readers are present. Remove the flag once
-those readers are recovered. `targets.json` holds the URLs, hashes and
+The libnet80211 and libpp objects build with GCC's defaults for `-Os`.
+`targets.json` holds the URLs, hashes and
 flags. The PHY configuration keeps the GCC 8 flags separate.
 
 ## Setup

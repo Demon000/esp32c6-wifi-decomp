@@ -86,7 +86,6 @@
     "-msmall-data-limit=0",
     "-ffunction-sections",
     "-fdata-sections",
-    "-fno-ipa-reference-addressable",
     "-DESP_PLATFORM",
     "-Iinclude",
     "-Iconfig"
