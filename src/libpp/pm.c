@@ -236,7 +236,7 @@ struct pm_cfg g_pm_cfg = {
     .beacon_drop = WIFI_BEACON_DROP_AUTO,
 };
 
-static __attribute__((noinline)) void hal_pm_unblock_txq(void)
+static void hal_pm_unblock_txq(void)
 {
     WIFI_MAC_TX_BLOCKS_REG &= ~PM_TX_BLOCKS_M;
 }
@@ -2269,6 +2269,106 @@ void pm_beacon_add_total_counter(void)
     g_pm.beacon_total_count++;
     if (ptr_beacon_offset_funcs->add_total_counter)
         ptr_beacon_offset_funcs->add_total_counter();
+}
+
+static bool pm_coex_beacon_pending(void)
+{
+    return g_osi_funcs_p->_coex_status_get() && g_pm.byte1129;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(58) void pm_tbtt_process(int *twt_index)
+{
+    uint64_t now = g_osi_funcs_p->_esp_timer_get_time();
+    uint8_t byte19;
+    uint64_t interval;
+    int twt;
+
+    pm_check_state();
+    if (!g_pm.byte14) {
+        g_osi_funcs_p->_timer_disarm(&g_pm.wifi_slice_timer);
+        g_pm.in_wifi_slice = true;
+        hal_pm_unblock_txq();
+        pm_clear_wakeup_signal();
+        return;
+    }
+
+    if (pm_beacon_miss_exceeded_wakeup_disabled() && pwr_hal_get_mac_modem_beacon_miss_limit_exceeded_status() &&
+        g_pm.modem_state == PM_MODEM_STATE_MODEM) {
+        pm_clear_wakeup_signal();
+        pwr_hal_clear_mac_modem_rx_beacon_miss_counter();
+        pwr_hal_clear_mac_modem_beacon_miss_intr_filter();
+        return;
+    }
+
+    byte19 = g_pm.byte19;
+    if (!pm_is_twt_start())
+        g_pm.byte19 = 1;
+    pm_save_tbtt_info(&g_pm);
+
+    if (g_pm_cfg.beacon_monitor_enable && !g_pm.tbtt_quick_wake && g_pm.byte14 &&
+        g_pm.tbtt_count < g_pm.beacon_miss_limit) {
+        if (!ptr_beacon_offset_funcs->is_sampling || !ptr_beacon_offset_funcs->is_sampling())
+            pm_beacon_add_total_counter();
+    }
+
+    if (!pm_enable_beacon_monitor_timer(&g_pm)) {
+        if (!g_pm_cfg.beacon_monitor_enable || g_pm.tbtt_quick_wake || !g_pm.byte14 ||
+            pm_beacon_monitor_tbtt_allowed(&g_pm)) {
+            if (g_osi_funcs_p->_coex_status_get() && pm_coex_schm_overall_period_get() != 1)
+                pm_beacon_monitor_tbtt_start(&g_pm);
+        }
+    }
+
+    wifi_gpio_debug(0, 2);
+    if (g_pm.state == PM_STATE_SLEEP) {
+        pm_dream();
+        g_pm.byte20 = 0;
+        g_pm_cnt.tbttdrm++;
+    }
+
+    if (!(byte19 || pm_coex_beacon_pending()) || !g_pm.on_channel)
+        g_pm.last_tbtt_time = WIFI_PWR_NOW_REG;
+
+    twt = twt_index ? *twt_index : 2;
+    if (pm_is_twt_start() && twt != 2)
+        pm_twt_process(twt, true);
+
+    g_pm.noise_check_count++;
+    g_pm_cnt.tbtt++;
+    pm_coex_tbtt_process(now);
+    pm_noise_check();
+    if (pm_mesh_set_next_tbtt())
+        return;
+
+    pm_set_next_tbtt();
+    if (g_pm.tbtt_quick_wake && g_pm.on_channel && !g_pm.sending_probe)
+        pm_go_to_wake(0, 0);
+    pm_update_params();
+    if (!g_pm.byte400)
+        pm_update_by_connectionless_status();
+    pm_clear_wakeup_signal();
+
+    if (pwr_hal_get_mac_modem_state_sleep_limit_exceeded_status())
+        pwr_hal_clear_mac_modem_rx_beacon_sleep_counter();
+
+    if (pwr_hal_get_mac_modem_beacon_miss_limit_exceeded_status()) {
+        pwr_hal_clear_mac_modem_rx_beacon_miss_counter();
+        if (pm_beacon_miss_exceeded_wakeup_disabled())
+            pwr_hal_clear_mac_modem_beacon_miss_intr_filter();
+    }
+
+    g_pm.force_soc_wakeup = false;
+
+    if (g_pm.sleep_type == WIFI_PS_NONE)
+        interval = g_pm.beacon_interval;
+    else if (g_pm.sleep_type == WIFI_PS_MIN_MODEM)
+        interval = g_pm.beacon_interval * g_pm.dtim_period;
+    else if (g_pm.sleep_type == WIFI_PS_MAX_MODEM)
+        interval = g_pm.beacon_interval * g_pm.listen_interval;
+    else
+        interval = g_pm.beacon_interval;
+
+    bss_color_check_collision_status(interval);
 }
 
 WIFI_SLP_RX_IRAM_SECTION(41) void pm_beacon_monitor_tbtt_timeout_process(struct pm *pm)
