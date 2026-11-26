@@ -144,7 +144,7 @@ struct esf_tx_info {
             union {
                 struct {
                     uint8_t omc : 1;
-                    uint8_t : 1;
+                    uint8_t qos_null : 1;
                     uint8_t smpdu : 1;
                     uint8_t bss_color : 1;
                     uint8_t : 4;
