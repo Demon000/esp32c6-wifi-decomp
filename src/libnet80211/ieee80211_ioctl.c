@@ -996,6 +996,24 @@ int _do_wifi_stop(uint8_t mode)
     return ret;
 }
 
+int wifi_set_phy_2nd_chan_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_second_chan_t second = req->byte8;
+    int ret = ieee80211_phy_2nd_chan_is_valid(second);
+
+    if (ret) {
+        wifi_second_chan_t cur = g_wifi_nvs->ap_second_chan;
+
+        if (cur != second) {
+            _do_wifi_stop(WIFI_MODE_AP);
+            ret = ieee80211_set_phy_2nd_chan(second);
+            _do_wifi_start(WIFI_MODE_AP);
+        }
+    }
+
+    return ret;
+}
+
 static void wifi_stop_old_mode(uint8_t old_mode, uint8_t new_mode)
 {
     s_wifi_stop_in_progress = true;
