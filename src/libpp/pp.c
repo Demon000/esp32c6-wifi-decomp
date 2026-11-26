@@ -749,6 +749,35 @@ WIFI_EXTRA_IRAM_SECTION(56) struct esf_buf *ppGetTxframe(uint8_t q)
     return eb;
 }
 
+void ppInitTxq(void)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+
+    for (int q = 0; q < PP_TXQ_NUM; q++) {
+        cxt->ac[q].pending_head = NULL;
+        cxt->ac[q].pending_tail = &cxt->ac[q].pending_head;
+        cxt->ac[q].blocked = 0;
+    }
+
+    cxt->ac[0].blocked = 1;
+    cxt->ac[0].tid = 7;
+    cxt->ac[1].blocked = 1;
+    cxt->ac[1].tid = 7;
+    cxt->ac[2].blocked = 1;
+    cxt->ac[2].tid = 8;
+
+    cxt->enabled_queues = 0;
+    cxt->queue_bitmaps[0] = 0;
+    cxt->queue_bitmaps[1] = 0;
+    cxt->queue_bitmaps[2] = 0;
+    cxt->queue_bitmaps[3] = 0;
+    cxt->queue_bitmaps[4] = 0;
+    cxt->cur_queue[0] = 3;
+    cxt->cur_queue[1] = 6;
+    cxt->cur_queue[2] = 9;
+    cxt->cur_queue[3] = 12;
+}
+
 void ppEnableQueue(uint8_t q, uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_t bitmap)
 {
     struct tx_rx_cxt *cxt = pTxRx;
