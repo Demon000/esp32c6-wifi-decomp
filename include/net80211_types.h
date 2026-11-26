@@ -574,9 +574,9 @@ struct ieee80211_scanparams {
     uint8_t pad13[3];
     const uint8_t *ies;
     uint32_t ies_len;
-    const uint8_t *tim;
+    const struct ieee80211_tim_ie *tim;
     const uint8_t *tstamp;
-    const uint8_t *country;
+    const struct ieee80211_country_ie *country;
     const uint8_t *ssid;
     const uint8_t *rates;
     const uint8_t *xrates;
@@ -592,7 +592,7 @@ struct ieee80211_scanparams {
     const uint8_t *mu_edca;
     const uint8_t *spatial_reuse;
     const uint8_t *uora;
-    const uint8_t *csa;
+    const struct ieee80211_csa_ie *csa;
     const uint8_t *wps;
     const uint8_t *mesh_association;
     const uint8_t *mesh_group;

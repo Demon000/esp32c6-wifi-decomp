@@ -806,8 +806,8 @@ void cnx_update_bss_more(struct ieee80211_node *ni, const struct ieee80211_scanp
     }
 
     if (!probe_resp && sp->tim) {
-        ni->ni_dtim_count = sp->tim[2];
-        ni->ni_dtim_period = sp->tim[3];
+        ni->ni_dtim_count = sp->tim->count;
+        ni->ni_dtim_period = sp->tim->period;
     }
     ni->ni_erp = sp->erp;
     memcpy(&ni->ni_tstamp, sp->tstamp, sizeof(ni->ni_tstamp));
@@ -845,7 +845,7 @@ void cnx_update_bss_more(struct ieee80211_node *ni, const struct ieee80211_scanp
     if (sp->hecap && sp->heopr && (ni->ni_vap->word552 & 1))
         ieee80211_he_updateparams(ni, sp->hecap, sp->heopr, sp->mu_edca, sp->spatial_reuse, sp->uora,
                                   sp->color_change);
-    ieee80211_regdomain_update_in_connect(ni, (const struct ieee80211_country_ie *)sp->country);
+    ieee80211_regdomain_update_in_connect(ni, sp->country);
     ieee80211_set_max_rate(ni);
     if ((g_ic.word580 & 1) && sp->obss_scan)
         ieee80211_parse_obss_scan_param(ni, sp->obss_scan);

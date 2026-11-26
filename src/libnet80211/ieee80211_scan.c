@@ -139,7 +139,7 @@ extern const uint8_t ieee80211_ethbroadcast[6];
 bool sta_support_auto_mode_connect_passive_channel_hidden_ap(void);
 bool scan_profile_check(const struct ieee80211_frame *wh, struct ieee80211_scanparams *params, int isprobe);
 bool scan_update_scan_history(const char *ssid, uint8_t chan, uint8_t len, uint8_t ftm_responder);
-int ieee80211_regdomain_update_in_scan(struct scan_bss *bss, const uint8_t *country);
+int ieee80211_regdomain_update_in_scan(struct scan_bss *bss, const struct ieee80211_country_ie *ie);
 struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
 struct ieee80211_node *cnx_bss_alloc(const uint8_t *bssid, int rssi, uint8_t authmode);
 void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap);
@@ -2409,8 +2409,8 @@ wps:
             cnx_rc_update_state_metric(ni, 6, 1);
             cnx_rc_update_age(ni, 5, 0);
             if (sp->tim) {
-                ni->ni_dtim_count = sp->tim[2];
-                ni->ni_dtim_period = sp->tim[3];
+                ni->ni_dtim_count = sp->tim->count;
+                ni->ni_dtim_period = sp->tim->period;
             }
             ni->ni_tsf_rx_time = eb->rxinfo->timestamp;
             sta_update_mbssid(ni, sp);

@@ -745,10 +745,10 @@ int ieee80211_parse_beacon(struct ieee80211_node *ni, struct esf_buf *eb,
             scan->rates = frm;
             break;
         case 7:
-            scan->country = frm;
+            scan->country = (const struct ieee80211_country_ie *)frm;
             break;
         case 37:
-            scan->csa = frm;
+            scan->csa = (const struct ieee80211_csa_ie *)frm;
             break;
         case 3:
             has_ds = true;
@@ -758,7 +758,7 @@ int ieee80211_parse_beacon(struct ieee80211_node *ni, struct esf_buf *eb,
         {
             const uint8_t *start;
 
-            scan->tim = frm;
+            scan->tim = (const struct ieee80211_tim_ie *)frm;
             start = (const uint8_t *)eb->desc->buf;
             if (eb->half36 & 0x2000)
                 start += 8;
@@ -893,11 +893,11 @@ int ieee80211_parse_beacon(struct ieee80211_node *ni, struct esf_buf *eb,
     else if (scan->ssid[1] > 32)
         status |= 8;
     if (scan->country) {
-        if (scan->country[1] < 3U)
+        if (scan->country->len < 3U)
             scan->country = NULL;
     }
     if (g_ic.ic_mesh && scan->csa) {
-        if (scan->csa[1] < 3U)
+        if (scan->csa->csa_len < 3U)
             status |= 0x80;
     }
     if (scan->htcap) {
