@@ -62,6 +62,8 @@
 #define WIFI_NVS_COUNTRY 38
 #define WIFI_NVS_BAND_MODE 62
 
+#define IEEE80211_NODE_AUTH 0x0001
+
 /* Auth modes of scanned APs that also offer DPP; wifi_copy_ap_record() reports
  * them as the plain mode with akm_dpp set. */
 #define SCAN_AUTH_WPA2_PSK_DPP 19
@@ -232,6 +234,9 @@ int wifi_api_unlock(void);
 int wifi_get_init_state(void);
 bool wifi_is_stop_in_progress(void);
 bool is_off_channel(void);
+bool ieee80211_is_robust_mgmt_frm(int subtype, int category);
+struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
+int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int type);
 void ieee80211_scan_deattach(void);
 void ieee80211_scan_attach(struct ieee80211com *ic);
 int ieee80211_regdomain_get_country_info(const char *cc, wifi_country_t *country, uint8_t *max_chan);
@@ -2636,6 +2641,59 @@ int wifi_ftm_start_initiator_process(struct ieee80211_ioctl_req *req)
 {
     return ftm_start_initiator_local(req->arg.ptr);
 }
+
+int wifi_send_mgmt_frame(struct ieee80211_ioctl_req *req)
+{
+    const wifi_mgmt_frm_req_t *frm = (const void *)&req->extra;
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    struct esf_buf *eb;
+    uint8_t *data;
+
+    vap = frm->ifx == WIFI_IF_STA ? g_ic.ic_vap[NET80211_IF_STA] : g_ic.ic_vap[NET80211_IF_AP];
+    if (!vap)
+        IOCTL_ASSERT(155, 5928);
+
+    if (frm->ifx == WIFI_IF_AP)
+        ni = cnx_node_search(frm->da);
+    else
+        ni = vap->iv_bss;
+    if (!ni) {
+        IOCTL_LOGE(156, LOG_IOCTL, "failed to find bss node (ifx=%d)", frm->ifx);
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    if (frm->ifx == WIFI_IF_AP &&
+        (frm->subtype == IEEE80211_FC0_SUBTYPE_ASSOC_RESP || frm->subtype == IEEE80211_FC0_SUBTYPE_REASSOC_RESP)) {
+        if (!frm->data[0])
+            IOCTL_LOGD(157, LOG_CONN, "join success bss=%p, ap send assoc response", ni);
+        return ieee80211_send_mgmt(ni, frm->subtype, frm->data[0]);
+    }
+
+    if (ni->byte764 && (ni->ni_flags & IEEE80211_NODE_AUTH) &&
+        ieee80211_is_robust_mgmt_frm(frm->subtype, frm->subtype == IEEE80211_FC0_SUBTYPE_ACTION ? frm->data[0] : 0)) {
+        eb = ieee80211_get_robustmgtframe(&data, sizeof(struct ieee80211_frame), frm->data_len, ni);
+        if (!eb)
+            goto nomem;
+        eb->txinfo->flags |= 1;
+    } else {
+        eb = ieee80211_getmgtframe(&data, sizeof(struct ieee80211_frame), frm->data_len);
+        if (!eb)
+            goto nomem;
+    }
+
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    if (frm->data_len)
+        memcpy(data, frm->data, frm->data_len);
+    eb->payload_len = frm->data_len;
+    ieee80211_set_tx_desc(ni, eb, 7, 0, 0);
+    return ieee80211_mgmt_output(ni, eb, frm->subtype);
+
+nomem:
+    IOCTL_LOGW(158, WIFI_LOG_SUBMODULE(6), "packet allocation failed\n");
+    return ESP_ERR_NO_MEM;
+}
+
 
 int wifi_set_rssi_threshold(struct ieee80211_ioctl_req *req)
 {
