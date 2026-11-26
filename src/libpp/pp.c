@@ -5,6 +5,7 @@
 #include "esp_private/wifi.h"
 
 #include "ieee80211.h"
+#include "lmac_types.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -58,6 +59,7 @@ struct pp_promis_pkt {
     void *buf;
 };
 
+extern uint32_t g_offchan_packet_lifetime;
 extern struct tx_rx_cxt *pTxRx;
 extern void *pp_task_hdl;
 extern void *s_wifi_queue;

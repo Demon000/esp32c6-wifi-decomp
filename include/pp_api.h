@@ -203,6 +203,7 @@ void pm_set_sleep_wait_broadcast_data_time(uint32_t time);
 void pm_beacon_monitor_configure(const wifi_beacon_monitor_config_t *config);
 void pm_modem_state_configure(bool enable);
 void pm_light_sleep_configure(bool enable);
+uint32_t pm_get_null_max_tx_time(bool sleep, uint32_t start);
 
 void wifi_set_rx_policy(uint8_t policy);
 void wifi_nvs_set_sta_listen_interval(uint16_t interval);
