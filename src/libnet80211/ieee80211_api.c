@@ -432,7 +432,7 @@ esp_err_t esp_wifi_scan_get_ap_records(uint16_t *number, wifi_ap_record_t *ap_re
 int esp_wifi_set_inactive_time_local(struct wifi_inactive_time *arg);
 int wifi_send_assoc_internal_process(struct wifi_send_assoc_req *req);
 int wifi_softap_get_station_num(uint16_t *num);
-bool wifi_station_ap_check(int n);
+bool wifi_station_ap_check(uint8_t n);
 
 #define WIFI_MODE_HAS_STA(mode) ((mode) == WIFI_MODE_STA || (mode) == WIFI_MODE_APSTA)
 #define WIFI_MODE_HAS_AP(mode) ((mode) == WIFI_MODE_AP || (mode) == WIFI_MODE_APSTA)
@@ -903,6 +903,19 @@ esp_err_t esp_wifi_get_mac(wifi_interface_t ifx, uint8_t mac[6])
 int wifi_station_get_config(wifi_sta_config_t *config)
 {
     return wifi_station_get_config_local(config);
+}
+
+bool wifi_station_ap_check(uint8_t n)
+{
+    struct wifi_stored_ap *ap = wifi_nvs_get()->sta_ap_records;
+    int i;
+
+    for (i = 0; i < n; i += 2) {
+        if (ap[i].ssid.len != 0 && ap[i].ssid.len != 0xffffffff)
+            return true;
+    }
+
+    return i != n;
 }
 
 bool wifi_softap_cacl_mac(uint8_t *ap_mac, const uint8_t *sta_mac)
