@@ -312,7 +312,7 @@ int wifi_set_band_process(struct ieee80211_ioctl_req *req);
 int wifi_set_band_mode_process(struct ieee80211_ioctl_req *req);
 int wifi_enable_bss_color_collision_detection_process(struct ieee80211_ioctl_req *req);
 int wifi_csi_get_config(struct ieee80211_ioctl_req *req);
-wifi_band_t chm_get_current_band(void);
+uint8_t chm_get_current_band(void);
 
 int wifi_cert_set_tx_mcs_process(struct ieee80211_ioctl_req *req);
 int wifi_cert_set_tx_bcc_process(struct ieee80211_ioctl_req *req);
