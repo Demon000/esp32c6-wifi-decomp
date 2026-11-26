@@ -2651,6 +2651,38 @@ uint16_t ieee80211_getcapinfo(struct ieee80211_node *ni)
     return capabilities;
 }
 
+struct ieee80211_bss_max_idle_ie {
+    uint8_t element_id;
+    uint8_t length;
+    uint16_t max_idle_period;
+    uint8_t idle_options;
+};
+
+uint8_t *ieee80211_add_bss_max_idle(uint8_t *frm, struct ieee80211_node *ni)
+{
+    struct ieee80211vap *vap = ni->ni_vap;
+    struct ieee80211_bss_max_idle_ie *ie = (void *)frm;
+    bool is_ap;
+
+    frm[0] = IEEE80211_ELEMID_BSS_MAX_IDLE_PERIOD;
+    frm[1] = 3;
+    frm += 5;
+    is_ap = vap == g_ic.ic_vap[WIFI_IF_AP];
+    if (is_ap)
+        ie->max_idle_period = ni->ni_bss_max_idle_period;
+    else
+        ie->max_idle_period = vap->iv_bss_max_idle_period;
+    if (is_ap) {
+        int protected = g_wifi_nvs->ap_authmode ? vap->iv_bss_max_idle_protected : 0;
+
+        ie->idle_options = protected;
+    } else {
+        ie->idle_options = ni->byte651 != 0;
+    }
+
+    return frm;
+}
+
 static uint8_t *add_appie(uint8_t *frm, const struct wifi_appie *ie)
 {
     memcpy(frm, ie->ie_data, ie->ie_len);
