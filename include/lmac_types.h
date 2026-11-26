@@ -80,5 +80,8 @@ struct lmac_cnt {
 #define LMAC_TXQ_NUM 5
 
 extern struct lmac_conf_mib lmacConfMib;
-extern struct lmac_txq *our_instances_ptr;
+/* The lmac transmit queues sit behind a pointer, and lmac indexes them as an
+ * array through it. */
+extern struct lmac_txq (*our_instances_ptr)[LMAC_TXQ_NUM];
+#define our_instances (*our_instances_ptr)
 extern struct lmac_cnt g_lmac_cnt;

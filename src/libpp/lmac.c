@@ -89,12 +89,12 @@ static bool offchan_in_progress(void)
 
 bool lmacIsIdle(uint8_t ac)
 {
-    return our_instances_ptr[ac].state == LMAC_TXQ_IDLE;
+    return our_instances[ac].state == LMAC_TXQ_IDLE;
 }
 
 struct esf_buf *lmacGetTxFrame(uint8_t ac)
 {
-    struct lmac_txq *txq = our_instances_ptr;
+    struct lmac_txq *txq = our_instances;
 
     txq += ac;
     if (txq->state == LMAC_TXQ_IDLE)
@@ -144,16 +144,31 @@ WIFI_IRAM_SECTION(3) void lmacProcessShortFrameSuccess(struct lmac_txq *txq)
 
 void lmacReleaseTxopQueue(uint8_t ac)
 {
-    struct lmac_txq *txq = our_instances_ptr;
+    struct lmac_txq *txq = our_instances;
 
     txq += ac;
     g_txop_queue_status[txq->txop_index] = 1;
     txq->txop_index = LMAC_TXOP_QUEUE_NONE;
 }
 
+void lmacSetAcParam(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop)
+{
+    struct lmac_txq *txq = &our_instances[ac];
+
+    txq->aifs = aifs;
+    txq->cwmin = cwmin;
+    txq->cwmax = cwmax;
+    if (txq->cw > cwmax)
+        txq->cw = cwmax;
+    else if (txq->cw < cwmin)
+        txq->cw = cwmin;
+    our_instances[ac].txop_limit = txop;
+    rx11AXRate2AMPDULimit_update(ac, txop);
+}
+
 void lmacSetMuEDCAParam(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer)
 {
-    struct lmac_txq *txq = our_instances_ptr;
+    struct lmac_txq *txq = our_instances;
 
     txq += ac;
     txq->mu_aifsn = aifsn;
@@ -164,7 +179,7 @@ void lmacSetMuEDCAParam(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t 
 
 void lmacInitAc(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint16_t txop)
 {
-    struct lmac_txq *txq = &our_instances_ptr[ac];
+    struct lmac_txq *txq = &our_instances[ac];
 
     txq->queue = ac;
     txq->aifs = aifs;
@@ -211,7 +226,7 @@ void lmacInit(void)
 
 WIFI_IRAM_SECTION(7) struct lmac_txq *GetAccess(uint8_t ac)
 {
-    return &our_instances_ptr[ac];
+    return &our_instances[ac];
 }
 
 void lmacEndRetryAMPDUFail(struct lmac_txq *txq, struct esf_buf *eb)
@@ -480,7 +495,7 @@ void lmacProcessTxError(uint8_t ac, uint32_t status, uint32_t arg)
         queue = our_tx_eb->txinfo->lmac_ac;
 
     WIFI_ASSERT(queue < LMAC_TXQ_NUM, 2057);
-    txq = our_instances_ptr;
+    txq = our_instances;
 
     switch (status) {
     case 192:
@@ -535,7 +550,7 @@ void lmacProcessTxTimeout(void)
 
 struct lmac_txq *dbg_lmac_get_acs(void)
 {
-    return our_instances_ptr;
+    return our_instances;
 }
 
 int lmac_stop_hw_txq(void)
@@ -544,7 +559,7 @@ int lmac_stop_hw_txq(void)
 
     WIFI_LOGI(30, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0), "lmac stop hw txq");
     for (ac = 0; ac < LMAC_TXQ_NUM; ac++) {
-        if (our_instances_ptr[ac].state != LMAC_TXQ_IDLE) {
+        if (our_instances[ac].state != LMAC_TXQ_IDLE) {
             WIFI_LOGW(31, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "sw txq[%d] state(%d) is not idle", ac);
             lmacStopTransmit(ac);
         }
@@ -591,7 +606,7 @@ WIFI_IRAM_SECTION(28) void lmacTxDone(struct esf_buf *eb, bool next)
     pp_post(16, 0);
     if (!next)
         return;
-    txqs = our_instances_ptr;
+    txqs = our_instances;
     WIFI_ASSERT(lmacIsIdle(ac), 2487);
     if (txqs[ac].txop_index < LMAC_TXOP_QUEUE_NONE)
         lmacReleaseTxopQueue(ac);
@@ -659,7 +674,7 @@ void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1)
     if (ac == 10)
         ac = our_tx_eb->txinfo->lmac_ac;
 
-    txq = our_instances_ptr;
+    txq = our_instances;
     txq += ac;
     WIFI_ASSERT(txq->state == 1 || txq->state == LMAC_TXQ_TXOP, 1929);
     lmacProcessShortRetryFail(txq, false, true, arg1);
@@ -677,7 +692,7 @@ void lmacProcessCollisions_task(void)
 
         esp_test_tx_count_collision(ac);
         hal_mac_txq_disable(ac);
-        hal_mac_tx_clr_mplen(our_instances_ptr[ac].eb, ac);
+        hal_mac_tx_clr_mplen(our_instances[ac].eb, ac);
         state &= ~(1 << ac);
         hal_mac_clr_txq_state(HAL_TXQ_STATE_ERROR, ac);
         lmacProcessCollision(ac);
