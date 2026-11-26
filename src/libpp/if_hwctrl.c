@@ -930,4 +930,3 @@ void ic_set_he_rts_threshold_bytes_tab(uint16_t txop, uint8_t packet_padding)
         }
     }
 }
-
