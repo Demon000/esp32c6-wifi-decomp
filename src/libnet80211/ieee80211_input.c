@@ -226,6 +226,48 @@ bool ieee80211_is_11b_rate(uint8_t rate)
     return (rate & IEEE80211_RATE_BASIC) != 0;
 }
 
+int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags)
+{
+    struct ieee80211vap *vap = ni->ni_vap;
+    struct ieee80211_rateset *rs = (struct ieee80211_rateset *)ni->ni_rates;
+    uint8_t max_rate_b = 0;
+    uint8_t max_rate_g = 0;
+    uint8_t nrates_b = 0;
+    uint8_t nrates_g = 0;
+    uint8_t rate;
+    int i;
+
+    memset(ni->ni_rates, 0, sizeof(ni->ni_rates));
+    for (i = 0; i < vap->iv_nrates; i++) {
+        rate = vap->iv_rates[i];
+        if (!ieee80211_is_support_rate(rates, xrates, rate))
+            continue;
+
+        rs->rs_rates[rs->rs_nrates++] = rate;
+        if (!ieee80211_is_11b_rate(rs->rs_rates[rs->rs_nrates - 1])) {
+            rate = rs->rs_rates[rs->rs_nrates - 1];
+            if (rate > max_rate_g)
+                max_rate_g = rate;
+            nrates_g++;
+        } else {
+            rate = rs->rs_rates[rs->rs_nrates - 1] & ~IEEE80211_RATE_BASIC;
+            if (rate > max_rate_b)
+                max_rate_b = rate;
+            nrates_b++;
+        }
+    }
+
+    ni->ni_max_rate_b = max_rate_b;
+    ni->ni_max_rate_g = max_rate_g;
+    if (nrates_b != 4)
+        ni->ni_rate_sig_b = 1;
+    if (nrates_g == 1 || max_rate_g != 108)
+        ni->ni_rate_sig_g = 1;
+
+    return 0;
+}
+
+
 bool ieee80211_is_lr_only(struct ieee80211_node *ni)
 {
     if (!ni)
