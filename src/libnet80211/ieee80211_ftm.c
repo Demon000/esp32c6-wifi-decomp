@@ -28,6 +28,10 @@ void pm_wake_done(void);
 
 #define FTM_REQUEST_STOP 2
 
+#define FTM_STATUS_IND_SUCCESSFUL 1
+#define FTM_STATUS_IND_INCAPABLE 2
+#define FTM_STATUS_IND_FAILED 3
+
 #define FTM_RESP_SESSION_MAX 3
 
 /* Burst slots of the responder sessions. */
@@ -77,7 +81,11 @@ struct ftm_resp_session {
     uint8_t byte28;
     uint8_t pad29[3];
     int measurements_per_burst;
-    uint8_t pad36[9];
+    uint16_t burst_period;
+    uint8_t num_bursts_exp;
+    uint8_t pad39;
+    uint32_t burst_duration;
+    uint8_t min_delta_ftm;
     uint8_t burst_slot;
     uint8_t pad46[2];
     uint64_t t1;
@@ -85,24 +93,37 @@ struct ftm_resp_session {
     int8_t rssi;
     uint8_t dialog_token;
     uint8_t follow_up_token;
-    uint8_t byte67;
-    uint32_t word68;
+    uint8_t asap;
+    uint32_t rx_time;
     uint8_t byte72;
-    uint8_t pad73[3];
+    uint8_t format_bw;
+    uint8_t pad74[2];
     ETSTimer timer76;
     ETSTimer timer96;
-    uint8_t byte116;
+    uint8_t bw40;
     uint8_t pad117;
     uint16_t phy_comp;
 };
 
 _Static_assert(sizeof(struct ftm_resp_session) == 120, "ftm_create_responder_session() allocates 120 bytes");
 
+/* The Fine Timing Measurement Parameters element body, IEEE 802.11-2016 9.4.2.168. */
 struct ieee80211_ftm_params {
     uint8_t status_indication : 2;
     uint8_t value : 5;
     uint8_t : 1;
-};
+    uint8_t num_bursts_exp : 4;
+    uint8_t burst_duration : 4;
+    uint8_t min_delta_ftm;
+    uint16_t partial_tsf;
+    uint8_t partial_tsf_no_pref : 1;
+    uint8_t asap_capable : 1;
+    uint8_t asap : 1;
+    uint8_t ftms_per_burst : 5;
+    uint8_t : 2;
+    uint8_t format_bw : 6;
+    uint16_t burst_period;
+} __attribute__((packed));
 
 struct ieee80211_ftm_frame {
     struct ieee80211_frame wh;
@@ -154,7 +175,11 @@ static uint8_t g_ftm_report_num_entries;
 int g_t1_offset_psec;
 static struct ftm_initiator *s_ftm_initiator;
 
-int ftm_resp_allocate_para(struct ftm_resp_session *sess, const void *req);
+int ftm_resp_allocate_para(struct ftm_resp_session *sess, const struct ieee80211_ftm_params *req);
+struct ftm_resp_session *ftm_create_responder_session(uint8_t *status, const uint8_t *peer,
+                                                      const struct ieee80211_ftm_params *req);
+bool cnx_is_any_node_connecting(void);
+struct chm_chan *chm_get_home_channel(void);
 
 void ieee80211_ftm_measurement_txcb(struct esf_buf *eb)
 {
@@ -262,7 +287,7 @@ int ftm_add_resp_session(struct ftm_resp_session *sess)
     uint8_t i;
 
     for (i = 0; i < FTM_RESP_SESSION_MAX; i++) {
-        if (ftm_resp_ctx.sess[i] && sess->byte67)
+        if (ftm_resp_ctx.sess[i] && sess->asap)
             return -1;
     }
 
@@ -370,6 +395,51 @@ void ieee80211_tx_ftm_msmt_process(void *arg)
             sess->bursts_remaining--;
         }
     }
+}
+
+void ftm_send_initial_resp(struct ieee80211_node *ni, const uint8_t *peer, const struct ieee80211_ftm_params *req)
+{
+    struct ftm_resp_action_arg action = {0};
+    struct ftm_resp_session *sess;
+
+    action.include_params = 1;
+    memcpy(action.peer, peer, sizeof(action.peer));
+
+    if (cnx_is_any_node_connecting()) {
+        action.status = FTM_STATUS_IND_FAILED;
+        action.retry_after = 2;
+        ieee80211_send_action(ni, IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_RESPONSE, &action);
+        return;
+    }
+
+    sess = ftm_create_responder_session(&action.status, peer, req);
+    if (action.status == FTM_STATUS_IND_SUCCESSFUL) {
+        sess->ni = ni;
+        g_osi_funcs_p->_timer_disarm(&sess->timer96);
+        g_osi_funcs_p->_timer_done(&sess->timer96);
+        g_osi_funcs_p->_timer_setfn(&sess->timer96, (void (*)(void *))ftm_session_timeout, (void *)sess->cookie);
+        action.session = sess;
+        action.include_tsf = 1;
+        if (req->asap) {
+            ieee80211_send_action(ni, IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_RESPONSE, &action);
+            sess->measurements_remaining--;
+            g_osi_funcs_p->_timer_disarm(&sess->timer76);
+            g_osi_funcs_p->_timer_done(&sess->timer76);
+            g_osi_funcs_p->_timer_setfn(&sess->timer76, (void (*)(void *))ftm_send_msmt_pkt, (void *)sess->cookie);
+            g_osi_funcs_p->_timer_arm_us(&sess->timer76, sess->measurement_interval, false);
+        } else {
+            ieee80211_send_action(ni, IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_RESPONSE, &action);
+        }
+        sess->rx_time = ni->ni_last_rx_time;
+        return;
+    }
+
+    if (action.status == 0)
+        return;
+
+    if (action.status == FTM_STATUS_IND_FAILED)
+        action.retry_after = 2;
+    ieee80211_send_action(ni, IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_RESPONSE, &action);
 }
 
 esp_err_t ftm_responder_set_offset(int offset_cm)
