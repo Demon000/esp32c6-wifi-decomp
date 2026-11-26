@@ -88,13 +88,6 @@ int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, v
 
 struct esf_buf *ieee80211_getmgtframe(uint8_t **frame, int headroom, int length);
 
-struct itwt_protected_node {
-    uint8_t pad0[1113];
-    uint8_t pmf_enabled;
-};
-
-_Static_assert(offsetof(struct itwt_protected_node, pmf_enabled) == 1113, "TWT PMF state");
-
 ETSTimer itwt_information_timer[FLOW_ID_ALL];
 uint32_t s_itwt_dialog_tokens;
 uint8_t s_itwt_flow_id_bitmap;
@@ -166,10 +159,9 @@ int he_send_action_twt_teardown(struct ieee80211_node *ni, int category, int act
 {
     NET80211_ASSERT(13, ni, TWT_FILE, 394);
     uint8_t *frame = NULL;
-    const struct itwt_protected_node *protected = (const void *)ni;
     struct esf_buf *eb;
 
-    if (protected->pmf_enabled && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
+    if (ni->ni_protected_twt && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
         eb = ieee80211_get_robustmgtframe(&frame, sizeof(struct ieee80211_frame), 3, ni);
         if (!eb) {
             WIFI_LOGW(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", 3);
@@ -220,10 +212,9 @@ int he_send_action_twt_setup(struct ieee80211_node *ni, int category, int action
 {
     NET80211_ASSERT(20, ni, TWT_FILE, 677);
     uint8_t *frame = NULL;
-    const struct itwt_protected_node *protected = (const void *)ni;
     struct esf_buf *eb;
 
-    if (protected->pmf_enabled && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
+    if (ni->ni_protected_twt && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
         eb = ieee80211_get_robustmgtframe(&frame, sizeof(struct ieee80211_frame), 20, ni);
         if (!eb) {
             WIFI_LOGE(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", 20);
@@ -529,10 +520,9 @@ int he_send_action_twt_information(struct ieee80211_node *ni, int category, int 
     NET80211_ASSERT(45, ni, TWT_FILE, 1354);
     uint8_t *frame = NULL;
     int length = request[2] & 0x60 ? 11 : 3;
-    const struct itwt_protected_node *protected = (const void *)ni;
     struct esf_buf *eb;
 
-    if (protected->pmf_enabled && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
+    if (ni->ni_protected_twt && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
         eb = ieee80211_get_robustmgtframe(&frame, sizeof(struct ieee80211_frame), length, ni);
         if (!eb) {
             WIFI_LOGE(46, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", length);

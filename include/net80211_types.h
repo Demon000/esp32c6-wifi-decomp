@@ -556,7 +556,8 @@ struct ieee80211_node {
     uint8_t byte1112;
     union {
         uint8_t pad1113[23];
-        uint8_t ni_sta_rsnxe_bit4;
+        /* Protected TWT Operations Support, bit 4 of the RSN Extension element. */
+        uint8_t ni_protected_twt;
     };
     /* From the BSS Max Idle Period element, in units of 1000 TU. */
     uint16_t ni_bss_max_idle_period;
