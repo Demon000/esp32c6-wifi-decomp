@@ -81,6 +81,10 @@ void ic_set_he_min_subframe_len_tab(uint8_t density);
 void ic_set_he_rts_threshold_bytes_tab(uint16_t threshold, uint8_t arg);
 void hal_he_disable_rts_threshold(void);
 const char *spacing2str(int spacing);
+void scan_set_desChan(uint8_t chan);
+uint8_t ieee80211_regdomain_min_chan(uint8_t band);
+int scan_build_chan_list(uint32_t flags, uint8_t channel);
+uint8_t scan_prefer_chan(const char *ssid);
 void cnx_remove_from_blacklist(const uint8_t *bssid);
 void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
 void wifi_set_rx_policy(uint8_t policy);
@@ -117,6 +121,8 @@ bool g_rssi_threshold_failure;
 bool g_authmode_threshold_failure;
 
 bool g_authmode_incompatible;
+
+ETSTimer sta_con_timer;
 
 static ETSTimer cnx_csa_timer;
 
@@ -838,6 +844,82 @@ void cnx_start_handoff_cb(void *arg, int status)
             wifi_event_post(5, &event, sizeof(event));
         }
     }
+}
+
+int cnx_sta_connect_cmd(uint8_t channel)
+{
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    uint32_t flags;
+
+    WIFI_LOGD(4, WIFI_LOG_MODULE_WIFI, 5, "connect chan=%d", channel);
+    if (g_ic.ic_mesh && !g_mesh_is_root && g_mesh_self_organized) {
+        if (gScanStruct.byte70 & 1)
+            return ESP_ERR_WIFI_BASE + 17;
+        if (nvs->sta_ssid.len) {
+            struct ieee80211_node *ni = cnx_choose_rc();
+
+            if (ni) {
+                if (g_wifi_nvs->sta_bssid_set && !memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN) &&
+                    g_wifi_nvs->sta_channel == ni->ni_chan) {
+                    _cnx_start_connect_without_scan();
+                    return cnx_do_handoff();
+                }
+                cnx_remove_rc(ni);
+                g_cnxMgr.current_bss = NULL;
+            }
+        }
+    }
+
+    scan_remove_probe_ssid(1);
+    g_in_blacklist_flag = false;
+    g_authmode_incompatible = false;
+    g_authmode_threshold_failure = false;
+    g_rssi_threshold_failure = false;
+    if (g_ic.byte544 == 1 && g_wifi_nvs->mode == WIFI_MODE_STA) {
+        g_osi_funcs_p->_timer_disarm(&sta_con_timer);
+        g_osi_funcs_p->_timer_done(&sta_con_timer);
+        g_osi_funcs_p->_timer_setfn(&sta_con_timer, cnx_sta_connect_led_timer_cb, NULL);
+        g_osi_funcs_p->_timer_arm(&sta_con_timer, 50, true);
+    }
+    scan_remove_bssid();
+
+    flags = 0x50f;
+    if (channel) {
+        scan_set_desChan(channel);
+        flags = 0x8400;
+    }
+    if (g_cnxMgr.word4 & 1)
+        flags |= 0xc000;
+    else
+        scan_add_probe_ssid(0, nvs->sta_ssid.ssid, nvs->sta_ssid.len, 1);
+    if (!(flags & 0x8000)) {
+        uint8_t chan;
+
+        if (ieee80211_regdomain_chan_in_range(g_wifi_nvs->sta_channel))
+            chan = g_wifi_nvs->sta_channel;
+        else
+            chan = scan_prefer_chan((const char *)nvs->sta_ssid.ssid);
+        if (!ieee80211_regdomain_chan_in_range(chan) && (g_wifi_nvs->band_mode & WIFI_BAND_MODE_2G_ONLY))
+            chan = ieee80211_regdomain_min_chan(WIFI_BAND_2G);
+        scan_build_chan_list(0x20000, chan);
+    }
+
+    CNX_LOGD(27, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
+    g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
+    g_ic.ic_vap[NET80211_IF_STA]->iv_flags &= ~0x40;
+    g_cnxMgr.flags |= 0x10;
+    scan_cancel();
+    if (g_ic.ic_mesh) {
+        if (!g_mesh_is_root && g_mesh_self_organized) {
+            flags |= 0x4000;
+            scan_set_pas_duration(1500);
+        } else {
+            scan_set_act_duration(0, 120);
+        }
+    }
+    scan_start(flags, 2, cnx_start_handoff_cb, NULL);
+
+    return 0;
 }
 
 void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, bool reassoc)

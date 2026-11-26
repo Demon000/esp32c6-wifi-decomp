@@ -1123,7 +1123,11 @@ struct ieee80211com {
     uint8_t sta_macaddr[6];
     uint8_t byte540;
     uint8_t ic_storage;
-    uint8_t pad542[4];
+    uint8_t pad542[2];
+    /* If this is 1, cnx_sta_connect_cmd() arms the timer of
+     * cnx_sta_connect_led_timer_cb(). */
+    uint8_t byte544;
+    uint8_t pad545;
     /* Toggled by cnx_sta_connect_led_timer_cb(). */
     uint8_t ic_sta_connect_led;
     /* Set by esp_wifi_internal_set_sta_ip(). */

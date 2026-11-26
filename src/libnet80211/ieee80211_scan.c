@@ -293,7 +293,7 @@ void scan_set_home_chan_dwell_time(uint8_t time)
     g_scan->home_chan_dwell_time = time;
 }
 
-void scan_add_probe_ssid(uint32_t idx, const uint8_t *ssid, uint32_t len, uint8_t type)
+void scan_add_probe_ssid(uint32_t idx, const uint8_t *ssid, uint8_t len, uint8_t type)
 {
     if (idx > 2)
         return;

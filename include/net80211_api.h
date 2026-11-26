@@ -39,7 +39,7 @@ uint8_t scan_get_scan_id(void);
 int scan_cancel(void);
 int scan_start(uint32_t flags, uint32_t priority, void (*callback)(void *, int), void *arg);
 void scan_remove_probe_ssid(uint32_t idx);
-void scan_add_probe_ssid(uint32_t idx, const uint8_t *ssid, uint32_t len, uint8_t type);
+void scan_add_probe_ssid(uint32_t idx, const uint8_t *ssid, uint8_t len, uint8_t type);
 void scan_remove_bssid(void);
 void scan_set_act_duration(uint32_t min, uint32_t max);
 void scan_set_pas_duration(uint32_t passive);
