@@ -60,6 +60,19 @@
 /* The TID field of the Block Ack Parameter Set, as in BSD net80211. */
 #define IEEE80211_BAPS_TID 0x003c
 #define IEEE80211_BAPS_TID_S 2
+#define IEEE80211_BAPS_POLICY_IMMEDIATE 0x0002
+#define IEEE80211_BAPS_BUFSIZ_S 6
+#define IEEE80211_BASEQ_START_S 4
+
+#define IEEE80211_STATUS_SUCCESS 0
+#define IEEE80211_STATUS_UNSPECIFIED 1
+#define IEEE80211_REASON_UNSPECIFIED 1
+
+/* The TIDs (0, 6 and 7) for which the station gives up the receive block ack
+ * session of another TID when the MAC has no free slot. */
+#define BA_PRIORITY_TIDS 0xc1
+
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 /* The initiator bit of the DELBA Parameter Set, BSD IEEE80211_DELBAPS_INIT. */
 #define IEEE80211_DELBAPS_INIT 0x0800
@@ -133,7 +146,9 @@ struct ieee80211_rx_ampdu {
     struct esf_buf **rxa_m;
     struct esf_buf *rxa_addba_resp;
     uint8_t rxa_ba_index;
-    uint8_t pad33[5];
+    uint8_t pad33[3];
+    uint8_t byte36;
+    uint8_t byte37;
     uint8_t rxa_token;
     uint8_t pad39;
 };
