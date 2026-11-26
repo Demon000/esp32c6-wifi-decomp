@@ -8,6 +8,7 @@ import hashlib
 import json
 import pathlib
 import shutil
+import os
 import subprocess
 import tempfile
 
@@ -246,7 +247,8 @@ def record(args):
 
 
 def compile_candidate(source, library, output, tree):
-    run = subprocess.run([match.tool(library, 'gcc'), *match.cflags(library), '-c', str(source),
+    extra = os.environ.get('MATCH_EXTRA_CFLAGS', '').split()
+    run = subprocess.run([match.tool(library, 'gcc'), *match.cflags(library), *extra, '-c', str(source),
                           '-o', str(output)], cwd=tree, capture_output=True, text=True)
     output.with_suffix('.log').write_text(run.stdout + run.stderr)
     if run.returncode:
