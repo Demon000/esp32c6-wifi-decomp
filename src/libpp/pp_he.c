@@ -6,9 +6,22 @@
 #include "ieee80211.h"
 #include "pp_api.h"
 #include "pp_types.h"
+#include "wifi_log.h"
 #include "wifi_mac_reg.h"
 
 extern struct tx_rx_cxt *pTxRx;
+extern int esp_wifi_cert_tx_mcs;
+extern int esp_wifi_cert_tx_ltf;
+extern int esp_wifi_cert_tx_gi;
+extern int esp_wifi_cert_tx_ersu;
+
+/* The vendor's assertion: it logs the file and line, then hangs. */
+#define PP_HE_ASSERT_FAIL(n, line)                                                                      \
+    do {                                                                                                \
+        WIFI_LOGE(n, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "%s %u\n", "pp_he.c", line);           \
+        while (1)                                                                                       \
+            ;                                                                                           \
+    } while (0)
 
 int roundup2(int x, int n);
 void ppResumeTxAMPDU(uint8_t q);
@@ -143,6 +156,42 @@ WIFI_IRAM_SECTION(9) uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length)
         total += estimated_rts_cts_len[mcs];
     }
     return total;
+}
+
+WIFI_IRAM_SECTION(15) void ppCertSetRate(struct esf_buf *eb)
+{
+    if (esp_wifi_cert_tx_mcs != -1)
+        eb->txinfo->rate = esp_wifi_cert_tx_mcs + 16;
+
+    if (esp_wifi_cert_tx_ltf != -1 && esp_wifi_cert_tx_gi != -1) {
+        if (esp_wifi_cert_tx_ltf != 2 && esp_wifi_cert_tx_ltf != 4) {
+            WIFI_LOGW(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(4), "(cert)unexpected ltf:%d, gi:%d",
+                      esp_wifi_cert_tx_ltf, esp_wifi_cert_tx_gi);
+            PP_HE_ASSERT_FAIL(17, 659);
+        }
+
+        if (esp_wifi_cert_tx_gi != 1 && esp_wifi_cert_tx_gi != 2 && esp_wifi_cert_tx_gi != 4) {
+            WIFI_LOGW(18, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(4), "(cert)ltf:%d, unexpected gi:%d ",
+                      esp_wifi_cert_tx_ltf, esp_wifi_cert_tx_gi);
+            PP_HE_ASSERT_FAIL(19, 663);
+        }
+
+        if (esp_wifi_cert_tx_ltf == 2) {
+            if (esp_wifi_cert_tx_gi == 1)
+                eb->txinfo->gi_ltf = 1;
+            else if (esp_wifi_cert_tx_gi == 2)
+                eb->txinfo->gi_ltf = 2;
+        } else if (esp_wifi_cert_tx_gi == 4) {
+            eb->txinfo->gi_ltf = 3;
+        }
+    }
+
+    if (esp_wifi_cert_tx_ersu == 1) {
+        struct esf_tx_info *txinfo = eb->txinfo;
+        txinfo->tx_format = 7;
+        if (txinfo->rate > 25 ? txinfo->rate > 28 : txinfo->rate > 18)
+            txinfo->rate = 18;
+    }
 }
 
 uint16_t ppCalTxHESMPDULength(struct esf_buf *eb)
