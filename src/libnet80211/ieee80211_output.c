@@ -34,6 +34,7 @@
 #include "esp_wifi.h"
 
 #include "ieee80211.h"
+#include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
@@ -128,6 +129,8 @@ struct llc {
 #define IEEE80211_NODE_HTCOMPAT 0x000080
 #define IEEE80211_NODE_HE 0x200000
 #define IEEE80211_FHT_HT 0x00080000
+#define IEEE80211_FHT_HTCOMPAT 0x10000000
+#define IEEE80211_ELEMID_SSID 0
 #define IEEE80211_BSS_MEMBERSHIP_SELECTOR_SAE_H2E 0xfb
 
 /* The signal pp_post() takes to send the cached frames. */
@@ -191,6 +194,11 @@ uint8_t *ieee80211_add_heopr(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_add_he_mu_edca_parameter_set(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_softap_add_bss_color_change_announcement(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_add_bss_max_idle(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_power_cap(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_ulmu_pwrcap(uint8_t *frm, struct ieee80211_node *ni);
+bool ieee80211_is_ht_cipher(void);
+bool sta_is_bss_max_idle_enabled(void);
+bool esp_wifi_sta_prof_is_wpa_internal(void);
 uint8_t *ieee80211_add_ie_vendor_esp_manufacturer(uint8_t *frm, const uint8_t *oui, const uint8_t *data, uint8_t len);
 
 extern void *g_wifi_global_lock;
