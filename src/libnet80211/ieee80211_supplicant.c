@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_bit_defs.h"
 #include "esp_wifi.h"
 
 #include "ieee80211.h"
