@@ -68,6 +68,17 @@
 #define IEEE80211_BAPS_BUFSIZ_S 6
 #define IEEE80211_BASEQ_START_S 4
 
+/* Sequence number arithmetic, as in BSD net80211. */
+#define IEEE80211_SEQ_SEQ_SHIFT 4
+#define IEEE80211_SEQ_RANGE 4096
+#define IEEE80211_SEQ_BA_RANGE 2048
+#define IEEE80211_SEQ_ADD(seq, incr) (((seq) + (incr)) & (IEEE80211_SEQ_RANGE - 1))
+#define IEEE80211_SEQ_INC(seq) IEEE80211_SEQ_ADD(seq, 1)
+#define IEEE80211_SEQ_SUB(a, b) (((a) + IEEE80211_SEQ_RANGE - (b)) & (IEEE80211_SEQ_RANGE - 1))
+
+#define IEEE80211_QOS_ACKPOLICY 0x60
+#define IEEE80211_QOS_ACKPOLICY_NOACK 0x20
+
 #define IEEE80211_STATUS_SUCCESS 0
 #define IEEE80211_STATUS_UNSPECIFIED 1
 #define IEEE80211_REASON_UNSPECIFIED 1
@@ -173,6 +184,9 @@ int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, v
 static void ampdu_tx_stop(struct ieee80211_node *ni, uint8_t tid);
 static void ampdu_rx_stop(struct ieee80211_node *ni, uint8_t tid, int reason);
 void ampdu_dispatch(struct ieee80211_node *ni, struct esf_buf *eb);
+void ampdu_dispatch_as_many_as_possible(struct ieee80211_rx_ampdu *rap, struct ieee80211_node *ni);
+void ampdu_dispatch_all(struct ieee80211_node *ni, struct ieee80211_rx_ampdu *rap);
+void ampdu_dispatch_upto(struct ieee80211_node *ni, struct ieee80211_rx_ampdu *rap, uint16_t winstart);
 void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
 
 uint8_t esp_test_baparas_support_amsdu;
