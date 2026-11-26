@@ -143,6 +143,30 @@ int ieee80211_process_btwt_setup_action(struct ieee80211_node *ni, const uint8_t
     return 0;
 }
 
+void ieee80211_btwt_setup_txcb(struct esf_buf *eb)
+{
+    wifi_event_sta_btwt_setup_t evt = { 0 };
+    uint8_t *frm = (uint8_t *)eb->desc->buf;
+    uint8_t reason;
+    uint8_t id;
+
+    if (eb->bit13)
+        frm += 8;
+
+    reason = eb->txinfo->byte19;
+    id = frm[37] >> 3;
+    if (reason != 1) {
+        evt.reason = reason;
+        evt.btwt_id = id;
+        s_btwt_id_bitmap &= ~(1 << id);
+        wifi_event_post(WIFI_EVENT_BTWT_SETUP, &evt, sizeof(evt));
+    } else {
+        memcpy(&btwt_setup_timer.setup[id], frm + 27, sizeof(struct btwt_element));
+        g_osi_funcs_p->_timer_setfn(&btwt_setup_timer.timer[id], btwt_setup_timeout_fn, &btwt_setup_timer.setup[id]);
+        g_osi_funcs_p->_timer_arm(&btwt_setup_timer.timer[id], btwt_setup_timer.timeout_ms[id], false);
+    }
+}
+
 void he_btwt_teardown_post_event(uint8_t btwt_id, wifi_btwt_teardown_status_t status)
 {
     wifi_event_sta_btwt_teardown_t evt = { 0 };
