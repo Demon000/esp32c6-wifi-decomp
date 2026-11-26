@@ -564,6 +564,51 @@ bool ppCheckIsConnTraffic(struct esf_buf *eb)
     return (PP_EB_FRAME(eb)->i_fc[0] & IEEE80211_FC0_TYPE_MASK) == IEEE80211_FC0_TYPE_MGT;
 }
 
+uint32_t ppCheckTxConnTrafficIdle(int arg)
+{
+    struct tx_rx_cxt *cxt;
+    struct esf_buf *eb;
+    uint32_t queues;
+
+    for (uint8_t i = 0; i < 5; i++) {
+        eb = lmacGetTxFrame(i);
+        if (eb && ppCheckIsConnTraffic(eb))
+            return true;
+    }
+
+    cxt = pTxRx;
+    queues = cxt->enabled_queues;
+    while (queues) {
+        int q = __builtin_ctz(queues);
+
+        for (eb = cxt->ac[q].pending_head; eb; eb = eb->next) {
+            if (ppCheckIsConnTraffic(eb))
+                return true;
+        }
+
+        if (cxt->ac[q].ampdu && ppCheckIsConnTraffic(cxt->ac[q].ampdu))
+            return true;
+
+        queues &= ~(1 << q);
+    }
+
+    for (int i = 0; i < 2; i++) {
+        for (eb = cxt->wait_txq[i].head; eb; eb = eb->next) {
+            if (ppCheckIsConnTraffic(eb))
+                return true;
+        }
+    }
+
+    for (int q = 0; q < 3; q++) {
+        for (eb = cxt->ac[q].pending_head; eb; eb = eb->next) {
+            if (ppCheckIsConnTraffic(eb))
+                return true;
+        }
+    }
+
+    return false;
+}
+
 WIFI_EXTRA_IRAM_SECTION(15) void pp_coex_tx_release(struct esf_buf *eb)
 {
     struct ieee80211_frame *wh = PP_EB_FRAME(eb);
