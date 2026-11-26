@@ -29,6 +29,8 @@ void pm_wake_done(void);
 #define IEEE80211_ACTION_PUBLIC_FTM_REQUEST 32
 #define IEEE80211_ACTION_PUBLIC_FTM_RESPONSE 33
 
+#define IEEE80211_NONQOS_TID 16
+
 #define FTM_REQUEST_STOP 2
 
 #define FTM_STATUS_IND_SUCCESSFUL 1
@@ -48,7 +50,7 @@ enum ftm_initiator_state {
 
 /* The session of the FTM initiator, s_ftm_initiator. */
 struct ftm_initiator {
-    uint8_t byte0;
+    bool asap;
     uint8_t offchan;
     uint8_t channel;
     uint8_t peer[6];
@@ -56,8 +58,7 @@ struct ftm_initiator {
     struct ieee80211_node *ni;
     int state;
     uint32_t burst_period;
-    uint8_t burst_duration;
-    uint8_t pad25[3];
+    uint32_t burst_duration;
     uint32_t word28;
     uint32_t word32;
     uint8_t byte36;
@@ -66,7 +67,9 @@ struct ftm_initiator {
     uint8_t pad39[9];
     uint32_t report_capacity;
     uint32_t rtt_raw;
-    uint8_t pad56[16];
+    uint32_t num_bursts_exp;
+    uint32_t ftms_per_burst;
+    uint8_t pad64[8];
     uint8_t bw40;
     uint8_t pad73;
     uint16_t phy_comp;
@@ -146,6 +149,15 @@ struct ieee80211_ftm_frame {
     struct ieee80211_ftm_params ftm_params;
 };
 
+struct ieee80211_ftm_request {
+    uint8_t category;
+    uint8_t action;
+    uint8_t trigger;
+    uint8_t ftm_params_id;
+    uint8_t ftm_params_len;
+    struct ieee80211_ftm_params ftm_params;
+} __attribute__((packed));
+
 struct ftm_resp_ctx {
     struct ftm_resp_session *sess[FTM_RESP_SESSION_MAX];
 };
@@ -172,6 +184,10 @@ void ftm_initiator_session_abort(int status);
 void ftm_initiator_session_end(void);
 void ftm_initiator_post_event(wifi_ftm_status_t status);
 wifi_ftm_status_t ftm_parse_data(void);
+int wifi_get_macaddr(wifi_interface_t ifx, uint8_t *mac);
+struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
+int ieee80211_post_hmac_tx(struct esf_buf *eb);
+extern const uint8_t ieee80211_ethbroadcast[6];
 
 static ETSTimer ftm_req_expiry_timer;
 struct ftm_resp_ctx ftm_resp_ctx;
@@ -247,7 +263,7 @@ void ftm_record_t2t3_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t2, 
     struct ftm_initiator *ini = s_ftm_initiator;
     uint8_t index;
 
-    if (!ini || !dialog_token || !ini->report_data || (!ini->byte0 && ini->state != FTM_INITIATOR_MEASURE))
+    if (!ini || !dialog_token || !ini->report_data || (!ini->asap && ini->state != FTM_INITIATOR_MEASURE))
         return;
 
     if (!ini->first_dialog_token) {
