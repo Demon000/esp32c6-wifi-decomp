@@ -430,7 +430,8 @@ static int public_send_action_ftm_req(struct ieee80211_node *ni, int category, i
     memcpy(wh->i_addr2, source, 6);
     memcpy(wh->i_addr3, ieee80211_ethbroadcast, 6);
     eb->txinfo->flags |= 0x4010;
-    eb->txinfo->byte4 = 7;
+    eb->txinfo->tid = 7;
+    eb->txinfo->lmac_ac = 0;
     eb->txinfo->timestamp = hal_now();
     eb->txinfo->ifidx = 0;
     eb->txinfo->tx_cb_bitmap = 0x8000;

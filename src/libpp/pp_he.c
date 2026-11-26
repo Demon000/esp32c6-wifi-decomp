@@ -157,10 +157,10 @@ WIFI_IRAM_SECTION(8) void ppHEAMPDU2Normal(struct esf_buf *eb)
         ppCalTxAMPDULength(eb);
         return;
     }
-    uint32_t queue = txinfo->word4 & 0xff;
-
+    txinfo->tries = 0;
+    txinfo->byte6 = 0;
+    txinfo->byte7 = 0;
     *flags &= ~4;
-    txinfo->word4 = queue;
     ppRemoveHTC(eb);
 }
 

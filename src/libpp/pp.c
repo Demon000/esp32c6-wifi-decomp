@@ -1307,6 +1307,55 @@ int pp_delete_task(void)
     return pp_delete_task_manually();
 }
 
+WIFI_EXTRA_IRAM_SECTION(60) bool ppMapWaitTxq(uint8_t ifidx)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    struct esf_buf *eb;
+
+    if ((cxt->enabled_queues | 7) == 0xffff)
+        return false;
+
+    eb = cxt->wait_txq[ifidx].head;
+    if (!eb)
+        return false;
+
+    cxt->wait_txq[ifidx].head = NULL;
+    cxt->wait_txq[ifidx].tail = &cxt->wait_txq[ifidx].head;
+    do {
+        struct esf_buf *cur = eb;
+        struct trc *trc;
+        struct ieee80211_frame *wh;
+        struct esf_tx_info *txinfo;
+        uint8_t q;
+
+        eb = cur->next;
+        trc = cur->trc;
+        wh = PP_EB_FRAME(cur);
+        txinfo = cur->txinfo;
+        cxt = pTxRx;
+        if (!(wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK)) {
+            q = txinfo->ac;
+        } else {
+            q = ppSearchTxQueue(txinfo->ifidx, trc->index, txinfo->tid, txinfo->lmac_ac);
+            if (q == PP_TXQ_NUM) {
+                cur->next = NULL;
+                *cxt->wait_txq[ifidx].tail = cur;
+                cxt->wait_txq[ifidx].tail = &cur->next;
+                continue;
+            }
+        }
+
+        txinfo->ac = q;
+        cur->next = NULL;
+        *cxt->ac[txinfo->ac].pending_tail = cur;
+        cxt->ac[txinfo->ac].pending_tail = &cur->next;
+        pp_post(txinfo->lmac_ac, 0);
+    } while (eb);
+
+    return true;
+}
+
+
 WIFI_EXTRA_IRAM_SECTION(61) void ppProcessWaitingQueue(void)
 {
     static uint8_t current_ifidx;
