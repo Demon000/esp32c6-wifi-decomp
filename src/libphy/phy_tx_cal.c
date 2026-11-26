@@ -22,7 +22,7 @@ uint32_t get_tone_sar_dout(uint8_t mode);
 int abs_temp(int value);
 void txiq_cover_new(uint8_t power, int16_t tone, int8_t *mismatch, uint8_t print_history, uint8_t print);
 uint32_t bt_bb_to_index(uint16_t gain);
-void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
+void pbus_rx_dco_cal(uint32_t samples, int16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
 void pwdet_ref_code(uint16_t value);
 void txdc_cal_new(uint16_t *data);
 void txdc_cal_pwdet(uint16_t *dc, uint8_t print);
@@ -66,16 +66,15 @@ void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain)
         gain = index_to_txbbgain(i);
         g_phyFuns->callback116(1, 2, gain);
         if (i == 0) {
-            uint16_t sum0 = 0;
-            uint16_t sum1 = 0;
+            uint16_t sum[2] = { 0, 0 };
 
             for (uint8_t n = 0; n < 4; n++) {
                 txdc_cal_pwdet(dc, print);
-                sum0 += dc[0];
-                sum1 += dc[1];
+                sum[0] += dc[0];
+                sum[1] += dc[1];
             }
-            entry[0] = (sum0 + 2) >> 2;
-            entry[1] = (sum1 + 2) >> 2;
+            entry[0] = (sum[0] + 2) >> 2;
+            entry[1] = (sum[1] + 2) >> 2;
         } else {
             txdc_cal_pwdet(dc, print);
             entry[0] = dc[0];
@@ -86,12 +85,8 @@ void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain)
     if (retain)
         return;
 
-    uint16_t dco[4];
+    uint16_t dco[4] = { 256, 256, 256, 256 };
 
-    dco[0] = 256;
-    dco[1] = 256;
-    dco[2] = 256;
-    dco[3] = 256;
     pbus_set_dco(dco);
     g_phyFuns->callback136();
     g_phyFuns->callback152(0, 128, 120, 0, 0, 0);
@@ -305,6 +300,48 @@ void rfcal_txcap_loop(uint8_t print, uint8_t *caps)
         else
             g_phyFuns->i2c_write_reg_mask(107, 1, 2, 7, 4, *caps);
         caps++;
+    }
+}
+
+void tx_cap_init_loop(void)
+{
+    uint8_t channels[4] = { 1, 6, 11, 14 };
+    int16_t dco[4] = { 256, 256, 256, 256 };
+    uint8_t print = (phy_param.half16 >> 7) & 1;
+
+    for (int i = 0; i < 3; i++) {
+        int32_t result[3];
+        int8_t attenuation = 60;
+
+        set_channel_rfpll_freq(channels[i], phy_param.byte81, 0);
+        WIFI_PHY_REG_0910 |= 0x4000;
+        WIFI_PHY_REG_0910 |= 0x8000;
+        pbus_debugmode();
+        g_phyFuns->pbus_xpd_rx_on(0);
+        g_phyFuns->callback12(1);
+        g_phyFuns->set_loopback_gain(0, 67, 32);
+        pbus_rx_dco_cal(2048, dco, 10, 0, 0);
+        g_phyFuns->i2c_write_reg_mask(107, 1, 2, 3, 0, 1);
+        g_phyFuns->i2c_write_reg_mask(107, 1, 2, 7, 4, 5);
+
+        for (int pass = 0; pass < 2; pass++) {
+            g_phyFuns->callback152(1, 128, attenuation, 0, 0, 0);
+            dc_iq_est(1, 2048, result);
+            if (result[2] > 46)
+                attenuation += 24;
+            else if (result[2] > 31)
+                break;
+            else
+                attenuation -= 24;
+        }
+
+        rfcal_txcap_loop(print, &phy_param.data220[i * 2]);
+        g_phyFuns->callback156(1);
+        g_phyFuns->callback12(0);
+        g_phyFuns->callback136();
+        pbus_workmode();
+        WIFI_PHY_REG_0910 &= ~0x4000;
+        WIFI_PHY_REG_0910 &= ~0x8000;
     }
 }
 
