@@ -1022,7 +1022,6 @@ int wifi_set_user_ie(bool enable, const uint8_t *oui, uint8_t type, const uint8_
     return 1;
 }
 
-
 struct wifi_user_ie *wifi_get_user_ie(int type)
 {
     switch (type) {
@@ -2012,7 +2011,6 @@ esp_err_t esp_wifi_scan_get_ap_records(uint16_t *number, wifi_ap_record_t *ap_re
 
     return ESP_ERR_NO_MEM;
 }
-
 
 esp_err_t esp_wifi_scan_get_ap_record(wifi_ap_record_t *ap_record)
 {

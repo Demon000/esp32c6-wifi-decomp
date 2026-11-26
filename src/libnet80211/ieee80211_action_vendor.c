@@ -208,7 +208,6 @@ int ieee80211_recv_action_vendor_esp_now(struct ieee80211_node *ni, const struct
     return ESP_OK;
 }
 
-
 int ieee80211_recv_action_vendor_spec(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
                                       const uint8_t *efrm)
 {

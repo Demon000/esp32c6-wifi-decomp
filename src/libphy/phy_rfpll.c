@@ -175,4 +175,3 @@ void rfpll_chgp_cal(void)
     g_phyFuns->i2c_write_reg_mask(98, 1, 15, 4, 0, code);
     phy_param.byte406 = g_phyFuns->i2c_read_reg(98, 1, 15);
 }
-

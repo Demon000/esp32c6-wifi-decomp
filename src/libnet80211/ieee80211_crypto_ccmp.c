@@ -176,7 +176,6 @@ int ieee80211_ccmp_encrypt(struct esf_buf *eb, struct ieee80211_key *k)
     return 0;
 }
 
-
 struct ieee80211_cipher ccmp = {
     .ic_cipher = WIFI_CIPHER_CCMP,
     .ic_header = 8,

@@ -71,7 +71,6 @@ void dc_iq_est_new(uint32_t mode, int32_t samples, int32_t *result, uint8_t high
     g_phyFuns->callback164();
 }
 
-
 void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result)
 {
     g_phyFuns->callback160(mode, samples);

@@ -669,8 +669,6 @@ void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf 
     eb->txinfo->keyslot = key->wk_keyix | (eb->txinfo->ifidx << 6);
 }
 
-
-
 struct esf_buf *ieee80211_deauth_construct(struct ieee80211_node *ni, int reason)
 {
     uint8_t *frm;
@@ -803,10 +801,6 @@ struct ieee80211_node *ieee80211_search_node(uint32_t ifx, const uint8_t *data, 
 
     return ni;
 }
-
-
-
-
 
 esp_err_t esp_wifi_internal_tx_by_ref(wifi_interface_t ifx, void *buffer, size_t len, void *netstack_buf)
 {
@@ -1425,11 +1419,6 @@ uint16_t ieee80211_getcapinfo(struct ieee80211_node *ni)
         capabilities |= IEEE80211_CAPINFO_SPECTRUM_MGMT;
     return capabilities;
 }
-
-
-
-
-
 
 bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb);
 void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf *eb);

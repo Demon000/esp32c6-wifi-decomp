@@ -445,7 +445,6 @@ uint32_t register_chipv7_phy(const uint8_t *init_data, struct phy_cal_data *cal_
     return result;
 }
 
-
 void phy_get_mac_addr(uint8_t *output)
 {
     uint32_t words[2];

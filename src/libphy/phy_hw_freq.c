@@ -172,7 +172,6 @@ PHY_IRAM void freq_get_i2c_data(uint8_t *blocks, uint8_t *registers, uint8_t *ty
     }
 }
 
-
 PHY_IRAM void freq_i2c_data_write_new(void)
 {
     uint8_t blocks[10];
@@ -215,7 +214,6 @@ void bt_txpwr_freq(const uint8_t *power)
         freq_i2c_mem_write_new(address, value, 1);
     }
 }
-
 
 void wr_rf_freq_mem_new(uint8_t channel, const uint32_t *data)
 {

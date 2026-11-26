@@ -407,7 +407,6 @@ void wifi_set_bss_color(int ifidx, bool enable, uint8_t color)
     g_ic.byte540 = 1;
 }
 
-
 uint8_t *ieee80211_add_he_mu_edca_parameter_set(uint8_t *frm)
 {
     frm[0] = IEEE80211_ELEMID_EXTN;

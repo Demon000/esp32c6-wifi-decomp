@@ -89,7 +89,6 @@ void esp_test_bf_set_feedback(bool enable, uint32_t type, uint32_t nc, uint32_t 
     }
 }
 
-
 void esp_test_get_csi_dump_cfg(struct esp_test_csi_dump_cfg *cfg)
 {
     if (!cfg)

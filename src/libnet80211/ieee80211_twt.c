@@ -250,7 +250,6 @@ int he_send_action_twt_setup(struct ieee80211_node *ni, int category, int action
     return ht_action_output(ni, eb);
 }
 
-
 bool is_fid_setup(int flow_id)
 {
     uint32_t bitmap = s_itwt_flow_id_bitmap;
@@ -597,8 +596,6 @@ int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id)
     return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_TEARDOWN, &frame);
 }
 
-
-
 void twt_dump_information(const uint8_t *frame, const char *label)
 {
     const struct itwt_information *information = (const void *)(frame + 2);
@@ -641,8 +638,6 @@ void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int a
         _he_twt_information_resume(ni, flow_id, next_twt, was_enabled);
     }
 }
-
-
 
 bool is_twt_id_exist(uint16_t twt_id)
 {

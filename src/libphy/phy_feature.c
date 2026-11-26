@@ -207,7 +207,6 @@ int16_t phy_get_rx_freq(uint8_t rate, uint32_t data)
     return value * -5 / 128;
 }
 
-
 int8_t phy_get_cca(void)
 {
     return WIFI_PHY_CCA_REG;

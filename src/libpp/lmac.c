@@ -837,4 +837,3 @@ void lmacProcessAckTimeout(uint8_t ac, uint32_t arg)
         lmacProcessShortRetryFail(txq, false, false, arg);
     }
 }
-

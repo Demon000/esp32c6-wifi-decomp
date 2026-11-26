@@ -239,7 +239,6 @@ void phy_i2c_master_mem_cfg(uint8_t *config)
     config[5] = 1;
 }
 
-
 void phy_i2c_master_command_mem_cfg(uint8_t *config, uint32_t *count)
 {
     config[0] = 0;

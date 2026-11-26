@@ -1403,8 +1403,6 @@ struct net80211_funcs {
 
 extern struct net80211_funcs *net80211_funcs;
 
-
-
 /* Commands of ieee80211_ioctl(), named after the handler each API function
  * puts into the request. */
 enum ieee80211_ioctl_cmd {

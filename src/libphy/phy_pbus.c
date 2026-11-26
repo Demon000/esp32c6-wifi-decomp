@@ -246,11 +246,6 @@ void write_pbus_mem(const uint32_t *mem0, const uint32_t *mem1, const uint32_t *
     }
 }
 
-
-
-
-
-
 void rx_pbus_reset(uint32_t enable)
 {
     g_phyFuns->callback116(1, 1, 0);

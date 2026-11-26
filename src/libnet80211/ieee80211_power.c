@@ -336,4 +336,3 @@ __attribute__((weak)) bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb)
     }
     return false;
 }
-
