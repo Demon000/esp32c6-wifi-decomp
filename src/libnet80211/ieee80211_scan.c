@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_bit_defs.h"
+
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_api.h"
@@ -81,6 +83,79 @@ int wifi_get_macaddr(wifi_interface_t ifx, uint8_t *mac);
 int chm_start_op(const struct chm_chan *chan, uint32_t min_dur, uint32_t max_dur, chm_op_cb_t start_cb,
                  chm_op_cb_t end_cb, void *arg);
 extern const uint8_t ieee80211_ethbroadcast[6];
+
+/* Bits of s_owe_scan_flag: which BSS of an OWE transition pair the scan saw
+ * first, and an open BSS whose OWE partner is on another band. */
+#define SCAN_OWE_OPEN_FIRST BIT(0)
+#define SCAN_OWE_HIDDEN_FIRST BIT(1)
+#define SCAN_OWE_OPEN_SKIPPED BIT(2)
+
+#define WIFI_NVS_STA_BSSID 8
+#define WIFI_NVS_STA_OWE_RECORD 46
+
+#define WPA_PROTO_WPA BIT(0)
+#define WPA_PROTO_RSN BIT(1)
+
+#define WPA_KEY_MGMT_IEEE8021X BIT(0)
+#define WPA_KEY_MGMT_PSK BIT(1)
+#define WPA_KEY_MGMT_FT_IEEE8021X BIT(5)
+#define WPA_KEY_MGMT_FT_PSK BIT(6)
+#define WPA_KEY_MGMT_IEEE8021X_SHA256 BIT(7)
+#define WPA_KEY_MGMT_PSK_SHA256 BIT(8)
+#define WPA_KEY_MGMT_SAE BIT(10)
+#define WPA_KEY_MGMT_FT_SAE BIT(11)
+#define WPA_KEY_MGMT_WAPI_PSK BIT(12)
+#define WPA_KEY_MGMT_IEEE8021X_SUITE_B_192 BIT(17)
+#define WPA_KEY_MGMT_OWE BIT(22)
+#define WPA_KEY_MGMT_DPP BIT(23)
+#define WPA_KEY_MGMT_SAE_EXT_KEY BIT(26)
+#define WPA_KEY_MGMT_PSK_ANY (WPA_KEY_MGMT_PSK | WPA_KEY_MGMT_FT_PSK | WPA_KEY_MGMT_PSK_SHA256)
+#define WPA_KEY_MGMT_SAE_ANY (WPA_KEY_MGMT_SAE | WPA_KEY_MGMT_FT_SAE | WPA_KEY_MGMT_SAE_EXT_KEY)
+
+#define WPA_CAPABILITY_MFPR BIT(6)
+#define WPA_CAPABILITY_MFPC BIT(7)
+
+/* The bits of scan_bss.phy_flags, in the order of wifi_ap_record_t. */
+#define WIFI_PHY_11B BIT(0)
+#define WIFI_PHY_11G BIT(1)
+#define WIFI_PHY_11N BIT(2)
+#define WIFI_PHY_LR BIT(3)
+#define WIFI_PHY_11AX BIT(6)
+
+#define IEEE80211_HTINFO_2NDCHAN 0x03
+#define IEEE80211_HTINFO_2NDCHAN_ABOVE 0x01
+#define IEEE80211_HTINFO_2NDCHAN_BELOW 0x03
+#define IEEE80211_HTINFO_TXWIDTH_2040 0x04
+
+#define IEEE80211_RATE_BASIC 0x80
+#define IEEE80211_RATE_VAL 0x7f
+
+#define SCAN_LOGW(n, format, ...) \
+    WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
+
+#define SCAN_LOGE(n, format, ...) \
+    WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), format, ##__VA_ARGS__)
+
+bool sta_support_auto_mode_connect_passive_channel_hidden_ap(void);
+int scan_profile_check(const struct ieee80211_frame *wh, struct ieee80211_scanparams *params, int isprobe);
+bool scan_update_scan_history(const char *ssid, uint8_t chan, uint8_t len, uint8_t ftm_responder);
+int ieee80211_regdomain_update_in_scan(struct scan_bss *bss, const uint8_t *country);
+struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
+struct ieee80211_node *cnx_bss_alloc(const uint8_t *bssid, int rssi, uint8_t authmode);
+void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap);
+int cnx_add_rc(struct ieee80211_node *ni);
+void cnx_rc_update_rssi(struct ieee80211_node *ni, int rssi, int smooth);
+void cnx_rc_update_state_metric(struct ieee80211_node *ni, int metric, int op);
+void cnx_rc_update_age(struct ieee80211_node *ni, int age, int op);
+void cnx_update_bss(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp, const struct ieee80211_frame *wh);
+void cnx_update_bss_more(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp, int probe_resp);
+int sta_update_mbssid(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp);
+int ieee80211_update_twt(struct ieee80211_node *ni, const uint8_t *ie);
+void ieee80211_amsdu_negotiate(struct ieee80211_node *ni, uint8_t capable, uint8_t required);
+int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size);
+extern volatile bool g_mesh_is_root;
+extern int g_mesh_init_ps_type;
+extern struct chm_context *g_chm;
 
 static void scan_enter_oper_channel(void *arg)
 {
