@@ -109,7 +109,7 @@ struct tx_rx_cxt TxRxCxt = {
     .word1024 = 0x6a4,
 };
 const char *libpp_reversion_git = "0c344e0";
-DRAM_SECTION(2) uint8_t pp_sig_cnt[36];
+DRAM_SECTION(2) volatile uint8_t pp_sig_cnt[36];
 
 static bool is_easy_fragment;
 static void *s_bars[4];
@@ -816,6 +816,55 @@ int ppTxqEmpty(void)
 
     return empty;
 }
+
+IRAM_SECTION(63) int pp_post(uint32_t sig, uint32_t par)
+{
+    struct pp_sig msg = { .sig = sig, .par = par };
+    int woken;
+    uint32_t state;
+    int ret;
+
+    if (sig > 17) {
+        woken = 0;
+        state = g_osi_funcs_p->_wifi_int_disable(g_intr_lock_mux);
+        if (pp_sig_cnt[sig]) {
+            g_osi_funcs_p->_wifi_int_restore(g_intr_lock_mux, state);
+            return 0;
+        }
+
+        pp_sig_cnt[sig]++;
+        g_osi_funcs_p->_wifi_int_restore(g_intr_lock_mux, state);
+        ret = g_osi_funcs_p->_queue_send_from_isr(xphyQueue, &msg, &woken);
+        if (woken)
+            g_osi_funcs_p->_task_yield_from_isr();
+
+        return ret != 1;
+    }
+
+    state = g_osi_funcs_p->_wifi_int_disable(g_intr_lock_mux);
+    if (pp_sig_cnt[sig]) {
+        if (sig < 6 || sig > 8) {
+            g_osi_funcs_p->_wifi_int_restore(g_intr_lock_mux, state);
+            return 0;
+        }
+    } else if (sig == 13) {
+        goto unlock;
+    }
+    pp_sig_cnt[sig]++;
+unlock:
+    g_osi_funcs_p->_wifi_int_restore(g_intr_lock_mux, state);
+
+    if (sig == 13 && (g_osi_funcs_p->_queue_msg_waiting(xphyQueue) > 149 || pTxRx->sig_count > 48))
+        return 1;
+
+    if (g_osi_funcs_p->_queue_send(xphyQueue, &msg, g_osi_funcs_p->_task_ms_to_tick(10)) != 1) {
+        WIFI_LOGW(64, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "pp task q full: s=%d p=%x\n", sig, par);
+        return 1;
+    }
+
+    return 0;
+}
+
 
 int pp_delete_task(void)
 {
