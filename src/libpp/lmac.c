@@ -71,8 +71,13 @@ extern int ppCalTxopDur(struct esf_buf *eb, uint16_t txop_limit);
 extern int hal_mac_tx_config_timeout(struct lmac_txq *txq, int timeout);
 extern int hal_mac_tx_set_ppdu(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
 bool lmacRequestTxopQueue(uint8_t ac);
+extern uint32_t hal_random(void);
+extern int hal_mac_tx_config_edca(struct lmac_txq *txq);
+extern void hal_mac_txq_enable(uint32_t queue);
+extern void wifi_gpio_debug(int event, int level);
+extern void wDev_ftm_set_t1t4(struct esf_buf *eb);
 
-extern uint8_t offchan_tx_progress_in;
+extern bool offchan_tx_progress_in;
 extern uint8_t g_mesh_is_started;
 extern struct esf_buf *our_tx_eb;
 extern struct esf_buf *our_wait_eb;
@@ -91,7 +96,7 @@ struct lmac_conf_mib lmacConfMib = {
 
 uint8_t txopstart_index = 5;
 
-static bool offchan_in_progress(void)
+static bool __attribute__((noinline)) offchan_in_progress(void)
 {
     return offchan_tx_progress_in;
 }
@@ -544,6 +549,63 @@ WIFI_IRAM_SECTION(8) void lmacDiscardAgedMSDU(struct lmac_txq *txq, struct esf_b
 {
     lmacDiscardMSDU(txq, eb, 4, next);
 }
+
+WIFI_IRAM_SECTION(26) void lmacTxFrame(struct esf_buf *eb, uint8_t ac)
+{
+    lmac_txqs_t *txqs = our_instances_ptr;
+    struct lmac_txq *txq = &(*txqs)[ac];
+    struct esf_tx_info *txinfo;
+
+    if ((eb->txinfo->flags & BIT(16)) && !offchan_in_progress()) {
+        txq->eb = NULL;
+        txq->state = LMAC_TXQ_IDLE;
+        WIFI_LOGD(27, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "discard flag");
+        if (!(eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU))
+            lmacDiscardAgedMSDU(txq, eb, false);
+        else
+            ppRecycleAmpdu(eb, 0);
+        pp_post(ac, 0);
+        return;
+    }
+
+    WIFI_ASSERT((*txqs)[ac].state == LMAC_TXQ_IDLE || (*txqs)[ac].state == 3 || (*txqs)[ac].state == 4, 2230);
+    if ((*txqs)[ac].state == 4) {
+        WIFI_ASSERT((*txqs)[ac].eb == eb, 2238);
+    } else {
+        (*txqs)[ac].eb = eb;
+        WIFI_ASSERT(true, 2247);
+        txinfo = eb->txinfo;
+        if ((txinfo->flags & (PP_TXINFO_FLAG_BIT13 | PP_TXINFO_FLAG_PROTECTION | PP_TXINFO_FLAG_BIT1)) ==
+            PP_TXINFO_FLAG_BIT13)
+            txinfo->flags |= BIT(12);
+
+        if (lmacIsLongFrame(eb) && !(txinfo->flags & PP_TXINFO_FLAG_BIT1)) {
+            txinfo->flags &= ~BIT(12);
+            txinfo->flags |= PP_TXINFO_FLAG_PROTECTION;
+        }
+
+        if ((txinfo->flags & BIT(12)) && (*txqs)[ac].state == 3 && txinfo->tries >= lmacConfMib.mpdu_retry) {
+            txinfo->flags &= ~BIT(12);
+            txinfo->flags |= PP_TXINFO_FLAG_PROTECTION;
+            txinfo->byte7 = txinfo->byte6;
+            txinfo->byte6 = 0;
+        }
+
+        if (txinfo->flags & BIT(29))
+            wDev_ftm_set_t1t4(eb);
+
+        lmacSetTxFrame(txq, false);
+    }
+
+    g_lmac_cnt.tx[eb->txinfo->lmac_ac].tx_all++;
+    txq->backoff = hal_random() & ~(-1 << txq->cw);
+    hal_mac_tx_config_edca(txq);
+    (*txqs)[ac].state = 1;
+    wifi_gpio_debug(9, 2);
+    hal_mac_txq_enable(txq->queue);
+}
+
+
 
 void lmacRetryTxFrame(struct lmac_txq *txq, bool keep)
 {
