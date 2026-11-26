@@ -214,6 +214,21 @@ WIFI_SLP_IRAM_SECTION(9) void pm_beacon_offset_sample(uint32_t offset)
     }
 }
 
+void pm_beacon_offset_configure(const wifi_beacon_offset_config_t *config)
+{
+    s_pm_beacon_offset_config.sample_period = config->sample_period;
+    if (s_pm_beacon_offset_config.sample_period) {
+        s_pm_beacon_offset_config.resample_period = config->resample_period;
+        s_pm_beacon_offset_config.standard = config->standard;
+        s_pm_beacon_offset_config.difference = config->difference;
+        WIFI_LOGI(13, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
+                  "beacon offset period: %lu, resample period: %u, standard: %.2f, difference: %.2f",
+                  s_pm_beacon_offset_config.sample_period, s_pm_beacon_offset_config.resample_period,
+                  (float)(uint32_t)s_pm_beacon_offset_config.standard / 100.0f,
+                  (float)(uint32_t)s_pm_beacon_offset_config.difference / 100.0f);
+    }
+}
+
 void pm_beacon_offset_set_rx_beacon_standard(uint8_t standard)
 {
     WIFI_LOGI(14, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "std change: %.2f -> %.2f",
