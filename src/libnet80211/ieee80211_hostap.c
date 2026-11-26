@@ -611,7 +611,7 @@ void hostap_auth_open(struct ieee80211_node *ni, const uint8_t *frame, int algor
     station->ni_flags |= 0x20020;
 }
 
-void hostap_deliver_data(struct ieee80211_node *ni, struct esf_buf *eb)
+void hostap_deliver_data(struct ieee80211vap *vap, struct esf_buf *eb)
 {
     uint8_t *buffer;
     uint8_t *frame;
