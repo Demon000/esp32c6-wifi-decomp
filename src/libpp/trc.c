@@ -1804,6 +1804,100 @@ WIFI_EXTRA_IRAM_SECTION(19) void rcGetRate(struct trc *trc, struct esf_tx_info *
     }
 }
 
+uint8_t rssi_margin(uint8_t snr, uint8_t rate)
+{
+    uint8_t margin = 0;
+
+    switch (rate) {
+    case WIFI_PHY_RATE_MCS9_LGI:
+    case WIFI_PHY_RATE_MCS9_SGI:
+        if (snr > 41 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 41) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_MCS8_LGI:
+    case WIFI_PHY_RATE_MCS8_SGI:
+        if (snr > 36 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 36) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_MCS7_LGI:
+    case WIFI_PHY_RATE_MCS7_SGI:
+        if (snr > 33 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 33) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_54M:
+    case WIFI_PHY_RATE_MCS6_LGI:
+    case WIFI_PHY_RATE_MCS6_SGI:
+        if (snr > 29 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 29) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_48M:
+    case WIFI_PHY_RATE_MCS5_LGI:
+    case WIFI_PHY_RATE_MCS5_SGI:
+        if (snr > 26 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 26) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_36M:
+    case WIFI_PHY_RATE_MCS4_LGI:
+    case WIFI_PHY_RATE_MCS4_SGI:
+        if (snr > 21 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 21) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_24M:
+    case WIFI_PHY_RATE_MCS3_LGI:
+    case WIFI_PHY_RATE_MCS3_SGI:
+        if (snr > 16 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 16) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_18M:
+    case WIFI_PHY_RATE_MCS2_LGI:
+    case WIFI_PHY_RATE_MCS2_SGI:
+        if (snr > 13 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 13) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_12M:
+    case WIFI_PHY_RATE_MCS1_LGI:
+    case WIFI_PHY_RATE_MCS1_SGI:
+        if (snr > 11 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 11) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_6M:
+    case WIFI_PHY_RATE_MCS0_LGI:
+    case WIFI_PHY_RATE_MCS0_SGI:
+        if (snr > 8 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 8) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_9M:
+        if (snr > 9 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 9) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_11M_L:
+    case WIFI_PHY_RATE_11M_S:
+        if (snr > 14 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 14) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_5M_L:
+    case WIFI_PHY_RATE_5M_S:
+        if (snr > 11 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 11) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_2M_L:
+    case WIFI_PHY_RATE_2M_S:
+        if (snr > 10 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 10) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_1M_L:
+        if (snr > 10 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 10) >> 1) * 3;
+        break;
+    }
+
+    if (margin > 32)
+        margin = 32;
+
+    return margin;
+}
+
+
 void rcTxUpdatePer(struct trc *trc, uint8_t tries)
 {
     uint8_t weight = trc->sched->series[0].tries;
