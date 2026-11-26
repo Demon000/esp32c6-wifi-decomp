@@ -2,6 +2,9 @@
 
 #include <stdint.h>
 
+#define __predict_true(exp) __builtin_expect((exp), 1)
+#define __predict_false(exp) __builtin_expect((exp), 0)
+
 /* The IEEE 802.11 MAC header, with the field names of the BSD net80211. */
 struct ieee80211_frame {
     uint8_t i_fc[2];

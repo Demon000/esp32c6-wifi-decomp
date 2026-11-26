@@ -1843,7 +1843,7 @@ int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int typ
             }
             if ((wh->i_addr1[0] & 1) && ni == vap->iv_aid_node[0])
                 eb->txinfo->tx_cb_bitmap |= 4;
-            if (__builtin_expect(vap->iv_ifidx == WIFI_IF_AP, 1))
+            if (__predict_true(vap->iv_ifidx == WIFI_IF_AP))
                 goto power_save;
             goto transmit;
         }

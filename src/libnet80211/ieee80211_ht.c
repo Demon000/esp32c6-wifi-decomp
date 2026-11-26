@@ -1458,11 +1458,11 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
     int rxmax;
     int density;
 
-    if (__builtin_expect(!!(vap->iv_flags_ht & IEEE80211_FHT_USEHT40), 1))
+    if (__predict_true(vap->iv_flags_ht & IEEE80211_FHT_USEHT40))
         caps |= IEEE80211_HTCAP_CHWIDTH40;
     else
         caps &= ~IEEE80211_HTCAP_CHWIDTH40;
-    if (__builtin_expect(vap->iv_ifidx == WIFI_IF_STA, 1)) {
+    if (__predict_true(vap->iv_ifidx == WIFI_IF_STA)) {
         rxmax = ni->ni_htparam & 3;
         int local_rxmax = vap->iv_ampdu_params & 3;
 
@@ -1471,7 +1471,7 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
         int peer_density = (ni->ni_htparam >> 2) & 0x1c;
         int local_density = (vap->iv_ampdu_params >> 2) & 0x1c;
 
-        if (__builtin_expect(peer_density - local_density > 0, 1))
+        if (__predict_true(peer_density - local_density > 0))
             density = htcap_density(ni->ni_htparam);
         else
             density = htcap_density(vap->iv_ampdu_params);
@@ -1479,12 +1479,12 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
         rxmax = 0;
         density = 0;
     }
-    if (__builtin_expect(!(vap->iv_flags_ht & IEEE80211_FHT_SHORTGI20), 1))
+    if (__predict_true(!(vap->iv_flags_ht & IEEE80211_FHT_SHORTGI20)))
         caps &= ~IEEE80211_HTCAP_SHORTGI20;
     else
         caps |= IEEE80211_HTCAP_SHORTGI20;
-    if (__builtin_expect(!(vap->iv_flags_ht & IEEE80211_FHT_SHORTGI40) ||
-                         !(caps & IEEE80211_HTCAP_CHWIDTH40), 1))
+    if (__predict_true(!(vap->iv_flags_ht & IEEE80211_FHT_SHORTGI40) ||
+                       !(caps & IEEE80211_HTCAP_CHWIDTH40)))
         caps &= ~IEEE80211_HTCAP_SHORTGI40;
     else
         caps |= IEEE80211_HTCAP_SHORTGI40;
