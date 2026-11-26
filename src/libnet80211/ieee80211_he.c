@@ -36,6 +36,19 @@
 #define SR_CTRL_SRG_INFO_PRESENT 0x08
 #define OBSS_PD_MIN 82
 
+/* The Spatial Reuse Parameter Set element, IEEE 802.11ax 9.4.2.252. */
+struct he_spr_ie {
+    uint8_t eid;
+    uint8_t len;
+    uint8_t ext_id;
+    uint8_t psr_disallowed : 1;
+    uint8_t non_srg_obss_pd_sr_disallowed : 1;
+    uint8_t non_srg_offset_present : 1;
+    uint8_t srg_info_present : 1;
+    uint8_t hesiga_sr_value15_allowed : 1;
+    uint8_t : 3;
+};
+
 #define HE_TXOP_RTS_THRESHOLD_DISABLED 1023
 
 #define EXTCAP_2040_COEX 0x01
@@ -582,6 +595,66 @@ int ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, co
         }
     }
     return 0;
+}
+
+void ieee80211_parse_spatial_reuse(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    const struct he_spr_ie *spr = (const struct he_spr_ie *)ie;
+    uint8_t ctrl = ie[3];
+    uint8_t len = spr->len;
+    uint8_t sr_ctrl = ctrl & 0x1f;
+    uint64_t color_bitmap = 0;
+    uint64_t bssid_bitmap = 0;
+    int8_t non_srg_max = 0;
+    int8_t srg_min;
+    int8_t srg_max;
+
+    ni->ni_spr_value15_allowed = (ctrl >> 4) & 1;
+    if (ctrl & SR_CTRL_NON_SRG_OFFSET_PRESENT)
+        non_srg_max = ie[4] - OBSS_PD_MIN;
+
+    if (ctrl & SR_CTRL_SRG_INFO_PRESENT) {
+        int pos = 4 + !!(ctrl & SR_CTRL_NON_SRG_OFFSET_PRESENT);
+
+        srg_min = ie[pos] - OBSS_PD_MIN;
+        srg_max = ie[pos + 1] - OBSS_PD_MIN;
+        memcpy(&color_bitmap, &ie[pos + 2], sizeof(color_bitmap));
+        memcpy(&bssid_bitmap, &ie[pos + 10], sizeof(bssid_bitmap));
+    } else {
+        srg_min = 0;
+        srg_max = 0;
+    }
+
+    if (ni->ni_spr_control == sr_ctrl && ni->ni_spr_non_srg_obss_pd_max == non_srg_max &&
+        ni->ni_spr_srg_obss_pd_min == srg_min && ni->ni_spr_srg_obss_pd_max == srg_max &&
+        ni->ni_spr_srg_bss_color_bitmap == color_bitmap && ni->ni_spr_srg_partial_bssid_bitmap == bssid_bitmap)
+        return;
+
+    ni->ni_spr_control = sr_ctrl;
+    ni->ni_spr_non_srg_obss_pd_max = non_srg_max;
+    ni->ni_spr_srg_obss_pd_min = srg_min;
+    ni->ni_spr_srg_obss_pd_max = srg_max;
+    ni->ni_spr_srg_bss_color_bitmap = color_bitmap;
+    ni->ni_spr_srg_partial_bssid_bitmap = bssid_bitmap;
+
+    WIFI_LOGI(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(spr)len:%d, ctrl:0x%x, PSR Disallowed:%d, Non-SRG OBSS PD SR Disallowed:%d", len, sr_ctrl,
+              spr->psr_disallowed, spr->non_srg_obss_pd_sr_disallowed);
+    WIFI_LOGI(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(spr)len:%d, ctrl:0x%x, Non-SRG Offset Present:%d, SRG Info Present:%d", spr->len, sr_ctrl,
+              spr->non_srg_offset_present, spr->srg_info_present);
+    if (spr->non_srg_offset_present)
+        WIFI_LOGI(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)Non-SRG OBSS PD Max Offset:%d, PD:%d(dB)",
+                  non_srg_max + OBSS_PD_MIN, non_srg_max);
+    if (spr->srg_info_present) {
+        WIFI_LOGI(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG OBSS PS Min Offset:%d, min PD:%d(dB)",
+                  srg_min + OBSS_PD_MIN, srg_min);
+        WIFI_LOGI(30, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG OBSS PS Max Offset:%d, max PD:%d(dB)",
+                  srg_max + OBSS_PD_MIN, srg_max);
+        WIFI_LOGI(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG BSS Color Bitmap:0x%x", color_bitmap);
+        WIFI_LOGI(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG Partial BSSID Bitmap:0x%x",
+                  bssid_bitmap);
+    }
 }
 
 struct he_ulmu_power_cap {
