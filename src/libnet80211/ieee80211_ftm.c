@@ -218,6 +218,36 @@ struct ftm_resp_session *ftm_get_resp_session_by_cookie(uint32_t cookie)
     return NULL;
 }
 
+int ftm_add_resp_session(struct ftm_resp_session *sess)
+{
+    uint32_t cookie;
+    uint8_t i;
+
+    for (i = 0; i < FTM_RESP_SESSION_MAX; i++) {
+        if (ftm_resp_ctx.sess[i] && sess->byte67)
+            return -1;
+    }
+
+    for (i = 0; i < FTM_RESP_SESSION_MAX; i++) {
+        if (!ftm_resp_ctx.sess[i])
+            break;
+    }
+    if (i == FTM_RESP_SESSION_MAX)
+        return -1;
+
+    cookie = ic_get_random();
+    if (ftm_get_resp_session_by_cookie(cookie)) {
+        cookie = ic_get_random();
+        if (ftm_get_resp_session_by_cookie(cookie))
+            return -1;
+    }
+
+    ftm_resp_ctx.sess[i] = sess;
+    sess->cookie = cookie;
+
+    return 0;
+}
+
 void ftm_free_resp_session(struct ftm_resp_session *sess)
 {
     int i;
