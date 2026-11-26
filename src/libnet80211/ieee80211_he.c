@@ -169,7 +169,7 @@ void ieee80211_update_bandwidth(struct ieee80211vap *vap)
         if (!(g_ic.ic_band_mode & WIFI_BAND_MODE_2G_ONLY))
             return;
 
-        if (g_ic.byte674 == WIFI_BW40) {
+        if (g_ic.ap_bandwidth == WIFI_BW40) {
             if (g_ic.sta_phymode != IEEE80211_PHYMODE_11AX)
                 return;
 
@@ -208,11 +208,11 @@ void ieee80211_update_bandwidth(struct ieee80211vap *vap)
             WIFI_LOGW(81, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
                       "11ax/11ac mode can not work under phy bw 40M, the softap 2G phymode changed to 11n");
         } else {
-            if (g_ic.byte674 != WIFI_BW40 ||
+            if (g_ic.ap_bandwidth != WIFI_BW40 ||
                 (g_ic.sta_phymode != IEEE80211_PHYMODE_11AC && g_ic.sta_phymode != IEEE80211_PHYMODE_11AX))
                 return;
 
-            g_ic.byte674 = WIFI_BW20;
+            g_ic.ap_bandwidth = WIFI_BW20;
             if (band == WIFI_BAND_2G) {
                 vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
                 vap->word324 &= ~(BIT(24) | BIT(27));
