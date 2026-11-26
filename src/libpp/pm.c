@@ -1868,6 +1868,29 @@ void pm_on_sample_beacon(void)
         pm_update_at_next_beacon();
 }
 
+void pm_on_probe_resp_rx(uint16_t interval, uint32_t arg, uint64_t timestamp)
+{
+    uint32_t beacon_interval;
+    uint64_t tsf;
+
+    if (!g_pm.byte14)
+        return;
+
+    beacon_interval = interval << 10;
+    if (!beacon_interval)
+        beacon_interval = 100 * 1024;
+    if (g_pm.beacon_interval != beacon_interval) {
+        g_pm.beacon_interval = beacon_interval;
+        pm_scale_listen_interval();
+    }
+    if (g_osi_funcs_p->_coex_status_get())
+        g_osi_funcs_p->_coex_schm_interval_set(g_pm.beacon_interval / 100);
+    g_pm.time104 = timestamp;
+    g_pm.update_at_next_beacon = true;
+    tsf = timestamp;
+    pm_update_next_tbtt(arg, &tsf, NULL);
+}
+
 void pm_disconnected_start(void)
 {
     g_pm.wake_cnt = 0;
