@@ -115,5 +115,3 @@ uint8_t ieee80211_merge_mbssid_profile(const uint8_t *ie, int ielen, const struc
 
     return copied;
 }
-
-
