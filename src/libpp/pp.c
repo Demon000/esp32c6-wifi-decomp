@@ -1355,7 +1355,6 @@ WIFI_EXTRA_IRAM_SECTION(60) bool ppMapWaitTxq(uint8_t ifidx)
     return true;
 }
 
-
 WIFI_EXTRA_IRAM_SECTION(61) void ppProcessWaitingQueue(void)
 {
     static uint8_t current_ifidx;
