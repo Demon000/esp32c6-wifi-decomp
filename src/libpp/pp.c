@@ -60,6 +60,7 @@ struct pp_promis_pkt {
 };
 
 extern uint32_t g_offchan_packet_lifetime;
+extern void *g_intr_lock_mux;
 extern struct tx_rx_cxt *pTxRx;
 extern void *pp_task_hdl;
 extern void *s_wifi_queue;
@@ -108,7 +109,7 @@ struct tx_rx_cxt TxRxCxt = {
     .word1024 = 0x6a4,
 };
 const char *libpp_reversion_git = "0c344e0";
-DRAM_SECTION(2) uint32_t pp_sig_cnt[9];
+DRAM_SECTION(2) uint8_t pp_sig_cnt[36];
 
 static bool is_easy_fragment;
 static void *s_bars[4];
