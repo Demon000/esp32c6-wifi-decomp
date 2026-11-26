@@ -79,21 +79,45 @@ struct ftm_resp_session {
     int measurements_per_burst;
     uint8_t pad36[9];
     uint8_t burst_slot;
-    uint8_t pad46[19];
-    uint8_t byte65;
-    uint8_t byte66;
+    uint8_t pad46[2];
+    uint64_t t1;
+    uint64_t t4;
+    int8_t rssi;
+    uint8_t dialog_token;
+    uint8_t follow_up_token;
     uint8_t byte67;
-    uint8_t pad68[4];
+    uint32_t word68;
     uint8_t byte72;
     uint8_t pad73[3];
     ETSTimer timer76;
     ETSTimer timer96;
     uint8_t byte116;
     uint8_t pad117;
-    uint16_t half118;
+    uint16_t phy_comp;
 };
 
 _Static_assert(sizeof(struct ftm_resp_session) == 120, "ftm_create_responder_session() allocates 120 bytes");
+
+struct ieee80211_ftm_params {
+    uint8_t status_indication : 2;
+    uint8_t value : 5;
+    uint8_t : 1;
+};
+
+struct ieee80211_ftm_frame {
+    struct ieee80211_frame wh;
+    uint8_t category;
+    uint8_t action;
+    uint8_t dialog_token;
+    uint8_t follow_up_token;
+    uint8_t tod[6];
+    uint8_t toa[6];
+    uint16_t tod_error;
+    uint16_t toa_error;
+    uint8_t ftm_params_id;
+    uint8_t ftm_params_len;
+    struct ieee80211_ftm_params ftm_params;
+};
 
 struct ftm_resp_ctx {
     struct ftm_resp_session *sess[FTM_RESP_SESSION_MAX];
