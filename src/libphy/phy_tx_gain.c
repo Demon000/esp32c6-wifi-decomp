@@ -5,6 +5,9 @@ void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t 
 void set_tx_gain_mem(uint8_t bt, uint8_t count, const uint16_t *rf_gain,
                      const uint16_t *bb_gain, const int8_t *power,
                      const uint16_t *dc, const uint16_t *iq);
+void wifi_get_tx_gain_new(uint16_t channel, const int8_t *offsets, int8_t arg2, int8_t arg3,
+                          const uint16_t *values0, const uint16_t *values1, const int16_t *powers,
+                          int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, uint8_t print);
 void set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
 void bt_txdc_cal_new(void);
 void bt_tx_pwctrl_init_new(void);
@@ -60,6 +63,16 @@ void wifi_get_target_power_new(uint16_t channel, int8_t *output)
 {
     get_chan_target_power_new(channel, phy_param.byte6, output, phy_param.data82,
                              phy_param.byte102, phy_param.data112, phy_param.data103);
+}
+
+void wifi_get_tx_tab(uint16_t channel, int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, uint8_t print)
+{
+    uint16_t values0[16] = { 63, 63, 47, 39, 31, 23, 14, 13, 12, 7, 5, 3, 2, 1, 0, 0 };
+    uint16_t values1[16] = { [0] = 128, [14] = 128 };
+    int16_t powers[16] = { 34, 26, 20, 15, 9, 0, -16, -22, -28, -35, -45, -59, -69, -83, -99, -107 };
+
+    wifi_get_tx_gain_new(channel, phy_param.data241, phy_param.byte247, phy_param.byte291 - phy_param.byte8,
+                         values0, values1, powers, power, bb_gain, rf_gain, print);
 }
 
 void wifi_set_tx_gain(uint16_t channel, uint8_t print)

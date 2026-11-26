@@ -13,7 +13,7 @@ struct phy_params {
             int16_t half4;
             int8_t byte6;
             uint8_t byte7;
-            uint8_t pad8;
+            uint8_t byte8;
             uint8_t byte9;
             uint8_t byte10;
             uint8_t byte11;
