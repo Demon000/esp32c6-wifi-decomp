@@ -31,6 +31,8 @@ void hal_clear_rx_beacon_pti(void);
 void wifi_rf_phy_disable(uint8_t ifx);
 bool config_is_cache_tx_buf_enabled(void);
 void pm_twt_keep_alive_timeout(void *arg);
+int pm_start_twt(int enable, const struct pm_twt_start_flow *flow, uint64_t target_wake_time,
+                 uint32_t wake_duration, int64_t wake_interval, int was_enabled, int action);
 
 bool wl_is_ap_no_lr(void);
 const char *phytype2str(int type);

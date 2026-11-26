@@ -10,6 +10,7 @@
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
@@ -559,25 +560,12 @@ void ieee80211_twt_teardown_all(void)
     }
 }
 
-struct itwt_pm_flow {
-    wifi_twt_type_t type;
-    uint8_t flow_id;
-    uint8_t trigger;
-    uint8_t flow_type;
-    uint8_t pad7;
-};
-
-int pm_start_twt(int enable, const struct itwt_pm_flow *flow, uint64_t target_wake_time,
-                 uint32_t wake_duration, int64_t wake_interval, int was_enabled, int action);
-int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flow_id, uint64_t, uint32_t, uint64_t);
 extern uint32_t s_btwt_id_bitmap;
-
-_Static_assert(sizeof(struct itwt_pm_flow) == 8, "individual TWT power management flow");
 
 void he_twt_teardown_post_event(uint8_t flow_id, wifi_itwt_teardown_status_t status)
 {
     if (status == ITWT_TEARDOWN_SUCCESS) {
-        struct itwt_pm_flow flow = { .type = TWT_TYPE_INDIVIDUAL, .flow_id = flow_id };
+        struct pm_twt_start_flow flow = { .type = TWT_TYPE_INDIVIDUAL, .flow_id = flow_id };
 
         pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, status);
     }
@@ -600,7 +588,7 @@ void ieee80211_close_all_twt_sessions(void)
     memset(s_itwt_id, -1, sizeof(s_itwt_id));
     memset(s_tmp_itwt_id, -1, sizeof(s_tmp_itwt_id));
 
-    struct itwt_pm_flow flow = { .type = TWT_TYPE_INDIVIDUAL, .flow_id = FLOW_ID_ALL };
+    struct pm_twt_start_flow flow = { .type = TWT_TYPE_INDIVIDUAL, .flow_id = FLOW_ID_ALL };
 
     pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 1);
     flow.flow_id = BTWT_ID_ALL;

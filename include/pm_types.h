@@ -5,6 +5,7 @@
 
 #include "soc/soc_caps.h"
 #include "esp_private/wifi_types.h"
+#include "esp_wifi_he_types.h"
 
 #include "rom/ets_sys.h"
 
@@ -40,6 +41,17 @@ struct pm_twt_flow {
         uint64_t time[2];
     };
 };
+
+/* The TWT flow that pm_start_twt() starts or stops. */
+struct pm_twt_start_flow {
+    wifi_twt_type_t type;
+    uint8_t flow_id;
+    uint8_t trigger;
+    uint8_t flow_type;
+    uint8_t pad7;
+};
+
+_Static_assert(sizeof(struct pm_twt_start_flow) == 8, "TWT flow of pm_start_twt()");
 
 /* The TWT state of one TSF timer, up to 32 flows. pm_on_isr_twt_wake()
  * sets the flows of flow_bitmap awake, pm_on_isr_sleep() clears those of

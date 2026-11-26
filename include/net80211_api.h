@@ -101,6 +101,8 @@ int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *mac, 
 bool is_fid_setup(int flow_id);
 bool is_fid_suspended(int flow_id);
 bool is_fid_resumed(int flow_id);
+int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flow_id, uint64_t target_wake_time,
+                                  uint32_t wake_duration, uint64_t wake_interval);
 void he_twt_information_event_post(esp_err_t status, uint32_t flow_id_bitmap, const uint32_t *suspend_time_ms);
 int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8_t next_twt_size,
                                bool all, uint32_t suspend_time_ms);
