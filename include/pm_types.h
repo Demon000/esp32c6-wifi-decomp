@@ -122,8 +122,13 @@ struct pm {
     uint8_t pad220[20];
     ETSTimer wifi_slice_timer;
     ETSTimer sleep_delay_timer;
-    uint32_t word280;
-    uint32_t word284;
+    union {
+        uint64_t time280;
+        struct {
+            uint32_t word280;
+            uint32_t word284;
+        };
+    };
     bool send_wake_null_on_channel;
     uint8_t disconnected_state;
     uint8_t pad290[2];

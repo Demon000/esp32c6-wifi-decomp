@@ -140,6 +140,7 @@ uint32_t hal_random(void);
 bool hal_is_sta_tsf_active(void);
 void hal_set_sta_tsf(uint32_t lo, uint32_t hi);
 void hal_set_sta_light_sleep_wake_ahead_time(uint32_t wake_ahead_time);
+void hal_set_sta_tbtt_ahead_time(uint32_t ahead_time);
 void hal_rx_disable_bssid_check(uint32_t ifidx);
 void hal_rx_enable_bssid_check(uint32_t ifidx);
 void hal_he_set_ac_muedca_param(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint8_t timer);
