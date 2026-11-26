@@ -95,7 +95,7 @@ int ppTxPkt(void *pkt, int arg);
 int ieee80211_get_cipher_mic_len(uint8_t cipher);
 int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf);
 void wifi_gpio_debug(int gpio, int level);
-int pp_post(uint32_t sig, uint32_t par);
+bool pp_post(uint32_t sig, uint32_t par);
 int ieee80211_output_process(void);
 int ieee80211_encap_amsdu(void);
 struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep);
@@ -178,6 +178,25 @@ void ieee80211_recycle_cache_eb(struct esf_buf *eb)
     }
 
     ic_ebuf_recycle_tx(eb);
+}
+
+WIFI_EXTRA_IRAM_SECTION(2) int ieee80211_post_hmac_tx(struct esf_buf *eb)
+{
+    int ret;
+
+    if (g_ic.ic_hmac_stop) {
+        ieee80211_recycle_cache_eb(eb);
+        ret = ESP_ERR_WIFI_NOT_STARTED;
+    } else {
+        eb->next = NULL;
+        *s_tx_cacheq.stqh_last = eb;
+        s_tx_cacheq.stqh_last = &eb->next;
+        ret = ESP_OK;
+        if (pp_post(PP_SIG_NET80211_TX, 0))
+            ret = ESP_ERR_WIFI_POST;
+    }
+
+    return ret;
 }
 
 bool is_wapi_alloc_tx_buf(struct ieee80211_node *ni)
@@ -891,6 +910,27 @@ void ieee80211_tx_mgt_cb(struct esf_buf *eb)
     if (!eb->txinfo->ifidx &&
         (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH))
         ieee80211_sta_tx_disconnect_cb();
+}
+
+WIFI_EXTRA_IRAM_SECTION(18) void ieee80211_align_eb(struct esf_buf *eb, uint32_t headroom)
+{
+    uint8_t *data = (uint8_t *)eb->desc->buf - headroom;
+    int pad;
+
+    eb->desc->buf = (union esf_buf_head *)data;
+    pad = (uintptr_t)data % 4;
+    if (pad) {
+        memmove(data - pad, data, eb->prefix_len + eb->payload_len);
+        eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf - pad);
+    }
+
+    struct esf_dma_desc *desc = eb->desc;
+    uint32_t len = eb->prefix_len + eb->payload_len;
+
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = len;
 }
 
 uint8_t *ieee80211_add_extcap(uint8_t *frm, struct ieee80211_node *ni)
