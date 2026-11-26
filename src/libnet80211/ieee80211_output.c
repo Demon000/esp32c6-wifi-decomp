@@ -1167,6 +1167,241 @@ int ieee80211_send_nulldata(struct ieee80211_node *ni)
     return 0;
 }
 
+WIFI_IRAM_SECTION(20) struct esf_buf *ieee80211_encap_esfbuf(struct ieee80211_node *ni, struct esf_buf *eb, int tid)
+{
+    int hdrsize;
+    int ac = TID_TO_WME_AC(tid);
+    struct ieee80211vap *vap;
+    struct ieee80211_frame *wh;
+    struct ieee80211_key *key;
+    struct esf_tx_info *txinfo;
+    struct ether_header eh;
+    uint8_t myaddr[6];
+    uint8_t *qos;
+    int addqos;
+    bool htc;
+    int ivlen;
+    uint16_t seqno;
+
+    NET80211_ASSERT(21, ni && ni->ni_vap, "ieee80211_output.c", 2036);
+
+    vap = ni->ni_vap;
+    wifi_get_macaddr(vap != g_ic.ic_vap[WIFI_IF_STA], myaddr);
+
+    struct esf_dma_desc *desc = eb->desc;
+    uint8_t *data = (uint8_t *)desc->buf;
+
+    memcpy(&eh, data, sizeof(eh));
+    txinfo = eb->txinfo;
+    if (!(txinfo->flags & PP_TXINFO_FLAG_BIT15)) {
+        desc->buf = (void *)(data + sizeof(eh));
+        eb->payload_len -= sizeof(eh);
+    }
+
+    if (vap->iv_ifidx == WIFI_IF_AP && IEEE80211_IS_MULTICAST(eh.ether_dhost))
+        txinfo->flags |= PP_TXINFO_FLAG_BIT1;
+
+    if ((ni->ni_flags & IEEE80211_NODE_QOS) && !(txinfo->flags & PP_TXINFO_FLAG_BIT1)) {
+        addqos = 1;
+        hdrsize = sizeof(struct ieee80211_qosframe);
+    } else {
+        addqos = 0;
+        ac = WME_AC_VO;
+        hdrsize = sizeof(struct ieee80211_frame);
+    }
+
+    txinfo->tx_format = 1;
+    txinfo->he_flags.smpdu = 0;
+    txinfo->tid = tid;
+
+    htc = vap->iv_ifidx == WIFI_IF_STA && addqos && (ni->ni_htc_uph || ni->byte902) &&
+          (((uint32_t)wifi_he_get_hetb_tid_bitmap() >> tid) & 1) && !(eb->txinfo->flags & PP_TXINFO_FLAG_BIT25);
+    if (htc)
+        hdrsize = sizeof(struct ieee80211_qosframe) + 4;
+
+    eb->prefix_len = hdrsize;
+
+    if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT15)) {
+        struct llc *llc;
+
+        desc = eb->desc;
+        desc->buf = (void *)((uint8_t *)desc->buf - sizeof(*llc));
+        eb->payload_len += sizeof(*llc);
+        if (eb->bit13)
+            llc = (struct llc *)((uint8_t *)desc->buf + 8);
+        else
+            llc = (struct llc *)desc->buf;
+        llc->llc_dsap = llc->llc_ssap = LLC_SNAP_LSAP;
+        llc->llc_control = LLC_UI;
+        if (g_ic.ic_mesh && eb->word28_bit16) {
+            llc->llc_org_code[0] = 0x18;
+            llc->llc_org_code[1] = 0xfe;
+            llc->llc_org_code[2] = 0x34;
+        } else {
+            llc->llc_org_code[0] = 0;
+            llc->llc_org_code[1] = 0;
+            llc->llc_org_code[2] = 0;
+        }
+        llc->llc_ether_type = eh.ether_type;
+    }
+
+    eb->msdu_len = eb->payload_len;
+    ivlen = g_ic.ic_mesh ? eb->payload_len : 0;
+
+    key = NULL;
+    if (vap->iv_flags & IEEE80211_F_PRIVACY) {
+        if (ni->byte36 == 1 && (eb->txinfo->flags & PP_TXINFO_FLAG_BIT2))
+            key = ieee80211_crypto_encap(ni, eb);
+        else if (ni->ni_flags & IEEE80211_NODE_AUTH)
+            key = ieee80211_crypto_encap(ni, eb);
+    }
+
+    if (g_ic.ic_mesh)
+        ivlen = eb->payload_len - ivlen;
+
+    ieee80211_align_eb(eb, hdrsize);
+
+    if (eb->bit13)
+        wh = (void *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (void *)eb->desc->buf;
+    wh->i_fc[0] = IEEE80211_FC0_TYPE_DATA;
+    wh->i_dur = 0;
+    switch (vap->iv_ifidx) {
+    case WIFI_IF_STA:
+        wh->i_fc[1] = IEEE80211_FC1_DIR_TODS;
+        memcpy(wh->i_addr1, ni->ni_macaddr, IEEE80211_ADDR_LEN);
+        memcpy(wh->i_addr2, eh.ether_shost, IEEE80211_ADDR_LEN);
+        memcpy(wh->i_addr3, eh.ether_dhost, IEEE80211_ADDR_LEN);
+        break;
+    case WIFI_IF_AP:
+        wh->i_fc[1] = IEEE80211_FC1_DIR_FROMDS;
+        memcpy(wh->i_addr1, eh.ether_dhost, IEEE80211_ADDR_LEN);
+        memcpy(wh->i_addr2, myaddr, IEEE80211_ADDR_LEN);
+        memcpy(wh->i_addr3, eh.ether_shost, IEEE80211_ADDR_LEN);
+        break;
+    default:
+        ic_ebuf_recycle_tx(eb);
+        return NULL;
+    }
+
+    qos = NULL;
+    if (addqos) {
+        qos = ((struct ieee80211_qosframe *)wh)->i_qos;
+        qos[0] = tid & IEEE80211_QOS_TID;
+        if (ni->ni_wme_ac[ac].byte6)
+            qos[0] |= IEEE80211_QOS_ACKPOLICY_NOACK;
+        qos[1] = 0;
+        wh->i_fc[0] |= IEEE80211_FC0_SUBTYPE_QOS;
+        if (eb->txinfo->flags & PP_TXINFO_FLAG_BIT15)
+            qos[0] |= IEEE80211_QOS_AMSDU;
+        if (htc)
+            ieee80211_encap_esfbuf_htc(ni, eb, qos);
+
+        txinfo = eb->txinfo;
+        if (!(txinfo->flags & (PP_TXINFO_FLAG_BIT25 | PP_TXINFO_FLAG_BIT1))) {
+            if (((ni->ni_flags & IEEE80211_NODE_AMPDU_TX) && (vap->iv_flags_ht & IEEE80211_FHT_AMPDU_TX)) ||
+                ((ni->ni_flags & IEEE80211_NODE_HE) && (vap->word552 & 1))) {
+                if ((ni->ni_flags & IEEE80211_NODE_HE) && (vap->word552 & 1)) {
+                    txinfo->flags |= PP_TXINFO_FLAG_HE;
+                    txinfo->tx_format = 6;
+                    if (!eb->bit13) {
+                        struct esf_dma_desc *head = eb->desc;
+
+                        head->buf = (void *)((uint8_t *)head->buf - 8);
+                        eb->prefix_len += 8;
+                        eb->bit13 = 1;
+                        head->length += 8;
+                    }
+                }
+
+                if (!g_ic.ic_mesh || g_mesh_is_root) {
+                    struct ieee80211_tx_ampdu *tap = ni->ni_tx_ampdu[tid];
+
+                    if (tap && IEEE80211_AMPDU_RUNNING(tap)) {
+                        if (((uint32_t)ni->ni_tx_ampdu_bitmap >> tid) & 1) {
+                            uint32_t flags = txinfo->flags;
+
+                            txinfo->flags = flags | PP_TXINFO_FLAG_BIT18;
+                            if (!(txinfo->flags & PP_TXINFO_FLAG_HE) && !(flags & PP_TXINFO_FLAG_BIT24) &&
+                                !eb->bit13) {
+                                struct esf_dma_desc *head = eb->desc;
+
+                                head->buf = (void *)((uint8_t *)head->buf - 8);
+                                eb->prefix_len += 8;
+                                eb->bit13 = 1;
+                                head->length += 8;
+                            }
+                            eb->winsize = tap->txa_wnd;
+                        }
+                    } else if ((!tap || !IEEE80211_AMPDU_REQUESTED(tap)) && ieee80211_ampdu_enable(ni, tid) &&
+                               g_wifi_menuconfig.ampdu_tx_enable && esp_test_tx_addba_request) {
+                        ieee80211_ampdu_request(ni, tid);
+                    }
+                }
+            }
+        }
+    }
+
+    seqno = ni->ni_txseqs[tid]++;
+    eb->seqno = seqno;
+    txinfo = eb->txinfo;
+    if (qos && !txinfo->ifidx && txinfo->format == 3) {
+        qos[0] |= IEEE80211_QOS_QUEUE_SIZE;
+        qos[1] = 0xff;
+    }
+    eb->half28 = seqno;
+    wh->i_seq = seqno << IEEE80211_SEQ_SEQ_SHIFT;
+
+    if (key) {
+        uint8_t keyslot;
+
+        wh->i_fc[1] |= IEEE80211_FC1_PROTECTED;
+        txinfo->flags |= PP_TXINFO_FLAG_BIT0;
+        keyslot = key->wk_keyix;
+        if (vap == g_ic.ic_vap[WIFI_IF_AP])
+            keyslot |= 0x40;
+        txinfo->keyslot = keyslot;
+        txinfo->key_type = key->wk_cipher->ic_cipher;
+    } else {
+        txinfo->key_type = 0;
+    }
+
+    ieee80211_set_tx_desc(ni, eb, tid, 8, 0);
+    ieee80211_set_tx_pti(eb, ac == WME_AC_VO ? 10 : ac == WME_AC_VI ? 11 : ac == WME_AC_BK ? 13 : 12);
+
+    if (vap == g_ic.ic_vap[WIFI_IF_AP])
+        eb->txinfo->tx_cb_bitmap |= BIT(12);
+
+    if (g_ic.ic_mesh && eb->word28_bit16) {
+        struct mesh_hdr *mh;
+        uint32_t optlen;
+        bool unicast = false;
+
+        eb->byte32 = ivlen;
+        mh = (struct mesh_hdr *)((uint8_t *)eb->desc->buf + eb->prefix_len + sizeof(struct llc) + ivlen);
+        optlen = g_mesh_topology == MESH_TOPO_TREE ? 28 : 33;
+        txinfo = eb->txinfo;
+        uint32_t flags = mh->flags;
+
+        if ((flags & (BIT(27) | BIT(24))) == BIT(24) && (!(mh->dst[0] & 1) || (mh->byte0 & BIT(5)))) {
+            if (memcmp(ieee80211_ethbroadcast, mh->dst, IEEE80211_ADDR_LEN)) {
+                unicast = true;
+                if (vap->iv_ifidx == WIFI_IF_AP)
+                    txinfo->tx_cb_bitmap = BIT(11);
+            }
+        }
+        if (!(flags & (BIT(15) | BIT(14))) &&
+            (unicast || ((((flags & BIT(24)) && mh->len * 4 - optlen > 3) ||
+                          ((flags & BIT(23)) && mh->len * 4 - optlen > 2)) &&
+                         ((uint8_t *)mh)[optlen] == 4)))
+            txinfo->tx_cb_bitmap |= BIT(10);
+        txinfo->he_flags.smpdu = 1;
+    }
+
+    return eb;
+}
+
 WIFI_IRAM_SECTION(8) int ieee80211_output_process(void)
 {
     int error = 0;
