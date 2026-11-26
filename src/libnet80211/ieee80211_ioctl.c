@@ -2241,6 +2241,78 @@ int wifi_get_ap_record_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+int wifi_get_ap_info_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_ap_record_t *record = req->extra.ptr;
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211_node *ni;
+    uint8_t second;
+
+    if (__predict_false(!sta))
+        return ESP_ERR_WIFI_CONN;
+
+    ni = sta->iv_bss;
+    memset(record, 0, sizeof(*record));
+    if (ni) {
+        memcpy(record->ssid, ni->ni_ssid, sizeof(ni->ni_ssid));
+        memcpy(record->bssid, ni->ni_macaddr, sizeof(record->bssid));
+        record->primary = ni->ni_channel.chan;
+        second = ni->ni_channel.second;
+        record->second = second;
+        record->rssi = ni->ni_rssi;
+        record->authmode = ni->byte651;
+        record->pairwise_cipher = cipher_map_net80211_to_public_cipher(g_ic.sta_pairwise_cipher);
+        record->group_cipher = cipher_map_net80211_to_public_cipher(g_ic.sta_group_cipher);
+        record->ftm_responder = ni->ni_ftm_responder;
+        record->ant = wifi_ant_to_ant_type(ni->ni_ant);
+        record->wps = ni->ni_wps;
+        record->he_ap.bss_color = ni->ni_heopr_bss_color;
+        record->he_ap.bssid_index = ni->ni_mbssid_index;
+        record->bandwidth = second ? WIFI_BW40 : WIFI_BW20;
+        switch (ni->ni_phymode) {
+        case IEEE80211_PHYMODE_11B:
+            record->phy_11b = 1;
+            if (ni->ni_lr)
+                record->phy_lr = 1;
+            break;
+        case IEEE80211_PHYMODE_11BG:
+            record->phy_11b = 1;
+            record->phy_11g = 1;
+            if (ni->ni_lr)
+                record->phy_lr = 1;
+            break;
+        case IEEE80211_PHYMODE_11BGN:
+            record->phy_11b = 1;
+            record->phy_11g = 1;
+            record->phy_11n = 1;
+            if (ni->ni_lr)
+                record->phy_lr = 1;
+            break;
+        case IEEE80211_PHYMODE_LR:
+            record->phy_lr = 1;
+            break;
+        case IEEE80211_PHYMODE_11AX:
+            record->phy_11b = 1;
+            record->phy_11g = 1;
+            record->phy_11n = 1;
+            record->phy_11ax = 1;
+            if (ni->ni_lr)
+                record->phy_lr = 1;
+            break;
+        default:
+            break;
+        }
+
+        if (ni->ni_country.schan)
+            memcpy(&record->country, &ni->ni_country, sizeof(record->country));
+
+        return 0;
+    }
+
+    IOCTL_LOGW(120, LOG_IOCTL, "Haven't to connect to a suitable AP now!");
+    return ESP_ERR_WIFI_NOT_CONNECT;
+}
+
 int wifi_get_sta_list_process(struct ieee80211_ioctl_req *req)
 {
     wifi_sta_list_t *list = req->extra.ptr;
