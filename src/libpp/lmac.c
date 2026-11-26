@@ -46,6 +46,9 @@ void lmacStopTransmit(uint8_t ac);
 uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
 void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
 void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t arg3);
+void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, bool arg2);
+void lmacProcessAckTimeout(uint32_t ac, uint32_t arg1);
+void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1);
 extern void lmacReleaseTxopQueue(uint8_t ac);
 extern void ppProcTxCallback(struct esf_buf *eb, uint32_t arg1);
 extern void ppEnqueueTxDone(struct esf_buf *eb);
@@ -54,6 +57,7 @@ extern void ppProcessTxQ(uint8_t ac);
 extern struct esf_buf *ppDequeueTxQ(uint8_t ac);
 extern bool trc_isTxAmpduOperational(struct trc *trc);
 extern void ppRegressAmpdu(struct esf_buf *eb, uint32_t arg1);
+extern void ppRecycleAmpdu(struct esf_buf *eb, uint32_t arg);
 extern void ppRecordBarRRC(uint8_t ac, uint8_t count);
 extern void ppResortTxAMPDU(uint8_t ac);
 extern void ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t *addr2, uint16_t seqno);
@@ -429,6 +433,29 @@ WIFI_IRAM_SECTION(8) void lmacDiscardAgedMSDU(struct lmac_txq *txq, struct esf_b
     lmacDiscardMSDU(txq, eb, 4, next);
 }
 
+WIFI_EXTRA_IRAM_SECTION(10) void lmacDiscardFrameExchangeSequence(struct lmac_txq *txq)
+{
+    struct esf_buf *eb = txq->eb;
+    struct esf_tx_info *txinfo;
+
+    WIFI_ASSERT(txq->state == 6, 815);
+    txq->state = LMAC_TXQ_IDLE;
+    txq->eb = NULL;
+    txinfo = eb->txinfo;
+    if (txinfo->flags & BIT(21)) {
+        ppRecordBarRRC(txinfo->ac, txinfo->tries + 2);
+        ppResortTxAMPDU(eb->txinfo->ac);
+    } else if (txinfo->flags & PP_TXINFO_FLAG_AMPDU) {
+        ppRecycleAmpdu(eb, 1);
+    } else if (txinfo->byte6 >= lmacConfMib.short_retry_limit) {
+        lmacDiscardMSDU(txq, eb, 2, true);
+    } else if (txinfo->byte7 >= lmacConfMib.long_retry_limit) {
+        lmacDiscardMSDU(txq, eb, 3, true);
+    } else {
+        lmacDiscardMSDU(txq, eb, 4, true);
+    }
+}
+
 WIFI_IRAM_SECTION(9) void lmacRecycleMPDU(struct lmac_txq *txq, struct esf_buf *eb, bool next)
 {
     txq->word32++;
@@ -442,6 +469,45 @@ void lmacProcessTxseckiderr(struct lmac_txq *txq, uint8_t queue)
         lmacProcessTxopQComplete(txq, queue);
 
     lmacEndFrameExchangeSequence(txq, true, false);
+}
+
+void lmacProcessTxError(uint8_t ac, uint32_t status, uint32_t arg)
+{
+    struct lmac_txq *txq;
+    uint8_t queue = ac;
+
+    if (ac == 10)
+        queue = our_tx_eb->txinfo->lmac_ac;
+
+    WIFI_ASSERT(queue < LMAC_TXQ_NUM, 2057);
+    txq = our_instances_ptr;
+
+    switch (status) {
+    case 192:
+        txq += queue;
+        txq->state = 6;
+        if (!arg)
+            lmacProcessTxseckiderr(txq, ac);
+        break;
+
+    case 1:
+    case 3:
+    case 4:
+    case 5:
+        if (!arg)
+            lmacProcessCollision(queue);
+        else
+            lmacProcessAckTimeout(ac, 1);
+        break;
+
+    default:
+        lmacProcessAckTimeout(ac, arg);
+        break;
+
+    case 0:
+        lmacProcessCtsTimeout(ac, arg);
+        break;
+    }
 }
 
 void lmacRxDone(struct esf_buf *eb)

@@ -692,6 +692,31 @@ uint32_t TRC_AMPDU_PER_DOWN_THRESHOLD(struct trc *trc)
     }
 }
 
+void rcAmpduLowerRate(struct trc *trc, uint8_t sched_idx, uint8_t tid)
+{
+    uint8_t max = trc_ctl.byte24;
+
+    if (max == sched_idx) {
+        if (TRC_AMPDU_PER_DOWN_THRESHOLD(trc) > trc->byte32 + 20) {
+            trcAmpduSetState(trc, 3);
+            trc->ampdu_state = 3;
+            trc->sched = &trc->sched_tbl[(uint8_t)(max - 1)];
+            rcClearCurSched(trc);
+            if ((unsigned)trc->ampdu_tid_bitmap >> tid & 1)
+                trc_onAmpduOp(trc, 3, tid);
+
+            return;
+        }
+    } else {
+        trc->ampdu_sched_offset = 0;
+        trc->ampdu_lower_time = WIFI_PWR_NOW_REG;
+        trc->ampdu_rate = trc->sched_tbl[(uint8_t)(sched_idx + 1)].series[0].rate;
+        rcSetTxAmpduLimit(trc, rx11NRate2AMPDULimit(trc->ampdu_rate));
+    }
+
+    rcClearCurAMPDUSched(trc);
+}
+
 uint32_t TRC_AMPDU_PER_UP_THRESHOLD(struct trc *trc)
 {
     uint8_t rate = trc->ampdu_rate;
