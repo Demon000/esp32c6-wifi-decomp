@@ -84,8 +84,8 @@ struct wdev_rx_ctrl {
     unsigned : 2;
     unsigned : 8;
     unsigned : 8;
-    unsigned : 32;
-    unsigned : 7;
+    unsigned word76 : 32;
+    unsigned bits80 : 7;
     unsigned : 1;
     unsigned : 8;
     unsigned : 16;

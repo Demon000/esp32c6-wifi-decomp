@@ -575,6 +575,13 @@ void hal_rx_enable_bssid_check(uint32_t ifidx)
     WIFI_MAC_RX_POLICY_REG(ifidx) |= WIFI_MAC_RX_POLICY_BSSID_CHECK_M;
 }
 
+uint64_t hal_mac_ftm_get_t3(const struct wdev_rx_ctrl *rx_ctrl)
+{
+    uint64_t t3 = (uint64_t)rx_ctrl->word76 * 80 + rx_ctrl->bits80 - 640;
+
+    return t3 << 3;
+}
+
 void hal_mac_set_rxbuf_reload_use_hw_beacon_enable(void)
 {
     WIFI_MAC_RX_CTRL_REG |= WIFI_MAC_RXBUF_RELOAD_USE_HW_BEACON_EN_M;
