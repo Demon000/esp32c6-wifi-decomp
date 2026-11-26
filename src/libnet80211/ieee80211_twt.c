@@ -35,8 +35,18 @@ struct itwt_element {
             uint8_t : 2;
         };
     };
-    uint8_t req_type[2];
-    uint64_t target_wake_time;
+    uint16_t request : 1;
+    uint16_t setup_cmd : 3;
+    uint16_t trigger : 1;
+    uint16_t implicit : 1;
+    uint16_t flow_type : 1;
+    uint16_t flow_id : 3;
+    uint16_t wake_invl_expn : 5;
+    uint16_t protection : 1;
+    union {
+        uint64_t target_wake_time;
+        uint16_t btwt_target_wake_time;
+    };
     uint8_t min_wake_dura;
     uint16_t wake_invl_mant;
     uint8_t channel;
@@ -159,6 +169,46 @@ const char *twtsetupcmd_str(wifi_twt_setup_cmds_t cmd)
         return "unknown";
     }
 }
+
+void twt_dump_setup(const uint8_t *frame)
+{
+    const struct itwt_element *elem = (const void *)(frame + 3);
+
+    printf("(TWT)Control, Negotiation Type                 :%d (%s)\n"
+           "              NDP Paging Indicator             :%d\n"
+           "              Responder PM Mode                :%d\n"
+           "              Disabled RX TWT Information Frame:%d\n"
+           "              Wake Duration Unit               :%d (%s)\n",
+           elem->negotiation_type, (elem->negotiation_type & 2) ? "bTWT" : "iTWT", elem->ndp_paging,
+           elem->responder_pm_mode, elem->info_frame_disabled, elem->wake_duration_unit,
+           elem->wake_duration_unit ? "TU" : "256 us");
+
+    if (!(elem->negotiation_type & 2)) {
+        printf("(iTWT)Requester                                :%d (%s)\n"
+               "      Setup Command                            :%d (%s)\n"
+               "      Trigger                                  :%d\n"
+               "      Implicit                                 :%d\n"
+               "      Flow Type                                :%d (%s)\n"
+               "      Flow ID                                  :%d\n"
+               "      Wake Interval Exponent                   :%d\n"
+               "      Protection                               :%d\n",
+               elem->request, elem->request ? "TWT Requesting STA" : "TWT Responding STA or TWT scheduling AP",
+               elem->setup_cmd, twtsetupcmd_str(elem->setup_cmd), elem->trigger, elem->implicit, elem->flow_type,
+               elem->flow_type ? "unannounced TWT" : "announced TWT", elem->flow_id, elem->wake_invl_expn,
+               elem->protection);
+        printf("(iTWT)Target Wake Time                         :%llu (current TSF:%llu, delta:%lld)\n",
+               elem->target_wake_time, hal_get_tsf_time(0), elem->target_wake_time - hal_get_tsf_time(0));
+        printf("(iTWT)Nominal Min TWT Wake Duration            :%d\n", elem->min_wake_dura);
+        printf("(iTWT)TWT Wake Interval Mantissa               :%d\n", elem->wake_invl_mant);
+        printf("(iTWT)TWT Channel                              :%d\n", elem->channel);
+    } else {
+        WIFI_LOGW(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(bTWT), %s, Request:%d, Target Wake Time:0x%x",
+                  twtsetupcmd_str(elem->setup_cmd), elem->request, elem->btwt_target_wake_time);
+    }
+}
+
+
+
 
 esp_err_t ieee80211_itwt_get_flow_id_status(int *flow_id_bitmap)
 {

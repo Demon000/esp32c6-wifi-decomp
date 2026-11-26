@@ -77,7 +77,7 @@ struct wifi_nvs *wifi_nvs_get(void);
 int wifi_nvs_set(int id, uint32_t value, bool commit);
 int wifi_nvs_commit(void);
 uint64_t hal_get_tsf_time(uint32_t tsf);
-const char *twtsetupcmd_str(wifi_twt_setup_cmds_t cmd);
+const char *twtsetupcmd_str(wifi_twt_setup_cmds_t cmd) __attribute__((pure));
 void ieee80211_close_all_twt_sessions(void);
 extern ETSTimer itwt_probe_timer;
 uint64_t hal_mac_color_get_bitmap(void);
