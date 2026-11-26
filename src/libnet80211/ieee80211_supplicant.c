@@ -497,6 +497,25 @@ uint8_t ieee80211_get_ptk(const uint8_t *mac)
     return 0;
 }
 
+uint8_t ieee80211_get_spp(uint8_t ifx, const uint8_t *mac)
+{
+    struct ieee80211_node *ni;
+
+    if (ifx == WIFI_IF_STA) {
+        if (!g_ic.ic_vap[WIFI_IF_STA])
+            return 0;
+
+        ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+    } else {
+        ni = cnx_node_search(mac);
+    }
+
+    if (!ni)
+        return 0;
+
+    return ni->byte760;
+}
+
 bool esp_wifi_wpa_ptk_init_done_internal(uint8_t *mac)
 {
     wifi_event_ap_staconnected_t evt;

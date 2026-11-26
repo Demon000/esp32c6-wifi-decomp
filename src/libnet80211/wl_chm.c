@@ -39,6 +39,10 @@ int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 uint8_t ieee80211_regdomain_min_chan(uint8_t band);
 uint8_t ieee80211_regdomain_max_chan(uint8_t band);
 void chm_set_current_channel(const struct chm_chan *chan);
+void pm_wake_up(void);
+void pm_wake_done(void);
+int phy_change_channel(uint32_t frequency, uint32_t arg1, uint32_t arg2, uint32_t bandwidth);
+void hal_mac_set_csi_cbw(uint8_t cbw);
 
 void chm_end_op_timeout(void *arg)
 {
@@ -228,6 +232,57 @@ struct chm_chan_info *chm_get_chan_info(uint8_t chan)
         return &g_chm->chan_info[chan - 1];
 
     return NULL;
+}
+
+static void chm_phy_change_channel(uint16_t freq, uint8_t arg1, uint8_t arg2, uint8_t cbw)
+{
+    pm_wake_up();
+    ic_mac_deinit();
+    phy_change_channel(freq, arg1, arg2, cbw);
+    hal_mac_set_csi_cbw(cbw);
+    ic_mac_init();
+    pm_wake_done();
+}
+
+void chm_set_current_channel(const struct chm_chan *chan)
+{
+    struct chm_chan_info *info;
+    uint16_t freq;
+    uint8_t num = chan->chan;
+
+    if (num < 1 || num > 14) {
+        CHM_LOGE(7, "invalid channel, ch_num:%d", num);
+        return;
+    }
+
+    info = chm_get_chan_info(num);
+    if (!info) {
+        CHM_LOGE(8, "invalid channel info, ch_num:%d", num);
+        return;
+    }
+
+    freq = info->freq;
+    ic_set_current_channel(&chan->chan);
+    if (chan->second == 2 && chan->chan >= 5 && chan->chan <= 13) {
+        freq -= 10;
+        CHM_LOGV(9, "ht40d freq=%d, chan=%d", freq, chan->chan);
+        chm_phy_change_channel(freq, 1, 0, 3);
+    } else if (chan->second == 1 && chan->chan >= 1 && chan->chan <= 9) {
+        freq += 10;
+        CHM_LOGV(10, "ht40u freq=%d, chan=%d", freq, chan->chan);
+        chm_phy_change_channel(freq, 1, 0, 2);
+    } else {
+        CHM_LOGV(11, "ht20 freq=%d, chan=%d", freq, chan->chan);
+        if (g_osi_funcs_p->_env_is_chip())
+            chm_phy_change_channel(freq, 1, 0, 0);
+        else
+            chm_phy_change_channel(freq, 1, 0, 1);
+    }
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    g_chm->cur.chan = chan->chan;
+    g_chm->cur.second = chan->second;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
 }
 
 void chm_init(uint32_t arg)
