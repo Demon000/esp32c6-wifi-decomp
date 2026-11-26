@@ -821,6 +821,38 @@ void ppRollBackTxQ(struct esf_buf *eb)
     ac->pending_head = eb;
 }
 
+struct esf_buf *ppPrepareBarFrame(uint8_t ac)
+{
+    struct esf_buf *eb = esf_buf_alloc(NULL, 5, 0);
+    struct pp_bar_buffer *bar = s_bars[ac];
+
+    if (!eb) {
+        WIFI_LOGW(29, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "bar eb fail\n");
+    } else {
+        struct esf_tx_head *head;
+        struct ieee80211_frame_bar *wh;
+
+        eb->prefix_len = 16;
+        eb->payload_len = 8;
+        eb->desc = &bar->desc;
+        bar->desc.size = 32;
+        eb->last_desc = &bar->desc;
+        eb->desc_count = 1;
+        eb->txinfo->lmac_ac = ac;
+        eb->trc = rc_get_trc_by_index(0, 0);
+        rcGetSched(eb->trc, eb->txinfo);
+        head = &s_bars[ac]->head;
+        memset(head, 0, sizeof(*head));
+        head->head.len = eb->prefix_len + eb->payload_len;
+        head->head.bits29 = 0;
+        wh = &bar->frame;
+        wh->i_fc[0] = IEEE80211_FC0_TYPE_CTL | IEEE80211_FC0_SUBTYPE_BAR;
+        wh->i_fc[1] = 0;
+    }
+
+    return eb;
+}
+
 void ppSetBarRate(uint8_t rate)
 {
     for (int i = 0; i < 4; i++)
