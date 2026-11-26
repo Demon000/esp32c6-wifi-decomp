@@ -1275,6 +1275,135 @@ uint32_t TRC_AMPDU_PER_UP_THRESHOLD(struct trc *trc)
     }
 }
 
+WIFI_IRAM_SECTION(15) void rcUpdateTxDoneAmpdu2(struct trc *trc, struct esf_tx_info *txinfo, uint16_t len)
+{
+    uint16_t total = txinfo->byte7;
+    uint16_t failed = txinfo->byte6;
+    uint8_t tid = txinfo->tid;
+    uint16_t units;
+    uint16_t count;
+    uint8_t sched_idx;
+    uint8_t idx;
+    uint8_t limit;
+    uint8_t per;
+    int ratio;
+    uint32_t sum;
+    uint8_t cur;
+    uint32_t thr;
+    uint32_t up;
+    uint32_t now;
+    uint32_t last;
+    uint8_t old;
+    uint8_t avg;
+
+    if (!total || !trc->sched || trc->ampdu_state != 2 || (trc->half12 & TRC_FLAG_BIT2))
+        return;
+
+    units = (len + 2047) >> 11;
+    if (txinfo->byte19 == 1) {
+        count = units * txinfo->tries + total;
+        if (!trc->scan_bit2)
+            rcUpdateAckSnr(trc, txinfo->ack_rssi + wDevCtrl.byte46);
+        if (count < failed)
+            return;
+    } else if (failed) {
+        count = units * (txinfo->tries - 1) + total;
+        if (count < failed)
+            return;
+    } else {
+        count = units * txinfo->tries;
+    }
+
+    if (trc->word72 + failed >= 0x2000000) {
+        trc->word72 >>= 1;
+        trc->word68 >>= 1;
+    }
+    trc->word72 += failed;
+    trc->word68 += count;
+
+    sched_idx = trc->rate2sched_idx(trc->ampdu_rate);
+    if (!failed) {
+        trc->byte17 += count;
+        trc->ampdu_sched_offset++;
+        limit = 8;
+        if (trc->byte142 == 7)
+            limit = 10;
+        if ((sched_idx + trc->ampdu_sched_offset > trc->rate2sched_idx(WIFI_PHY_RATE_MCS0_LGI)
+             && sched_idx < trc_ctl.byte24)
+            || trc->ampdu_sched_offset > limit) {
+            rcAmpduLowerRate(trc, sched_idx, tid);
+            return;
+        }
+        if (trc->byte17 > 64) {
+            rcAmpduLowerRate(trc, sched_idx, tid);
+            return;
+        }
+    } else if (trc->ampdu_sched_offset) {
+        trc->ampdu_sched_offset = 0;
+        return;
+    }
+
+    ratio = (failed << 7) / count;
+    thr = TRC_AMPDU_PER_DOWN_THRESHOLD(trc);
+    if (thr < ratio)
+        trc->byte17 = 0;
+
+    sum = trc->word68;
+    now = WIFI_PWR_NOW_REG;
+    last = trc->word80;
+    if (!sum)
+        return;
+    if (sum < 500 && trc_calc_duration(now, last) < 100000)
+        return;
+
+    trc->word80 = now;
+    trc->word92++;
+    old = trc->byte32;
+    per = (trc->word72 << 7) / sum;
+    trc->byte31 = per;
+    if (old) {
+        cur = (old * 3 + per) >> 2;
+        trc->byte32 = cur;
+    } else {
+        avg = (thr * 3 + 128) >> 2;
+        trc->byte32 = avg;
+        if (avg < per)
+            trc->byte32 = (avg + per) >> 1;
+    }
+
+    if (old) {
+        if (cur < thr && old < thr) {
+            if (trc->byte41 && trc->word96 < 4000000)
+                trc->word96 <<= 1;
+            if (trc_calc_duration(now, trc->ampdu_lower_time) > 100000) {
+                rcAmpduLowerRate(trc, sched_idx, tid);
+                return;
+            }
+        } else {
+            if (trc->byte41) {
+                trc->byte41 = 0;
+                trc->word96 = 500000;
+            } else if (trc->highest_rate_idx != sched_idx) {
+                up = TRC_AMPDU_PER_UP_THRESHOLD(trc);
+                if (up < cur && up < old && trc_calc_duration(now, trc->word88) > trc->word96) {
+                    idx = sched_idx - 1;
+                    trc->word88 = WIFI_PWR_NOW_REG;
+                    trc->ampdu_sched_offset = 0;
+                    trc->ampdu_rate = trc->sched_tbl[idx].series[0].rate;
+                    trc->byte41 = 1;
+                    rcSetTxAmpduLimit(trc, rx11NRate2AMPDULimit(trc->ampdu_rate));
+                    rcClearCurAMPDUSched(trc);
+                    return;
+                }
+            }
+        }
+    }
+
+    trc->word72 = 0;
+    trc->word68 = 0;
+    trc->word76 = 0;
+}
+
 void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo)
 {
     uint8_t idx;
