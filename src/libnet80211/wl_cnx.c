@@ -83,7 +83,7 @@ uint8_t *wifi_sta_get_prof_password(void);
 void pm_coex_set_reconnect_policy(void);
 void pm_wake_done(void);
 bool pm_is_twt_start(void);
-int ieee80211_setup_rateset(uint8_t *rs, const uint8_t *rates, const uint8_t *xrates, int flags);
+int ieee80211_setup_rateset(struct ieee80211_rateset *rs, const uint8_t *rates, const uint8_t *xrates, int flags);
 int cnx_obss_scan(void);
 void cnx_obss_scan_done_cb(void *arg, int status);
 bool pm_is_open(void);
@@ -694,7 +694,7 @@ void cnx_update_bss(struct ieee80211_node *ni, const struct ieee80211_scanparams
                     const struct ieee80211_frame *wh)
 {
     memcpy(ni->ni_macaddr, wh->i_addr3, IEEE80211_ADDR_LEN);
-    ieee80211_setup_rateset(ni->ni_rates, sp->rates, sp->xrates, 15);
+    ieee80211_setup_rateset(&ni->ni_rates, sp->rates, sp->xrates, 15);
 }
 
 int64_t esp_mesh_get_tsf_time(void)

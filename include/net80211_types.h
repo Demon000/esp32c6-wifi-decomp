@@ -273,7 +273,7 @@ struct ieee80211_node {
     uint8_t ni_phymode;
     uint8_t ni_rsn_ie[64];
     /* The rate set that cnx_update_bss() takes from the beacon. */
-    uint8_t ni_rates[16];
+    struct ieee80211_rateset ni_rates;
     union {
         struct {
             uint8_t ni_lr_only;

@@ -125,12 +125,12 @@ bool ieee80211_is_11b_bss(struct ieee80211_node *ni)
     uint8_t i;
     uint8_t j;
 
-    if (ni->ni_rates[0] > 4)
+    if (ni->ni_rates.rs_nrates > 4)
         return false;
 
-    for (i = 0; i < ni->ni_rates[0]; i++) {
+    for (i = 0; i < ni->ni_rates.rs_nrates; i++) {
         for (j = 0; j < 4; j++) {
-            if ((ni->ni_rates[i + 1] & 0x7f) == rates[j])
+            if ((ni->ni_rates.rs_rates[i] & 0x7f) == rates[j])
                 break;
         }
 
@@ -229,7 +229,7 @@ bool ieee80211_is_11b_rate(uint8_t rate)
 int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags)
 {
     struct ieee80211vap *vap = ni->ni_vap;
-    struct ieee80211_rateset *rs = (struct ieee80211_rateset *)ni->ni_rates;
+    struct ieee80211_rateset *rs = &ni->ni_rates;
     uint8_t max_rate_b = 0;
     uint8_t max_rate_g = 0;
     uint8_t nrates_b = 0;
@@ -237,7 +237,7 @@ int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const
     uint8_t rate;
     int i;
 
-    memset(ni->ni_rates, 0, sizeof(ni->ni_rates));
+    memset(rs, 0, sizeof(*rs));
     for (i = 0; i < vap->iv_nrates; i++) {
         rate = vap->iv_rates[i];
         if (!ieee80211_is_support_rate(rates, xrates, rate))
