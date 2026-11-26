@@ -2079,3 +2079,81 @@ WIFI_IRAM_SECTION(7) void ppTask(void *arg)
     s_wifi_queue = NULL;
     g_osi_funcs_p->_task_delete(NULL);
 }
+
+WIFI_IRAM_SECTION(62) uint32_t ppMapTxQueue(struct esf_buf *eb)
+{
+    struct trc *trc = eb->trc;
+    struct ieee80211_frame *wh = PP_EB_FRAME(eb);
+    struct esf_tx_info *txinfo;
+    uint32_t ret;
+    uint8_t ifidx;
+    uint8_t fc0;
+    uint8_t type;
+    uint8_t q;
+
+    ppProcessWaitingQueue();
+    txinfo = eb->txinfo;
+    if (txinfo->lmac_ac == 4) {
+        txinfo->ac = 2;
+        return 0;
+    }
+
+    ifidx = txinfo->ifidx;
+    fc0 = wh->i_fc[0];
+    type = fc0 & IEEE80211_FC0_TYPE_MASK;
+    if (!trc || (trc->half12 & TRC_FLAG_BIT7)) {
+        txinfo->tid = 7;
+        txinfo->lmac_ac = 0;
+        txinfo->ac = ifidx;
+        pm_on_data_tx(ifidx, 0);
+
+        return 0;
+    }
+
+    if (type == IEEE80211_FC0_TYPE_MGT) {
+        txinfo->tid = 7;
+        txinfo->lmac_ac = 0;
+        txinfo->ac = ifidx;
+        if (pm_on_twt_force_tx(eb) || !pm_on_data_tx(eb->txinfo->ifidx, 1))
+            return 0;
+
+        if (!g_mesh_is_started) {
+            if ((fc0 & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_PROBE_REQ) {
+                wh->i_fc[1] |= IEEE80211_FC1_PWR_MGT;
+                return 0;
+            }
+
+            if (eb->txinfo->flags & BIT(16))
+                return 0;
+        }
+
+        return 1;
+    }
+
+    ret = txinfo->flags & PP_TXINFO_FLAG_BIT13;
+    if (ret) {
+        q = ppSearchTxQueue(ifidx, eb->trc->index, txinfo->tid, txinfo->lmac_ac);
+        if (q == PP_TXQ_NUM)
+            return 1;
+
+        txinfo->ac = q;
+
+        return pm_on_data_tx(ifidx, 1);
+    }
+
+    if (type == IEEE80211_FC0_TYPE_DATA && (fc0 & 0x70) == IEEE80211_FC0_SUBTYPE_NODATA) {
+        txinfo->tid = 7;
+        txinfo->lmac_ac = 0;
+        txinfo->ac = ifidx;
+
+        return ret;
+    }
+
+    q = ppSearchTxQueue(ifidx, eb->trc->index, txinfo->tid, txinfo->lmac_ac);
+    if (q == PP_TXQ_NUM)
+        return 1;
+
+    txinfo->ac = q;
+
+    return ret;
+}
