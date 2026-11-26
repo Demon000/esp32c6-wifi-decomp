@@ -73,7 +73,6 @@ uint32_t get_rxbb_dc(const uint16_t (*values)[4], uint8_t index, int32_t fractio
     return (high << 16) | low;
 }
 
-
 uint16_t phy_get_interp_data(const uint16_t *values, const uint16_t *positions, uint16_t position)
 {
     if (position <= positions[0])
