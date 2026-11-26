@@ -31,7 +31,8 @@ struct ieee80211_wapi_callbacks {
                 uint8_t pad8[12];
                 struct {
                     int (*callback8)(uint8_t *frm);
-                    uint8_t pad12[8];
+                    void (*callback12)(const uint8_t *ie, uint32_t len);
+                    uint8_t pad16[4];
                 };
             };
         };
