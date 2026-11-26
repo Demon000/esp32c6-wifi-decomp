@@ -1060,6 +1060,20 @@ int cnx_stop_obss_scan(void)
     return 0;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(115) void sta_reset_beacon_timeout(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (!vap || !vap->iv_bss || vap->iv_state != IEEE80211_S_RUN || vap->byte148)
+        return;
+
+    g_osi_funcs_p->_timer_disarm(vap->timer24);
+    if (pm_is_twt_start())
+        g_osi_funcs_p->_timer_arm(vap->timer24, vap->half576 * 1000, false);
+    else
+        g_osi_funcs_p->_timer_arm(vap->timer24, vap->iv_inactive_time * 1000, false);
+}
+
 WIFI_SLP_RX_IRAM_SECTION(116) uint16_t ieee80211_get_nvs_sta_inactive_time(void)
 {
     return g_wifi_nvs->sta_inactive_time;
