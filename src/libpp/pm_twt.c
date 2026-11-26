@@ -434,7 +434,7 @@ IRAM_SECTION(16) int pm_on_isr_sleep(uint32_t events)
     return pm_twt_set_target_wdev_time(index);
 }
 
-void pm_tx_null_data_done_twt_process(bool sleep, uint8_t status)
+void pm_tx_null_data_done_twt_process(uint8_t sleep, uint8_t status)
 {
     if (status != 1) {
         if (g_pm.byte695 + g_pm.byte696 > 15) {
