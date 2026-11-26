@@ -147,6 +147,14 @@ int ieee80211_recv_action_vendor_spec(void *arg0, struct ieee80211_frame *wh, co
     return ESP_OK;
 }
 
+void ieee80211_action_vendor_spec_attach(void)
+{
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_VENDOR, 0, ieee80211_recv_action_vendor_spec);
+    g_ic.ic_mt_key_mask[0] = 0;
+    g_ic.ic_mt_key_mask[1] = 0;
+    g_ic.espnow_init_flag = 0;
+}
+
 int register_ieee80211_action_vendor_spec_cb(action_vendor_spec_cb_t cb)
 {
     if (!cb)

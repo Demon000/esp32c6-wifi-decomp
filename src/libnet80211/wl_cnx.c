@@ -67,6 +67,11 @@ bool cnx_csa_fn(void *arg)
     return true;
 }
 
+static void cnx_beacon_timeout(void *arg)
+{
+    ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_BEACON, NULL);
+}
+
 bool cnx_can_do_obss_scan(void)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
@@ -492,8 +497,6 @@ void cnx_start_handoff_cb(void *arg, int status)
 }
 
 void ic_set_sta(unsigned int enable, struct ieee80211_node *ni);
-
-static void cnx_beacon_timeout(void *arg);
 
 void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, bool reassoc)
 {

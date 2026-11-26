@@ -4,7 +4,6 @@
 
 #include "net80211_api.h"
 #include "net80211_types.h"
-#include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
 
@@ -61,6 +60,7 @@ void ieee80211_hostap_send_beacon_process(void *arg);
 int wifi_api_lock(void);
 void wifi_api_unlock(void);
 int wifi_get_init_state(void);
+bool pp_post(uint32_t sig, uint32_t par);
 
 static bool ieee80211_timer_connect(struct ieee80211_timer_event *ev)
 {
@@ -527,4 +527,43 @@ bool ieee80211_timer_do_process(struct ieee80211_timer_event *ev)
     g_osi_funcs_p->_free(ev);
 
     return true;
+}
+
+int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg)
+{
+    struct ieee80211_timer_event *ev;
+    int ret;
+
+    ret = wifi_api_lock();
+    if (ret) {
+        WIFI_LOGE(31, WIFI_LOG_MODULE_WIFI, TIMER_SUBMODULE, "timeout but fail to get lock, type=%d", type);
+        return ret;
+    }
+
+    if (wifi_get_init_state() != 3) {
+        wifi_api_unlock();
+        WIFI_LOGE(32, WIFI_LOG_MODULE_WIFI, TIMER_SUBMODULE, "timeout when WiFi un-init, type=%d", type);
+        return ESP_ERR_WIFI_NOT_INIT;
+    }
+
+    ev = g_osi_funcs_p->_wifi_malloc(sizeof(*ev));
+    if (ev) {
+        ev->type = type;
+        ev->arg = arg;
+        if (pp_post(sig, (uint32_t)ev)) {
+            wifi_api_unlock();
+            g_osi_funcs_p->_free(ev);
+            WIFI_LOGE(33, WIFI_LOG_MODULE_6, TIMER_SUBMODULE, "fail to post timer, type=%d", type);
+            return -1;
+        }
+
+        wifi_api_unlock();
+
+        return 0;
+    }
+
+    wifi_api_unlock();
+    WIFI_LOGE(34, WIFI_LOG_MODULE_6, TIMER_SUBMODULE, "fail to alloc timer, type=%d", type);
+
+    return -1;
 }

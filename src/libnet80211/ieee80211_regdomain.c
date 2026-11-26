@@ -45,8 +45,7 @@ int8_t phy_get_most_tpw(void);
 void hal_init_tx_pwr(void);
 uint8_t chm_get_current_band(void);
 uint8_t chm_get_band_from_chan(uint8_t chan);
-int chm_check_channel_is_valid(uint8_t chan);
-uint8_t ieee80211_regdomain_ap_max_chan(uint8_t band);
+uint8_t chm_check_channel_is_valid(uint8_t chan);
 
 struct tx_power_map s_map[12] = {
     { -4, -1 }, { 8, 2 }, { 20, 5 }, { 28, 7 }, { 34, 8 }, { 44, 11 },
@@ -181,6 +180,18 @@ uint8_t ieee80211_regdomain_max_chan(uint8_t band)
     return country->schan + country->nchan - 1;
 }
 
+uint8_t ieee80211_regdomain_ap_max_chan(uint8_t band)
+{
+    wifi_country_t *country = ieee80211_regdomain_get_country();
+    uint8_t schan = country->schan;
+    uint8_t nchan = country->nchan;
+
+    if (schan == 0 && nchan == 0)
+        return 0;
+
+    return schan + nchan - 1;
+}
+
 uint8_t ieee80211_regdomain_min_chan(uint8_t band)
 {
     if (g_wifi_nvs->country.policy == WIFI_COUNTRY_POLICY_AUTO)
@@ -220,6 +231,11 @@ bool ieee80211_regdomain_chan_in_range(uint8_t chan)
         return false;
 
     return chan >= ieee80211_regdomain_min_chan(band);
+}
+
+bool ieee80211_regdomain_check_channel(uint8_t chan)
+{
+    return chm_check_channel_is_valid(chan) && ieee80211_regdomain_chan_in_range(chan);
 }
 
 int ieee80211_regdomain_check_ap_channel(uint8_t chan)
