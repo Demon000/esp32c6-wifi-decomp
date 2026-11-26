@@ -458,6 +458,21 @@ void dbg_dump_trig_bfrp_dependent(const uint8_t *feedback_segment_retransmission
     ets_printf("Feedback Segment Retransmission Bitmap:0x%x\n\n", *feedback_segment_retransmission_bitmap);
 }
 
+void dbg_dump_trig_mubar_dependent(const struct he_mubar_dependent *bar)
+{
+    const struct he_bar_control *ctrl = (const struct he_bar_control *)&bar->control;
+
+    if ((bar->control & 0x1c) != 4)
+        WIFI_IPENCIL(13, 389);
+
+    ets_printf("== dependent user info:\n");
+    ets_printf("bar_ctrl:0x%4x, ack policy:%d, type:%d(%s), tid:%d\n",
+               bar->control, ctrl->ack_policy, ctrl->type,
+               ctrl->type == 2 ? "Compressed BAR" : ctrl->type == 3 ? "Multi-STA BAR" : "??", ctrl->tid);
+    ets_printf("bar_info:0x%4x, ssn:%d                        \n\n",
+               bar->starting_sequence_control, bar->starting_sequence_control >> 4);
+}
+
 void dbg_dump_trig_nfrp_user(const struct he_trig_nfrp_user *user)
 {
     ets_printf("\n====================== user info ======================\n");

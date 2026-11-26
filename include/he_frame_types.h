@@ -72,16 +72,15 @@ struct he_trig_common_info {
     uint32_t reserved : 1;
 } __attribute__((packed, aligned(4)));
 
+struct he_bar_control {
+    uint8_t ack_policy : 1;
+    uint8_t type : 4;
+    uint8_t reserved : 3;
+    uint8_t reserved1 : 4;
+    uint8_t tid : 4;
+} __attribute__((packed));
+
 struct he_mubar_dependent {
-    union {
-        struct {
-            uint8_t ack_policy : 1;
-            uint8_t type : 4;
-            uint8_t reserved : 3;
-            uint8_t reserved1 : 4;
-            uint8_t tid : 4;
-        };
-        uint16_t control;
-    };
+    uint16_t control;
     uint16_t starting_sequence_control;
 } __attribute__((packed));
