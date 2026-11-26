@@ -34,7 +34,7 @@ struct ieee80211_wapi_callbacks {
                 struct {
                     int (*callback8)(uint8_t *frm);
                     void (*callback12)(const uint8_t *ie, uint32_t len);
-                    uint8_t pad16[4];
+                    void (*callback16)(const uint8_t *addr);
                 };
             };
         };
@@ -1086,7 +1086,8 @@ struct ieee80211com {
     uint8_t byte498;
     /* Set while promiscuous mode runs, as esp_wifi_get_promiscuous() reads it. */
     uint8_t ic_promis;
-    uint8_t pad500[16];
+    /* The WEP key that cnx_connect_op() installs for both key indices. */
+    uint8_t ic_wep_key[16];
     /* The security of the station's connection. sta_authmode holds the
      * supplicant's values (WPA_AUTH_PSK and so on). */
     uint8_t byte516;
