@@ -454,6 +454,44 @@ __attribute__((weak)) int adc2_wifi_release(void)
     return 0;
 }
 
+int _do_wifi_start(uint8_t mode)
+{
+    struct wifi_nvs *nvs;
+    uint8_t index;
+    int ret;
+
+    if (g_ic.byte498 != 1)
+        return 0;
+
+    ret = 0;
+    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
+        nvs = wifi_nvs_get();
+        if (nvs->sta_ssid.len != 0 && nvs->sta_ssid.len != 0xffffffff) {
+            index = nvs->sta_apsw[1];
+            if (!wifi_pmk_is_valid(&nvs->sta_apinfo[index * WIFI_NVS_AP_INFO_LEN + WIFI_NVS_AP_INFO_PMK]))
+                g_ic.sta_reset_nvs_pmk = 1;
+            else
+                g_ic.sta_reset_nvs_pmk = 0;
+        }
+
+        ret = wifi_station_start(g_ic.sta_macaddr);
+        if (ret)
+            IOCTL_LOGD(8, LOG_IOCTL, "sta start fail\n");
+    }
+
+    if (mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) {
+        if (net80211_funcs->_wifi_softap_start)
+            ret = ((int (*)(void))net80211_funcs->_wifi_softap_start)();
+        else
+            ret = ESP_ERR_INVALID_ARG;
+
+        if (ret)
+            IOCTL_LOGD(9, LOG_IOCTL, "ap start fail\n");
+    }
+
+    return ret;
+}
+
 bool ieee80211_set_phy_2nd_chan(wifi_second_chan_t second)
 {
     struct ieee80211vap *vap;
