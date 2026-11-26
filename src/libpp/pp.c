@@ -1524,4 +1524,3 @@ WIFI_IRAM_SECTION(7) void ppTask(void *arg)
     s_wifi_queue = NULL;
     g_osi_funcs_p->_task_delete(NULL);
 }
-

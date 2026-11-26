@@ -290,8 +290,6 @@ int cnx_softap_csa(const struct chm_chan *chan, struct ieee80211_node *ni)
     return 0;
 }
 
-
-
 bool cnx_check_bssid_in_blacklist(const uint8_t *bssid)
 {
     for (struct cnx_blacklist *entry = g_cnxMgr.blacklist; entry; entry = entry->next) {
@@ -531,8 +529,6 @@ void cnx_sta_leave(struct ieee80211vap *vap, struct ieee80211_node *ni)
     wifi_set_rx_policy(7);
     hal_he_set_bss_color(0, false, 0, false);
 }
-
-
 
 int cnx_stop_obss_scan(void)
 {
@@ -924,8 +920,6 @@ __attribute__((weak)) void cnx_node_leave(struct ieee80211_node *ni)
 remove:
     cnx_node_remove(ni);
 }
-
-
 
 int cnx_start_obss_scan(void)
 {

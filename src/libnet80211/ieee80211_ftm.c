@@ -698,13 +698,6 @@ out:
     return 0;
 }
 
-
-
-
-
-
-
-
 int ftm_initiator_offchan_negotiate_sess(void)
 {
     int ret = -1;

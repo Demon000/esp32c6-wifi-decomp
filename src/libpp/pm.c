@@ -2598,4 +2598,3 @@ void pm_coex_schm_process(void)
         WIFI_MAC_TX_BLOCKS_REG |= PM_TX_BLOCKS_M;
     }
 }
-
