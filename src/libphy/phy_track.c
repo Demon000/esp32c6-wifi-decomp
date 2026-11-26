@@ -55,6 +55,50 @@ void txpwr_correct(bool bt, int8_t *power, const int16_t *limits, int16_t temper
         wifi_set_tx_gain(phy_param.half284, 0);
 }
 
+void txpwr_cal_track(bool bt, uint8_t update, uint8_t print)
+{
+    int16_t reference = phy_param.half302;
+    int16_t temperature;
+    int8_t power;
+    int threshold;
+
+    threshold = abs_temp(phy_param.half0 - reference) < 8 ? 2 : 4;
+    if (phy_param.byte416)
+        threshold = 10;
+
+    if (bt)
+        temperature = get_data_sat(phy_param.half0, 105, -60);
+    else
+        temperature = get_data_sat(phy_param.half0, 80, -60);
+    if (abs_temp(temperature - phy_param.half4) >= threshold)
+        power = ram_temp_to_power(temperature, reference, bt);
+    else
+        power = phy_param.byte290;
+
+    if (!update)
+        return;
+    if (bt) {
+        if (phy_param.byte292 == power)
+            return;
+    } else if (phy_param.byte291 == power) {
+        return;
+    }
+
+    phy_bbpll_cal(1);
+    phy_param.byte290 = power;
+    phy_param.half4 = phy_param.half0;
+    if (bt) {
+        phy_param.byte292 = power;
+        bt_set_tx_gain(0);
+    } else {
+        phy_param.byte291 = power;
+        wifi_set_tx_gain(phy_param.half284, 0);
+    }
+    if (print)
+        phy_printf("correct_power=%d,%d,temp=%d %d\n", phy_param.byte292, phy_param.byte291, phy_param.half0, reference);
+    phy_bbpll_cal(0);
+}
+
 void tx_i2c_track(void)
 {
     if (phy_param.half0 <= 0) {
