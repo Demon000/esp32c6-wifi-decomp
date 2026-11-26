@@ -626,6 +626,26 @@ WIFI_EXTRA_IRAM_SECTION(15) void pp_coex_tx_release(struct esf_buf *eb)
     }
 }
 
+WIFI_IRAM_SECTION(16) void ppProcTxCallback(struct esf_buf *eb, bool cb2)
+{
+    uint32_t cbs = eb->txinfo->tx_cb_bitmap;
+
+    while (cbs) {
+        int id = __builtin_ctz(cbs);
+        bool enabled;
+
+        if (cb2)
+            enabled = pTxRx->tx_cb_bitmap2 & (1 << id);
+        else
+            enabled = pTxRx->tx_cb_bitmap & (1 << id);
+
+        if (enabled && pTxRx->tx_cb[id])
+            pTxRx->tx_cb[id](eb);
+
+        cbs &= ~(1 << id);
+    }
+}
+
 void ppSetInterface(uint8_t ifidx, void *vap)
 {
 }
