@@ -47,7 +47,7 @@ uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
 void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
 void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t arg3);
 void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, bool arg2);
-void lmacProcessAckTimeout(uint32_t ac, uint32_t arg1);
+void lmacProcessAckTimeout(uint8_t ac, uint32_t arg1);
 void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1);
 extern void lmacReleaseTxopQueue(uint8_t ac);
 extern void ppProcTxCallback(struct esf_buf *eb, uint32_t arg1);

@@ -353,6 +353,13 @@ void hal_he_set_tid_bitmap(uint8_t tid)
     WIFI_MAC_TID_BITMAP_REG = (WIFI_MAC_TID_BITMAP_REG & ~WIFI_MAC_TID_BITMAP_M) | bitmap << WIFI_MAC_TID_BITMAP_S;
 }
 
+void hal_he_clr_tid_bitmap(uint8_t tid)
+{
+    uint8_t bitmap = WIFI_MAC_TID_BITMAP_REG >> WIFI_MAC_TID_BITMAP_S;
+
+    WIFI_MAC_TID_BITMAP_REG = (WIFI_MAC_TID_BITMAP_REG & ~WIFI_MAC_TID_BITMAP_M) | (bitmap & ~(1 << tid)) << WIFI_MAC_TID_BITMAP_S;
+}
+
 void hal_he_set_packet_padding_us(uint32_t us)
 {
     WIFI_REG_SET_FIELD_M(WIFI_MAC_HE_PADDING_REG, WIFI_MAC_HE_PADDING0, us);
@@ -475,6 +482,29 @@ void hal_he_set_bf_report_rate(sig_mode_t sig_mode, wifi_phy_rate_t rate, bool e
     WIFI_SET_FIELD(WIFI_MAC_BF_REPORT_RATE_REG, WIFI_MAC_BF_REPORT_RATE2, value);
     WIFI_SET_FIELD(WIFI_MAC_BF_REPORT_RATE_REG, WIFI_MAC_BF_REPORT_RATE1, value);
     WIFI_SET_FIELD(WIFI_MAC_BF_REPORT_RATE_REG, WIFI_MAC_BF_REPORT_RATE0, value);
+}
+
+void hal_init_bf(void)
+{
+    WIFI_MAC_REG_0C78 &= ~BIT(21);
+    WIFI_MAC_REG_0C78 &= ~BIT(23);
+    WIFI_MAC_REG_0C78 |= BIT(19);
+    WIFI_MAC_REG_0C78 = (WIFI_MAC_REG_0C78 & ~0x0000ff00) | 0x71 << 8;
+    WIFI_MAC_REG_0C78 = (WIFI_MAC_REG_0C78 & ~WIFI_MAC_REG_0C78_BITS1_M) | 16 << WIFI_MAC_REG_0C78_BITS1_S;
+    WIFI_MAC_REG_0C78 = (WIFI_MAC_REG_0C78 & ~0x00070000) | 5 << 16;
+    WIFI_MAC_REG_0474 |= BIT(31);
+    WIFI_MAC_REG_0470 = (WIFI_MAC_REG_0470 & ~0x00fff000) | 0x801 << 12;
+
+    if (g_osi_funcs_p->_env_is_chip())
+        WIFI_MAC_REG_0DE0 = (WIFI_MAC_REG_0DE0 & ~0x01f00000) | ((((WIFI_MAC_REG_0DE0 >> 20) & 0x1f) + 1) << 20 & 0x01f00000);
+    else
+        WIFI_MAC_REG_0DE0 = (WIFI_MAC_REG_0DE0 & ~0x01f00000) | ((((WIFI_MAC_REG_0DE0 >> 20) & 0x1f) + 3) << 20 & 0x01f00000);
+
+    WIFI_MAC_REG_009C &= ~BIT(2);
+    WIFI_MAC_REG_009C |= BIT(3);
+    hal_he_set_bf_report_rate(SIG_MODE_HT, WIFI_PHY_RATE_MCS0_LGI, false, false);
+    WIFI_MAC_REG_7128 = (WIFI_MAC_REG_7128 & ~0xff000000) | 0xd2000000;
+    (void)WIFI_MAC_REG_7128;
 }
 
 void hal_init_tb_tx(void)
