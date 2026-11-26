@@ -6,6 +6,15 @@
 
 #include "net80211_types.h"
 
+/* An SSID that scan_update_scan_history() remembers, with the number of
+ * updates since it was last seen. */
+struct scan_history {
+    uint8_t ssid[33];
+    uint8_t age;
+    uint8_t chan;
+    uint8_t byte35;
+};
+
 /* The scan state of ieee80211_scan.o, gScanStruct. g_scan, a pointer in ROM
  * data, points to it. */
 struct scan_ctx {
@@ -33,7 +42,7 @@ struct scan_ctx {
     uint8_t bssid[6];
     uint8_t bssid_set;
     uint8_t byte163;
-    uint8_t pad164[108];
+    struct scan_history history[3];
     uint8_t history_num;
     uint8_t pad273[3];
     uint32_t scan_id;
