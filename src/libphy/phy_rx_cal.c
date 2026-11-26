@@ -12,7 +12,7 @@ void pbus_debugmode(void);
 void pbus_workmode(void);
 void pbus_set_dco(const uint16_t *data);
 int8_t rxiq_set_reg(int8_t value, uint8_t gain);
-uint8_t get_data_sat(int16_t value, int8_t max, int8_t min);
+int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
 void rxiq_get_mis_new(uint8_t shift, int8_t *mismatch, uint8_t print);
 int abs_temp(int value);
 int phy_printf(const char *format, ...);
@@ -21,6 +21,8 @@ void set_rxclk_en(uint32_t enable);
 void set_txclk_en(uint32_t enable);
 void rx_pbus_reset(uint32_t enable);
 void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, uint16_t *dco, uint8_t *state);
+void dc_iq_est(uint32_t mode, int32_t samples, int32_t *result);
+int16_t get_dco_comp(uint8_t first, uint8_t mode, int16_t estimate, int16_t previous, uint8_t ones, uint8_t high);
 void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
 uint16_t get_rfcal_rxiq_data_new(uint16_t gain, uint8_t attenuation, uint8_t print);
 
