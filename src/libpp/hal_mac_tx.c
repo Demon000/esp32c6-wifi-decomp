@@ -534,7 +534,7 @@ void hal_mac_txq_disable(int queue)
     WIFI_TXQ_PLCP0_REG(queue) &= ~WIFI_TXQ_PLCP0_START_M;
 }
 
-WIFI_IRAM_SECTION(35) int hal_mac_tx_get_blockack(uint32_t queue, struct hal_mac_tx_blockack *ba)
+WIFI_IRAM_SECTION(35) int hal_mac_tx_get_blockack(uint8_t queue, struct hal_mac_tx_blockack *ba)
 {
     uint32_t info = WIFI_TXQ_BA_INFO_REG(queue);
 

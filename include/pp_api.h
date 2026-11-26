@@ -123,6 +123,7 @@ int hal_mac_init(void);
 int hal_mac_deinit(void);
 uint32_t hal_mac_get_txq_state(enum hal_txq_state_kind kind);
 int hal_mac_clr_txq_state(enum hal_txq_state_kind kind, uint8_t queue);
+int hal_mac_tx_get_blockack(uint8_t queue, struct hal_mac_tx_blockack *ba);
 void hal_init(void);
 void hal_deinit(void);
 uint32_t hal_random(void);

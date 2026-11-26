@@ -33,7 +33,8 @@ extern struct esp_test_tx_fail_statistics_ac esp_test_tx_fail_statistics[ESP_WIF
 struct lmac_txq *GetAccess(uint8_t queue);
 int hal_mac_get_txq_complete(struct lmac_txq *txq, uint8_t queue, struct hal_txq_complete *result,
                              struct hal_txq_end *end);
-int esp_test_tx_process_complete(esp_wifi_aci_t aci, const struct test_txq_result *result, const uint32_t *end);
+int esp_test_tx_process_complete(esp_wifi_aci_t aci, const struct test_txq_result *res, const struct hal_txq_end *end);
+int test_tx_succ_statistics(bool succ, esp_wifi_aci_t aci, esp_test_tx_statistics_t *st, const struct hal_txq_end *end);
 
 WIFI_IRAM_SECTION(5) int esp_test_tx_process_txq_state(uint32_t arg, const uint32_t *state)
 {
@@ -47,9 +48,47 @@ WIFI_IRAM_SECTION(5) int esp_test_tx_process_txq_state(uint32_t arg, const uint3
         GetAccess((uint8_t)queue)->bit2 = 1;
         hal_mac_get_txq_complete(GetAccess((uint8_t)queue), queue, &result, &end);
         GetAccess((uint8_t)queue)->bit2 = 0;
-        esp_test_tx_process_complete(queue, (const struct test_txq_result *)&result, (const uint32_t *)&end);
+        esp_test_tx_process_complete(queue, (const struct test_txq_result *)&result, &end);
     }
     return 0;
+}
+
+WIFI_IRAM_SECTION(6) void esp_test_tx_tb_complete(esp_wifi_aci_t aci, const struct test_txq_result *result,
+                                               const struct hal_txq_end *end)
+{
+    esp_test_tx_statistics_t *stats = esp_test_tx_statistics[aci];
+    esp_test_tx_tb_statistics_t *tb;
+    uint8_t count;
+
+    if (!stats)
+        return;
+
+    tb = esp_test_tx_tb_statistics[aci];
+    stats->tb_last += end->last_tb;
+    count = end->tb_sent;
+    if (result->state)
+        count += end->last_tb ? end->tb_sent_last : 0;
+
+    tb->complete_tb_tot_count += count;
+    tb->complete_tb_pack_sent = tb->complete_tb_pack_sent < count ? count : tb->complete_tb_pack_sent;
+
+    switch (result->state) {
+    case TEST_TX_SUCCESS:
+        if (end->last_tb)
+            tb->complete_suc_tb++;
+        tb->complete_tb_suc_count += count;
+        break;
+    case TEST_TX_WAIT_ACK:
+        if (end->last_tb)
+            tb->complete_ack_tb++;
+        tb->complete_tb_ack_count += count;
+        break;
+    case TEST_TX_FAIL_DATA:
+        if (end->last_tb)
+            tb->complete_err_tb++;
+        tb->complete_tb_err_count += count;
+        break;
+    }
 }
 
 static inline bool test_tx_statistics_enabled(esp_wifi_aci_t aci)
@@ -201,6 +240,46 @@ int test_tx_fail_statistics(const struct test_txq_result *result, esp_test_tx_fa
         fail->match[match][TEST_TX_FAIL_ERROR_HXX]++;
         break;
     }
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(4) int esp_test_tx_process_complete(esp_wifi_aci_t aci, const struct test_txq_result *result,
+                                                   const struct hal_txq_end *end)
+{
+    esp_test_tx_statistics_t *stats = esp_test_tx_statistics[aci];
+    esp_test_tx_fail_statistics_t *fail;
+    uint32_t now;
+    uint32_t rtt;
+
+    if (!stats)
+        return 0;
+
+    fail = esp_test_tx_fail_statistics[aci].state[result->state];
+    now = g_osi_funcs_p->_esp_timer_get_time();
+    rtt = now - stats->tx_start_time;
+    stats->tx_tot_rtt += rtt;
+    stats->tx_max_rtt = stats->tx_max_rtt < rtt ? rtt : stats->tx_max_rtt;
+    stats->tx_min_rtt = stats->tx_min_rtt && stats->tx_min_rtt < rtt ? stats->tx_min_rtt : rtt;
+    if (aci < ESP_WIFI_ACI_MAX) {
+        rtt = now - stats->tx_seqno_time;
+        stats->tx_seq_max_rtt = stats->tx_seq_max_rtt < rtt ? rtt : stats->tx_seq_max_rtt;
+        stats->tx_seq_min_rtt = stats->tx_seq_min_rtt && stats->tx_seq_min_rtt < rtt ? stats->tx_seq_min_rtt : rtt;
+    }
+
+    stats->tx_complete++;
+    stats->tb_times += end->tb_times;
+    fail->count++;
+    if (!result->state) {
+        test_tx_succ_statistics(true, aci, stats, end);
+        return 0;
+    }
+
+    if (end->tb_sent)
+        test_tx_succ_statistics(false, aci, stats, end);
+    test_tx_fail_statistics(result, fail);
+    if (result->error == 0xa0)
+        stats->tx_error_a0++;
 
     return 0;
 }
