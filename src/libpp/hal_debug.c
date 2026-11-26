@@ -9,6 +9,7 @@
 
 #include "pp_api.h"
 #include "he_frame_types.h"
+#include "ieee80211.h"
 #include "net80211_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
