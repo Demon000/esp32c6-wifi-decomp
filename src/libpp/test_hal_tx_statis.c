@@ -46,6 +46,56 @@ WIFI_IRAM_SECTION(5) int esp_test_tx_process_txq_state(uint32_t arg, const uint3
     return 0;
 }
 
+int esp_test_tx_enab_statistics(esp_wifi_aci_t aci)
+{
+    esp_test_tx_statistics_t *stats;
+    struct ieee80211_frame *wh;
+    struct esf_buf *eb;
+    uint32_t bitmap;
+    int64_t now;
+
+    if (!esp_test_tx_statistics[aci])
+        return 0;
+
+    eb = GetAccess(aci)->eb;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+
+    stats = esp_test_tx_statistics[aci];
+    stats->tx_enable++;
+    now = g_osi_funcs_p->_esp_timer_get_time();
+    if (!(wh->i_fc[1] & IEEE80211_FC1_RETRY))
+        stats->tx_seqno_time = now;
+    stats->tx_start_time = now;
+
+    if (eb->txinfo->format != PP_TXINFO_FORMAT_HE_TB)
+        return 0;
+
+    bitmap = wifi_he_get_hetb_tid_bitmap();
+    if (!(bitmap >> eb->txinfo->tid & 1))
+        return 0;
+
+    if (is_use_muedca(aci)) {
+        stats->tx_muedca_enable++;
+        if (!stats->tx_muedca_time) {
+            stats->tx_muedca_time = now;
+            stats->muedca_times++;
+        }
+    } else if (stats->tx_muedca_time) {
+        int time = g_osi_funcs_p->_esp_timer_get_time() - stats->tx_muedca_time;
+
+        stats->tx_max_muedca_time = stats->tx_max_muedca_time < time ? time : stats->tx_max_muedca_time;
+        stats->tx_min_muedca_time = stats->tx_min_muedca_time && stats->tx_min_muedca_time < time ?
+                                    stats->tx_min_muedca_time : time;
+        stats->tx_tot_muedca_time += time;
+        stats->tx_muedca_time = 0;
+    }
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(6) void esp_test_tx_tb_complete(esp_wifi_aci_t aci, const struct test_txq_result *result,
                                                const struct hal_txq_end *end)
 {
