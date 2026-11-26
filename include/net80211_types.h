@@ -989,6 +989,13 @@ struct ieee80211vap {
 
 #define IEEE80211_AID_NODE_MAX 10
 
+/* The BSS color of the softAP, as wifi_get_bss_color() returns it. */
+struct bss_color_opr {
+    bool enabled;
+    uint8_t color;
+    uint8_t countdown;
+};
+
 struct wifi_vendor_ie {
     uint8_t type;
     uint8_t pad1[3];

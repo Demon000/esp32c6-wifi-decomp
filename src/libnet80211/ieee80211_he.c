@@ -208,12 +208,6 @@ struct wnm_event_report_bsscolor {
 } __attribute__((packed));
 
 /* The BSS color of the softAP, with the countdown of a pending color change. */
-struct bss_color_opr {
-    bool enabled;
-    uint8_t color;
-    uint8_t countdown;
-};
-
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 void hal_he_bssid_deinit(uint32_t ifidx);
 int pp_unregister_tx_cb(uint32_t id);

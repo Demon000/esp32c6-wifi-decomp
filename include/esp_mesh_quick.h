@@ -36,7 +36,7 @@ struct esp_mesh_quick_funcs {
             void (*callback4)(int subtype, const uint8_t *sender, const uint8_t *ie, int rssi);
             int (*callback8)(const uint8_t *ie, const uint8_t *sender);
             void (*callback12)(uint16_t beacon_interval);
-            uint8_t pad16[4];
+            int (*callback16)(void);
             void (*callback20)(const uint8_t *sender, const uint8_t *ie);
             void (*callback24)(int subtype, const uint8_t *sender, const uint8_t *ie,
                                struct esp_mesh_mgmt_flags *flags);
