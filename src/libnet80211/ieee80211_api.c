@@ -413,7 +413,7 @@ int wifi_create_softap(void);
 void wifi_destroy_softap(void);
 void wifi_softap_start(void);
 void wifi_softap_stop(void);
-void wifi_softap_set_config(void);
+int wifi_softap_set_config(wifi_ap_config_t *ap, bool commit);
 
 /* Functions of this object that are not decompiled yet. */
 esp_err_t esp_wifi_set_protocol(wifi_interface_t ifx, uint8_t protocol_bitmap);

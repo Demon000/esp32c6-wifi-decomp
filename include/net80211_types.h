@@ -1355,7 +1355,7 @@ struct net80211_funcs {
     void (*_wifi_destroy_softap)(void);
     void *_wifi_softap_start;
     void *_wifi_softap_stop;
-    void *_wifi_softap_set_config;
+    int (*_wifi_softap_set_config)(wifi_ap_config_t *ap, bool commit);
     void *_wifi_softap_get_config;
     void *word232;
 };
