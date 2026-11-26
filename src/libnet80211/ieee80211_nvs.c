@@ -41,6 +41,7 @@ uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_regdomain_check_ap_channel(uint8_t chan);
 uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band);
 int wifi_nvs_load(int restore);
+int wifi_nvs_validate_ap_ssid(void);
 
 int wifi_nvs_cfg_item_init(const char *key, unsigned index, unsigned type, unsigned len,
                           int min, int max, uint32_t default_value, void *data)
