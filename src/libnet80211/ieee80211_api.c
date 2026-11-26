@@ -149,7 +149,7 @@ extern void *mac_list_lock;
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 int wifi_station_get_config_local(wifi_sta_config_t *config);
 esp_err_t wifi_softap_get_config(wifi_ap_config_t *config);
-int ieee80211_regdomain_check_channel(uint8_t chan, int second);
+int ieee80211_regdomain_check_channel(uint8_t chan);
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_ioctl_init(void);
 void ieee80211_ioctl_deinit(void);
@@ -205,6 +205,7 @@ int wifi_scan_stop_process(struct ieee80211_ioctl_req *req);
 int wifi_set_scan_params_process(struct ieee80211_ioctl_req *req);
 int wifi_get_scan_params_process(struct ieee80211_ioctl_req *req);
 uint16_t scan_get_apnum(void);
+int get_total_scan_time(const wifi_scan_config_t *config);
 int wifi_get_ap_list_process(struct ieee80211_ioctl_req *req);
 int wifi_get_ap_record_process(struct ieee80211_ioctl_req *req);
 int wifi_clear_ap_list_process(struct ieee80211_ioctl_req *req);
@@ -1040,7 +1041,7 @@ struct wifi_user_ie *wifi_get_user_ie(int type)
 
 int wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second)
 {
-    int valid = ieee80211_regdomain_check_channel(chan, second);
+    int valid = ieee80211_regdomain_check_channel(chan);
     uint8_t mode;
 
     if (!valid || second > WIFI_SECOND_CHAN_BELOW)
@@ -1791,6 +1792,85 @@ esp_err_t esp_wifi_promiscuous_scan_start(const wifi_scan_config_t *config, bool
 
         return ieee80211_ioctl(req);
     }
+}
+
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *config, bool block)
+{
+    static uint8_t old_scan_id;
+    struct ieee80211_ioctl_req *req;
+    uint8_t id;
+    uint8_t waits;
+    uint8_t current_id;
+    int timeout;
+    int ret;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    id = old_scan_id++;
+    if (old_scan_id == 0x80)
+        old_scan_id = 0;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    scan_set_scan_id(id);
+
+    if (config) {
+        if (config->channel && !ieee80211_regdomain_check_channel(config->channel)) {
+            WIFI_LOGE(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "unsupported channel, ch_num:%d, band mode:%d", config->channel, g_wifi_nvs->band_mode);
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req) + sizeof(*config));
+        if (!req)
+            return ESP_ERR_NO_MEM;
+
+        req->cmd = WIFI_IOCTL_SCAN_START;
+        req->process = wifi_scan_start_process;
+        req->byte8 = 0;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.value = 0;
+        memcpy(&req->extra, config, sizeof(*config));
+        ret = ieee80211_ioctl(req);
+    } else {
+        req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+        if (!req)
+            return ESP_ERR_NO_MEM;
+
+        req->cmd = WIFI_IOCTL_SCAN_START;
+        req->process = wifi_scan_start_process;
+        req->byte8 = 1;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.value = 0;
+        req->extra.ptr = NULL;
+        ret = ieee80211_ioctl(req);
+    }
+
+    if (ret)
+        return ret;
+    if (!block)
+        return ESP_OK;
+
+    timeout = get_total_scan_time(config);
+    waits = 0;
+    while ((current_id = scan_get_scan_id()) < 0x80) {
+        if (id != current_id) {
+            WIFI_LOGW(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(3), "scan is cancle");
+            return ESP_FAIL;
+        }
+        g_osi_funcs_p->_task_delay(g_osi_funcs_p->_task_ms_to_tick(100));
+        if (++waits == timeout) {
+            WIFI_LOGV(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(3), "blocking scan timeout");
+            return ESP_ERR_WIFI_TIMEOUT;
+        }
+    }
+
+    return ESP_OK;
 }
 
 esp_err_t esp_wifi_scan_stop(void)
