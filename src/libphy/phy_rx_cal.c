@@ -217,9 +217,9 @@ void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, int16
         }
         if (print)
             phy_printf("stage=%d,rfrx=0x%x,bb2=0x%x; i=%d, dco: %d,%d,%d,%d; res dc: %d,%d,%d; %d,%d,%d; %d,%d;,"
-                       "scale=%d,%d\n", stage, g_phyFuns->callback120_word(0, 1), g_phyFuns->callback120_word(1, 2), n,
-                       g_phyFuns->callback120_word(2, 1), g_phyFuns->callback120_word(3, 1),
-                       g_phyFuns->callback120_word(2, 2), g_phyFuns->callback120_word(3, 2), low[0], low[1], low[2],
+                       "scale=%d,%d\n", stage, g_phyFuns->callback120(0, 1), g_phyFuns->callback120(1, 2), n,
+                       g_phyFuns->callback120(2, 1), g_phyFuns->callback120(3, 1),
+                       g_phyFuns->callback120(2, 2), g_phyFuns->callback120(3, 2), low[0], low[1], low[2],
                        high[0], high[1], high[2], est[0], est[1], corr_i, corr_q);
         if (abs_temp(est[0]) <= threshold && abs_temp(est[1]) <= threshold && peak <= 45) {
             *state = 1;

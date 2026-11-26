@@ -164,20 +164,20 @@ void rfpll_cap_check(uint32_t print)
 
 void pbus_print(void)
 {
-    uint32_t a = g_phyFuns->callback120_word(0, 1);
-    uint32_t b = g_phyFuns->callback120_word(0, 2);
+    uint32_t a = g_phyFuns->callback120(0, 1);
+    uint32_t b = g_phyFuns->callback120(0, 2);
     phy_printf("rfrx:0x%x,0x%x;", a, b);
-    a = g_phyFuns->callback120_word(4, 1);
-    b = g_phyFuns->callback120_word(4, 2);
-    uint32_t c = g_phyFuns->callback120_word(5, 1);
+    a = g_phyFuns->callback120(4, 1);
+    b = g_phyFuns->callback120(4, 2);
+    uint32_t c = g_phyFuns->callback120(5, 1);
     phy_printf("rftx:0x%x,0x%x,0x%x;", a, b, c);
-    a = g_phyFuns->callback120_word(1, 1);
-    b = g_phyFuns->callback120_word(1, 2);
+    a = g_phyFuns->callback120(1, 1);
+    b = g_phyFuns->callback120(1, 2);
     phy_printf("bb:0x%x,0x%x;", a, b);
-    a = g_phyFuns->callback120_word(2, 1);
-    b = g_phyFuns->callback120_word(3, 1);
-    c = g_phyFuns->callback120_word(2, 2);
-    uint32_t d = g_phyFuns->callback120_word(3, 2);
+    a = g_phyFuns->callback120(2, 1);
+    b = g_phyFuns->callback120(3, 1);
+    c = g_phyFuns->callback120(2, 2);
+    uint32_t d = g_phyFuns->callback120(3, 2);
     phy_printf("dco:%d,%d,%d,%d\n", a, b, c, d);
 }
 

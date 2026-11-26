@@ -140,10 +140,7 @@ struct phy_functions {
             uint8_t (*i2c_read_reg)(uint8_t block, uint8_t host, uint8_t reg);
             uint8_t pad84[4];
             void (*callback88)(uint8_t block, uint8_t host, uint8_t reg, uint8_t value);
-            union {
-                uint8_t pad92[4];
-                uint8_t (*callback92)(uint8_t block, uint8_t host, uint8_t reg, uint8_t msb, uint8_t lsb);
-            };
+            uint8_t (*callback92)(uint8_t block, uint8_t host, uint8_t reg, uint8_t msb, uint8_t lsb);
             void (*i2c_write_reg_mask)(uint8_t block, uint8_t host, uint8_t reg,
                                      uint8_t msb, uint8_t lsb, uint8_t value);
             void (*callback100)(const uint8_t *data, uint8_t channel);
@@ -151,10 +148,7 @@ struct phy_functions {
             uint32_t (*callback108)(uint8_t block, uint8_t reg);
             uint32_t (*callback112)(uint8_t block, uint8_t reg);
             void (*callback116)(uint8_t block, uint8_t reg, uint16_t value);
-            union {
-                uint16_t (*callback120)(uint8_t block, uint8_t reg);
-                uint32_t (*callback120_word)(uint8_t block, uint8_t reg);
-            };
+            uint16_t (*callback120)(uint8_t block, uint8_t reg);
             void (*callback124)(uint32_t value);
             void (*callback128)(void);
             void (*pbus_xpd_rx_on)(uint8_t value);

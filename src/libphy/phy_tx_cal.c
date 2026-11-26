@@ -108,7 +108,7 @@ void bt_txdc_cal_new(void)
     pbus_debugmode();
     g_phyFuns->callback140(15, 0);
     void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
-    uint16_t value = g_phyFuns->callback120_word(1, 1);
+    uint16_t value = g_phyFuns->callback120(1, 1);
     write(1, 1, value | 2);
     g_phyFuns->callback116(4, 2, phy_param.byte20 << 3);
     txdc_cal_new(&phy_param.data260[0]);
@@ -125,7 +125,7 @@ void txdc_cal_init_new(uint16_t *dc, uint8_t gain, uint8_t mode, uint8_t loopbac
     g_phyFuns->callback140(gain, mode);
     if (loopback) {
         void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
-        uint16_t value = g_phyFuns->callback120_word(1, 1);
+        uint16_t value = g_phyFuns->callback120(1, 1);
 
         write(1, 1, value | 2);
     }
@@ -161,7 +161,7 @@ void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
     g_phyFuns->callback116(1, 2, 0);
     if (mode == 1) {
         void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
-        uint16_t value = g_phyFuns->callback120_word(1, 1);
+        uint16_t value = g_phyFuns->callback120(1, 1);
 
         write(1, 1, value | 2);
     }
@@ -273,7 +273,7 @@ void bt_tx_pwctrl_init_new(void)
     g_phyFuns->callback116(5, 1, gain + 448);
     g_phyFuns->callback116(1, 2, 0);
     void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
-    uint16_t value = g_phyFuns->callback120_word(1, 1);
+    uint16_t value = g_phyFuns->callback120(1, 1);
     write(1, 1, value | 2);
     g_phyFuns->callback116(4, 2, phy_param.byte20 << 3);
     index = bt_bb_to_index(0);
