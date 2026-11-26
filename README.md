@@ -31,8 +31,8 @@ section, although many hold variables of a few bytes, hence the small data
 limit of 0.
 
 The libnet80211 and libpp objects build with GCC's defaults for `-Os`.
-`targets.json` holds the URLs, hashes and
-flags. The PHY configuration keeps the GCC 8 flags separate.
+`targets.json` holds the URLs, hashes and flags. The PHY configuration
+keeps the GCC 8 flags separate.
 
 ## Setup
 
