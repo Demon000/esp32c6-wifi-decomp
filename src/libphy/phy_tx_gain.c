@@ -104,6 +104,31 @@ void bt_get_tx_gain_new(const int8_t *offsets, int8_t arg1, int8_t arg2,
     }
 }
 
+void wifi_get_tx_gain_new(uint16_t channel, const int8_t *offsets, int8_t arg2, int8_t arg3,
+                          const uint16_t *values0, const uint16_t *values1, const int16_t *powers,
+                          int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, uint8_t print)
+{
+    uint16_t offset = g_phyFuns->set_chan_cal_interp(offsets, channel);
+    int16_t negated_offset = -offset;
+    uint8_t index = 0;
+
+    for (int i = 0; i < 32; i++) {
+        int8_t target = phy_param.byte6 - i * 4;
+        int16_t level = target - arg2 + arg3;
+        int16_t residual;
+        uint16_t gain0;
+        uint16_t gain1;
+
+        index = get_tx_gain_value_new(index, level, &gain0, &gain1, &residual, values0, values1, powers, 16,
+                                      negated_offset, -8);
+        power[i] = residual - offset;
+        bb_gain[i] = gain1;
+        rf_gain[i] = gain0;
+        if (print)
+            phy_printf("%d,0x%x,0x%x,%d, %d, power=%d, %d\n", i, gain0, bb_gain[i], power[i], residual, target, level);
+    }
+}
+
 void wifi_get_target_power_new(uint16_t channel, int8_t *output)
 {
     get_chan_target_power_new(channel, phy_param.byte6, output, phy_param.data82,
