@@ -334,7 +334,7 @@ int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8
     if (next_twt_size == 3) {
         uint64_t next_twt = tsf + suspend_time_ms * 1000;
 
-        if (!(*(const uint32_t *)&ni->ni_hecap[4] & BIT(22)) && !all) {
+        if (!(ni->ni_hecap_word4 & BIT(22)) && !all) {
             int n = get_suspend_sp_number(ni, flow_id, next_twt);
 
             next_twt = ni->dword1000[flow_id] + ni->dword928[flow_id] * n;

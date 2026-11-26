@@ -2443,7 +2443,7 @@ int wifi_sta_btwt_setup_process(struct ieee80211_ioctl_req *req)
     if (!ni)
         return ESP_ERR_WIFI_NOT_ASSOC;
 
-    if (!(*(const uint32_t *)&ni->ni_hecap[4] & BIT(12))) {
+    if (!(ni->ni_hecap_word4 & BIT(12))) {
         IOCTL_LOGE(154, LOG_IOCTL, "Connected AP does not support setup broadcast TWT agreement\n");
         return ESP_ERR_NOT_SUPPORTED;
     }

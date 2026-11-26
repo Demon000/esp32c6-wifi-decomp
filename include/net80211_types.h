@@ -497,7 +497,16 @@ struct ieee80211_node {
     /* The transmitted BSSID of the Multiple BSSID set the BSS belongs to,
      * or the BSSID itself. */
     uint8_t ni_mbssid_tx_bssid[6];
-    uint8_t ni_hecap[24];
+    /* The HE capabilities of the peer. The HE MAC Capabilities Information
+     * starts at byte 3, so bits 12 and 22 of ni_hecap_word4 are MAC
+     * capability bits B20 (broadcast TWT) and B30. */
+    union {
+        uint8_t ni_hecap[24];
+        struct {
+            uint8_t ni_hecap_bytes0[4];
+            uint32_t ni_hecap_word4;
+        };
+    };
     uint8_t byte852;
     /* The fields of the last HE Operation element. */
     uint8_t ni_heopr_params[3];
