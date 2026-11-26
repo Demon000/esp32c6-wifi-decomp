@@ -117,6 +117,18 @@ uint8_t g_mesh_is_started DRAM_SECTION(2);
 int g_mesh_init_ps_type DRAM_SECTION(3);
 volatile uint8_t g_mesh_is_root DRAM_SECTION(4);
 
+int ieee80211_public_action_recv_mesh_awake(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                            const uint8_t *frm, const uint8_t *efrm)
+{
+    if (!esp_mesh_quick_funcs.awake_recv)
+        return -1;
+
+    esp_mesh_quick_funcs.awake_recv(frm + 5, efrm - 5 - frm);
+
+    return 0;
+}
+
+
 esp_err_t ieee80211_mesh_quick_init(void (*cb)(void), void *tx_cb, const void *config)
 {
     struct mesh_appie *appie;

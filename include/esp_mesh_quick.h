@@ -89,7 +89,7 @@ struct esp_mesh_quick_funcs {
     uint8_t pad160[4];
     int (*ps_duty_ext_get)(void *ext);
     uint8_t *(*awake_build)(uint8_t *frm, const uint8_t *sa, uint32_t arg1, uint32_t arg2, uint32_t arg3);
-    void (*awake_recv)(const uint8_t *data, int len);
+    int (*awake_recv)(const uint8_t *data, int len);
 };
 
 _Static_assert(sizeof(struct esp_mesh_quick_funcs) == 176, "esp_mesh_quick_funcs size");
