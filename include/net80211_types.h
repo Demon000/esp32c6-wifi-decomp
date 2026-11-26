@@ -547,8 +547,8 @@ struct ieee80211_node {
     /* The fields of the last HE Operation element. */
     struct {
         uint32_t ni_heopr_params : 24;
+        uint32_t ni_heopr_bss_color : 8;
     } __attribute__((packed));
-    uint8_t ni_heopr_bss_color;
     uint8_t pad857;
     uint16_t ni_heopr_basic_mcs;
     uint16_t ni_txop_rts_threshold : 10;

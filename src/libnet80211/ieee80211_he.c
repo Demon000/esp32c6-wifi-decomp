@@ -972,6 +972,19 @@ void ieee80211_setup_he_rates(void)
 {
 }
 
+void ieee80211_he_node_cleanup(struct ieee80211_node *ni)
+{
+    NET80211_ASSERT(34, ni, HE_FILE, 1164);
+
+    ni->ni_flags &= ~IEEE80211_NODE_HE;
+    memset(ni->ni_hecap, 0, sizeof(ni->ni_hecap));
+    ni->ni_heopr_params = 0;
+    ni->ni_txop_rts_threshold = 0;
+    ni->ni_muedca_qosinfo = 0xff;
+    ni->ni_heopr_bss_color = 0;
+    ni->ni_heopr_basic_mcs = 0;
+}
+
 void ieee80211_he_node_init(struct ieee80211_node *ni)
 {
     NET80211_ASSERT(35, ni, HE_FILE, 1176);
