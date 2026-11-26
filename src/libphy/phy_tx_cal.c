@@ -3,7 +3,7 @@
 #include "phy_types.h"
 #include "wifi_phy_reg.h"
 
-int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
+int32_t get_data_sat(int32_t value, int16_t maximum, int16_t minimum);
 int phy_printf(const char *format, ...);
 uint16_t index_to_txbbgain(uint8_t index);
 void pbus_debugmode(void);
