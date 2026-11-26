@@ -258,6 +258,34 @@ void force_txon_mode(uint32_t enable, uint32_t arg1, uint32_t index)
     phy_param.byte410 = enable;
 }
 
+void phy_tx_tone(uint32_t enable, uint32_t bt, int16_t value)
+{
+    uint8_t gains[32];
+    uint8_t table0[64];
+    uint8_t table1[64];
+
+    if (enable) {
+        uint8_t index;
+        int8_t phase;
+
+        if (bt) {
+            index = get_data_sat(value, 15, 0);
+            bt_get_tx_tab(table0, table1, gains, 0);
+            phase = 18 - gains[index];
+        } else {
+            index = get_data_sat(value, 31, 0);
+            wifi_get_tx_tab(6, gains, table0, table1, 0);
+            phase = 40 - gains[index];
+        }
+
+        force_txon_mode(enable, bt, index);
+        g_phyFuns->callback152(enable, 0, phase, 0, 0, 0);
+    } else {
+        g_phyFuns->callback152(0, 0, 0, 0, 0, 0);
+        force_txon_mode(0, 1, 10);
+    }
+}
+
 void phy_bbpll_recal(void)
 {
     phy_bbpll_cal(1);
