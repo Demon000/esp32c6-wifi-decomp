@@ -17,6 +17,9 @@
 #define CNX_LOGE(n, format, ...) \
     WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
 
+#define CNX_LOGW(n, format, ...) \
+    WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
+
 #define CNX_LOGD(n, format, ...) \
     WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
 
@@ -157,6 +160,7 @@ int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
                            const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
 struct ieee80211_node *cnx_get_next_rc(void);
 int cnx_cal_rc_util(struct ieee80211_node *ni);
+void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap);
 bool wifi_wps_is_started(void);
 bool wifi_wpa2_is_started(void);
 bool cnx_validate_owe_bss(struct ieee80211_node *ni);
@@ -1156,6 +1160,50 @@ void mgd_probe_send_timeout_process(void)
         CNX_LOGD(82, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
         g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
     }
+}
+
+static bool cnx_aid_is_free(struct ieee80211vap *vap, uint8_t aid)
+{
+    if (aid <= IEEE80211_AID_NODE_MAX)
+        return !vap->iv_aid_node[aid];
+
+    return !vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+}
+
+struct ieee80211_node *cnx_node_alloc(const uint8_t *macaddr)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+
+    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (cnx_aid_is_free(vap, aid)) {
+            ni = g_osi_funcs_p->_wifi_zalloc(sizeof(*ni));
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                vap->iv_aid_node[aid] = ni;
+            else
+                vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1] = ni;
+            if (!ni)
+                return NULL;
+
+            cnx_bss_init(ni, vap);
+            ni->ni_ucastkey_idx = aid + 7;
+            if (g_ic.ic_keys[ni->ni_ucastkey_idx]) {
+                ic_del_key(ni->ni_ucastkey_idx);
+                g_osi_funcs_p->_free(g_ic.ic_keys[ni->ni_ucastkey_idx]);
+                g_ic.ic_keys[ni->ni_ucastkey_idx] = NULL;
+            }
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                memcpy(vap->iv_aid_node[aid]->ni_macaddr, macaddr, IEEE80211_ADDR_LEN);
+            else
+                memcpy(vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1]->ni_macaddr, macaddr, IEEE80211_ADDR_LEN);
+            ni->ni_vap = vap;
+            vap->iv_aid_bitmap |= 1 << aid;
+
+            return ni;
+        }
+    }
+
+    return NULL;
 }
 
 void cnx_sta_connect_led_timer_cb(void *arg)
