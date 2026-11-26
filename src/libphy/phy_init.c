@@ -99,7 +99,7 @@ void bias_reg_reset(void);
 void phy_xpd_rf(void);
 uint32_t phy_byte_to_word(const uint8_t *data);
 uint32_t phy_rfcal_data_check(uint32_t check, struct phy_cal_data *data, const uint8_t *init_data, uint32_t version);
-uint32_t phy_rfcal_data_check_value(struct phy_cal_data *data, uint8_t *saved, uint32_t compare);
+uint16_t phy_rfcal_data_check_value(struct phy_cal_data *data, struct phy_cal_check *check, uint8_t compare);
 void phy_set_23dbm(uint8_t *power);
 uint32_t phy_get_rf_cal_version(void);
 void freq_module_resetn(void);
@@ -380,7 +380,7 @@ int rf_cal_data_backup(struct phy_cal_data *data)
 
 uint32_t register_chipv7_phy(const uint8_t *init_data, struct phy_cal_data *cal_data, uint32_t cal_mode)
 {
-    uint8_t saved_data[104];
+    struct phy_cal_check saved_data;
     uint8_t default_data[128] = {
         10, 0, 0x54, 0x54, 0x50, 0x50, 0x50, 0x4c, 0x4c, 0x4c, 0x4c, 0x48, 0x44, 0x3c, 0x3c, 0x3c,
         0x4c, 0x4c, 0x4c, 0x48,
@@ -418,7 +418,7 @@ uint32_t register_chipv7_phy(const uint8_t *init_data, struct phy_cal_data *cal_
             phy_param.word164 &= ~0x102a0;
         } else {
             if (!result)
-                phy_rfcal_data_check_value(cal_data, saved_data, 0);
+                phy_rfcal_data_check_value(cal_data, &saved_data, 0);
             phy_param.word164 = 0;
         }
     }
@@ -430,7 +430,7 @@ uint32_t register_chipv7_phy(const uint8_t *init_data, struct phy_cal_data *cal_
     get_temp_init_new(!(flags & BIT(5)), !(flags & BIT(20)));
     if (!phy_param.byte37 && cal_mode != 1) {
         if (!result)
-            result = phy_rfcal_data_check_value(cal_data, saved_data, 1) != 0;
+            result = phy_rfcal_data_check_value(cal_data, &saved_data, 1) != 0;
         rf_cal_data_backup(cal_data);
         phy_rfcal_data_check(0, cal_data, init_data, phy_get_rf_cal_version());
     }
