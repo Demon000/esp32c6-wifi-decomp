@@ -145,6 +145,7 @@ void lmacInit(void);
 bool lmacIsIdle(uint8_t ac);
 bool lmacIsLongFrame(struct esf_buf *eb);
 uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length);
+uint32_t rx11AXRate2AMPDULimit(uint8_t format, uint8_t rate, uint8_t gi_ltf, uint8_t ru);
 void lmacSetAcParam(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop);
 void lmacSetMuEDCAParam(uint32_t ac, uint32_t aifsn, uint32_t ecw_min, uint32_t ecw_max, uint32_t timer);
 int lmac_stop_hw_txq(void);
