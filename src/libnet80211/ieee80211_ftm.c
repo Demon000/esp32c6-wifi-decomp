@@ -72,16 +72,26 @@ struct ftm_resp_session {
     uint32_t measurement_interval;
     int measurements_remaining;
     int bursts_remaining;
-    uint8_t pad28[4];
+    uint8_t byte28;
+    uint8_t pad29[3];
     int measurements_per_burst;
     uint8_t pad36[9];
     uint8_t burst_slot;
-    uint8_t pad46[21];
+    uint8_t pad46[19];
+    uint8_t byte65;
+    uint8_t byte66;
     uint8_t byte67;
-    uint8_t pad68[8];
+    uint8_t pad68[4];
+    uint8_t byte72;
+    uint8_t pad73[3];
     ETSTimer timer76;
     ETSTimer timer96;
+    uint8_t byte116;
+    uint8_t pad117;
+    uint16_t half118;
 };
+
+_Static_assert(sizeof(struct ftm_resp_session) == 120, "ftm_create_responder_session() allocates 120 bytes");
 
 struct ftm_resp_ctx {
     struct ftm_resp_session *sess[FTM_RESP_SESSION_MAX];
@@ -117,6 +127,8 @@ static wifi_ftm_report_entry_t *g_ftm_report_data;
 static uint8_t g_ftm_report_num_entries;
 int g_t1_offset_psec;
 static struct ftm_initiator *s_ftm_initiator;
+
+int ftm_resp_allocate_para(struct ftm_resp_session *sess, const void *req);
 
 void ieee80211_ftm_measurement_txcb(struct esf_buf *eb)
 {
