@@ -59,6 +59,7 @@
 #define WIFI_NVS_AP_SECOND_CHAN 33
 #define WIFI_NVS_STA_LOWRATE 71
 #define WIFI_NVS_AP_LOWRATE 72
+#define WIFI_NVS_COUNTRY 38
 
 /* Auth modes of scanned APs that also offer DPP; wifi_copy_ap_record() reports
  * them as the plain mode with akm_dpp set. */
@@ -238,6 +239,7 @@ int wifi_api_lock(void);
 int wifi_api_unlock(void);
 int wifi_get_init_state(void);
 bool wifi_is_stop_in_progress(void);
+int ieee80211_regdomain_get_country_info(const char *cc, wifi_country_t *country, uint8_t *max_chan);
 void pm_noise_check_enable(void);
 void pm_disconnected_start(void);
 int esp_wifi_get_mode(wifi_mode_t *mode);
@@ -1926,6 +1928,63 @@ int wifi_set_ps_process(struct ieee80211_ioctl_req *req)
     pm_set_sleep_type(req->byte8);
     return 0;
 }
+
+int wifi_set_country(struct ieee80211_ioctl_req *req)
+{
+    const wifi_country_t *country = req->arg.ptr;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    wifi_country_t info = { 0 };
+    uint8_t max_chan;
+    int ret;
+
+    if (!country)
+        return ESP_ERR_INVALID_ARG;
+
+    if (ieee80211_regdomain_get_country_info(country->cc, &info, &max_chan) < 0) {
+        IOCTL_LOGI(123, LOG_IOCTL, "invalid country code string cc=%c%c%c\n", country->cc[0], country->cc[1],
+                   country->cc[2]);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (country->schan < info.schan || country->schan > max_chan) {
+        IOCTL_LOGI(124, LOG_IOCTL, "invalid schan: %d\n", country->schan);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!country->nchan || country->nchan + country->schan > 15) {
+        IOCTL_LOGI(125, LOG_IOCTL, "invalid nchan: schan=%d nchan=%d\n", country->schan, country->nchan);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    IOCTL_LOGI(126, LOG_IOCTL, "(2.4G)set country: cc=%c%c%c schan=%d nchan=%d policy=%d", country->cc[0],
+               country->cc[1], country->cc[2], country->schan, country->nchan, country->policy);
+    if (nvs->country.cc[0] == country->cc[0] && nvs->country.cc[1] == country->cc[1] &&
+        nvs->country.cc[2] == country->cc[2] && nvs->country.schan == country->schan &&
+        nvs->country.nchan == country->nchan && nvs->country.policy == country->policy)
+        return 0;
+
+    memcpy(&nvs->country, country, sizeof(nvs->country));
+    if (nvs->country.cc[2] != ' ' && nvs->country.cc[2] != 'I' && nvs->country.cc[2] != 'O' &&
+        nvs->country.cc[2] != 'X')
+        nvs->country.cc[2] = ' ';
+    nvs->country.max_tx_power = info.max_tx_power;
+    ret = wifi_nvs_set(WIFI_NVS_COUNTRY, (uint32_t)&nvs->country, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_commit();
+    if (ret)
+        return ret;
+
+    ieee80211_update_phy_country();
+    g_ic.byte540 = 1;
+    if (g_ic.ic_wifi_state > WIFI_STATE_INIT)
+        return wifi_check_home_channel() ? -1 : 0;
+
+    return 0;
+}
+
+
 
 int wifi_get_country(struct ieee80211_ioctl_req *req)
 {
