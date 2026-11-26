@@ -1103,6 +1103,30 @@ void pm_set_next_tbtt(void)
     pm_update_at_next_beacon();
 }
 
+WIFI_SLP_IRAM_SECTION(36) uint32_t pm_handle_tbtt_interval(uint32_t n, const struct ieee80211_tim_ie *tim)
+{
+    uint8_t dtim_period;
+
+    if (tim) {
+        dtim_period = g_pm.dtim_period;
+        PM_ASSERT(37, (!tim->period && dtim_period == 1) ||
+                          tim->period == dtim_period, 2103);
+        if (n % dtim_period && dtim_period % n)
+            goto skip;
+        if (!(tim->count % n))
+            goto skip;
+    }
+
+    pm_update_at_next_beacon();
+    if (tim)
+        return tim->count % n * g_pm.beacon_interval;
+
+    return g_pm.beacon_interval;
+
+skip:
+    return n * g_pm.beacon_interval;
+}
+
 WIFI_SLP_IRAM_SECTION(38) void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const struct ieee80211_tim_ie *tim)
 {
     uint64_t now;
