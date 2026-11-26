@@ -45,7 +45,7 @@ void lmacStopTransmit(uint8_t ac);
 uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
 void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
 void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t arg3);
-void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, bool arg2);
+void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t arg2);
 void lmacProcessAckTimeout(uint8_t ac, uint32_t arg1);
 void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1);
 extern void lmacReleaseTxopQueue(uint8_t ac);
@@ -771,5 +771,37 @@ void lmacProcessCollisions_task(void)
         hal_mac_clr_txq_state(HAL_TXQ_STATE_ERROR, ac);
         lmacProcessCollision(ac);
     } while (state);
+}
+
+void lmacProcessAckTimeout(uint8_t ac, uint32_t arg)
+{
+    lmac_txqs_t *txqs;
+    struct lmac_txq *txq;
+    struct esf_buf *eb;
+    uint8_t queue = ac;
+    uint8_t done = 0;
+
+    WIFI_ASSERT(ac != 10, 1945);
+    if (ac == 10)
+        queue = our_tx_eb->txinfo->lmac_ac;
+
+    WIFI_ASSERT(queue < LMAC_TXQ_NUM, 1948);
+    txqs = our_instances_ptr;
+    txq = &(*txqs)[queue];
+    eb = arg ? our_tx_eb : txq->eb;
+    WIFI_ASSERT(eb != NULL, 1959);
+    if ((*txqs)[queue].txop_index < LMAC_TXOP_QUEUE_NONE)
+        done = lmacProcessTxopQComplete(txq, ac);
+
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_PROTECTION) {
+        if (done)
+            lmacProcessLongFrameSuccess(txq);
+        lmacProcessShortFrameSuccess(txq);
+        lmacProcessLongRetryFail(txq, false, arg);
+    } else {
+        if (done)
+            lmacProcessShortFrameSuccess(txq);
+        lmacProcessShortRetryFail(txq, false, false, arg);
+    }
 }
 
