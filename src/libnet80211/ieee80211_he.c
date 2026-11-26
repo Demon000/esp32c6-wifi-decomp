@@ -124,9 +124,9 @@ WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
     frame[1] |= IEEE80211_FC1_ORDER;
     frame[28] = 0;
     frame[29] = 0;
-    if (ni->byte902 && !(*qos & 0x60) && !ni->pad903[0]) {
+    if (ni->byte902 && !(*qos & 0x60) && !ni->byte903) {
         esp_wifi_htc_omc_t *om = (void *)(frame + sizeof(struct ieee80211_qosframe));
-        const esp_wifi_htc_omc_t *saved = (const void *)&ni->pad903[1];
+        const esp_wifi_htc_omc_t *saved = &ni->ni_htc_omc;
 
         om->id = 3;
         om->ctrl_id = 1;
@@ -137,7 +137,7 @@ WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
         om->er_su_disable = saved->er_su_disable;
         om->dl_mu_mimo_resounding_recommendation = saved->dl_mu_mimo_resounding_recommendation;
         om->ul_mu_data_disable = saved->ul_mu_data_disable;
-        ni->pad903[0] = 1;
+        ni->byte903 = 1;
 
         eb->txinfo->he_flags.omc = 1;
         eb->txinfo->tx_cb_bitmap |= 1u << 17;
@@ -156,7 +156,7 @@ int ppTxPkt(void *pkt, int arg);
 struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
 void ieee80211_he_node_cleanup(struct ieee80211_node *ni);
 
-int wifi_set_htc_omc(const uint32_t *config)
+int wifi_set_htc_omc(const esp_wifi_htc_omc_t *om)
 {
     int error = -1;
     struct ieee80211_node *ni = ieee80211_search_node(WIFI_IF_STA, NULL, &error);
@@ -167,21 +167,21 @@ int wifi_set_htc_omc(const uint32_t *config)
         WIFI_LOGW(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(omc)phy mode is not 11ax");
         return ESP_ERR_INVALID_STATE;
     }
-    if (config) {
-        uint32_t control = *config;
+    if (om) {
+        esp_wifi_htc_omc_t omc = *om;
 
-        if ((control & (1u << 17)) && !(ni->ni_hecap[8] & 0x10)) {
+        if (omc.ul_mu_data_disable && !(ni->ni_hecap[8] & 0x10)) {
             WIFI_LOGW(69, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
                       "(omc)the associated AP does not support interpretation UL MU Data Disable subfield of the OMC");
             return ESP_ERR_INVALID_STATE;
         }
         ni->byte902 = 1;
-        *(uint32_t *)&ni->pad903[1] = control;
+        ni->ni_htc_omc = omc;
         pp_register_tx_cb(wifi_htc_omc_txcb, 17, true);
     } else {
         ni->byte902 = 0;
     }
-    ni->pad903[0] = 0;
+    ni->byte903 = 0;
 
     struct esf_buf *eb = ieee80211_encap_null_data(false, true, 0, 1);
 
@@ -344,7 +344,7 @@ void wifi_htc_omc_txcb(struct esf_buf *eb)
         return;
 
     if (eb->txinfo->byte19 != 1) {
-        ni->pad903[0] = 0;
+        ni->byte903 = 0;
         pp_unregister_tx_cb(17);
         return;
     }
@@ -358,7 +358,7 @@ void wifi_htc_omc_txcb(struct esf_buf *eb)
         hal_he_reset_muedca_timer(0xf);
 
     ni->byte902 = 0;
-    ni->pad903[0] = 0;
+    ni->byte903 = 0;
     pp_unregister_tx_cb(17);
     WIFI_LOGI(67, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
               "(txcb)tx om control successfully, tid:%d(%s), seqno:%d, ampdu_count:%d, disable(ul_mu:%d, ul_mu_data:%d, "

@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "esp_wifi.h"
+#include "esp_wifi_he_types.h"
 
 #include "supplicant_types.h"
 
@@ -518,7 +519,8 @@ struct ieee80211_node {
             uint8_t pad900;
             uint8_t ni_htc_uph;
             uint8_t byte902;
-            uint8_t pad903[5];
+            uint8_t byte903;
+            esp_wifi_htc_omc_t ni_htc_omc;
             /* Nonzero once an individual TWT agreement is set up. */
             uint8_t byte908;
             uint8_t pad909[19];
