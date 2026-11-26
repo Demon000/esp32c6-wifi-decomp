@@ -75,8 +75,8 @@ extern void *pp_task_hdl;
 extern void *s_wifi_queue;
 extern void *xphyQueue;
 extern void (*g_net80211_tx_func)(void);
-extern void *g_config_func;
-extern void *g_timer_func;
+extern void (*g_config_func)(uint32_t par);
+extern void (*g_timer_func)(uint32_t par);
 extern void (*s_michael_mic_failure_cb)(uint16_t unicast);
 extern wifi_tx_done_cb_t g_tx_done_cb_func;
 extern void *s_pp_task_del_sem;
@@ -100,6 +100,23 @@ void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo);
 bool pm_allow_tx(uint8_t ifidx);
 bool ppMapWaitTxq(uint8_t ifidx);
 void wDevCheckBlockError(struct esf_buf *eb);
+extern void *s_pp_task_create_sem;
+struct pp_timer_msg;
+int pp_timer_do_process(struct pp_timer_msg *msg);
+void ppProcTxDone(uint32_t arg);
+void ppResortTxAMPDU(uint8_t ac);
+void lmacProcessTxTimeout(void);
+void lmacProcessTxComplete(void);
+void lmacProcessCollisions_task(void);
+void wifi_gpio_debug(int event, int level);
+void wdevProcessRxSucDataAll(void);
+void pm_on_tbtt(uint32_t events);
+void pm_on_tsf_timer(uint32_t events);
+void pm_on_beacon_rx(void *eb, const uint8_t *frm, uint32_t len, uint32_t arg);
+void wifi_process_bsscolor_collision(void);
+void bss_color_clear_collision_detection(void);
+void pm_on_mac_modem_beacon_miss(uint32_t payload);
+void wdevProcessModemStateRxBeacon(uint32_t payload);
 bool lmacIsIdle(uint8_t ac);
 bool pm_twt_disallow_tx(void);
 bool pm_is_waked(void);
@@ -307,7 +324,7 @@ WIFI_IRAM_SECTION(5) void pp_process_hmac_waiting_txq(void)
         g_net80211_tx_func();
 }
 
-void pp_default_event_handler(uint32_t event, uint32_t payload)
+__attribute__((noreturn)) void pp_default_event_handler(uint32_t event, uint32_t payload)
 {
     PP_ASSERT_FAIL(6, 376);
 }
@@ -1181,7 +1198,6 @@ uint32_t ppMessageInQ(void)
     return g_osi_funcs_p->_queue_msg_waiting(xphyQueue);
 }
 
-extern void *s_pp_task_create_sem;
 int config_get_wifi_task_stack_size(void);
 void ppTask(void *arg);
 
@@ -1371,5 +1387,141 @@ WIFI_IRAM_SECTION(20) int ppProcessTxQ(uint8_t ac)
     lmacTxFrame(eb, ac);
 
     return 0;
+}
+
+WIFI_IRAM_SECTION(7) void ppTask(void *arg)
+{
+    struct pp_sig msg;
+    bool deleting = false;
+
+    g_osi_funcs_p->_semphr_give(s_pp_task_create_sem);
+    while (1) {
+        if (g_osi_funcs_p->_queue_recv(xphyQueue, &msg, OSI_FUNCS_TIME_BLOCKING) == 1) {
+            if (msg.sig < 36 && msg.sig != 13) {
+                uint32_t state = g_osi_funcs_p->_wifi_int_disable(g_intr_lock_mux);
+
+                pp_sig_cnt[msg.sig]--;
+                g_osi_funcs_p->_wifi_int_restore(g_intr_lock_mux, state);
+            }
+
+            switch (msg.sig) {
+            case 8:
+                pp_timer_do_process((struct pp_timer_msg *)msg.par);
+                break;
+
+            case 7:
+                if (g_timer_func)
+                    g_timer_func(msg.par);
+                break;
+
+            case 6:
+                if (g_config_func)
+                    g_config_func(msg.par);
+                break;
+
+            case 0:
+            case 1:
+            case 2:
+            case 3:
+                ppProcessTxQ(msg.sig);
+                break;
+
+            case 4:
+                ppProcessTxQ(4);
+                break;
+
+            case 5:
+                g_net80211_tx_func();
+                break;
+
+            case 15:
+                deleting = true;
+                break;
+
+            case 16:
+                ppProcTxDone(1);
+                break;
+
+            case 17:
+                ppRxPkt();
+                break;
+
+            case 18:
+                ppResortTxAMPDU(msg.par);
+                break;
+
+            case 13:
+                ppProcessRxPktHdr((struct pp_promis_pkt *)msg.par);
+                break;
+
+            case 19:
+            case 20:
+            case 21:
+                break;
+
+            case 22:
+                lmacProcessTxTimeout();
+                wifi_gpio_debug(10, 4);
+                break;
+
+            case 23:
+                lmacProcessTxComplete();
+                break;
+
+            case 24:
+                lmacProcessCollisions_task();
+                wifi_gpio_debug(10, 4);
+                break;
+
+            case 25:
+                wdevProcessRxSucDataAll();
+                break;
+
+            case 29:
+                pm_on_beacon_rx(0, 0, 0, 1);
+                break;
+
+            case 14:
+                WIFI_LOGE(8, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "wifi assert: %d", msg.par);
+                while (1)
+                    ;
+
+            case 30:
+                wifi_process_bsscolor_collision();
+                bss_color_clear_collision_detection();
+                break;
+
+            case 26:
+                pm_on_tbtt(msg.par);
+                break;
+
+            case 27:
+                pm_on_tsf_timer(msg.par);
+                break;
+
+            case 31:
+                pm_on_mac_modem_beacon_miss(msg.par);
+                break;
+
+            case 32:
+                wdevProcessModemStateRxBeacon(msg.par);
+                break;
+
+            default:
+                pp_default_event_handler(msg.sig, msg.par);
+                break;
+            }
+        }
+
+        if (deleting && !g_osi_funcs_p->_queue_msg_waiting(xphyQueue))
+            break;
+    }
+
+    if (s_pp_task_del_sem)
+        g_osi_funcs_p->_semphr_give(s_pp_task_del_sem);
+    g_osi_funcs_p->_wifi_delete_queue(s_wifi_queue);
+    pp_task_hdl = NULL;
+    s_wifi_queue = NULL;
+    g_osi_funcs_p->_task_delete(NULL);
 }
 
