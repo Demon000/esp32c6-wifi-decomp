@@ -398,6 +398,43 @@ bool ieee80211_is_ht_cipher(void)
     return !(cipher == 7 || cipher == 8);
 }
 
+int ieee80211_parse_wapi(struct ieee80211_scanparams *scan)
+{
+    struct ieee80211_wapi_ie wapi;
+    int len;
+
+    if (!scan->wapi)
+        return 0;
+
+    len = scan->wapi[1];
+    if (len < 20)
+        return 0;
+
+    if (g_ic.wapi_ops && g_ic.wapi_ops->callback4) {
+        len += 2;
+        if (g_ic.wapi_ops->callback4(scan->wapi, len, &wapi))
+            return 0;
+
+        if (g_ic.wapi_ops && g_ic.wapi_ops->callback12)
+            g_ic.wapi_ops->callback12(scan->wapi, len);
+
+        g_ic.sta_group_cipher = 10;
+        g_ic.sta_pairwise_cipher = 10;
+        g_ic.byte516 = 7;
+    } else {
+        WIFI_LOGW(58, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(7), "wapi parse: WTF no func pointer defined!");
+        return 0;
+    }
+
+    if (wapi.key_mgmt != 0x1000)
+        return 1;
+
+    g_ic.sta_authmode = 11;
+    scan->authmode = WIFI_AUTH_WAPI_PSK;
+
+    return 1;
+}
+
 bool ieee80211_is_he_cipher(void)
 {
     return ieee80211_is_ht_cipher();
