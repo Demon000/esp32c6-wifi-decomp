@@ -118,6 +118,8 @@ uint32_t tsf_hal_get_mac_modem_rf_power_state(void);
 void pm_coex_go_to_sleep(bool arg);
 void ieee80211_twt_teardown_all(void);
 void pm_coex_pwr_update(void);
+void ppProcessWaitingQueue(void);
+int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 int ppCheckTxConnTrafficIdle(int arg);
 int pm_go_to_wake(int arg0, int arg1);
 void pm_on_channel(void);
@@ -1278,6 +1280,44 @@ WIFI_SLP_IRAM_SECTION(42) void pm_connectionless_wake_interval_timeout_process(v
     }
 }
 
+WIFI_IRAM_SECTION(57) void pm_twt_process(wifi_twt_type_t type, bool awake)
+{
+    int busy;
+
+    if (awake) {
+        if (g_pm.state) {
+            if (g_pm.state != PM_STATE_DREAM && g_pm.state != PM_STATE_TWT_SLEEP) {
+                pm_set_state(PM_STATE_SLEEP);
+                pm_dream();
+            }
+            pm_set_state(PM_STATE_WAKED);
+            ppProcessWaitingQueue();
+        }
+
+        if (g_pm_cfg.twt_post_wakeup_event) {
+            uint32_t bitmap = g_pm.twt[type].flow_bitmap;
+            wifi_event_sta_twt_wakeup_t event = { .twt_type = type };
+
+            while (bitmap) {
+                event.flow_id = __builtin_ctz(bitmap);
+                wifi_event_post(WIFI_EVENT_TWT_WAKEUP, &event, sizeof(event));
+                bitmap &= bitmap - 1;
+            }
+        }
+    } else {
+        if (pm_is_twt_awake())
+            return;
+
+        busy = ppCheckTxQIdle(1);
+        if (g_pm.state == PM_STATE_SLEEP)
+            return;
+
+        pm_set_state(PM_STATE_TWT_SLEEP);
+        if (!busy)
+            pm_sleep();
+    }
+}
+
 WIFI_RX_IRAM_SECTION(61) void pm_rx_data_process(bool multicast, bool more_data)
 {
     if (!pm_check_state())
@@ -1988,8 +2028,6 @@ uint32_t pm_get_tx_blocks_retention_mask(void)
 
     return mask;
 }
-
-int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 
 WIFI_SLP_RX_IRAM_SECTION(39) void pm_process_tim(bool unicast, bool multicast)
 {
