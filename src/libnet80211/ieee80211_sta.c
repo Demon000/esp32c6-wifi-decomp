@@ -494,6 +494,459 @@ int sta_update_power_off_reset_flag(int state)
     return ret;
 }
 
+int ieee80211_sta_new_state(struct ieee80211com *ic, enum ieee80211_state nstate, int arg)
+{
+    static const char *const state_desc[] = { "init", "scan", "auth", "assoc", "cac", "run", "csa", "sleep" };
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    struct ieee80211vap *vap = ic->ic_vap[WIFI_IF_STA];
+    uint8_t reason = arg >> 8;
+    uint8_t frame_subtype = arg;
+    struct wifi_nvs *cfg = wifi_nvs_get();
+    enum ieee80211_state ostate = vap->iv_state;
+    const char *ostate_name = ostate < 8 ? state_desc[ostate] : "unknown";
+    wifi_event_sta_disconnected_t evt;
+    struct ieee80211_node *ni;
+    int subtype;
+    int post;
+    int i;
+
+    WIFI_LOGI(3, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "state: %s -> %s (0x%x)", ostate_name,
+              nstate < 8 ? state_desc[nstate] : "unknown", arg);
+    vap->iv_state = nstate;
+    sta_update_power_off_reset_flag(nstate);
+    ni = vap->iv_bss;
+    if (ni) {
+        evt.rssi = ni->ni_rc_rssi;
+    } else {
+        evt.rssi = -128;
+        ni = vap->node232;
+    }
+
+    switch (nstate) {
+    case IEEE80211_S_INIT:
+        if (s_disconnect_evt_pending) {
+            wifi_event_post(WIFI_EVENT_STA_DISCONNECTED, s_pending_disconnect_evt, sizeof(s_pending_disconnect_evt));
+            s_disconnect_evt_pending = 0;
+        }
+
+        g_osi_funcs_p->_coex_wifi_release(1);
+        WIFI_LOGD(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "stop beacon and connect timers");
+        g_osi_funcs_p->_timer_disarm(vap->timer24);
+        g_osi_funcs_p->_timer_done(vap->timer24);
+        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+        pm_on_coex_schm_status_config(0);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+
+        switch (ostate) {
+        case IEEE80211_S_RUN:
+        case IEEE80211_S_SLEEP:
+            if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 1) {
+                pm_wake_done();
+                pm_coex_set_reconnect_policy();
+                if (g_ic.byte516 != 1 && g_ic.byte516 != 2) {
+                    g_osi_funcs_p->_timer_disarm(&send_wake_null_timer);
+                    g_osi_funcs_p->_timer_done(&send_wake_null_timer);
+                }
+            }
+
+            switch (frame_subtype) {
+            case IEEE80211_FC0_SUBTYPE_DISASSOC:
+            case IEEE80211_FC0_SUBTYPE_DEAUTH:
+                WIFI_LOGD(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv deauth/disassoc");
+                if (g_ic.sta_pmf_enabled)
+                    g_ic.sta_pmf_enabled = 0;
+                evt.reason = reason;
+                post = 1;
+                if (!g_misc_nvs->wps_status) {
+                    if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 5) {
+                        STA_SET_CONNECT_STATUS(6, 4);
+                    } else {
+                        STA_SET_CONNECT_STATUS(7, 2);
+                        cnx_add_to_blacklist(ni->ni_macaddr);
+                    }
+                }
+                break;
+            case 0:
+                if (reason == WIFI_REASON_HANDSHAKE_TIMEOUT || reason == WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT) {
+                    evt.reason = reason;
+                    STA_SET_CONNECT_STATUS(8, 2);
+                    WIFI_LOGD(9, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "send deauth for 4 way handshake timeout(%d)",
+                              evt.reason);
+                    cnx_add_to_blacklist(ni->ni_macaddr);
+                    subtype = IEEE80211_FC0_SUBTYPE_DEAUTH;
+                    reason = WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT;
+                } else if (reason == WIFI_REASON_BEACON_TIMEOUT) {
+                    evt.reason = WIFI_REASON_BEACON_TIMEOUT;
+                    STA_SET_CONNECT_STATUS(10, 3);
+                    WIFI_LOGD(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "send diassoc for beacon timeout(%d)",
+                              WIFI_REASON_BEACON_TIMEOUT);
+                    subtype = IEEE80211_FC0_SUBTYPE_DISASSOC;
+                    reason = WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY;
+                } else if (reason == WIFI_REASON_AUTH_EXPIRE) {
+                    evt.reason = reason;
+                    STA_SET_CONNECT_STATUS(12, 6);
+                    subtype = IEEE80211_FC0_SUBTYPE_DEAUTH;
+                    reason = WIFI_REASON_AUTH_LEAVE;
+                } else if (reason == WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY) {
+                    evt.reason = reason;
+                    STA_SET_CONNECT_STATUS(13, 6);
+                    subtype = IEEE80211_FC0_SUBTYPE_DISASSOC;
+                    reason = WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY;
+                } else if (reason == WIFI_REASON_SA_QUERY_TIMEOUT) {
+                    evt.reason = WIFI_REASON_SA_QUERY_TIMEOUT;
+                    STA_SET_CONNECT_STATUS(14, 6);
+                    subtype = IEEE80211_FC0_SUBTYPE_DISASSOC;
+                    reason = WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY;
+                } else if (reason != 0) {
+                    STA_SET_CONNECT_STATUS(15, 6);
+                    if (reason != WIFI_REASON_BSS_TRANSITION_DISASSOC) {
+                        evt.reason = reason;
+                    } else {
+                        evt.reason = WIFI_REASON_ROAMING;
+                        g_ic.byte640 = 1;
+                    }
+                    subtype = IEEE80211_FC0_SUBTYPE_DEAUTH;
+                } else {
+                    evt.reason = WIFI_REASON_ASSOC_LEAVE;
+                    STA_SET_CONNECT_STATUS(16, 6);
+                    WIFI_LOGD(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "stop beacon/connect timer, send disassoc(%d)",
+                              WIFI_REASON_ASSOC_LEAVE);
+                    subtype = IEEE80211_FC0_SUBTYPE_DISASSOC;
+                    reason = WIFI_REASON_ASSOC_LEAVE;
+                }
+
+                post = ieee80211_send_mgmt(ni, subtype, reason);
+                break;
+            default:
+                evt.reason = WIFI_REASON_ASSOC_LEAVE;
+                STA_SET_CONNECT_STATUS(18, 6);
+                WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "send diassoc(%d)", WIFI_REASON_ASSOC_LEAVE);
+                post = ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DISASSOC, WIFI_REASON_ASSOC_LEAVE);
+                break;
+            }
+
+            WIFI_LOGD(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "sta leave");
+            cnx_sta_leave(vap, ni);
+            hal_crypto_enable(0, ic_get_ptk_alg(0), 1, 0);
+            ic_del_ptk_and_gtk_alg(0);
+            break;
+        case IEEE80211_S_ASSOC:
+            if (reason == 0 || reason == WIFI_REASON_ASSOC_COMEBACK_TIME_TOO_LONG)
+                STA_SET_CONNECT_STATUS(21, 6);
+            else if (g_ic.ic_vap[WIFI_IF_STA]->byte320 != 2)
+                STA_SET_CONNECT_STATUS(22, 4);
+
+            post = 1;
+            if (vap->iv_bss) {
+                if (!g_ic.ic_mesh || g_mesh_is_root)
+                    cnx_add_to_blacklist(ni->ni_macaddr);
+                if (reason == WIFI_REASON_TIMEOUT) {
+                    post = ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DEAUTH, WIFI_REASON_TIMEOUT);
+                } else if (reason == 0) {
+                    g_ic.sta_pmf_enabled = 0;
+                    ni->byte764 = 0;
+                    post = ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DEAUTH, WIFI_REASON_AUTH_LEAVE);
+                }
+                pm_wake_done();
+                pm_coex_set_reconnect_policy();
+                cnx_sta_leave(vap, vap->iv_bss);
+            }
+
+            if (frame_subtype == IEEE80211_FC0_SUBTYPE_ASSOC_RESP || frame_subtype == IEEE80211_FC0_SUBTYPE_REASSOC_RESP) {
+                if (reason == IEEE80211_STATUS_TOOMANY) {
+                    evt.reason = WIFI_REASON_ASSOC_TOOMANY;
+                    WIFI_LOGD(23, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: assoc too many(%d)",
+                              WIFI_REASON_ASSOC_TOOMANY);
+                } else if (reason == IEEE80211_STATUS_INVALID_PMKID) {
+                    evt.reason = WIFI_REASON_INVALID_PMKID;
+                    WIFI_LOGD(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: Invalid PMKID(%d)",
+                              WIFI_REASON_INVALID_PMKID);
+                } else if (reason == WIFI_REASON_ASSOC_COMEBACK_TIME_TOO_LONG) {
+                    evt.reason = WIFI_REASON_ASSOC_COMEBACK_TIME_TOO_LONG;
+                    WIFI_LOGD(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "reason: assoc comeback time too long(%d)", WIFI_REASON_ASSOC_COMEBACK_TIME_TOO_LONG);
+                } else {
+                    evt.reason = WIFI_REASON_ASSOC_FAIL;
+                    WIFI_LOGD(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: assoc fail(status - %d)", reason);
+                }
+            } else if (reason == WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY) {
+                evt.reason = reason;
+                WIFI_LOGD(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: disassoc due to inactivity(%d)",
+                          WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY);
+            } else if (reason == WIFI_REASON_ASSOC_TOOMANY) {
+                evt.reason = reason;
+                WIFI_LOGD(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: assoc too many(%d)",
+                          WIFI_REASON_ASSOC_TOOMANY);
+            } else if (reason == WIFI_REASON_TIMEOUT) {
+                evt.reason = reason;
+                WIFI_LOGD(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: Timeout(%d)", WIFI_REASON_TIMEOUT);
+            } else if (reason == 0) {
+                evt.reason = WIFI_REASON_AUTH_LEAVE;
+                WIFI_LOGD(30, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: sta leave(%d)", WIFI_REASON_AUTH_LEAVE);
+            } else {
+                if (!g_ic.ic_mesh)
+                    evt.reason = WIFI_REASON_ASSOC_FAIL;
+                else if (reason >= 100 && reason <= 111)
+                    evt.reason = reason;
+                else
+                    evt.reason = WIFI_REASON_AUTH_FAIL;
+                WIFI_LOGD(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: assoc fail(rc - %d)", reason);
+            }
+            break;
+        case IEEE80211_S_AUTH:
+            if (reason == 0) {
+                STA_SET_CONNECT_STATUS(32, 6);
+            } else {
+                if (g_ic.ic_vap[WIFI_IF_STA]->byte320 != 2)
+                    STA_SET_CONNECT_STATUS(33, 4);
+
+                if ((reason == WIFI_REASON_AUTH_FAIL || reason == WIFI_REASON_CLASS2_FRAME_FROM_NONAUTH_STA) &&
+                    (g_ic.sta_authmode == WPA3_AUTH_PSK || g_ic.sta_authmode == WPA3_AUTH_PSK_EXT_KEY))
+                    wifi_nvs_reset_current_ap_info();
+            }
+
+            if (reason == WIFI_REASON_AUTH_EXPIRE) {
+                evt.reason = reason;
+                WIFI_LOGD(34, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: auth expire(%d)",
+                          WIFI_REASON_AUTH_EXPIRE);
+            } else if (g_ic.ic_mesh) {
+                if (reason == WIFI_REASON_ASSOC_TOOMANY || reason == IEEE80211_STATUS_TOOMANY)
+                    evt.reason = WIFI_REASON_ASSOC_TOOMANY;
+                else if (reason >= 100 && reason <= 111)
+                    evt.reason = reason;
+                else if (reason == 0)
+                    evt.reason = WIFI_REASON_AUTH_LEAVE;
+                else
+                    evt.reason = WIFI_REASON_AUTH_FAIL;
+            } else if (reason == WIFI_REASON_ASSOC_TOOMANY) {
+                evt.reason = reason;
+                WIFI_LOGD(35, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: assoc too many(%d)",
+                          WIFI_REASON_ASSOC_TOOMANY);
+            } else if (reason == 0) {
+                evt.reason = WIFI_REASON_AUTH_LEAVE;
+                WIFI_LOGD(36, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: sta leave(%d)", WIFI_REASON_AUTH_LEAVE);
+            } else {
+                evt.reason = WIFI_REASON_AUTH_FAIL;
+                WIFI_LOGD(37, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "reason: auth fail(%d)", WIFI_REASON_AUTH_FAIL);
+            }
+
+            post = 1;
+            if (vap->iv_bss) {
+                if (!g_ic.ic_mesh || g_mesh_is_root)
+                    cnx_add_to_blacklist(ni->ni_macaddr);
+                pm_wake_done();
+                pm_coex_set_reconnect_policy();
+                cnx_sta_leave(vap, vap->iv_bss);
+            }
+            break;
+        default:
+            if (!g_ic.ic_mesh)
+                return 0;
+
+            WIFI_LOGI(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "unexpected state: %s -> %s (%x)", ostate_name,
+                      state_desc[nstate], arg);
+            post = 1;
+            break;
+        }
+
+        g_ic.wpa_cb->wpa_sta_disconnected_cb(evt.reason);
+        if (arg == 0 && evt.reason == WIFI_REASON_ASSOC_LEAVE)
+            cnx_remove_all_rc();
+
+        if (g_cnxMgr.candidate_count) {
+            bool all_blacklisted = true;
+
+            for (i = 0; i < g_cnxMgr.candidate_count; i++) {
+                if (!g_cnxMgr.candidates[i]->byte1280) {
+                    all_blacklisted = false;
+                    break;
+                }
+            }
+            if (all_blacklisted)
+                cnx_remove_all_rc();
+        }
+
+        if ((g_ic.ic_mesh && !g_mesh_is_root) || !g_cnxMgr.candidate_count) {
+            memcpy(evt.bssid, vap->iv_bssid, sizeof(evt.bssid));
+            memcpy(evt.ssid, nvs->sta_ssid.ssid, sizeof(evt.ssid));
+            evt.ssid_len = nvs->sta_ssid.len;
+            wl_clear_ap_no_lr();
+            WIFI_LOGD(39, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5),
+                      "Send disconnect event, reason=%d, AP number=%d", evt.reason, g_cnxMgr.candidate_count);
+            if (!post) {
+                memcpy(s_pending_disconnect_evt, &evt, sizeof(evt));
+                s_disconnect_evt_pending = 1;
+            } else {
+                wifi_event_post(WIFI_EVENT_STA_DISCONNECTED, &evt, sizeof(evt));
+            }
+        } else {
+            pm_wake_up();
+            cnx_connect_next_ap();
+        }
+        break;
+    case IEEE80211_S_AUTH:
+        if (send_deauth && cfg->sta_pwr_reset && !ni->byte764) {
+            send_deauth = 0;
+            ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DEAUTH, WIFI_REASON_AUTH_LEAVE);
+        }
+
+        pm_on_coex_schm_status_config(2);
+        switch (ostate) {
+        case IEEE80211_S_INIT:
+        case IEEE80211_S_SCAN:
+            if (g_ic.ic_vap[WIFI_IF_STA]->byte320 != 1)
+                STA_SET_CONNECT_STATUS(40, 1);
+            ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, 1);
+            break;
+        case IEEE80211_S_AUTH:
+        case IEEE80211_S_ASSOC:
+            switch (frame_subtype) {
+            case IEEE80211_FC0_SUBTYPE_AUTH:
+                ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, 1);
+                break;
+            case IEEE80211_FC0_SUBTYPE_DEAUTH:
+                if (g_ic.byte516 == 6 && !g_ic.ic_appie_auth) {
+                    WIFI_LOGW(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "SAE: skip auth retry (reason=%d), no commit from host - letting auth timer notify host "
+                              "instead of sending open auth",
+                              reason);
+                } else {
+                    switch (reason) {
+                    case 0:
+                    case WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY:
+                    case WIFI_REASON_CLASS2_FRAME_FROM_NONAUTH_STA:
+                    case WIFI_REASON_CLASS3_FRAME_FROM_NONASSOC_STA:
+                    case WIFI_REASON_ASSOC_LEAVE:
+                    case WIFI_REASON_ASSOC_NOT_AUTHED:
+                    case WIFI_REASON_GROUP_KEY_UPDATE_TIMEOUT:
+                        ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, 1);
+                        break;
+                    }
+                }
+                break;
+            }
+            break;
+        case IEEE80211_S_RUN:
+            switch (frame_subtype) {
+            case IEEE80211_FC0_SUBTYPE_AUTH:
+                ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, 1);
+                vap->iv_state = IEEE80211_S_RUN;
+                break;
+            case IEEE80211_FC0_SUBTYPE_DISASSOC:
+            case IEEE80211_FC0_SUBTYPE_DEAUTH:
+                if (!g_misc_nvs->wps_status)
+                    STA_SET_CONNECT_STATUS(41, 2);
+                WIFI_LOGD(42, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "stop beacon/connect timer, send disconnect event, reason=%d", reason);
+                g_osi_funcs_p->_timer_disarm(vap->timer24);
+                g_osi_funcs_p->_timer_done(vap->timer24);
+                g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+                g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+                pm_on_coex_schm_status_config(0);
+                cnx_sta_leave(vap, ni);
+                evt.reason = reason;
+                memcpy(evt.bssid, vap->iv_bssid, sizeof(evt.bssid));
+                memcpy(evt.ssid, nvs->sta_ssid.ssid, sizeof(evt.ssid));
+                evt.ssid_len = nvs->sta_ssid.len;
+                wl_clear_ap_no_lr();
+                WIFI_LOGD(43, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5),
+                          "Send disconnect event, reason=%d", evt.reason);
+                g_ic.wpa_cb->wpa_sta_disconnected_cb(evt.reason);
+                wifi_event_post(WIFI_EVENT_STA_DISCONNECTED, &evt, sizeof(evt));
+                break;
+            }
+            break;
+        default:
+            return 0;
+        }
+
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+
+        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_setfn(&vap->iv_mgt_timer, cnx_auth_timeout, NULL);
+        if (g_ic.byte516 == 6) {
+            WIFI_LOGD(44, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "start %dms AUTH timer", 4000);
+            g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 4000, false);
+        } else if (g_ic.ic_mesh && !g_mesh_is_root) {
+            WIFI_LOGD(45, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "start %dms AUTH timer",
+                      mesh_sta_auth_expire_time());
+            g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, mesh_sta_auth_expire_time(), false);
+        } else {
+            WIFI_LOGD(46, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "start %dms AUTH timer", 1000);
+            g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 1000, false);
+        }
+        break;
+    case IEEE80211_S_ASSOC:
+        pm_on_coex_schm_status_config(2);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+
+        switch (ostate) {
+        case IEEE80211_S_AUTH:
+        case IEEE80211_S_ASSOC:
+            ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_ASSOC_REQ, 0);
+            break;
+        case IEEE80211_S_SLEEP:
+        case IEEE80211_S_RUN:
+            ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_REASSOC_REQ, 0);
+            break;
+        default:
+            return 0;
+        }
+
+        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_setfn(&vap->iv_mgt_timer, cnx_assoc_timeout, NULL);
+        if (g_ic.ic_mesh && !g_mesh_is_root) {
+            WIFI_LOGD(47, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "restart connect %dms timer for assoc", 1000);
+            g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 1000, false);
+        } else {
+            WIFI_LOGD(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "restart connect %dms timer for assoc", 1000);
+            g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 1000, false);
+        }
+        break;
+    case IEEE80211_S_RUN:
+        if (ostate != IEEE80211_S_AUTH && ostate != IEEE80211_S_ASSOC)
+            break;
+
+        if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 4)
+            STA_SET_CONNECT_STATUS(49, 1);
+        cnx_sta_associated(vap, ni, arg == IEEE80211_FC0_SUBTYPE_ASSOC_RESP);
+        if (g_ic.byte516 == 1 || g_ic.byte516 == 2) {
+            cnx_auth_done();
+            break;
+        }
+
+        g_osi_funcs_p->_timer_disarm(&send_wake_null_timer);
+        g_osi_funcs_p->_timer_done(&send_wake_null_timer);
+        g_osi_funcs_p->_timer_setfn(&send_wake_null_timer, send_wake_null_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(&send_wake_null_timer, 300, false);
+        ni->byte36 = 1;
+        pm_on_coex_schm_status_config(2);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+
+        if (g_ic.byte516 != 7 && g_ic.sta_authmode != WAPI_AUTH_PSK && g_ic.sta_authmode != WAPI_AUTH_CERT)
+            break;
+
+        ni->byte36 = 2;
+        if (ic->wapi_ops && ic->wapi_ops->callback20)
+            ic->wapi_ops->callback20();
+        if (ic->wapi_ops && ic->wapi_ops->callback24)
+            ic->wapi_ops->callback24((const char *)wifi_sta_get_prof_password(), 0);
+        break;
+    default:
+        break;
+    }
+
+    return 0;
+}
+
+
 void sta_auth_ft(struct ieee80211_node *ni, const uint8_t *frame, int rssi,
                  int noise, int sequence, int status)
 {
