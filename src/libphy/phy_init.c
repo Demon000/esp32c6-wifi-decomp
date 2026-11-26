@@ -389,6 +389,24 @@ void phy_set_mac_data(uint8_t *output, uint32_t data)
         output[i + 4] = mac[i];
 }
 
+void phy_rfcal_data_sub(struct phy_cal_data *data, uint8_t backup)
+{
+    uint8_t *bytes = (uint8_t *)data;
+    uint32_t offset;
+    uint32_t *word = (uint32_t *)&phy_param;
+
+    for (offset = 12; offset < 436; offset += 4, word++) {
+        uint8_t *out = bytes + offset;
+
+        if (backup) {
+            for (uint32_t shift = 0; shift < 32; shift += 8, out++)
+                *out = *word >> shift;
+        } else {
+            *word = phy_byte_to_word(out);
+        }
+    }
+}
+
 void rf_cal_data_recovery(const struct phy_cal_data *data)
 {
     memcpy(&phy_param.word164, data->data176, sizeof(data->data176));
