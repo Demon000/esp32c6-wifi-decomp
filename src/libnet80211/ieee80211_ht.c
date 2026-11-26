@@ -202,6 +202,112 @@ int ieee80211_ampdu_start_age_timer(uint32_t usec)
     return 0;
 }
 
+static int ieee80211_ampdu_stop_age_timer(void)
+{
+    if (!g_ic.ic_ampdu_age_timer_armed)
+        return 0;
+
+    g_ic.ic_ampdu_age_timer_armed = 0;
+    g_osi_funcs_p->_timer_disarm(g_ic.ic_ampdu_age_timer);
+
+    return 0;
+}
+
+static int ampdu_rx_age(struct ieee80211_node *ni, struct ieee80211_rx_ampdu *rap)
+{
+    int age = 600000;
+    int n = rap->rxa_qframes;
+    uint32_t now;
+
+    if (n <= 0)
+        return age;
+
+    now = hal_now();
+    for (uint8_t i = rap->rxa_wnd - 1; i; i--) {
+        struct esf_buf *eb = rap->rxa_m[i];
+
+        if (eb) {
+            int remaining = (int)(eb->rxinfo->timestamp + 300000 - now);
+
+            if (remaining <= 0) {
+                ampdu_dispatch_upto(ni, rap, (rap->rxa_start + i + 1) & 0xfff);
+                break;
+            }
+            if (remaining < age)
+                age = remaining;
+            if (--n == 0)
+                break;
+        }
+    }
+
+    return age;
+}
+
+static int ieee80211_ampdu_age_bss(struct ieee80211_node *ni, int *next_age)
+{
+    *next_age = 600000;
+
+    if (ni) {
+        uint32_t tids = ni->ni_rx_ampdu_bitmap;
+
+        while (tids) {
+            int tid = __builtin_ctz(tids);
+            struct ieee80211_rx_ampdu *rap = ni->ni_rx_ampdu[tid];
+            int age = 600000;
+
+            if (!rap)
+                WIFI_LOGE(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "age_reorder: null rap");
+            else
+                age = ampdu_rx_age(ni, rap);
+            if (age < *next_age)
+                *next_age = age;
+            tids &= ~(1u << tid);
+        }
+    }
+
+    return 0;
+}
+
+void ieee80211_ampdu_age_all(void)
+{
+    struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211vap *ap = g_ic.ic_vap[WIFI_IF_AP];
+    int age = 600000;
+
+    if (sta) {
+        int next_age;
+
+        ieee80211_ampdu_age_bss(sta->iv_bss, &next_age);
+        age = next_age;
+    }
+
+    if (ap && ap->iv_aid_bitmap) {
+        uint32_t aid_bitmap = ap->iv_aid_bitmap;
+
+        do {
+            int aid = __builtin_ctz(aid_bitmap);
+            struct ieee80211_node *ni;
+            int next_age;
+
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                ni = ap->iv_aid_node[aid];
+            else
+                ni = ap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+            ieee80211_ampdu_age_bss(ni, &next_age);
+            if (next_age < age)
+                age = next_age;
+            aid_bitmap &= ~(1u << aid);
+        } while (aid_bitmap);
+    }
+
+    ieee80211_ampdu_stop_age_timer();
+    if (age != 600000) {
+        if (age < 100000)
+            age = 100000;
+        ieee80211_ampdu_start_age_timer(age);
+    }
+}
+
 void ampdu_process_multicast_address_qos_frame(struct ieee80211_rx_ampdu *rap, uint16_t seqno)
 {
     uint32_t ssn;
@@ -1245,6 +1351,25 @@ void ieee80211_ht_attach(struct ieee80211vap *vap)
                                    ht_recv_action_ba_addba_response);
     ieee80211_send_action_register(IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_DELBA, ht_send_action_ba_delba);
     ieee80211_recv_action_register(IEEE80211_ACTION_CAT_PUBLIC, 0, public_recv_action_ht2040_coex);
+}
+
+void ieee80211_ht_deattach(struct ieee80211vap *vap)
+{
+    int ifx;
+
+    NET80211_ASSERT(5, vap, "ieee80211_ht.c", 333);
+
+    vap->iv_flags_ht = 0;
+    vap->iv_htcaps = 0;
+    vap->iv_ampdu_params = 0;
+    ifx = vap == g_ic.ic_vap[WIFI_IF_STA] ? WIFI_IF_STA : WIFI_IF_AP;
+    if (g_ic.byte592) {
+        g_ic.byte592 &= ~BIT(ifx);
+        if (!g_ic.byte592) {
+            ieee80211_ampdu_stop_age_timer();
+            g_osi_funcs_p->_timer_done(g_ic.ic_ampdu_age_timer);
+        }
+    }
 }
 
 uint8_t wifi_he_get_hetb_tid_bawin(uint32_t tid);
