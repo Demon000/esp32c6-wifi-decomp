@@ -239,6 +239,7 @@ void ieee80211_ht_deattach(struct ieee80211vap *vap);
 void ieee80211_he_attach(struct ieee80211vap *vap);
 void ieee80211_he_deattach(struct ieee80211vap *vap);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
+void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint8_t phymode);
 int wifi_station_start(const uint8_t *mac);
 int wifi_mode_set(uint8_t mode);
 void ieee80211_update_phy_country(void);
