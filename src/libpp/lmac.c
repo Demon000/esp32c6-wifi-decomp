@@ -1144,8 +1144,8 @@ void lmacProcessTxRtsError(uint8_t ac, uint32_t match, uint8_t error, uint32_t a
     case 1:
     case 160 ... 173:
         is_off_channel();
-        WIFI_LOGW(22, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(tx)rts error, aci:%d, state:1, match:%d, error:0x%x\n",
-                  ac, match, error);
+        WIFI_LOGW(22, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(tx)rts error, aci:%d, state:1, match:%d, error:0x%x\n", ac, match, error);
         /* fall through */
     case 3:
     case 4:
