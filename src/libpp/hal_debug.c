@@ -132,6 +132,10 @@ void dbg_read_tx_ppdu(struct lmac_txq *txq, uint32_t queue)
     uint32_t qid;
     uint16_t duration;
     int retry;
+    uint16_t seqno;
+    uint8_t rate;
+    const char *rate_name;
+    int flags;
     uint8_t count;
     int i;
 
@@ -152,13 +156,16 @@ void dbg_read_tx_ppdu(struct lmac_txq *txq, uint32_t queue)
               eb, eb->desc, eb->desc->buf, eb->last_desc, (eb->txinfo->flags >> 30) & 1, eb->ampdu_count,
               eb->txinfo->tx_format_word, txformat2str(eb->txinfo->tx_format_word), eb->txinfo->he_flags.omc,
               eb->txinfo->dcm, eb->msdu_len, txq->state, txq->queue);
+    seqno = eb->seqno;
+    rate = eb->txinfo->rate;
+    rate_name = rate2str(rate);
+    flags = eb->txinfo->flags;
     WIFI_LOGW(106, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(6),
               "(eb)seqno:%d, rate:0x%x(%s), i_dur:%d, retry:%d, rts:%d, ampdu:%d, bar:%d, he:%d, vht:%d, lrc:%d, "
               "src:%d, rrc:%d",
-              eb->seqno, eb->txinfo->rate, rate2str(eb->txinfo->rate), duration, retry,
-              ((int)eb->txinfo->flags >> 8) & 1, ((int)eb->txinfo->flags >> 22) & 1,
-              ((int)eb->txinfo->flags >> 21) & 1, eb->txinfo->flags >> 31, ((int)eb->txinfo->flags >> 24) & 1,
-              eb->txinfo->byte7, eb->txinfo->byte6, eb->txinfo->tries);
+              seqno, rate, rate_name, duration, retry, (flags >> 8) & 1, (flags >> 22) & 1,
+              (flags >> 21) & 1, (flags >> 31) & 1, (flags >> 24) & 1, eb->txinfo->byte7, eb->txinfo->byte6,
+              eb->txinfo->tries);
 
     printf("head :%p, 0x%lx, WDEV_TXQ_LINK_ADDR:0x%lx\n", eb->desc, eb->desc->ctrl,
            WIFI_TXQ_PLCP0_REG(txq->queue) & 0xfffff);
