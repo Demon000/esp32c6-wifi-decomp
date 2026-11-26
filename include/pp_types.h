@@ -151,7 +151,8 @@ struct esf_tx_info {
                     uint8_t omc : 1;
                     uint8_t : 1;
                     uint8_t smpdu : 1;
-                    uint8_t : 5;
+                    uint8_t bss_color : 1;
+                    uint8_t : 4;
                 };
                 uint8_t byte50;
             } he_flags;
