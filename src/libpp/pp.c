@@ -472,6 +472,27 @@ int ppRegisterRxCallback(void *cb, uint32_t ifidx)
     return 0;
 }
 
+uint32_t ppRegisterTxCallback(void *cb, uint32_t id, bool cb2)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    uint32_t ret = cxt->tx_cb_bitmap & BIT(id);
+
+    if (ret)
+        return 1;
+
+    ret = cxt->tx_cb_bitmap2 & BIT(id);
+    if (ret)
+        return 1;
+
+    if (cb2)
+        cxt->tx_cb_bitmap2 |= BIT(id);
+    else
+        cxt->tx_cb_bitmap |= BIT(id);
+    cxt->tx_cb[id] = cb;
+
+    return ret;
+}
+
 int ppUnregisterTxCallback(uint32_t id)
 {
     struct tx_rx_cxt *cxt = pTxRx;
