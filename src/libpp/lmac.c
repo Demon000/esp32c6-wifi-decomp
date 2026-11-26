@@ -512,6 +512,43 @@ WIFI_IRAM_SECTION(25) void lmacAdjustTimestamp(struct esf_buf *eb)
         txinfo->timestamp = now - limit;
 }
 
+void lmac_record_txtime(struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+    struct esf_tx_info *txinfo;
+    uint64_t t1;
+    uint64_t t4;
+    uint32_t q;
+    uint32_t hi;
+    uint64_t lo;
+    uint32_t frac;
+
+    if (eb->bit13)
+        frame += 8;
+
+    if ((*(uint16_t *)frame & 0xf0) != 0xd0 || frame[24] != 4 || frame[25] != 33)
+        return;
+
+    txinfo = eb->txinfo;
+    if (!(txinfo->flags & BIT(29)))
+        return;
+
+    if (txinfo->byte19 != 1) {
+        wDev_ftm_record_t1t4(frame + 4, frame[26], 0, 0, 0);
+        return;
+    }
+
+    q = txinfo->lmac_ac;
+    t1 = ((uint64_t)WIFI_TXQ_SLOT_REG(0x600a54f0, q) * 80 + (WIFI_TXQ_SLOT_REG(0x600a54f4, q) & 0x7f) - 640) << 3;
+    hi = WIFI_TXQ_SLOT_REG(0x600a54f8, q) >> 18 | (WIFI_TXQ_SLOT_REG(0x600a54f4, q) & 0xffffc000);
+    lo = WIFI_TXQ_SLOT_REG(0x600a54f8, q) & 0x7f;
+    frac = (WIFI_TXQ_SLOT_REG(0x600a54f8, q) >> 7) & 0x7ff;
+    if (frac & 0x400)
+        frac = 0x800 - frac;
+    t4 = (uint64_t)hi * 640 + ((lo << 3) - 13312) + frac;
+    wDev_ftm_record_t1t4(frame + 4, frame[26], t1, t4, txinfo->ack_rssi);
+}
+
 void lmac_update_tx_statistic(void)
 {
 }
