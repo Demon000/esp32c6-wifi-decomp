@@ -2034,7 +2034,6 @@ WIFI_SLP_RX_IRAM_SECTION(12) uint8_t pm_parse_beacon(uint8_t *frm, uint8_t *efrm
     return ret;
 }
 
-
 void pm_on_probe_resp_rx(uint16_t interval, uint32_t arg, uint64_t timestamp)
 {
     uint32_t beacon_interval;
