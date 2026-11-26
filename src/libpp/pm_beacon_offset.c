@@ -189,6 +189,71 @@ void empty_func_p_u8_u8_float_float_pparams_r_void(uint8_t arg0, uint8_t arg1, f
 {
 }
 
+WIFI_SLP_IRAM_SECTION(4) void pm_beacon_offset_get_params(uint32_t total)
+{
+    float average = 0;
+    uint32_t slots = g_pm.beacon_interval >> 10;
+    uint8_t num = slots;
+    uint16_t count = 0;
+    struct pm_beacon_offset_params params;
+    struct pm_beacon_offset_params best;
+    float ratio;
+    bool found = false;
+
+    pm_beacon_offset_get_average(0, num, &count, &average);
+    if (count != s_pm_beacon_offset_config.sample_period || total < s_pm_beacon_offset_config.sample_period) {
+        WIFI_LOGE(5, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "calculate count error, %u, %u, %u",
+                  s_pm_beacon_offset_config.sample_period, count, total);
+        return;
+    }
+
+    memset(&params, 0, sizeof(params));
+    ratio = (float)s_pm_beacon_offset_config.sample_period / (float)total;
+    params.float20 = slots * 1.024;
+    params.float24 = (average - params.float20) + params.float20 / ratio;
+    memcpy(&best, &params, sizeof(best));
+
+    uint8_t start = num - 1;
+
+    do {
+        for (uint8_t len = 0; len < num - start; len++) {
+            if ((num - len - start) << 10 >= 0x10000)
+                continue;
+
+            pm_beacon_offset_get_expect(start, num - len, average, ratio, &params);
+            if (params.float28 != 0 && (params.float28 <= best.float28 || best.float28 == 0)) {
+                memcpy(&best, &params, sizeof(best));
+                found = true;
+            }
+        }
+    } while (start--);
+
+    if (found) {
+        uint32_t timeout;
+        uint8_t success;
+
+        g_pm.beacon_offset = best.start << 10;
+        timeout = g_pm.word44 + g_pm.beacon_duration + 1024 + (best.length << 10);
+        if (timeout > UINT16_MAX)
+            timeout = UINT16_MAX;
+        g_pm.beacon_miss_timeout = timeout;
+        s_pm_beacon_offset.byte73 = true;
+        success = best.success_rate * 100.0f;
+        if (success < s_pm_beacon_offset_config.standard) {
+            g_pm.byte1128 = true;
+            if (s_pm_beacon_offset_config.resample_period && g_pm_cfg.beacon_drop == WIFI_BEACON_DROP_AUTO)
+                g_osi_funcs_p->_timer_arm(&s_pm_beacon_offset.resample_timer,
+                                          s_pm_beacon_offset_config.resample_period * 3600000, false);
+        }
+    } else {
+        s_pm_beacon_offset.byte73 = false;
+    }
+
+    s_pm_beacon_offset.flags |= 2;
+    memcpy(&s_pm_beacon_offset.params, &best, sizeof(best));
+    s_pm_beacon_offset.params.ratio = ratio;
+}
+
 WIFI_SLP_IRAM_SECTION(9) void pm_beacon_offset_sample(uint32_t offset)
 {
     static uint32_t prev_last_tbtt_time;
