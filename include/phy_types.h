@@ -20,7 +20,9 @@ struct phy_params {
             union {
                 uint8_t pad12[10];
                 struct {
-                    uint8_t pad12_20[8];
+                    uint8_t pad12_18[6];
+                    uint8_t byte18;
+                    uint8_t pad19;
                     uint8_t byte20;
                     uint8_t pad21;
                 };
@@ -162,7 +164,9 @@ struct phy_functions {
             void (*callback4)(uint32_t value);
             uint8_t pad8[4];
             void (*callback12)(uint8_t value);
-            uint8_t pad16[64];
+            uint8_t pad16[12];
+            void (*callback28)(void);
+            uint8_t pad32[48];
             uint8_t (*i2c_read_reg)(uint8_t block, uint8_t host, uint8_t reg);
             uint8_t pad84[4];
             void (*callback88)(uint8_t block, uint8_t host, uint8_t reg, uint8_t value);

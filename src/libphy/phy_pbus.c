@@ -123,6 +123,17 @@ void ram_set_loopback_gain(uint16_t tx_gain, uint16_t arg1, uint16_t rx_gain)
     g_phyFuns->callback116(1, 2, rx_gain);
 }
 
+void ram_txcal_debuge_mode(void)
+{
+    uint8_t gain = phy_param.byte18;
+
+    pbus_debugmode();
+    g_phyFuns->callback140(gain, 0);
+    pbus_set_dco(&phy_param.data168[txbbgain_to_index(0) * 4]);
+    set_txclk_en(1);
+    g_phyFuns->callback28();
+}
+
 void save_pbus_reg(void)
 {
     phy_param.pbus_regs[0] = WIFI_PHY_PBUS_REG(0);
