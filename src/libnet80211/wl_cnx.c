@@ -200,6 +200,28 @@ bool cnx_check_bssid_in_blacklist(const uint8_t *bssid)
     return false;
 }
 
+void cnx_clear_blacklist(void)
+{
+    struct cnx_blacklist *entry;
+
+    CNX_LOGD(70, "clear blacklist");
+    entry = g_cnxMgr.blacklist;
+    while (entry) {
+        g_cnxMgr.blacklist = g_cnxMgr.blacklist->next;
+        memset(entry, 0, sizeof(*entry));
+        g_osi_funcs_p->_free(entry);
+        if (g_cnxMgr.blacklist_count)
+            g_cnxMgr.blacklist_count--;
+        entry = g_cnxMgr.blacklist;
+    }
+
+    g_cnxMgr.blacklist = NULL;
+    for (int i = 0; i < g_cnxMgr.candidate_count; i++) {
+        if (g_cnxMgr.candidates[i])
+            g_cnxMgr.candidates[i]->byte1280 = 0;
+    }
+}
+
 void cnx_connect_next_ap_timeout_process(void)
 {
     CNX_LOGD(28, "Try to connect with next matched AP");
