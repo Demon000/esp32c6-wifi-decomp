@@ -114,7 +114,7 @@ extern bool g_mesh_is_root;
 extern uint32_t g_log_mod[6];
 extern void *g_wifi_global_lock;
 extern uint16_t scannum;
-extern uint8_t *g_wdev_last_desc_reset_ptr;
+extern bool *g_wdev_last_desc_reset_ptr;
 extern uint32_t esp_wifi_cert_tx_mcs;
 extern uint32_t esp_wifi_cert_tx_bcc;
 extern uint32_t esp_wifi_cert_tx_ltf;
@@ -881,6 +881,13 @@ void chip_disable(void)
     ic_disable_rx();
     IOCTL_LOGD(58, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 0);
     wifi_set_rx_policy(0);
+}
+
+void wifi_reset_mac(void)
+{
+    g_osi_funcs_p->_wifi_reset_mac();
+    *g_wdev_last_desc_reset_ptr = true;
+    hal_mac_rx_disable();
 }
 
 void wifi_hw_start(uint8_t user)
