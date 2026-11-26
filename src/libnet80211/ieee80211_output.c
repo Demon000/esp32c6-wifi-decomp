@@ -120,6 +120,14 @@ struct llc {
 #define IEEE80211_STATUS_SAE_PK 127
 #define IEEE80211_ELEMID_CHALLENGE 16
 #define IEEE80211_CHALLENGE_LEN 128
+#define IEEE80211_STATUS_ASSOC_REJECTED_TEMPORARILY 30
+#define IEEE80211_ELEMID_ERP 42
+#define IEEE80211_ERP_USE_PROTECTION 0x02
+#define IEEE80211_ERP_LONG_PREAMBLE 0x04
+#define IEEE80211_F_USEBARKER 0x00200000
+#define IEEE80211_NODE_HTCOMPAT 0x000080
+#define IEEE80211_NODE_HE 0x200000
+#define IEEE80211_FHT_HT 0x00080000
 #define IEEE80211_BSS_MEMBERSHIP_SELECTOR_SAE_H2E 0xfb
 
 /* The signal pp_post() takes to send the cached frames. */
@@ -174,12 +182,23 @@ struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 bool sta_is_wpa3_enabled(void);
 uint8_t ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag);
+uint8_t *ieee80211_add_htcap(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_htinfo(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_htcap_vendor(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_htinfo_vendor(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_hecap(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_heopr(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_he_mu_edca_parameter_set(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_softap_add_bss_color_change_announcement(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_bss_max_idle(uint8_t *frm, struct ieee80211_node *ni);
+uint8_t *ieee80211_add_ie_vendor_esp_manufacturer(uint8_t *frm, const uint8_t *oui, const uint8_t *data, uint8_t len);
 
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
 extern void (*s_encap_amsdu_func)(struct esf_buf **ebp);
 extern uint8_t g_itwt_fid;
 extern volatile uint8_t g_mesh_is_root;
+extern uint32_t g_mesh_init_ps_type;
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 void ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni, struct esf_buf *eb, uint8_t *qos);
 

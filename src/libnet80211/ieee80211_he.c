@@ -784,7 +784,7 @@ void wifi_set_bss_color(int ifidx, bool enable, uint8_t color)
     g_ic.byte540 = 1;
 }
 
-uint8_t *ieee80211_add_he_mu_edca_parameter_set(uint8_t *frm)
+uint8_t *ieee80211_add_he_mu_edca_parameter_set(uint8_t *frm, struct ieee80211_node *ni)
 {
     frm[0] = IEEE80211_ELEMID_EXTN;
     frm[1] = 14;
@@ -819,7 +819,7 @@ uint8_t *ieee80211_add_operating_mode_notification(uint8_t *frm)
     return frm + 3;
 }
 
-uint8_t *ieee80211_softap_add_bss_color_change_announcement(uint8_t *frm)
+uint8_t *ieee80211_softap_add_bss_color_change_announcement(uint8_t *frm, struct ieee80211_node *ni)
 {
     uint8_t countdown = esp_wifi_opr_bss_color.countdown;
 
