@@ -1254,6 +1254,46 @@ WIFI_IRAM_SECTION(18) void rcGetSMPDURate(struct esf_tx_info *txinfo)
     }
 }
 
+WIFI_EXTRA_IRAM_SECTION(19) void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo)
+{
+    uint8_t limit = txinfo->tries;
+    struct rc_sched *sched;
+    uint8_t tries = 0;
+
+    if (limit < txinfo->byte6)
+        limit = txinfo->byte6;
+
+    if ((txinfo->flags & (PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT30)) == PP_TXINFO_FLAG_AMPDU)
+        return;
+
+    if (!trc)
+        return;
+
+    if (trc->half12 & TRC_FLAG_FIX_RATE) {
+        if (txinfo->flags & 0x8)
+            txinfo->rate = trc->byte8;
+        else
+            txinfo->rate = trc->byte9;
+
+        return;
+    }
+
+    sched = txinfo->sched;
+    wifi_assert(sched != NULL, "trc.c", __FUNCTION__, 2400);
+
+    for (int i = 0; i < RC_SCHED_SERIES_NUM; i++) {
+        tries += sched->series[i].tries;
+        if (tries > limit) {
+            txinfo->rate = sched->series[i].rate;
+            rcGetSMPDURate(txinfo);
+            if (txinfo->bit16 && (uint8_t)(txinfo->rate - WIFI_PHY_RATE_MCS0_LGI) > 19)
+                txinfo->rate = WIFI_PHY_RATE_MCS0_LGI;
+
+            return;
+        }
+    }
+}
+
 void rcTxUpdatePer(struct trc *trc, uint8_t tries)
 {
     uint8_t weight = trc->sched->series[0].tries;
