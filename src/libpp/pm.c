@@ -1428,6 +1428,51 @@ WIFI_SLP_RX_IRAM_SECTION(54) bool pm_mac_modem_params_rt_update(struct pm *pm)
     return ret;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(55) void pm_mac_try_enable_modem_state(struct pm *pm)
+{
+    uint8_t state = pm->modem_state;
+    bool changed;
+
+    if (!pm->byte14 || pm_is_twt_start())
+        pm->modem_state = PM_MODEM_STATE_DISABLED;
+    else if (ptr_beacon_offset_funcs->is_sampling && ptr_beacon_offset_funcs->is_sampling())
+        pm->modem_state = PM_MODEM_STATE_SAMPLING;
+    else if (pm->modem_state_force && g_pm_cfg.modem_state_enable && g_pm_cfg.light_sleep_enable &&
+             !pm->force_soc_wakeup)
+        pm->modem_state = PM_MODEM_STATE_MODEM;
+    else
+        pm->modem_state = PM_MODEM_STATE_SOC;
+
+    if (pm->modem_state == PM_MODEM_STATE_DISABLED) {
+        if (state != PM_MODEM_STATE_DISABLED) {
+            pm_mac_disable_tsf_tbtt_soc_wakeup(pm);
+            pm_mac_disable_tsf_tbtt_modem_wakeup(pm);
+        }
+    } else if (pm->modem_state == PM_MODEM_STATE_SAMPLING) {
+        if (state != PM_MODEM_STATE_SAMPLING) {
+            pm_mac_disable_tsf_tbtt_soc_wakeup(pm);
+            pm_mac_disable_tsf_tbtt_modem_wakeup(pm);
+            tsf_hal_set_tbtt_intr_enable(pm->tsf);
+            tsf_hal_set_tbtt_soc_wakeup_enable(pm->tsf);
+        }
+    } else if (pm->modem_state == PM_MODEM_STATE_MODEM) {
+        changed = pm_mac_modem_params_rt_update(pm);
+        if (pm->modem_state != state) {
+            pm_mac_disable_tsf_tbtt_soc_wakeup(pm);
+            pm_mac_enable_tsf_tbtt_modem_wakeup(pm);
+        } else if (changed) {
+            pm_mac_enable_tsf_tbtt_modem_wakeup(pm);
+        }
+    } else {
+        pm_mac_modem_params_rt_update(pm);
+        pm_mac_disable_tsf_tbtt_modem_wakeup(pm);
+        pm_mac_enable_tsf_tbtt_soc_wakeup(pm);
+    }
+
+    if (pm->modem_state != state)
+        WIFI_LOGD(56, WIFI_LOG_MODULE_WIFI, PM_LOG_SUBMODULE, "mms: %u->%u", state, pm->modem_state);
+}
+
 void pm_modem_state_configure(bool enable)
 {
     g_pm_cfg.modem_state_enable = enable;
