@@ -144,6 +144,113 @@ void save_pbus_reg(void)
     phy_param.pbus_regs[5] = WIFI_PHY_PBUS_REG(5);
 }
 
+void write_pbus_mem(const uint32_t *mem0, const uint32_t *mem1, const uint32_t *mem2, const uint32_t *mem3,
+                    const uint32_t *mem4, const uint32_t *mem5, const uint32_t *mem6, const uint32_t *mem7,
+                    const uint32_t *mem8, const uint32_t *mem9, const uint32_t *mem10, const uint32_t *mem11)
+{
+    uint32_t i;
+    uint32_t start = 0;
+
+    for (i = 0; i < 12; i++) {
+        const uint32_t *mem;
+        volatile uint32_t *reg;
+        uint32_t shift;
+        uint32_t count;
+        uint32_t end;
+
+        switch (i) {
+        case 0:
+            mem = mem0;
+            count = 8;
+            reg = &WIFI_PHY_PBUS_REG(0);
+            shift = 0;
+            break;
+        case 1:
+            mem = mem1;
+            count = 5;
+            reg = &WIFI_PHY_PBUS_REG(0);
+            shift = 16;
+            break;
+        case 2:
+            mem = mem2;
+            count = 8;
+            reg = &WIFI_PHY_PBUS_REG(1);
+            shift = 0;
+            break;
+        case 3:
+            mem = mem3;
+            count = 5;
+            reg = &WIFI_PHY_PBUS_REG(1);
+            shift = 16;
+            break;
+        case 4:
+            mem = mem4;
+            count = 3;
+            reg = &WIFI_PHY_PBUS_REG(2);
+            shift = 0;
+            break;
+        case 5:
+            mem = mem5;
+            count = 1;
+            reg = &WIFI_PHY_PBUS_REG(2);
+            shift = 16;
+            break;
+        case 6:
+            mem = mem6;
+            count = 8;
+            reg = &WIFI_PHY_PBUS_REG(3);
+            shift = 0;
+            break;
+        case 7:
+            mem = mem7;
+            count = 5;
+            reg = &WIFI_PHY_PBUS_REG(3);
+            shift = 16;
+            break;
+        case 8:
+            mem = mem8;
+            count = 8;
+            reg = &WIFI_PHY_PBUS_REG(4);
+            shift = 0;
+            break;
+        case 9:
+            mem = mem9;
+            count = 5;
+            reg = &WIFI_PHY_PBUS_REG(4);
+            shift = 16;
+            break;
+        case 10:
+            mem = mem10;
+            count = 3;
+            reg = &WIFI_PHY_PBUS_REG(5);
+            shift = 0;
+            break;
+        default:
+            mem = mem11;
+            count = 1;
+            reg = &WIFI_PHY_PBUS_REG(5);
+            shift = 16;
+            break;
+        }
+
+        end = start + count;
+        *reg = (*reg & ~(0xffff << shift)) | (((((end - 1) << 8) | start) & 0xffff) << shift);
+
+        for (uint32_t j = 0; j < count; j++) {
+            WIFI_PHY_GAIN_MEM_DATA_REG(0) = mem[j];
+            WIFI_PHY_GAIN_MEM_CTRL_REG = (WIFI_PHY_GAIN_MEM_CTRL_REG & ~0x1ff800) |
+                                         (((start + 0x200 + j) << 11) & 0x1ff800);
+        }
+
+        start = end;
+    }
+}
+
+
+
+
+
+
 void rx_pbus_reset(uint32_t enable)
 {
     g_phyFuns->callback116(1, 1, 0);
