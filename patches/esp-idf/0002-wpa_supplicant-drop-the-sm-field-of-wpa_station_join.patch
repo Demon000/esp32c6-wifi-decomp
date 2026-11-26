@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cosmin Tanislav <demonsingur@gmail.com>
+Date: Thu, 26 Nov 2026 18:00:00 +0200
+Subject: [PATCH] wpa_supplicant: drop the sm field of
+ wpa_station_join_param_t
+
+cnx_node_join() of the ESP32-C6 libnet80211 fills a 36-byte
+wpa_station_join_param_t with the BSSID at offset 0 and the subtype at
+offset 28. The pinned header starts the structure with a void **sm
+field that the library does not have. Remove it.
+---
+ components/wpa_supplicant/esp_supplicant/src/esp_wifi_driver.h | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/components/wpa_supplicant/esp_supplicant/src/esp_wifi_driver.h b/components/wpa_supplicant/esp_supplicant/src/esp_wifi_driver.h
+index 4e9dcde..fc89033 100644
+--- a/components/wpa_supplicant/esp_supplicant/src/esp_wifi_driver.h
++++ b/components/wpa_supplicant/esp_supplicant/src/esp_wifi_driver.h
+@@ -121,7 +121,6 @@ typedef struct {
+ } wifi_wpa_ie_t;
+ 
+ typedef struct {
+-    void **sm;
+     u8 *bssid;
+     u8 *wpa_ie;
+     u8 *rsnxe;
