@@ -30,6 +30,66 @@ struct esp_test_csi_dump_cfg {
         }                                                \
     } while (0)
 
+void esp_test_bf_set_feedback(bool enable, uint32_t type, uint32_t nc, uint32_t nr)
+{
+    if (!enable) {
+        WIFI_MAC_REG_0DF4 &= ~BIT(23);
+        return;
+    }
+
+    WIFI_MAC_REG_0DF4 |= BIT(23);
+    WIFI_MAC_REG_0DF4 &= ~0x00700000;
+    WIFI_MAC_REG_0DF4 = (nc & 0x7f) | (nr & 0x7f) << 7 | (WIFI_MAC_REG_0DF4 & ~0x3fff);
+
+    if (type <= 7) {
+        switch (type) {
+        case 0:
+        case 1:
+            WIFI_MAC_REG_0DF4 &= ~0x000c0000;
+            break;
+        case 2:
+        case 3:
+            WIFI_MAC_REG_0DF4 = (WIFI_MAC_REG_0DF4 & ~0x000c0000) | 0x00080000;
+            break;
+        case 4:
+        case 5:
+            WIFI_MAC_REG_0DF4 = (WIFI_MAC_REG_0DF4 & ~0x000c0000) | 0x00040000;
+            break;
+        case 6:
+        case 7:
+            WIFI_MAC_REG_0DF4 |= 0x000c0000;
+            break;
+        }
+        if (type & 1)
+            WIFI_MAC_REG_0DF4 |= BIT(17);
+        else
+            WIFI_MAC_REG_0DF4 &= ~BIT(17);
+    } else if (type <= 14) {
+        WIFI_MAC_REG_0DF4 &= ~0x000c0000;
+        if (type >= 10)
+            WIFI_MAC_REG_009C |= BIT(2);
+        else
+            WIFI_MAC_REG_009C &= ~BIT(2);
+        if (type & 1)
+            WIFI_MAC_REG_009C |= BIT(3);
+        else
+            WIFI_MAC_REG_009C &= ~BIT(3);
+        if (type == 12)
+            WIFI_MAC_REG_0DF4 = (WIFI_MAC_REG_0DF4 & ~0x00700000) | 0x00100000;
+        else if (type == 13)
+            WIFI_MAC_REG_0DF4 = (WIFI_MAC_REG_0DF4 & ~0x0001c000) | 0x00004000;
+        else if (type == 14)
+            WIFI_MAC_REG_0DF4 = (WIFI_MAC_REG_0DF4 & ~0x0001c000) | 0x00014000;
+    } else if (type <= 16) {
+        WIFI_MAC_REG_0DF4 |= 0x000c0000;
+        WIFI_MAC_REG_0DF4 &= ~BIT(17);
+        WIFI_MAC_REG_009C &= ~BIT(3);
+        if (type == 16)
+            WIFI_MAC_REG_0DF4 = (WIFI_MAC_REG_0DF4 & ~0x00700000) | 0x00100000;
+    }
+}
+
+
 void esp_test_get_csi_dump_cfg(struct esp_test_csi_dump_cfg *cfg)
 {
     if (!cfg)
