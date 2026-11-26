@@ -49,14 +49,15 @@ enum ftm_initiator_state {
 /* The session of the FTM initiator, s_ftm_initiator. */
 struct ftm_initiator {
     uint8_t byte0;
-    uint8_t byte1;
-    uint8_t pad2;
+    uint8_t offchan;
+    uint8_t channel;
     uint8_t peer[6];
     uint8_t pad9[3];
     struct ieee80211_node *ni;
     int state;
     uint32_t burst_period;
-    uint32_t word24;
+    uint8_t burst_duration;
+    uint8_t pad25[3];
     uint32_t word28;
     uint32_t word32;
     uint8_t byte36;
@@ -65,7 +66,9 @@ struct ftm_initiator {
     uint8_t pad39[9];
     uint32_t report_capacity;
     uint32_t rtt_raw;
-    uint8_t pad56[18];
+    uint8_t pad56[16];
+    uint8_t bw40;
+    uint8_t pad73;
     uint16_t phy_comp;
     uint8_t report_num_entries;
     uint8_t pad77[3];
@@ -183,6 +186,10 @@ struct ftm_resp_session *ftm_create_responder_session(uint8_t *status, const uin
                                                       const struct ieee80211_ftm_params *req);
 bool cnx_is_any_node_connecting(void);
 struct chm_chan *chm_get_home_channel(void);
+struct chm_chan *chm_get_current_channel(void);
+uint8_t chm_get_band_from_chan(uint8_t chan);
+void chm_set_snd_chan(struct chm_chan *chan);
+static uint16_t ftm_get_phy_comp(uint8_t responder, struct chm_chan *chan, uint8_t bw40);
 
 void ieee80211_ftm_measurement_txcb(struct esf_buf *eb)
 {
@@ -470,7 +477,7 @@ void ftm_initiator_session_end(void)
     if (!s_ftm_initiator)
         return;
 
-    if (s_ftm_initiator->byte1) {
+    if (s_ftm_initiator->offchan) {
         memset(&req, 0, sizeof(req));
         offchan_roc_req(&req, 2);
     } else {
@@ -550,7 +557,7 @@ void ieee80211_ftm_req_timeout_process(void *arg)
         if (!ini->word32)
             ftm_initiator_session_end();
     } else if (ini->state == FTM_INITIATOR_REQUEST) {
-        if (!ini->byte1 && ini->byte36 <= 2) {
+        if (!ini->offchan && ini->byte36 <= 2) {
             ini->state = FTM_INITIATOR_IDLE;
             if (ftm_initiator_start_session(ini))
                 ftm_initiator_session_abort(FTM_STATUS_FAIL);
