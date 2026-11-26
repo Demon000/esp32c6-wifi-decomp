@@ -5,8 +5,6 @@
 
 uint16_t chan_to_freq(uint16_t channel);
 int8_t bt_chan_pwr_interp(const uint8_t *power, uint8_t channel);
-void freq_get_i2c_data(uint8_t *blocks, uint8_t *registers, uint8_t *types,
-                       uint32_t *data, uint8_t count);
 void freq_i2c_write_set_new(const uint8_t *blocks, const uint8_t *registers,
                             const uint8_t *types, const uint32_t *data, uint8_t count);
 
@@ -83,6 +81,95 @@ PHY_IRAM void phy_dis_hw_set_freq_1(void)
     phy_wait_freq_set_busy();
     phy_dis_hw_set_freq_reg();
 }
+
+PHY_IRAM void freq_get_i2c_data(uint8_t *blocks, uint8_t *registers, uint8_t *types, uint32_t *data, uint8_t count)
+{
+    uint8_t value98;
+    uint8_t value99;
+    uint8_t value103;
+    uint8_t clear99;
+    uint8_t set99;
+    uint8_t clear103;
+    uint8_t set103;
+    uint8_t type0 = 0x00;
+    uint8_t type1 = 0x10;
+    uint8_t type2 = 0x20;
+
+    g_phyFuns->i2c_write_reg_mask(98, 1, 11, 6, 6, 1);
+    value98 = g_phyFuns->i2c_read_reg(98, 1, 11);
+    value99 = g_phyFuns->i2c_read_reg(99, 1, 0);
+    clear99 = value99 & ~8;
+    set99 = value99 | 8;
+    value103 = g_phyFuns->i2c_read_reg(103, 1, 3);
+    clear103 = value103 & ~4;
+    set103 = value103 | 4;
+
+    for (uint8_t i = 0; i < count; i++) {
+        switch (i) {
+        case 0:
+            blocks[i] = 98;
+            registers[i] = 1;
+            types[i] = type2++;
+            break;
+        case 1:
+            blocks[i] = 98;
+            registers[i] = 2;
+            types[i] = type2++;
+            break;
+        case 2:
+            blocks[i] = 99;
+            registers[i] = 0;
+            types[i] = type1++;
+            data[i] = clear99;
+            break;
+        case 3:
+            blocks[i] = 99;
+            registers[i] = 6;
+            types[i] = type2++;
+            break;
+        case 4:
+            blocks[i] = 99;
+            registers[i] = 5;
+            types[i] = type2++;
+            break;
+        case 5:
+            blocks[i] = 99;
+            registers[i] = 4;
+            types[i] = type2++;
+            break;
+        case 6:
+            blocks[i] = 99;
+            registers[i] = 3;
+            types[i] = type2++;
+            break;
+        case 7:
+            blocks[i] = 99;
+            registers[i] = 0;
+            types[i] = type1++;
+            data[i] = set99;
+            break;
+        case 8:
+            blocks[i] = 98;
+            registers[i] = 11;
+            types[i] = type1++;
+            data[i] = value98;
+            break;
+        case 9:
+            blocks[i] = 103;
+            registers[i] = 3;
+            types[i] = type0++;
+            data[i] = (set103 << 16) | (clear103 << 8) | set103;
+            break;
+        default:
+            blocks[i] = 0;
+            registers[i] = 0;
+            types[i] = 0;
+            data[i] = 0;
+            break;
+        }
+    }
+}
+
 
 PHY_IRAM void freq_i2c_data_write_new(void)
 {
