@@ -143,7 +143,7 @@ int esp_wifi_cert_tx_ersu;
 bool g_esp_wifi_cmw500_stbc_rx_test_enabled;
 const char *WIFI_MESH_EVENT = "WIFI_MESH_EVENT";
 
-extern bool g_mesh_is_root;
+extern volatile bool g_mesh_is_root;
 extern void *g_intr_lock_mux;
 extern void *g_wifi_global_lock;
 extern void *mac_list_lock;
@@ -183,7 +183,7 @@ extern int g_mesh_init_ps_type;
 extern int *g_mesh_init_ps_type_ptr;
 extern bool g_mesh_is_started;
 extern bool *g_mesh_is_started_ptr;
-extern bool *g_mesh_is_root_ptr;
+extern volatile bool *g_mesh_is_root_ptr;
 extern int g_mesh_topology;
 extern int *g_mesh_topology_ptr;
 

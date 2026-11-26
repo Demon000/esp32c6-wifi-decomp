@@ -26,7 +26,7 @@ struct he_rts_threshold_bytes {
 
 extern struct pm_beacon_offset_funcs *ptr_beacon_offset_funcs;
 extern uint8_t g_mesh_is_started;
-extern uint8_t g_mesh_is_root;
+extern volatile uint8_t g_mesh_is_root;
 extern int esp_wifi_internal_on_coex_start(void);
 extern int esp_wifi_internal_on_coex_schm_phase(int phase);
 

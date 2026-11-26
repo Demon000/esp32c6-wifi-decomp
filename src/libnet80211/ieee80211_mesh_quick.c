@@ -115,7 +115,7 @@ int g_mesh_topology;
 uint8_t g_mesh_self_organized = 1;
 uint8_t g_mesh_is_started DRAM_SECTION(2);
 int g_mesh_init_ps_type DRAM_SECTION(3);
-uint8_t g_mesh_is_root DRAM_SECTION(4);
+volatile uint8_t g_mesh_is_root DRAM_SECTION(4);
 
 esp_err_t ieee80211_mesh_quick_init(void (*cb)(void), void *tx_cb, const void *config)
 {

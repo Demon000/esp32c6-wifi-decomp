@@ -80,7 +80,7 @@ struct pm_connectionless_window {
 
 extern struct pm_cnt g_pm_cnt;
 extern bool g_mesh_is_started;
-extern bool g_mesh_is_root;
+extern volatile bool g_mesh_is_root;
 extern uint32_t g_mesh_init_ps_type;
 
 void pp_timer_process(uint32_t event, void *arg);
@@ -328,6 +328,14 @@ WIFI_SLP_RX_IRAM_SECTION(3) bool pm_sleep_for(const uint8_t *addr)
         return memcmp(addr, g_pm.bssid, 6) == 0;
 
     return g_pm.byte14 && (memcmp(addr, g_pm.bssid, 6) == 0 || memcmp(addr, g_pm.addr441, 6) == 0);
+}
+
+bool pm_allow_tx(uint8_t ifidx)
+{
+    if (g_mesh_is_started && !g_mesh_is_root && g_mesh_init_ps_type)
+        return !g_pm.state || (g_mesh_is_root && g_pm.byte2 != ifidx);
+
+    return !g_pm.state || g_pm.byte2 != ifidx;
 }
 
 bool pm_allow_to_enable_bcn_filter(void)

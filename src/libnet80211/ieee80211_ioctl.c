@@ -119,7 +119,7 @@ struct ieee80211_csa_ie {
 extern uint32_t g_wifi_event_mask;
 extern wifi_scan_default_params_t app_scan_params;
 extern bool s_wifi_stop_in_progress;
-extern bool g_mesh_is_root;
+extern volatile bool g_mesh_is_root;
 extern uint32_t g_log_mod[6];
 extern void *g_wifi_global_lock;
 extern uint16_t scannum;

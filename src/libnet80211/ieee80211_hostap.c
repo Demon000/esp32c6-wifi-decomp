@@ -285,7 +285,7 @@ __attribute__((weak)) int add_mic_ie_bip(struct esf_buf *eb)
 
 extern void *mac_list_lock;
 extern int g_mesh_init_ps_type;
-extern uint8_t g_mesh_is_root;
+extern volatile uint8_t g_mesh_is_root;
 uint32_t ic_get_next_tbtt(void);
 bool ieee80211_sta_is_connected(void);
 int pm_is_open(void);

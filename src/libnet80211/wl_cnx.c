@@ -50,7 +50,7 @@ int cnx_obss_scan(void);
 void cnx_obss_scan_done_cb(void *arg, int status);
 bool pm_is_open(void);
 extern int g_mesh_init_ps_type;
-extern bool g_mesh_is_root;
+extern volatile bool g_mesh_is_root;
 void send_ap_probe(void);
 
 static uint8_t join_deny_flag = JOIN_DENY_STACONNECTED_EVENT;
