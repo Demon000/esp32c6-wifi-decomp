@@ -70,6 +70,50 @@ struct he_opr_ie {
     uint8_t variable[];
 } __attribute__((packed));
 
+/* The HE variant of the HT Control field and its A-Control subfields,
+ * IEEE 802.11ax 9.2.4.6.4. */
+#define HTC_HE_VARIANT 3
+#define HTC_CTRL_TRS 0
+#define HTC_CTRL_OM 1
+#define HTC_CTRL_BSR 3
+#define HTC_CTRL_UPH 4
+
+struct htc_he {
+    uint32_t id : 2;
+    uint32_t ctrl_id : 4;
+    uint32_t : 26;
+};
+
+struct htc_bsr {
+    uint32_t id : 2;
+    uint32_t ctrl_id : 4;
+    uint32_t aci_bitmap : 4;
+    uint32_t delta_tid : 2;
+    uint32_t aci_high : 2;
+    uint32_t scaling_factor : 2;
+    uint32_t queue_size_high : 8;
+    uint32_t queue_size_all : 8;
+    uint32_t : 2;
+};
+
+/* A UPH Control subfield followed by an OM Control subfield. */
+struct htc_uph_om {
+    uint32_t id : 2;
+    uint32_t ctrl_id : 4;
+    uint32_t ul_power_headroom : 5;
+    uint32_t min_tx_power_flag : 1;
+    uint32_t reserved : 2;
+    uint32_t om_ctrl_id : 4;
+    uint32_t rx_nss : 3;
+    uint32_t bw : 2;
+    uint32_t ul_mu_disable : 1;
+    uint32_t tx_nsts : 3;
+    uint32_t er_su_disable : 1;
+    uint32_t dl_mu_mimo_resounding : 1;
+    uint32_t ul_mu_data_disable : 1;
+    uint32_t : 2;
+};
+
 #define IEEE80211_FC0_SUBTYPE_TRIGGER 0x20
 #define IEEE80211_FC0_SUBTYPE_BFRP 0x40
 #define IEEE80211_FC0_SUBTYPE_NDPA 0x50
@@ -166,6 +210,7 @@ int wifi_softap_process_bsscolor_collision(uint64_t bitmap);
 
 extern uint8_t g_phy_cap_rx_stbc;
 
+uint32_t esp_test_rx_trs_count;
 struct bss_color_opr esp_wifi_opr_bss_color;
 static uint8_t s_mac_cap_padding_duration = 2;
 static uint8_t s_phy_cap_bmfmee_sts = 3;
@@ -234,6 +279,99 @@ WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
     }
     return 0;
 }
+
+int ieee80211_parse_htc(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+    struct wdev_rx_ctrl *rx_ctrl;
+    const struct htc_he *htc;
+
+    if (eb->bit13)
+        frame += 8;
+
+    if (!(frame[1] & IEEE80211_FC1_ORDER))
+        return 0;
+
+    uint8_t fc0 = frame[0];
+    uint8_t type = fc0 & IEEE80211_FC0_TYPE_MASK;
+
+    rx_ctrl = eb->buf;
+    if (rx_ctrl->cur_bb_format != RX_BB_FORMAT_HT && rx_ctrl->cur_bb_format < RX_BB_FORMAT_VHT)
+        return 0;
+
+    if (type == IEEE80211_FC0_TYPE_DATA) {
+        if ((fc0 & (IEEE80211_FC0_SUBTYPE_QOS | 0x30)) != IEEE80211_FC0_SUBTYPE_QOS)
+            return 0;
+    } else if (type != IEEE80211_FC0_TYPE_MGT) {
+        return 0;
+    }
+
+    htc = (const void *)(frame + sizeof(struct ieee80211_qosframe));
+    if (htc->id != HTC_HE_VARIANT) {
+        WIFI_LOGW(71, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(htc)id:%d", htc->id);
+        NET80211_ASSERT(72, 0, HE_FILE, 2068);
+    }
+
+    uint8_t ctrl_id = htc->ctrl_id;
+
+    if (htc->ctrl_id != HTC_CTRL_TRS && htc->ctrl_id != HTC_CTRL_OM && htc->ctrl_id != HTC_CTRL_BSR &&
+        htc->ctrl_id != HTC_CTRL_UPH) {
+        WIFI_LOGW(73, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(htc)id:%d, ctrl_id:%d", htc->id, ctrl_id);
+        NET80211_ASSERT(74, 0, HE_FILE, 2073);
+    }
+
+    switch (ctrl_id) {
+    case HTC_CTRL_TRS:
+        esp_test_rx_trs_count++;
+        break;
+    case HTC_CTRL_UPH: {
+        const struct htc_uph_om *uph = (const void *)htc;
+
+        WIFI_LOGD(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(uph)UL_Power_Headroom:%d, Min_Transmit_Power_Flag:%d, Reserved:%d", uph->ul_power_headroom,
+                  uph->min_tx_power_flag, uph->reserved);
+        if (uph->ctrl_id == HTC_CTRL_OM)
+            WIFI_LOGD(76, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(omc)control_id:%d,rx_nss:%d, bw:%d, ul_mu_disable:%d,tx_nsts:%d, er_su_disable:%d, "
+                      "dl_mu_mimo_resounding:%d, ul_mu_data_disable:%d",
+                      uph->ctrl_id, uph->rx_nss, uph->bw, uph->ul_mu_disable, uph->tx_nsts, uph->er_su_disable,
+                      uph->dl_mu_mimo_resounding, uph->ul_mu_data_disable);
+        break;
+    }
+    case HTC_CTRL_OM: {
+        const esp_wifi_htc_omc_t *om = (const void *)htc;
+
+        WIFI_LOGD(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(omc)control_id:%d, rx_nss:%d,bw:%d, ul_mu_disable:%d,tx_nsts:%d, er_su_disable:%d, "
+                  "dl_mu_mimo_resounding:%d, ul_mu_data_disable:%d",
+                  HTC_CTRL_OM, om->rx_nss, om->bw, om->ul_mu_disable, om->tx_nsts, om->er_su_disable,
+                  om->dl_mu_mimo_resounding_recommendation, om->ul_mu_data_disable);
+        break;
+    }
+    case HTC_CTRL_BSR: {
+        const struct htc_bsr *bsr = (const void *)htc;
+
+        WIFI_LOGD(78, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(bsr)control_id:%d, aci_bitmap:%d, delta_tid:%d, aci_high:%d,scaling_factor:%d,queue_size_high:%d, "
+                  "queue_size_all:%d\n",
+                  HTC_CTRL_BSR, bsr->aci_bitmap, bsr->delta_tid, bsr->aci_high, bsr->scaling_factor,
+                  bsr->queue_size_high, bsr->queue_size_all);
+        break;
+    }
+    }
+
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+
 
 void ieee80211_update_bandwidth(struct ieee80211vap *vap)
 {
