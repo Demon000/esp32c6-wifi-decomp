@@ -155,11 +155,12 @@ void hal_disable_sta_tbtt(void)
     WIFI_PWR_INT_ENA_REG &= ~WIFI_PWR_TBTT_INT_M(0);
 }
 
-void hal_set_sta_tbtt(uint64_t start, uint32_t interval, uint32_t ahead_time, uint32_t wake_ahead_time)
+void hal_set_sta_tbtt(uint32_t start_lo, uint32_t start_hi, uint32_t interval, uint32_t ahead_time,
+                      uint32_t wake_ahead_time)
 {
     WIFI_REG_SET_FIELD(WIFI_PWR_TSF_CONF1_REG(0), WIFI_PWR_TBTT_INTERVAL, interval >> WIFI_PWR_TBTT_INTERVAL_UNIT_S);
-    s_tbttstart = start;
-    WIFI_REG_SET_FIELD(WIFI_PWR_TBTT_START_REG, WIFI_PWR_TBTT_START, start);
+    s_tbttstart = (uint64_t)start_hi << 32 | start_lo;
+    WIFI_REG_SET_FIELD(WIFI_PWR_TBTT_START_REG, WIFI_PWR_TBTT_START, start_lo);
     WIFI_PWR_TSF_CTRL_REG |= WIFI_PWR_TBTT_START_LOAD_M(0);
     WIFI_REG_SET_FIELD(WIFI_PWR_TSF_CONF1_REG(0), WIFI_PWR_TBTT_EARLY_TIME, ahead_time);
     WIFI_REG_SET_FIELD(WIFI_PWR_REG_038, WIFI_PWR_MODEM_WAKEUP_EARLY_TIME, wake_ahead_time);

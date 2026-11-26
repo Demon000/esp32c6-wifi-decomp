@@ -195,7 +195,8 @@ uint32_t pwr_hal_get_mac_modem_state_sleep_limit_exceeded_status(void);
 void pwr_hal_clear_mac_modem_rx_beacon_sleep_counter(void);
 void bss_color_check_collision_status(uint64_t elapsed_us);
 void hal_enable_sta_tbtt(void);
-void hal_set_sta_tbtt(uint64_t start, uint32_t interval, uint32_t ahead_time, uint32_t wake_ahead_time);
+void hal_set_sta_tbtt(uint32_t start_lo, uint32_t start_hi, uint32_t interval, uint32_t ahead_time,
+                      uint32_t wake_ahead_time);
 uint32_t pm_handle_tbtt_interval(uint32_t n, const struct ieee80211_tim_ie *tim);
 void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const struct ieee80211_tim_ie *tim);
 uint8_t pm_parse_beacon(uint8_t *frm, uint8_t *efrm, struct ieee80211_tim_ie **tim, uint64_t **timestamp);
@@ -1100,6 +1101,64 @@ void pm_set_next_tbtt(void)
     g_pm.coex_period = period;
     hal_set_sta_tbtt_interval(period * g_pm.beacon_interval);
     pm_update_at_next_beacon();
+}
+
+WIFI_SLP_IRAM_SECTION(38) void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const struct ieee80211_tim_ie *tim)
+{
+    uint64_t now;
+    uint64_t start;
+    uint64_t tsf_value;
+    uint32_t beacon_offset;
+    uint32_t offset;
+    uint32_t interval;
+
+    if (!g_pm.update_at_next_beacon)
+        return;
+
+    g_pm.update_at_next_beacon = false;
+    if (!g_osi_funcs_p->_coex_status_get())
+        g_pm.word44 = g_pm_cfg.word8;
+    else
+        g_pm.word44 = g_pm_cfg.word12;
+    g_pm.word48 = g_pm_cfg.light_sleep_wake_ahead_time;
+    offset = *tsf % g_pm.beacon_interval;
+
+    if (g_pm_cfg.beacon_monitor_enable && !g_pm.tbtt_quick_wake && g_pm.byte14 && ptr_beacon_offset_funcs->sample)
+        ptr_beacon_offset_funcs->sample(offset);
+
+    tsf_value = *tsf;
+    beacon_offset = g_pm.beacon_offset;
+    if (ptr_beacon_offset_funcs->is_sampling && ptr_beacon_offset_funcs->is_sampling())
+        g_pm.update_at_next_beacon = true;
+
+    if (g_osi_funcs_p->_coex_status_get()) {
+        if (g_pm.on_channel) {
+            interval = pm_handle_tbtt_interval(pm_coex_schm_overall_period_get(), tim);
+        } else {
+            interval = g_pm.beacon_interval;
+            pm_update_at_next_beacon();
+        }
+    } else if (g_pm.sleep_type == WIFI_PS_MIN_MODEM) {
+        interval = pm_handle_tbtt_interval(g_pm.dtim_period, tim);
+    } else if (g_pm.sleep_type == WIFI_PS_MAX_MODEM) {
+        interval = pm_handle_tbtt_interval(g_pm.listen_interval, tim);
+    } else {
+        interval = g_pm.beacon_interval;
+    }
+
+    if (pm_is_twt_start())
+        return;
+
+    start = beacon_offset + tsf_value - offset;
+
+    hal_disable_sta_tbtt();
+    hal_enable_sta_tbtt();
+    hal_get_sta_tsf((uint32_t *)&now, (uint32_t *)&now + 1);
+    now += g_pm.word44;
+    g_pm.time280 = g_pm.beacon_offset + now - now % g_pm.beacon_interval;
+    hal_set_sta_tbtt(start, start >> 32, interval, g_pm.word44, g_pm.word48 + g_pm.word44);
+    hal_tsf_clear_soc_wakeup_request();
+    WIFI_PWR_REG_010 |= WIFI_PWR_REG_010_BIT0_M;
 }
 
 void pm_set_beacon_filter(bool check)
