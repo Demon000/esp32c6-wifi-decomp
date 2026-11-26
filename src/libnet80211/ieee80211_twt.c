@@ -76,8 +76,12 @@ int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
-void he_twt_information_resume(struct ieee80211_node *ni, uint32_t flow_id, int all, uint64_t next_twt);
+void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt);
 void pm_wake_done(void);
+int pm_get_sleep_type(void);
+void pm_set_sleep_type(uint8_t type);
+int get_suspend_sp_number(struct ieee80211_node *ni, uint8_t flow_id, uint64_t now);
+void _he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, uint64_t target_wake_time, int was_enabled);
 void he_twt_setup_event_post(esp_err_t status, const struct itwt_element *elem, uint16_t twt_id, uint8_t reason);
 void pm_twt_wake_up(void);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
@@ -619,6 +623,36 @@ void twt_dump_information(const uint8_t *frame, const char *label)
     WIFI_LOGW(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)All TWT :               %d", frame[2] >> 7);
     WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Next TWT               :%llu", information->next_twt);
 }
+
+void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt)
+{
+    int was_enabled = pm_get_sleep_type() != 0;
+
+    if (!was_enabled)
+        pm_set_sleep_type(1);
+
+    WIFI_LOGW(35, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)suspend_fid_bitmap:0x%x, resume_fid_bitmap:0x%x",
+              s_itwt_suspend_flow_id_bitmap, s_itwt_resume_flow_id_bitmap);
+
+    if (all) {
+        for (uint8_t i = 0; i < FLOW_ID_ALL; i++) {
+            if (is_fid_resumed(i)) {
+                int n = get_suspend_sp_number(ni, i, next_twt);
+
+                _he_twt_information_resume(ni, i, ni->dword1000[i] + ni->dword928[i] * n, was_enabled);
+            }
+        }
+
+        s_itwt_suspend_flow_id_bitmap = 0;
+        s_itwt_resume_flow_id_bitmap = 0;
+    } else {
+        s_itwt_suspend_flow_id_bitmap &= ~BIT(flow_id);
+        s_itwt_resume_flow_id_bitmap &= ~BIT(flow_id);
+        _he_twt_information_resume(ni, flow_id, next_twt, was_enabled);
+    }
+}
+
+
 
 bool is_twt_id_exist(uint16_t twt_id)
 {
