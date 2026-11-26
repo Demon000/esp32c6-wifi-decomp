@@ -1794,6 +1794,63 @@ int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *desti
     return 0;
 }
 
+int ieee80211_add_node(wifi_interface_t ifx, const uint8_t *mac, uint16_t aid, const uint8_t *rates,
+                       const uint8_t *htcap, const uint8_t *arg5, const uint8_t *arg6, bool pmf)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    struct ieee80211_node *ni;
+    int ht;
+
+    if (!vap || !mac)
+        return -1;
+
+    if (vap->iv_ifidx != WIFI_IF_AP) {
+        WIFI_LOGI(40, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "%s: is only supported for softAP mode", __func__);
+        return -1;
+    }
+
+    ni = cnx_node_search(mac);
+    if (!ni) {
+        ni = cnx_node_alloc(mac);
+        if (!ni) {
+            WIFI_LOGI(41, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "max connection reached, not able to add node");
+            ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], mac, IEEE80211_REASON_ASSOC_TOOMANY);
+            return -1;
+        }
+    }
+
+    ni->byte764 = pmf;
+    ni->ni_associd = aid;
+    ni->ni_channel.chan = vap->iv_channel.chan;
+    ni->ni_channel.second = 0;
+    if (htcap) {
+        ni->ni_flags |= IEEE80211_NODE_HT;
+        ieee80211_ht_node_init(ni);
+        ieee80211_ht_updatehtcap(ni, htcap);
+        ht = 1;
+    } else {
+        ieee80211_update_channel(&ni->ni_channel);
+        ht = 0;
+    }
+
+    if (vap->iv_flags & IEEE80211_F_WME)
+        ni->ni_flags |= IEEE80211_NODE_QOS;
+    ieee80211_setup_rates(ni, rates, NULL, 15);
+    ieee80211_setup_phy_mode(ni, ht, 0, 0);
+    if (ni->ni_associd) {
+        uint16_t map = g_ic.half436;
+
+        g_ic.half436 = map | 1 << ni->ni_associd;
+    }
+    ic_set_sta(1, ni);
+    ni->byte36 = 1;
+    g_osi_funcs_p->_timer_disarm(ni->timer316);
+    g_osi_funcs_p->_timer_done(ni->timer316);
+    g_osi_funcs_p->_timer_setfn(ni->timer316, (void (*)(void *))hostap_handle_timer, ni);
+
+    return 0;
+}
+
 int hostap_del_mac_info_from_list(const uint8_t *mac, int type);
 void create_new_bss_for_sa_query_failed_sta(const uint8_t *mac);
 void clear_ic_key(uint32_t idx);
