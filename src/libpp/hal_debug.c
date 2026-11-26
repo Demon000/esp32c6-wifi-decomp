@@ -121,6 +121,35 @@ void dbg_read_tx_sig(uint32_t queue)
               (WIFI_TXQ_PLCP2_REG(queue) >> 1) & 1, WIFI_TXQ_PLCP2_REG(queue) & 1);
 }
 
+void dbg_read_tx_mplen(const void *arg, uint8_t queue)
+{
+    const struct lmac_txq *txq = arg;
+
+    if (txq) {
+        WIFI_LOGW(107, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(mplen)txq:%d, seqno:%d, ampdu_count:%d", queue, txq->eb->seqno, txq->eb->ampdu_count);
+    }
+    WIFI_LOGW(108, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(hw)DR_REG_WDEV_TXQMEM_BASE         :0x%x", 0x600a5000);
+    WIFI_LOGW(109, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(hw)HAL_TXQ_MPDU_LEN_INFO_OFFSET    :0x%x", 0x5f0);
+    WIFI_LOGW(110, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(hw)HAL_TXQ_TB_MPLEN_CONF_ADDR_SIZE :%d", 120);
+    WIFI_LOGW(111, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(sw)HAL_TXQ_TB_MPLEN_CONF_ADDR_BASE :0x%x", &WIFI_MPLEN_ENTRY_REG(0));
+    WIFI_LOGW(112, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(sw)HAL_TXQ_TB_MPLEN_CONF_ADDR_START:0x%x", &WIFI_MPLEN_ENTRY_REG(0));
+
+    for (int index = 0; index < 120; index++) {
+        uint32_t addr = WIFI_MPLEN_ENTRY_ADDR(index);
+        uint32_t entry = REG_READ(addr);
+        uint16_t mpdu_len = entry & 0x3fff;
+
+        ets_printf("[%d]0x%x: 0x%8x, mpdu_len:%4d, next:%d\n", index, addr, entry, mpdu_len, (entry >> 14) & 0x7f);
+    }
+    ets_printf("\n");
+}
+
 void dbg_dump_rx_links(void)
 {
     struct esf_dma_desc *desc = wDevCtrl.rx_base;

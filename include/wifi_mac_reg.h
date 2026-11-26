@@ -192,7 +192,8 @@ union wifi_txq_mplen {
 #define WIFI_MAC_WDEV_TIMER_TARGET_REG(n) WIFI_MAC_REG(0x600a4de8 + (n) * 8)
 
 /* A-MPDU length table, one word per entry, linked by the next index. */
-#define WIFI_MPLEN_ENTRY_REG(i) WIFI_MAC_REG(0x600a55f0 + (i) * 4)
+#define WIFI_MPLEN_ENTRY_ADDR(i) (0x600a55f0 + (i) * 4)
+#define WIFI_MPLEN_ENTRY_REG(i) WIFI_MAC_REG(WIFI_MPLEN_ENTRY_ADDR(i))
 #define WIFI_MPLEN_ENTRY_NEXT_S 14
 #define WIFI_MPLEN_ENTRY_NEXT_M 0x7f
 #define WIFI_MPLEN_ENTRY_NONE 0x7f
