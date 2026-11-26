@@ -1148,6 +1148,29 @@ void ppClearTxq(uint8_t q)
         esf_buf_recycle(eb);
 }
 
+void ppClearAlldataTxq_ifx(uint8_t ifidx)
+{
+    struct esf_buf *eb;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    while ((eb = pTxRx->wait_txq[ifidx].head)) {
+        pTxRx->wait_txq[ifidx].head = eb->next;
+        if (!pTxRx->wait_txq[ifidx].head)
+            pTxRx->wait_txq[ifidx].tail = &pTxRx->wait_txq[ifidx].head;
+        eb->next = NULL;
+        esf_buf_recycle(eb);
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    for (uint8_t q = 3; q < PP_TXQ_NUM; q++) {
+        if (pTxRx->ac[q].ifidx == ifidx) {
+            g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+            ppClearTxq(q);
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        }
+    }
+}
+
 WIFI_EXTRA_IRAM_SECTION(69) void ppRecycleAmpdu(struct esf_buf *eb, uint32_t arg)
 {
     uint8_t q = eb->txinfo->ac;
