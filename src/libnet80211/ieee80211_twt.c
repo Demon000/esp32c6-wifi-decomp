@@ -148,6 +148,45 @@ int he_recv_action_twt_teardown(struct ieee80211_node *ni, const struct ieee8021
     return 0;
 }
 
+int he_send_action_twt_teardown(struct ieee80211_node *ni, int category, int action, uint8_t *request)
+{
+    NET80211_ASSERT(13, ni, TWT_FILE, 394);
+    uint8_t *frame = NULL;
+    const struct itwt_protected_node *protected = (const void *)ni;
+    struct esf_buf *eb;
+
+    if (protected->pmf_enabled && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
+        eb = ieee80211_get_robustmgtframe(&frame, sizeof(struct ieee80211_frame), 3, ni);
+        if (!eb) {
+            WIFI_LOGW(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", 3);
+            return ESP_ERR_NO_MEM;
+        }
+        eb->txinfo->flags |= 1;
+        request[0] = 23;
+        request[1] = 5;
+    } else {
+        eb = ieee80211_getmgtframe(&frame, sizeof(struct ieee80211_frame), 3);
+        if (!eb) {
+            WIFI_LOGW(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", 3);
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    memcpy(frame, request, 3);
+
+    struct twt_teardown_frame *teardown = (struct twt_teardown_frame *)request;
+
+    if (!(teardown->negotiation_type & 2)) {
+        eb->txinfo->byte57 = teardown->teardown_all ? FLOW_ID_ALL : teardown->flow_id;
+        eb->byte40 = 1;
+    } else if (teardown->negotiation_type == 3) {
+        eb->byte58 = 1;
+    }
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    eb->payload_len = 3;
+    eb->txinfo->tx_cb_bitmap |= 0x40000;
+    return ht_action_output(ni, eb);
+}
+
 int get_max_conts_miss_beacon_sp_count(struct ieee80211_node *ni, const int *count, uint64_t *value)
 {
     int max = 0;
