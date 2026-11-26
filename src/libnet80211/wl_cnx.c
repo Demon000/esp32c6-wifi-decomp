@@ -703,8 +703,8 @@ void cnx_update_bss_more(struct ieee80211_node *ni, const struct ieee80211_scanp
                              sp->hecap && ieee80211_is_he_cipher());
     if (sp->htcap && sp->htinfo && (ni->ni_vap->iv_flags_ht & IEEE80211_FHT_HT)) {
         ieee80211_ht_updateparams(ni, sp->htcap, sp->htinfo);
-    } else if (ni->ni_second_chan) {
-        ni->ni_second_chan = 0;
+    } else if (ni->ni_channel.second) {
+        ni->ni_channel.second = 0;
         if (ni->ni_vap->iv_bss == ni) {
             ni->ni_vap->iv_channel.second = 0;
             ieee80211_update_channel(&ni->ni_channel);
