@@ -292,6 +292,115 @@ const int he_rates_dcm_ru_242[3][5] = {
     { 36, 73, 0, 146, 219 },
 };
 
+static uint8_t rc11AXRate2SchedIdx(uint8_t rate)
+{
+    switch (rate) {
+    case WIFI_PHY_RATE_MCS9_SGI:
+        return 0;
+    case WIFI_PHY_RATE_MCS9_LGI:
+        return 1;
+    case WIFI_PHY_RATE_MCS8_SGI:
+        return 2;
+    case WIFI_PHY_RATE_MCS7_LGI:
+        return 3;
+    case WIFI_PHY_RATE_5M_L:
+    case WIFI_PHY_RATE_5M_S:
+        return 11;
+    case WIFI_PHY_RATE_2M_L:
+    case WIFI_PHY_RATE_2M_S:
+        return 12;
+    case WIFI_PHY_RATE_1M_L:
+        return 13;
+    case WIFI_PHY_RATE_LORA_500K:
+        return 14;
+    case WIFI_PHY_RATE_LORA_250K:
+        return 15;
+    default:
+        return WIFI_PHY_RATE_MCS9_LGI + 1 - rate;
+    }
+}
+
+static uint8_t rc11NRate2SchedIdx(uint8_t rate)
+{
+    switch (rate) {
+    case WIFI_PHY_RATE_MCS7_SGI:
+        return 0;
+    case WIFI_PHY_RATE_5M_L:
+    case WIFI_PHY_RATE_5M_S:
+        return 9;
+    case WIFI_PHY_RATE_2M_L:
+    case WIFI_PHY_RATE_2M_S:
+        return 10;
+    case WIFI_PHY_RATE_1M_L:
+        return 11;
+    case WIFI_PHY_RATE_LORA_500K:
+        return 12;
+    case WIFI_PHY_RATE_LORA_250K:
+        return 13;
+    default:
+        return WIFI_PHY_RATE_MCS7_LGI + 1 - rate;
+    }
+}
+
+static uint8_t rc11GRate2SchedIdx(uint8_t rate)
+{
+    switch (rate) {
+    case WIFI_PHY_RATE_54M:
+        return 0;
+    case WIFI_PHY_RATE_48M:
+        return 1;
+    case WIFI_PHY_RATE_36M:
+        return 2;
+    case WIFI_PHY_RATE_24M:
+        return 3;
+    case WIFI_PHY_RATE_18M:
+        return 4;
+    case WIFI_PHY_RATE_12M:
+        return 5;
+    case WIFI_PHY_RATE_9M:
+        return 6;
+    case WIFI_PHY_RATE_6M:
+        return 7;
+    case WIFI_PHY_RATE_5M_L:
+    case WIFI_PHY_RATE_5M_S:
+        return 8;
+    case WIFI_PHY_RATE_2M_L:
+    case WIFI_PHY_RATE_2M_S:
+        return 9;
+    case WIFI_PHY_RATE_1M_L:
+        return 10;
+    case WIFI_PHY_RATE_LORA_500K:
+        return 11;
+    case WIFI_PHY_RATE_LORA_250K:
+        return 12;
+    default:
+        return 0xff;
+    }
+}
+
+static uint8_t rc11BRate2SchedIdx(uint8_t rate)
+{
+    switch (rate) {
+    case WIFI_PHY_RATE_11M_L:
+    case WIFI_PHY_RATE_11M_S:
+        return 0;
+    case WIFI_PHY_RATE_5M_L:
+    case WIFI_PHY_RATE_5M_S:
+        return 1;
+    case WIFI_PHY_RATE_2M_L:
+    case WIFI_PHY_RATE_2M_S:
+        return 2;
+    case WIFI_PHY_RATE_1M_L:
+        return 3;
+    case WIFI_PHY_RATE_LORA_500K:
+        return 4;
+    case WIFI_PHY_RATE_LORA_250K:
+        return 5;
+    default:
+        return 0xff;
+    }
+}
+
 uint8_t rcLoRaRate2SchedIdx(uint8_t rate)
 {
     switch (rate) {
@@ -719,6 +828,179 @@ void rcClearCurAMPDUSched(struct trc *trc)
     trc->byte32 = 0;
     trc->byte17 = 0;
     trc->word92 = 0;
+}
+
+void rcUpdatePhyMode(struct trc *trc, int8_t snr, uint8_t p2p, uint8_t max_rate, uint8_t use_max_rate)
+{
+    uint8_t lr = trc->byte139;
+
+    if (g_mesh_is_started && p2p)
+        WIFI_LOGW(8, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
+                  "rcUpdatePhyMode: phytype:%d, rs_nrate:%d, rssi:%d", trc->byte134, lr, snr);
+
+    uint8_t highest = rcGetHighestRateIdx(trc, max_rate, use_max_rate);
+
+    WIFI_LOGI(9, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
+              "(trc)phytype:%s, snr:%d, maxRate:%d, highestRateIdx:%d",
+              phytype2str(trc->byte134), snr, max_rate, highest);
+
+    uint8_t index = highest;
+
+    trc->byte28 = snr;
+
+    switch (trc->byte134) {
+    case 2:
+    case 3:
+    case 4:
+    case 5: {
+        int offset;
+
+        trc_ctl.byte24 = 8;
+        trc_ctl.byte25 = 8;
+        if (trc->byte142 == 7) {
+            trc->sched_tbl = rc11AXSchedTbl;
+            trc->sched_table_size = 16;
+            trc->rate2sched_idx = rc11AXRate2SchedIdx;
+            trc->lowest_rate_idx = lr ? 15 : 13;
+            offset = 2;
+        } else {
+            trc->sched_tbl = rc11NSchedTbl;
+            trc->sched_table_size = 14;
+            trc->rate2sched_idx = rc11NRate2SchedIdx;
+            trc->lowest_rate_idx = lr ? 13 : 11;
+            offset = 0;
+        }
+        WIFI_LOGW(10, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11),
+                  "(trc)band:%s, phymode:%d, highestRateIdx:%d, lowestRateIdx:%d, dataSchedTableSize:%d",
+                  "2G", trc->byte142, highest, trc->lowest_rate_idx, trc->sched_table_size);
+        trc->highest_rate_idx = highest;
+
+        uint8_t snr_index = highest;
+
+        if (snr < 9)
+            snr_index = 11;
+        else if (snr < 12)
+            snr_index = 8;
+        else if (snr < 14)
+            snr_index = 7;
+        else if (snr < 17)
+            snr_index = 6;
+        else if (snr < 22)
+            snr_index = 5;
+        else if (snr < 27)
+            snr_index = 4;
+        else if (snr < 30)
+            snr_index = 3;
+        else if (snr < 34)
+            snr_index = 2;
+        else if (snr < 37)
+            snr_index = 1;
+        else if (snr < 42)
+            snr_index = 0;
+
+        if (snr_index < highest)
+            index = highest;
+        else if (snr_index == highest)
+            index = snr_index;
+        else
+            index = snr_index + offset;
+
+        if (p2p)
+            index = index < 7 ? index : 7;
+        if (use_max_rate)
+            index = highest;
+
+        uint8_t ampdu_index = index < trc_ctl.byte24 ? index : trc_ctl.byte24;
+
+        trc->sched = &trc->sched_tbl[index];
+        trc->ampdu_rate = trc->sched_tbl[ampdu_index].series[0].rate;
+        rcSetTxAmpduLimit(trc, rx11NRate2AMPDULimit(trc->ampdu_rate));
+        trcAmpduSetState(trc, 4);
+        trc->ampdu_state = 4;
+        rcClearCurAMPDUSched(trc);
+        trc_set_bf_report_rate(trc, snr);
+
+        const char *rate = rate2str(trc->sched_tbl[index].series[0].rate);
+        const char *ampdu_rate = rate2str(trc->ampdu_rate);
+        uint8_t stop = trc_ctl.byte24;
+        uint8_t initial_snr = trc->byte28;
+        const char *ampdu_state = ampduTidState2str(4);
+
+        WIFI_LOGI(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
+                  "(trc)band:%s, rate(%s, rateIdx:%d), ampdu(rate:%s, schedIdx(%d, stop:%d)), snr:%d, ampduState:%s",
+                  "2G", rate, index, ampdu_rate, ampdu_index, stop, initial_snr, ampdu_state);
+        trc->sched104 = p2p ? &rcP2P11GSchedTbl[7] : &BasicOFDMSched;
+        break;
+    }
+
+    case 1:
+        trc->sched_tbl = p2p ? rcP2P11GSchedTbl : rc11GSchedTbl;
+        trc->highest_rate_idx = highest;
+        trc->lowest_rate_idx = p2p ? 7 : lr ? 12 : 10;
+        trc->rate2sched_idx = rc11GRate2SchedIdx;
+        trc->sched_table_size = p2p ? 8 : 13;
+        if (snr < 12)
+            index = p2p ? 7 : 10;
+        else if (snr < 17)
+            index = 5;
+        else if (snr < 22)
+            index = 3;
+        else if (snr < 30)
+            index = 2;
+        else
+            index = 0;
+
+        if (use_max_rate)
+            index = highest;
+
+        trc->sched = &trc->sched_tbl[index];
+        trc->sched104 = p2p ? &rcP2P11GSchedTbl[7] : &BasicOFDMSched;
+        break;
+
+    case 0:
+        trc->sched_tbl = rc11BSchedTbl;
+        trc->sched = use_max_rate ? &rc11BSchedTbl[highest] : &rc11BSchedTbl[3];
+        trc->highest_rate_idx = highest;
+        trc->lowest_rate_idx = lr ? 5 : 3;
+        trc->rate2sched_idx = rc11BRate2SchedIdx;
+        trc->sched_table_size = 6;
+        trc->sched104 = &rc11BSchedTbl[3];
+        index = 0;
+        break;
+
+    case 6:
+        trc->sched_tbl = rcLoRaSchedTbl;
+        trc->sched = rcLoRaSchedTbl;
+        trc->rate2sched_idx = rcLoRaRate2SchedIdx;
+        trc->highest_rate_idx = 0;
+        trc->lowest_rate_idx = 1;
+        trc->sched_table_size = 2;
+        trc->sched104 = rcLoRaSchedTbl;
+        index = 0;
+        break;
+
+    default:
+        trc->sched_tbl = rc11BSchedTbl;
+        trc->sched = &rc11BSchedTbl[3];
+        trc->highest_rate_idx = 0;
+        trc->lowest_rate_idx = lr ? 5 : 3;
+        trc->rate2sched_idx = rc11BRate2SchedIdx;
+        trc->sched_table_size = 6;
+        trc->sched104 = &rc11BSchedTbl[3];
+        index = 0;
+        break;
+    }
+
+    if (g_mesh_is_started && p2p)
+        WIFI_LOGW(12, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9),
+                  "rcUpdatePhyMode: lowestRateIdx:%d, rateIdx:%d", trc->lowest_rate_idx, index);
+
+    rcClearCurSched(trc);
+    trc->ack_snr = TRC_SNR_UNKNOWN;
+    trc->ack_snr_avg = TRC_SNR_UNKNOWN;
+    trc->rx_rssi = TRC_SNR_UNKNOWN;
+    trc->rssi = TRC_SNR_UNKNOWN;
+    trc->sched108 = lr ? &rcLoRaSchedTbl[1] : trc->sched104;
 }
 
 void rcLowerSched(struct trc *trc, uint8_t steps)
