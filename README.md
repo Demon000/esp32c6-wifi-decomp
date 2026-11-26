@@ -30,19 +30,11 @@ reproduce it are `-Os -march=rv32imc -mabi=ilp32 -msmall-data-limit=0
 section, although many hold variables of a few bytes, hence the small data
 limit of 0.
 
-The GCC 11 vendor code never uses what GCC could prove about a callee in
-the same file. mac_tx_set_len() reloads memory after calling mac_tx_get_rts_rate(),
-which writes none, and mac_tx_set_txop_q() reloads a field after each call
-to hal_mac_fill_hwtxop(). Yet it merges identical constant tables:
-hal_he_common.o holds CSWTCH.27 as an alias inside CSWTCH.25, which takes
-`-fipa-icf-variables`. The vendor did inline global functions
-(hal_mac_tx_set_ppdu() contains mac_tx_set_legacysig()). The flags in
-`targets.json` therefore turn off the IPA passes that
-`-flive-patching=inline-clone` turns off, except the merging of identical
-variables. Which of those passes the vendor turned off is not settled;
-`-fno-ipa-pure-const -fno-ipa-modref -fno-ipa-icf-functions` alone
-reproduces every match except stores to statics that the incomplete
-sources never read. `targets.json` holds the URLs, hashes and
+The libnet80211 and libpp objects build with GCC's defaults for `-Os`,
+plus `-fno-ipa-reference-addressable`. Without that flag, GCC deletes stores
+to a static variable that no recovered function reads, while the vendor
+objects keep them because their readers are present. Remove the flag once
+those readers are recovered. `targets.json` holds the URLs, hashes and
 flags. The PHY configuration keeps the GCC 8 flags separate.
 
 ## Setup
