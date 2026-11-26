@@ -59,7 +59,7 @@ struct pp_sig {
 struct pp_fragment {
     struct esf_buf *eb;
     uint16_t len;
-    uint8_t pad6[10];
+    uint64_t pn;
 };
 
 /* What a promiscuous receive hands to ppProcessRxPktHdr(). */
@@ -122,6 +122,9 @@ bool pm_twt_disallow_tx(void);
 bool pm_is_waked(void);
 bool trc_tid_isTxAmpduOperational(struct trc *trc, uint8_t tid);
 void ppAssembleAMPDU(struct esf_buf *eb, struct esf_buf *last, uint16_t len);
+uint8_t ic_get_ptk_alg(uint32_t ifidx);
+void ppCalTkipMic(const uint8_t *key, struct esf_buf *eb, uint16_t hdrlen, uint8_t *mic);
+int ic_obtain_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr, uint8_t *key, uint32_t keylen);
 uint16_t ppCheckTxAMPDUlength(struct trc *trc, uint32_t length, uint8_t seqno, struct esf_buf *eb, bool ht40);
 bool ppTxFragmentProc(struct esf_buf *eb);
 bool lmacRequestTxopQueue(uint8_t ac);

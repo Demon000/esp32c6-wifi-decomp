@@ -38,7 +38,7 @@ struct wdev_rx_ctrl {
     unsigned rate : 5;
     unsigned : 1;
     unsigned sig_mode : 2;
-    unsigned : 12;
+    unsigned bits16 : 12;
     unsigned rxmatch0 : 1;
     unsigned rxmatch1 : 1;
     unsigned rxmatch2 : 1;

@@ -115,6 +115,12 @@ struct ieee80211_qosframe_addr4 {
 #define IEEE80211_QOS_TID 0x0f
 
 #define IEEE80211_SEQ_FRAG_MASK 0x000f
+#define IEEE80211_SEQ_SEQ_MASK 0xfff0
+
+#define IEEE80211_IS_MULTICAST(addr) ((addr)[0] & 0x01)
+
+/* Bit of the key ID byte, the fourth byte after the 802.11 header, that marks an extended IV. */
+#define IEEE80211_WEP_EXTIV 0x20
 
 #define IEEE80211_ADDR_LEN 6
 
