@@ -65,4 +65,3 @@ uint16_t get_sar2_vol_new(uint8_t range)
     g_phyFuns->i2c_write_reg_mask(105, 0, 7, 6, 6, 0);
     return code;
 }
-
