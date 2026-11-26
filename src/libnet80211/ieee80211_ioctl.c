@@ -592,6 +592,28 @@ int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band)
     return 0;
 }
 
+void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint8_t phymode)
+{
+    if (!vap)
+        return;
+
+    ieee80211_phy_init(vap, band, phymode);
+    if (phymode == WIFI_NVS_PHYMODE_11BGN) {
+        ieee80211_ht_attach(vap);
+        ieee80211_he_deattach(vap);
+    } else if (phymode == WIFI_NVS_PHYMODE_11BGNAX) {
+        ieee80211_ht_attach(vap);
+        ieee80211_he_attach(vap);
+    } else {
+        ieee80211_ht_deattach(vap);
+        ieee80211_he_deattach(vap);
+        if (vap == g_ic.ic_vap[NET80211_IF_STA])
+            ieee80211_set_phy_bw(WIFI_IF_STA, WIFI_BW20, band);
+        else
+            ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW20, band);
+    }
+}
+
 int wifi_station_save_ap_channel(uint8_t channel)
 {
     struct wifi_nvs *nvs = wifi_nvs_get();
