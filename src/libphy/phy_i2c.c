@@ -335,5 +335,3 @@ void set_freq_i2c(uint16_t frequency)
 
     g_phyFuns->i2c_write_reg_mask(107, 1, 7, 3, 0, frequency > 2470 ? 5 : value);
 }
-
-
