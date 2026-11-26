@@ -314,6 +314,48 @@ int itwt_probe_rc_tx_cb(uint8_t tx_status)
     return -1;
 }
 
+int itwt_cal_conts_miss_beacon_sp_count(uint64_t target_wake_time, uint32_t wake_duration, uint64_t wake_interval,
+                                        int *ratio)
+{
+    uint64_t sp_end = target_wake_time + wake_duration;
+    uint32_t offset = sp_end % 102400;
+    int i;
+    int last_hit = 0;
+    int conts = 0;
+    int max_conts = 0;
+    int repeats = 1;
+
+    for (i = 0; i < 0xffff; i++) {
+        if (offset > wake_duration) {
+            conts++;
+            if (conts == max_conts)
+                repeats++;
+            if (conts > max_conts)
+                max_conts = conts;
+        } else {
+            last_hit = i;
+            conts = 0;
+        }
+
+        if (repeats == 10)
+            break;
+
+        sp_end += wake_interval;
+        offset = sp_end % 102400;
+    }
+
+    if (!last_hit) {
+        WIFI_LOGW(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "not hit beacon in %d sp(s)", max_conts);
+    } else if (ratio) {
+        if (max_conts)
+            *ratio = (i + 1) / max_conts;
+        else
+            *ratio = 1;
+    }
+
+    return max_conts;
+}
+
 void ieee80211_twt_teardown_all(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
