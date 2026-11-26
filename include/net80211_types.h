@@ -435,7 +435,10 @@ struct ieee80211_node {
         };
         struct {
             uint8_t pad652_1[16];
-            uint16_t half668;
+            /* The security that cnx_do_handoff() copies to g_ic.byte516 and the
+             * following fields. */
+            uint8_t ni_sta_dot11_authmode;
+            uint8_t ni_sta_authmode;
             uint8_t ni_sta_pairwise_cipher;
             uint8_t pad671;
             uint8_t ni_sta_group_cipher;

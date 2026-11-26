@@ -45,7 +45,13 @@
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 struct chm_chan_info *chm_get_chan_info(uint8_t chan);
-int cnx_do_handoff(void);
+static int cnx_do_handoff(void);
+static struct ieee80211_node *cnx_choose_rc(void);
+void cnx_remove_all_rc(void);
+void cnx_add_to_blacklist(const uint8_t *bssid);
+uint8_t *wifi_sta_get_prof_password(void);
+void pm_coex_set_reconnect_policy(void);
+void pm_wake_done(void);
 bool pm_is_twt_start(void);
 int ieee80211_setup_rateset(uint8_t *rs, const uint8_t *rates, const uint8_t *xrates, int flags);
 int cnx_obss_scan(void);
@@ -91,6 +97,14 @@ struct cnx_mgr g_cnxMgr;
 chm_op_cb_t *g_cnx_probe_rc_list_cb;
 
 bool ap_no_lr;
+
+bool g_in_blacklist_flag;
+
+bool g_rssi_threshold_failure;
+
+bool g_authmode_threshold_failure;
+
+bool g_authmode_incompatible;
 
 static ETSTimer cnx_csa_timer;
 
@@ -795,8 +809,6 @@ void cnx_connect_next_ap(void)
         g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
     }
 }
-
-void pm_wake_done(void);
 
 void cnx_start_handoff_cb(void *arg, int status)
 {
