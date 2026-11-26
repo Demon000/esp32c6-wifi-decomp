@@ -350,6 +350,41 @@ void lmacInit(void)
     rcAttach();
 }
 
+void lmacProcessTxopSuccess(uint32_t ac, uint8_t ack_rssi)
+{
+    struct lmac_txq *txq;
+    uint32_t flags;
+
+    if (ac == 10)
+        ac = our_tx_eb->txinfo->lmac_ac;
+
+    WIFI_ASSERT(ac < LMAC_TXQ_NUM, 635);
+    txq = &our_instances[ac];
+    WIFI_ASSERT(txq->state == LMAC_TXQ_TXOP, 638);
+    WIFI_ASSERT(1, 639);
+    WIFI_ASSERT(our_tx_eb != NULL, 640);
+    flags = our_tx_eb->txinfo->flags;
+    if ((flags & (PP_TXINFO_FLAG_BIT1 | PP_TXINFO_FLAG_BIT10)) ||
+        (flags & (PP_TXINFO_FLAG_BIT30 | PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19)) == PP_TXINFO_FLAG_AMPDU) {
+        if (lmacIsLongFrame(our_tx_eb))
+            lmacProcessLongFrameSuccess(txq);
+        else
+            lmacProcessShortFrameSuccess(txq);
+        our_tx_eb->txinfo->ack_rssi = 127;
+    } else {
+        if (!(flags & PP_TXINFO_FLAG_PROTECTION)) {
+            lmacProcessShortFrameSuccess(txq);
+            our_tx_eb->txinfo->ack_rssi = ack_rssi;
+        } else {
+            lmacProcessShortFrameSuccess(txq);
+            lmacProcessLongFrameSuccess(txq);
+            our_tx_eb->txinfo->ack_rssi = ack_rssi;
+        }
+    }
+
+    txq->state = LMAC_TXQ_DONE;
+}
+
 WIFI_IRAM_SECTION(7) struct lmac_txq *GetAccess(uint8_t ac)
 {
     return &our_instances[ac];
