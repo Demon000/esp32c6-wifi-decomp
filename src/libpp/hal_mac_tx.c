@@ -62,15 +62,15 @@ void hal_init_tx_pwr(void)
 
 void hal_set_tx_pwr(wifi_phy_rate_t rate, int8_t pwr)
 {
-    s_phy_get_max_pwr[rate].pwr0 = pwr;
+    s_phy_get_max_pwr[rate].pwr[0] = pwr;
 }
 
 int8_t hal_get_tx_pwr(uint32_t rate, uint32_t arg1)
 {
     if (rate > 25)
-        return s_phy_get_max_pwr[rate - 10].pwr0;
+        return s_phy_get_max_pwr[rate - 10].pwr[0];
 
-    return s_phy_get_max_pwr[rate].pwr0;
+    return s_phy_get_max_pwr[rate].pwr[0];
 }
 
 void hal_set_tx_min_pwr(uint32_t pwr)
@@ -436,14 +436,14 @@ WIFI_IRAM_SECTION(30) int hal_mac_tx_set_ppdu(struct lmac_txq *txq, struct tx_rx
     struct esf_tx_info *txinfo = eb->txinfo;
     uint8_t rate = txinfo->rate;
     int rts_rate = mac_tx_get_rts_rate(rate);
-    uint32_t rts_pwr = s_phy_get_max_pwr[rts_rate].pwr0 << WIFI_TXQ_TX_PWR_RTS_PWR0_S |
-                       s_phy_get_max_pwr[rts_rate].pwr1 << WIFI_TXQ_TX_PWR_RTS_PWR1_S;
+    uint32_t rts_pwr = s_phy_get_max_pwr[rts_rate].pwr[0] << WIFI_TXQ_TX_PWR_RTS_PWR0_S |
+                       s_phy_get_max_pwr[rts_rate].pwr[1] << WIFI_TXQ_TX_PWR_RTS_PWR1_S;
     uint8_t mcs_rate = rate - WIFI_PHY_RATE_MCS0_LGI;
 
     if (mcs_rate >= WIFI_PHY_RATE_MCS_COUNT) {
         mac_tx_set_legacysig(txq, cxt);
         mac_tx_set_txop_q(txq);
-        uint32_t tx_pwr = s_phy_get_max_pwr[txinfo->rate].pwr0 | rts_pwr;
+        uint32_t tx_pwr = s_phy_get_max_pwr[txinfo->rate].pwr[0] | rts_pwr;
 
         WIFI_TXQ_TX_PWR_REG(txq->queue) = tx_pwr;
     } else {
@@ -457,11 +457,11 @@ WIFI_IRAM_SECTION(30) int hal_mac_tx_set_ppdu(struct lmac_txq *txq, struct tx_rx
         int8_t pwr0, pwr1;
 
         if (rate > 25) {
-            pwr0 = s_phy_get_max_pwr[rate - 10].pwr0;
-            pwr1 = s_phy_get_max_pwr[rate - 10].pwr1;
+            pwr0 = s_phy_get_max_pwr[rate - 10].pwr[0];
+            pwr1 = s_phy_get_max_pwr[rate - 10].pwr[1];
         } else {
-            pwr0 = s_phy_get_max_pwr[rate].pwr0;
-            pwr1 = s_phy_get_max_pwr[rate].pwr1;
+            pwr0 = s_phy_get_max_pwr[rate].pwr[0];
+            pwr1 = s_phy_get_max_pwr[rate].pwr[1];
         }
 
         uint32_t tx_pwr = pwr1 << WIFI_TXQ_TX_PWR_PWR1_S | (pwr0 | rts_pwr);

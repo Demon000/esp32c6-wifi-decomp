@@ -3,8 +3,7 @@
 #include <stdint.h>
 
 struct phy_max_pwr {
-    int8_t pwr0;
-    int8_t pwr1;
+    int8_t pwr[2];
 };
 
 #include "esp_wifi_types_generic.h"

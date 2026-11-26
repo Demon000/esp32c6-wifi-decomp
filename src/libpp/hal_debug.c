@@ -834,7 +834,7 @@ void dbg_read_color_collision(void)
 
 void dbg_read_tx_power(void)
 {
-    struct phy_max_pwr pwr = { -1, -1 };
+    struct phy_max_pwr pwr = { { -1, -1 } };
 
     for (int rate = 0; rate < WIFI_PHY_RATE_MCS0_SGI; rate++) {
         if (rate == 4)
@@ -844,10 +844,10 @@ void dbg_read_tx_power(void)
         if (rate >= WIFI_PHY_RATE_MCS0_LGI && rate < WIFI_PHY_RATE_MCS0_LGI + 20) {
             WIFI_LOGW(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
                       "(phy)rate:0x%x, mcs:0x%x, pwr(bw20:%d, bw40:%d), txing:%d",
-                      rate, rate - WIFI_PHY_RATE_MCS0_LGI, pwr.pwr0, pwr.pwr1, hal_get_tx_pwr(rate, false));
+                      rate, rate - WIFI_PHY_RATE_MCS0_LGI, pwr.pwr[0], pwr.pwr[1], hal_get_tx_pwr(rate, false));
         } else {
             WIFI_LOGW(76, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
-                      "(phy)rate:0x%x(%10s), pwr:%d, txing:%d", rate, rate2str(rate), pwr.pwr0,
+                      "(phy)rate:0x%x(%10s), pwr:%d, txing:%d", rate, rate2str(rate), pwr.pwr[0],
                       hal_get_tx_pwr(rate, false));
         }
     }
@@ -931,7 +931,7 @@ void dbg_read_bfr_rate(void)
 
 void print_maxpwr_rate(void)
 {
-    struct phy_max_pwr pwr = { -1, -1 };
+    struct phy_max_pwr pwr = { { -1, -1 } };
 
     for (int rate = 0; rate < WIFI_PHY_RATE_MCS0_SGI; rate++) {
         if (rate == 4)
@@ -939,7 +939,7 @@ void print_maxpwr_rate(void)
 
         phy_get_max_pwr(rate, &pwr);
         WIFI_LOGW(88, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
-                  "%10s, maxpwr(%d, %d)", rate2str(rate), pwr.pwr0, pwr.pwr1);
+                  "%10s, maxpwr(%d, %d)", rate2str(rate), pwr.pwr[0], pwr.pwr[1]);
     }
 }
 

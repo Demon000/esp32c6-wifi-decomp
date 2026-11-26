@@ -401,7 +401,7 @@ void hal_he_bsr_init(void)
 
 void hal_init_tb_power(void)
 {
-    struct phy_max_pwr pwr = { -1, -1 };
+    struct phy_max_pwr pwr = { { -1, -1 } };
 
     WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(0), WIFI_MAC_PWR0, (uint8_t)hal_get_tx_pwr(WIFI_PHY_RATE_MCS0_LGI, true));
     WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(0), WIFI_MAC_PWR1, (uint8_t)hal_get_tx_pwr(WIFI_PHY_RATE_MCS1_LGI, true));
@@ -416,9 +416,9 @@ void hal_init_tb_power(void)
     WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(2), WIFI_MAC_PWR0, (uint8_t)hal_get_tx_pwr(WIFI_PHY_RATE_MCS8_LGI, true));
     WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(2), WIFI_MAC_PWR1, (uint8_t)hal_get_tx_pwr(WIFI_PHY_RATE_MCS9_LGI, true));
     phy_get_max_pwr(WIFI_PHY_RATE_MCS0_SGI, &pwr);
-    WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(2), WIFI_MAC_PWR2, (uint8_t)pwr.pwr0);
+    WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(2), WIFI_MAC_PWR2, (uint8_t)pwr.pwr[0]);
     phy_get_max_pwr(WIFI_PHY_RATE_MCS1_SGI, &pwr);
-    WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(2), WIFI_MAC_PWR3, (uint8_t)pwr.pwr0);
+    WIFI_REG_SET_FIELD_M(WIFI_MAC_TB_PWR_REG(2), WIFI_MAC_PWR3, (uint8_t)pwr.pwr[0]);
 }
 
 void hal_init_imrsp_power(void)

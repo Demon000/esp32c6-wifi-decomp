@@ -1235,30 +1235,30 @@ uint8_t *ieee80211_add_ulmu_pwrcap(uint8_t *frm, struct ieee80211_node *ni)
 {
     NET80211_ASSERT(7, ni, HE_FILE, 515);
 
-    struct phy_max_pwr power = {-1, -1};
-    struct phy_max_pwr reference = {-1, -1};
+    struct phy_max_pwr power = { { -1, -1 } };
+    struct phy_max_pwr reference = { { -1, -1 } };
     struct he_ulmu_power_cap cap = {0};
 
     phy_get_max_pwr(WIFI_PHY_RATE_MCS0_LGI, &reference);
     phy_get_max_pwr(WIFI_PHY_RATE_MCS1_LGI, &power);
-    cap.mcs1 = reference.pwr0 - power.pwr0;
+    cap.mcs1 = reference.pwr[0] - power.pwr[0];
     phy_get_max_pwr(WIFI_PHY_RATE_MCS2_LGI, &power);
-    cap.mcs2 = reference.pwr0 - power.pwr0;
+    cap.mcs2 = reference.pwr[0] - power.pwr[0];
     phy_get_max_pwr(WIFI_PHY_RATE_MCS3_LGI, &power);
-    cap.mcs3 = reference.pwr0 - power.pwr0;
+    cap.mcs3 = reference.pwr[0] - power.pwr[0];
     phy_get_max_pwr(WIFI_PHY_RATE_MCS4_LGI, &power);
-    cap.mcs4 = reference.pwr0 - power.pwr0;
+    cap.mcs4 = reference.pwr[0] - power.pwr[0];
     phy_get_max_pwr(WIFI_PHY_RATE_MCS5_LGI, &power);
-    cap.mcs5 = reference.pwr0 - power.pwr0;
+    cap.mcs5 = reference.pwr[0] - power.pwr[0];
     phy_get_max_pwr(WIFI_PHY_RATE_MCS6_LGI, &power);
-    cap.mcs6 = reference.pwr0 - power.pwr0;
+    cap.mcs6 = reference.pwr[0] - power.pwr[0];
     phy_get_max_pwr(WIFI_PHY_RATE_MCS7_LGI, &power);
-    cap.mcs7 = reference.pwr0 - power.pwr0;
+    cap.mcs7 = reference.pwr[0] - power.pwr[0];
     if (g_wifi_nvs->he_mcs9 == 1) {
         phy_get_max_pwr(WIFI_PHY_RATE_MCS8_LGI, &power);
-        cap.mcs8 = reference.pwr0 - power.pwr0;
+        cap.mcs8 = reference.pwr[0] - power.pwr[0];
         phy_get_max_pwr(WIFI_PHY_RATE_MCS9_LGI, &power);
-        cap.mcs9 = reference.pwr0 - power.pwr0;
+        cap.mcs9 = reference.pwr[0] - power.pwr[0];
     }
 
     cap.eid = IEEE80211_ELEMID_EXTN;
