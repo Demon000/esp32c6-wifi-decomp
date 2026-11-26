@@ -1630,6 +1630,72 @@ int wifi_disconnect_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+int wifi_scan_start_process(struct ieee80211_ioctl_req *req)
+{
+    void (*cb)(void *arg, int status) = req->arg.ptr;
+    uint8_t use_default = req->byte8;
+    wifi_scan_config_t *config;
+    struct ieee80211vap *sta;
+    bool sta_idle = false;
+    bool active;
+    uint8_t mac[6];
+    void (*done)(void *arg, int status);
+    int ret;
+
+    if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA) {
+        IOCTL_LOGV(102, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(3),
+                   "currently not support AP scan");
+        return -1;
+    }
+
+    config = use_default ? NULL : (void *)&req->extra;
+    sta = g_ic.ic_vap[NET80211_IF_STA];
+    if (sta && !sta->iv_state)
+        sta_idle = sta->byte320 != 1;
+
+    active = true;
+    if (!use_default) {
+        active = false;
+        if (config)
+            active = config->scan_type == WIFI_SCAN_TYPE_ACTIVE;
+    }
+
+    reset_cs_thres();
+    IOCTL_LOGD(103, LOG_CONN, "Start wifi scan");
+    if (active && g_wifi_menuconfig.privacy_enhancements && !g_ic.ic_mesh && sta_idle && !s_wps_start &&
+        !ieee80211_espnow_get_init_flag()) {
+        if (g_rmac_scan_saved) {
+            IOCTL_LOGD(104, LOG_SCAN, "Cancelling previous scan to apply new random MAC");
+            scan_cancel();
+        }
+        memcpy(g_rmac_scan_saved_mac, g_ic.sta_macaddr, sizeof(g_rmac_scan_saved_mac));
+        g_rmac_scan_saved = true;
+        wifi_get_rand_macaddr(mac);
+        wifi_sta_change_mac_internal(mac, false);
+        IOCTL_LOGD(105, LOG_CONN, "Scan using random MAC %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2],
+                   mac[3], mac[4], mac[5]);
+        done = NULL;
+        if (cb)
+            done = scan_done_restore_mac_wrapper;
+        ret = ieee80211_sta_scan(config, done);
+        if (!ret) {
+            g_rmac_original_scan_cb = cb;
+        } else {
+            IOCTL_LOGW(106, LOG_SCAN, "Scan failed to start (ret=%d), restoring MAC", ret);
+            wifi_sta_change_mac_internal(g_rmac_scan_saved_mac, false);
+            g_rmac_scan_saved = false;
+            g_rmac_original_scan_cb = NULL;
+        }
+    } else {
+        ret = ieee80211_sta_scan(config, cb);
+    }
+
+    if (g_ic.ic_mesh)
+        ret = ret ? -1 : 0;
+
+    return ret;
+}
+
 int wifi_scan_stop_process(struct ieee80211_ioctl_req *req)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
