@@ -1841,7 +1841,7 @@ void pm_on_coex_start(void)
     }
 }
 
-WIFI_RX_IRAM_SECTION(69) void pm_on_data_rx(const uint8_t *addr, void *arg1, const uint8_t *da, uint8_t fc1)
+WIFI_RX_IRAM_SECTION(69) void pm_on_data_rx(const uint8_t *addr, uint8_t ifidx, const uint8_t *da, uint8_t fc1)
 {
     if (pm_sleep_for(addr))
         pm_rx_data_process(da[0] & 1, (fc1 >> 5) & 1);

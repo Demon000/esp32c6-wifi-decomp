@@ -112,7 +112,7 @@ void wifi_gpio_debug(int event, int level);
 void wdevProcessRxSucDataAll(void);
 void pm_on_tbtt(uint32_t events);
 void pm_on_tsf_timer(uint32_t events);
-void pm_on_beacon_rx(void *eb, const uint8_t *frm, uint32_t len, uint32_t arg);
+void pm_on_beacon_rx(uint32_t arg, uint8_t *frm, uint8_t *efrm, bool probe);
 void wifi_process_bsscolor_collision(void);
 void bss_color_clear_collision_detection(void);
 void pm_on_mac_modem_beacon_miss(uint32_t payload);
@@ -144,7 +144,11 @@ struct esf_buf *ppSearchTxframe(uint8_t ac);
 void pp_coex_tx_request(struct esf_buf *eb);
 extern uint8_t g_mesh_is_started;
 extern volatile bool g_mesh_is_root;
-int ppRxProtoProc(struct esf_buf *eb, const struct wdev_rx_ctrl *rx_ctrl);
+int ppRxProtoProc(struct esf_buf *eb, struct wdev_rx_ctrl *rx_ctrl);
+void pm_on_data_rx(const uint8_t *addr, uint8_t ifidx, const uint8_t *da, uint8_t fc1);
+bool pm_sleep_for(const uint8_t *addr);
+void pm_set_beacon_duration(uint32_t duration);
+void rcUpdateRxDone(struct trc *trc, struct wdev_rx_ctrl *rxctrl);
 struct esf_buf *ppRxFragmentProc(struct esf_buf *eb);
 uint16_t RC_GetCtsTime(uint8_t rate, uint16_t len, uint16_t extra);
 void esf_buf_setdown(void);
@@ -611,6 +615,53 @@ WIFI_IRAM_SECTION(19) void pp_coex_tx_request(struct esf_buf *eb)
 void esp_wifi_enable_easy_fragment(bool enable)
 {
     is_easy_fragment = enable;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(21) int ppRxProtoProc(struct esf_buf *eb, struct wdev_rx_ctrl *rx_ctrl)
+{
+    struct ieee80211_frame *wh = PP_EB_FRAME(eb);
+    uint8_t type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    uint8_t subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    uint8_t ifidx = 2;
+
+    if (rx_ctrl->rxmatch0) {
+        ifidx = 0;
+        if (rx_ctrl->rxmatch1)
+            ifidx = 2;
+    } else if (rx_ctrl->rxmatch1) {
+        ifidx = 1;
+    }
+
+    if (type == IEEE80211_FC0_TYPE_DATA) {
+        pm_on_data_rx(wh->i_addr2, ifidx, wh->i_addr1, wh->i_fc[1]);
+    } else if (type == IEEE80211_FC0_TYPE_MGT && subtype == IEEE80211_FC0_SUBTYPE_BEACON) {
+        uint8_t *body = (uint8_t *)wh + sizeof(*wh);
+        uint16_t hdrlen;
+        uint16_t payload_len = 0;
+
+        if (eb->rxinfo->flags & ESF_RX_INFO_AMPDU)
+            return 0;
+
+        hdrlen = pp_hdrsize(wh);
+        if (hdrlen + 3 < rx_ctrl->sig_len)
+            payload_len = rx_ctrl->sig_len - 4 - hdrlen;
+        if (pm_sleep_for(wh->i_addr2) && eb->desc_count == 1) {
+            uint32_t rate = 1;
+
+            if (rx_ctrl->rate == 11)
+                rate = 6;
+            pm_set_beacon_duration((rx_ctrl->dump_len << 3) / rate);
+            pm_on_beacon_rx(eb->rxinfo->timestamp, body, body + payload_len, false);
+        }
+    }
+
+    if (ifidx != 2) {
+        eb->trc = rc_get_trc(ifidx, wh->i_addr2);
+        if (eb->trc)
+            rcUpdateRxDone(eb->trc, rx_ctrl);
+    }
+
+    return 0;
 }
 
 uint8_t pp_gettid(const struct ieee80211_frame *wh)
