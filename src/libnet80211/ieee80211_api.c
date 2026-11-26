@@ -936,6 +936,38 @@ esp_err_t esp_wifi_sta_get_rssi(int *rssi)
     return ESP_FAIL;
 }
 
+static bool wifi_ap_aid_in_use(struct ieee80211vap *vap, uint8_t aid)
+{
+    if (aid <= IEEE80211_AID_NODE_MAX)
+        return vap->iv_aid_node[aid] != NULL;
+
+    return vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1] != NULL;
+}
+
+int wifi_softap_get_station_num(uint16_t *num)
+{
+    wifi_mode_t mode = g_wifi_nvs->mode;
+    struct ieee80211vap *vap;
+    uint8_t aid;
+
+    if (!WIFI_MODE_HAS_AP(mode))
+        return ESP_ERR_WIFI_MODE;
+
+    vap = g_ic.ic_vap[WIFI_IF_AP];
+    if (!num)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+
+    for (aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (wifi_ap_aid_in_use(vap, aid))
+            (*num)++;
+    }
+
+    return ESP_OK;
+}
+
 int wifi_register_user_ie_manufacturer_recv_cb(void *cb)
 {
     if (!cb)
