@@ -480,6 +480,86 @@ int64_t phy_corr_get_pwr(void)
     return power;
 }
 
+void set_rx_gain_cal_dc_new(uint8_t mode, uint8_t bt, struct phy_rx_dc *dc, struct phy_rx_dc *reference,
+                            struct phy_rx_dc *channel_dc)
+{
+    int16_t dco[4] = { 256, 256, 256, 256 };
+    int16_t dco_reference[4] = { 256, 256, 256, 256 };
+    uint16_t wifi_gains[8] = { 0x40, 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
+    uint16_t bt_gains[7] = { 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
+    uint8_t gain_count = bt ? 7 : 8;
+    uint16_t channels[7] = { 1, 3, 5, 7, 9, 11, 13 };
+    uint8_t state;
+    uint8_t channel_count = mode ? 7 : 1;
+
+    if (mode == 1)
+        gain_count = 1;
+
+    for (uint8_t i = 0; i < channel_count; i++) {
+        chip_v7_set_chan_ana(mode ? channels[i] : 14);
+        pbus_debugmode();
+        g_phyFuns->callback136();
+        g_phyFuns->callback128();
+        g_phyFuns->pbus_xpd_rx_on(0);
+        set_rxclk_en(1);
+        set_txclk_en(1);
+
+        if (bt)
+            g_phyFuns->i2c_write_reg_mask(103, 1, 3, 2, 2, 0);
+        if (mode == 1) {
+            dco[0] = dc[2].i;
+            dco[1] = dc[2].q;
+        } else if (!i && !mode && !bt) {
+            g_phyFuns->callback124(0x43000);
+            rx_pbus_reset(0);
+            g_phyFuns->callback116(2, 2, 256);
+            g_phyFuns->callback116(3, 2, 256);
+            pbus_rx_dco_cal_1step_new(0, 0, 0x800, dco, &state);
+            pbus_rx_dco_cal_1step_new(0, 1, 0x800, dco_reference, &state);
+            reference->i = dco_reference[0];
+            reference->q = dco_reference[1];
+        }
+
+        for (uint8_t j = 0; j < gain_count; j++) {
+            uint16_t gain;
+
+            if (bt)
+                gain = bt_gains[j];
+            else if (mode)
+                gain = 127;
+            else
+                gain = wifi_gains[j];
+            g_phyFuns->callback124(gain << 12);
+            rx_pbus_reset(bt);
+            if (bt == 1) {
+                g_phyFuns->callback116(2, 2, 256);
+                g_phyFuns->callback116(3, 2, 256);
+            } else {
+                g_phyFuns->callback116(2, 2, reference->i);
+                g_phyFuns->callback116(3, 2, reference->q);
+            }
+
+            int step = mode == 1 ? 2 : 0;
+
+            pbus_rx_dco_cal_1step_new(bt, step, 0x800, dco, &state);
+            if (!mode) {
+                dc[j].i = dco[0];
+                dc[j].q = dco[1];
+            } else {
+                channel_dc[i].i = dco[0];
+                channel_dc[i].q = dco[1];
+            }
+        }
+
+        if (bt)
+            g_phyFuns->i2c_write_reg_mask(103, 1, 3, 2, 2, 1);
+        set_rxclk_en(0);
+        set_txclk_en(0);
+        g_phyFuns->callback128();
+        pbus_workmode();
+    }
+}
+
 uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain)
 {
     uint16_t wifi_gains[8] = { 0x40, 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
