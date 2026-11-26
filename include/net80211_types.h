@@ -749,16 +749,11 @@ struct ieee80211vap {
     uint8_t pad0[4];
     uint8_t iv_mgt_timer[20];
     uint8_t timer24[20];
-    union {
-        uint8_t pad44[108];
-        struct {
-            uint8_t pad44_0[40];
-            uint8_t timer84[20];
-            uint8_t pad104[44];
-            uint8_t byte148;
-            uint8_t pad149[3];
-        };
-    };
+    uint8_t pad44[40];
+    uint8_t timer84[20];
+    uint8_t pad104[44];
+    uint8_t byte148;
+    uint8_t pad149[3];
     uint32_t iv_state;
     uint8_t iv_bssid[6];
     uint8_t pad162[2];

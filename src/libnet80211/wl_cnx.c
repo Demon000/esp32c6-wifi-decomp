@@ -18,6 +18,9 @@
 #define CNX_LOGD(n, format, ...) \
     WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
 
+#define CNX_LOGI(n, format, ...) \
+    WIFI_LOGI(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), format, ##__VA_ARGS__)
+
 #define CNX_ASSERT_LOGE(n, format, ...) \
     WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), format, ##__VA_ARGS__)
 
@@ -43,6 +46,10 @@ bool pm_is_twt_start(void);
 int ieee80211_setup_rateset(uint8_t *rs, const uint8_t *rates, const uint8_t *xrates, int flags);
 int cnx_obss_scan(void);
 void cnx_obss_scan_done_cb(void *arg, int status);
+bool pm_is_open(void);
+extern int g_mesh_init_ps_type;
+extern bool g_mesh_is_root;
+void send_ap_probe(void);
 
 static uint8_t join_deny_flag = JOIN_DENY_STACONNECTED_EVENT;
 
@@ -65,6 +72,11 @@ bool cnx_csa_fn(void *arg)
     ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_CSA, arg);
 
     return true;
+}
+
+static void mgd_probe_send_timeout(void *arg)
+{
+    ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_PROBE_SEND, NULL);
 }
 
 static void cnx_beacon_timeout(void *arg)
@@ -304,6 +316,24 @@ bool wifi_softap_toomany_deny(void)
     return false;
 }
 
+void cnx_beacon_timeout_process(void)
+{
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte148) {
+        WIFI_LOGD(78, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "Beacon timeout process already ongoing");
+        return;
+    }
+
+    CNX_LOGI(79, "bcn_timeout,ap_probe_send_start");
+    wifi_event_post(WIFI_EVENT_STA_BEACON_TIMEOUT, NULL, 0);
+    if (g_ic.ic_mesh && !g_mesh_is_root && g_mesh_init_ps_type && pm_is_open())
+        cnx_sta_pm(0, NULL);
+
+    g_ic.ic_vap[NET80211_IF_STA]->byte148 = 0;
+    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, mgd_probe_send_timeout, NULL);
+    send_ap_probe();
+}
+
 int cnx_stop_obss_scan(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
@@ -450,7 +480,6 @@ void ieee80211_cnx_attach(void)
 }
 
 extern struct scan_ctx gScanStruct;
-extern bool g_mesh_is_root;
 
 void _cnx_start_connect_without_scan(void)
 {
