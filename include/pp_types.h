@@ -479,3 +479,29 @@ struct hal_crypto_key_entry {
     uint8_t keyidx;
     uint8_t addr[6];
 };
+
+struct ieee80211_lr_rateset;
+
+/* The station record that ic_set_sta() passes to ic_set_trc(), 32 bytes. */
+struct ic_trc_config {
+    uint8_t enable;
+    uint8_t ifidx;
+    uint8_t pad2[2];
+    const uint8_t *addr;
+    uint8_t index;
+    uint8_t pad9;
+    uint16_t aid;
+    uint8_t phy_type;
+    uint8_t pad13[3];
+    int32_t rssi;
+    const struct ieee80211_lr_rateset *lr_rateset;
+    uint8_t max_rate;
+    uint8_t rate_sig;
+    uint8_t ampdu_param;
+    uint8_t phymode;
+    uint8_t he_packet_padding;
+    int8_t noise;
+    uint32_t ht_ampdu_factor : 2;
+    uint32_t ht_mpdu_density : 3;
+    uint32_t : 11;
+};
