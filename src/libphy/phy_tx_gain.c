@@ -5,6 +5,7 @@ void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t 
 void set_tx_gain_mem(uint8_t bt, uint8_t count, const uint16_t *rf_gain,
                      const uint16_t *bb_gain, const int8_t *power,
                      const uint16_t *dc, const uint16_t *iq);
+int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
 uint8_t get_tx_gain_value_new(uint8_t index, int16_t power, uint16_t *gain0, uint16_t *gain1,
                               int16_t *residual, const uint16_t *values0, const uint16_t *values1,
                               const int16_t *powers, uint8_t count, int16_t correction, int16_t limit);
