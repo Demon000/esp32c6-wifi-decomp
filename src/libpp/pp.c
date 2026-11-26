@@ -6,6 +6,7 @@
 
 #include "ieee80211.h"
 #include "lmac_types.h"
+#include "net80211_types.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -76,7 +77,7 @@ extern void *xphyQueue;
 extern void (*g_net80211_tx_func)(void);
 extern void *g_config_func;
 extern void *g_timer_func;
-extern void *s_michael_mic_failure_cb;
+extern void (*s_michael_mic_failure_cb)(uint16_t unicast);
 extern wifi_tx_done_cb_t g_tx_done_cb_func;
 extern void *s_pp_task_del_sem;
 extern void *g_wifi_global_lock;
@@ -98,6 +99,9 @@ void rcSetBarRate(struct esf_tx_info *txinfo, uint8_t rate);
 void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo);
 bool pm_allow_tx(uint8_t ifidx);
 bool ppMapWaitTxq(uint8_t ifidx);
+void wDevCheckBlockError(struct esf_buf *eb);
+int ppRxProtoProc(struct esf_buf *eb, const struct wdev_rx_ctrl *rx_ctrl);
+struct esf_buf *ppRxFragmentProc(struct esf_buf *eb);
 uint16_t RC_GetCtsTime(uint8_t rate, uint16_t len, uint16_t extra);
 void esf_buf_setdown(void);
 int roundup2(int x, int n);
@@ -711,6 +715,71 @@ WIFI_SLP_RX_IRAM_SECTION(47) struct esf_buf *ppDequeueRxq_Locked(void)
     }
 
     return eb;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(27) void ppRxPkt(void)
+{
+    struct esf_buf *eb;
+
+    while ((eb = ppDequeueRxq_Locked())) {
+        struct wdev_rx_ctrl *rx_ctrl;
+        struct ieee80211_frame *wh;
+        uint8_t state;
+        bool own;
+
+        wDevCheckBlockError(eb);
+        rx_ctrl = eb->buf;
+        eb->desc->buf = (union esf_buf_head *)(rx_ctrl + 1);
+        if (!(eb->rxinfo->flags & ESF_RX_INFO_AMPDU)) {
+            if (ppRxProtoProc(eb, rx_ctrl)) {
+                ppRecycleRxPkt(eb);
+                continue;
+            }
+
+            eb = ppRxFragmentProc(eb);
+            if (!eb)
+                continue;
+        } else if (ppRxProtoProc(eb, rx_ctrl) || is_fragmented_pkt(eb)) {
+            ppRecycleRxPkt(eb);
+            continue;
+        }
+
+        if (rx_ctrl->rxmatch0 || rx_ctrl->rxmatch2) {
+            state = rx_ctrl->rx_state;
+            if (state && state != 245 && state != 198) {
+                ppRecycleRxPkt(eb);
+                continue;
+            }
+
+            wh = PP_EB_FRAME(eb);
+            own = false;
+            if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_FROMDS)
+                own = !memcmp(wh->i_addr3, g_ic.sta_macaddr, sizeof(g_ic.sta_macaddr));
+            if (!pTxRx->rx_cb[0] || own) {
+                ppRecycleRxPkt(eb);
+                continue;
+            }
+
+            if (state == 245) {
+                if (s_michael_mic_failure_cb)
+                    s_michael_mic_failure_cb(!rx_ctrl->is_group);
+                else
+                    WIFI_LOGE(28, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "invalid micahel mic failure cb");
+                ppRecycleRxPkt(eb);
+                continue;
+            }
+
+            pTxRx->rx_cb[0](eb, rx_ctrl->rssi, rx_ctrl->noise_floor);
+            continue;
+        }
+
+        if (rx_ctrl->rxmatch1 && pTxRx->rx_cb[1]) {
+            pTxRx->rx_cb[1](eb, rx_ctrl->rssi, rx_ctrl->noise_floor);
+            continue;
+        }
+
+        ppRecycleRxPkt(eb);
+    }
 }
 
 void emul_timeout(void)
