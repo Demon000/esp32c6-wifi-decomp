@@ -270,6 +270,50 @@ void itwt_probe_timeout_fn_process(void *arg)
     pm_wake_done();
 }
 
+int itwt_probe_rc_tx_cb(uint8_t tx_status)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_node *ni;
+    int timeout_us;
+
+    if (!vap)
+        return -1;
+
+    ni = vap->iv_bss;
+    if (!ni || !ni->ni_itwt_probe_pending)
+        return -1;
+
+    g_osi_funcs_p->_timer_disarm(&itwt_probe_timer);
+    g_osi_funcs_p->_timer_done(&itwt_probe_timer);
+
+    wifi_event_sta_itwt_probe_t evt = { 0 };
+
+    if (tx_status == 1) {
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+        timeout_us = vap->iv_itwt_probe_timeout * 1024 - (hal_now() - vap->iv_itwt_probe_time);
+        WIFI_LOGW(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
+                  "(itwt)send probe request successfully, set timeout for receiving probe response to %d us",
+                  timeout_us);
+        if (timeout_us > 0) {
+            ni->byte993 = 0;
+            g_osi_funcs_p->_timer_setfn(&itwt_probe_timer, itwt_probe_timeout_fn, &ni->byte993);
+            g_osi_funcs_p->_timer_arm_us(&itwt_probe_timer, timeout_us, false);
+
+            return 0;
+        }
+
+        evt.status = ITWT_PROBE_TIMEOUT;
+    } else {
+        evt.reason = tx_status;
+    }
+
+    wifi_event_post(WIFI_EVENT_ITWT_PROBE, &evt, sizeof(evt));
+    ni->ni_itwt_probe_pending = 0;
+    pm_wake_done();
+
+    return -1;
+}
+
 void ieee80211_twt_teardown_all(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
