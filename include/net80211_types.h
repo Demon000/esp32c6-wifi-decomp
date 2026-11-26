@@ -737,12 +737,12 @@ struct scan_bss {
     uint8_t pad61[3];
     wifi_cipher_type_t pairwise_cipher;
     wifi_cipher_type_t group_cipher;
-    uint8_t wps;
+    bool wps;
     uint8_t pad73[3];
     uint32_t phy_flags;
     wifi_country_t country;
     uint8_t ant;
-    uint8_t ftm_responder;
+    bool ftm_responder;
     union {
         uint8_t pad94[8];
         struct {

@@ -58,6 +58,12 @@
 #define WIFI_NVS_STA_LOWRATE 71
 #define WIFI_NVS_AP_LOWRATE 72
 
+/* Auth modes of scanned APs that also offer DPP; wifi_copy_ap_record() reports
+ * them as the plain mode with akm_dpp set. */
+#define SCAN_AUTH_WPA2_PSK_DPP 19
+#define SCAN_AUTH_WPA3_PSK_DPP 20
+#define SCAN_AUTH_WPA2_WPA3_PSK_DPP 21
+
 /* Each of the stored APs in wifi_nvs.sta_apinfo takes this many bytes. */
 #define WIFI_NVS_AP_INFO_LEN 140
 #define WIFI_NVS_AP_INFO_PMK 107
@@ -1539,6 +1545,51 @@ int wifi_clear_ap_list_process(struct ieee80211_ioctl_req *req)
 
     IOCTL_LOGD(115, LOG_CONN, "Clear wifi bss info");
     clear_bss_queue();
+    return 0;
+}
+
+int wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss)
+{
+    uint8_t authmode;
+    uint8_t second;
+
+    if (!record || !bss)
+        return ESP_ERR_INVALID_ARG;
+
+    memset(record, 0, sizeof(*record));
+    memcpy(record->ssid, bss->ssid, bss->ssid_len);
+    memcpy(record->bssid, bss->bssid, sizeof(record->bssid));
+    record->primary = bss->primary;
+    second = bss->second;
+    record->second = second;
+    record->rssi = bss->rssi;
+    authmode = bss->authmode;
+    if (authmode == SCAN_AUTH_WPA3_PSK_DPP)
+        record->authmode = WIFI_AUTH_WPA3_PSK;
+    else if (authmode == SCAN_AUTH_WPA2_WPA3_PSK_DPP)
+        record->authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+    else if (authmode == SCAN_AUTH_WPA2_PSK_DPP)
+        record->authmode = WIFI_AUTH_WPA2_PSK;
+    else
+        record->authmode = authmode;
+    record->pairwise_cipher = bss->pairwise_cipher;
+    record->group_cipher = bss->group_cipher;
+    record->ant = wifi_ant_to_ant_type(bss->ant);
+    record->bandwidth = second ? WIFI_BW40 : WIFI_BW20;
+    record->he_ap.bss_color = bss->he_ap.bss_color;
+    record->he_ap.partial_bss_color = bss->he_ap.partial_bss_color;
+    record->he_ap.bss_color_disabled = bss->he_ap.bss_color_disabled;
+    record->he_ap.bssid_index = bss->he_ap.bssid_index;
+    record->phy_11b = bss->phy_flags & BIT(0);
+    record->phy_11g = (bss->phy_flags & BIT(1)) >> 1;
+    record->phy_11n = (bss->phy_flags & BIT(2)) >> 2;
+    record->phy_lr = bss->byte60 & 1;
+    record->phy_11ax = (bss->phy_flags & BIT(6)) >> 6;
+    record->wps = bss->wps;
+    record->ftm_responder = bss->ftm_responder;
+    record->akm_dpp = authmode == WIFI_AUTH_DPP || authmode == SCAN_AUTH_WPA2_PSK_DPP ||
+                      authmode == SCAN_AUTH_WPA3_PSK_DPP || authmode == SCAN_AUTH_WPA2_WPA3_PSK_DPP;
+    memcpy(&record->country, &bss->country, sizeof(record->country));
     return 0;
 }
 
