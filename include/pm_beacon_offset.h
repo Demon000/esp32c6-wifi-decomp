@@ -22,7 +22,7 @@ struct pm_beacon_offset_funcs {
     float (*get_rx_beacon_success_rate)(void);
     void (*add_total_counter)(void);
     void (*add_loss_counter)(void);
-    void (*check)(void *tsf, uint32_t arg);
+    void (*check)(uint64_t *tsf, uint32_t now);
     void (*init)(void);
     void (*deinit)(void);
     void (*get_average)(uint8_t arg0, uint8_t arg1, uint16_t *arg2, float *arg3);
