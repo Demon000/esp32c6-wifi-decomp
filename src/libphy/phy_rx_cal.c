@@ -392,6 +392,23 @@ void rx_chan_dc_sort(struct phy_rx_dc *dc, const uint8_t *state)
     }
 }
 
+int64_t phy_corr_get_pwr(void)
+{
+    int32_t i0 = (int32_t)WIFI_PHY_REG_0478 >> 12;
+    int32_t q0 = (int32_t)WIFI_PHY_REG_047C >> 12;
+    int32_t i1 = (int32_t)WIFI_PHY_REG_0480 >> 12;
+    int32_t q1 = (int32_t)WIFI_PHY_REG_0484 >> 12;
+    int32_t re = i0 + q1;
+    int32_t im = q0 - i1;
+    int64_t power = (int64_t)re * re + (int64_t)im * im;
+
+    re = i0 - q1;
+    im = q0 + i1;
+    power += (int64_t)re * re + (int64_t)im * im;
+
+    return power;
+}
+
 uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain)
 {
     uint16_t wifi_gains[8] = { 0x40, 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
