@@ -15,6 +15,9 @@
 #include "wifi_osi.h"
 
 void pm_wake_done(void);
+void ieee80211_register_ftm_timer(void);
+int ieee80211_send_action_register(int category, int action, void *func);
+int ieee80211_recv_action_register(int category, int action, void *func);
 
 #define WIFI_BW_HT20 1
 #define WIFI_BW_HT40 2
@@ -24,12 +27,17 @@ void pm_wake_done(void);
 #define IEEE80211_FC0_SUBTYPE_ACTION 0xd0
 #define IEEE80211_ACTION_CAT_PUBLIC 4
 #define IEEE80211_ELEMID_MEASREQ 38
+#define IEEE80211_ELEMID_MEASREP 39
 #define IEEE80211_ELEMID_FTM_PARAMS 206
 #define IEEE80211_ELEMID_EXTN 255
+#define IEEE80211_ELEMID_EXT_FTM_SYNC_INFO 9
 #define IEEE80211_ACTION_PUBLIC_FTM_REQUEST 32
 #define IEEE80211_ACTION_PUBLIC_FTM_RESPONSE 33
 
 #define IEEE80211_NONQOS_TID 16
+
+#define LE_READ_2(p) ((p)[0] | ((p)[1] << 8))
+#define LE_READ_4(p) ((uint32_t)((p)[0] | ((p)[1] << 8) | ((p)[2] << 16) | ((p)[3] << 24)))
 
 #define FTM_REQUEST_STOP 2
 
@@ -149,6 +157,26 @@ struct ieee80211_ftm_frame {
     uint8_t ftm_params_len;
     struct ieee80211_ftm_params ftm_params;
 };
+
+/* The FTM frame body from the Category field to the TOA Error field. */
+struct ieee80211_ftm_action {
+    uint8_t category;
+    uint8_t action;
+    uint8_t dialog_token;
+    uint8_t follow_up_token;
+    uint8_t tod[6];
+    uint8_t toa[6];
+    uint16_t tod_error;
+    uint16_t toa_error;
+} __attribute__((packed));
+
+/* The FTM Synchronization Information element. */
+struct ieee80211_ftm_sync_info {
+    uint8_t id;
+    uint8_t len;
+    uint8_t ext_id;
+    uint32_t tsf_sync;
+} __attribute__((packed));
 
 struct ieee80211_ftm_request {
     uint8_t category;
