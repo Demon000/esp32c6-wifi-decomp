@@ -614,7 +614,7 @@ int _do_wifi_stop(uint8_t mode)
     return ret;
 }
 
-static void wifi_stop_old_mode(uint8_t old_mode, uint8_t new_mode)
+void wifi_stop_old_mode(uint8_t old_mode, uint8_t new_mode)
 {
     s_wifi_stop_in_progress = true;
 
