@@ -240,6 +240,7 @@ uint8_t *ieee80211_add_ulmu_pwrcap(uint8_t *frm, struct ieee80211_node *ni);
 bool ieee80211_is_ht_cipher(void);
 bool sta_is_bss_max_idle_enabled(void);
 bool esp_wifi_sta_prof_is_wpa_internal(void);
+int add_mic_ie_bip(struct esf_buf *eb);
 uint8_t *ieee80211_add_ie_vendor_esp_manufacturer(uint8_t *frm, const uint8_t *oui, const uint8_t *data, uint8_t len);
 
 extern void *g_wifi_global_lock;
@@ -2399,7 +2400,6 @@ alloc:
 
 bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb);
 void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf *eb);
-int add_mic_ie_bip(struct esf_buf *eb);
 
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int type)
 {
