@@ -72,6 +72,7 @@ struct dynamic_cs {
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int noise);
 void sta_eapol_txdone_cb(struct esf_buf *eb);
+struct ieee80211_key *ieee80211_get_key(uint32_t idx);
 bool is_off_channel(void);
 void pm_enable_send_wake_null_on_channel(void);
 void pm_send_nullfunc(void);
@@ -85,7 +86,7 @@ uint8_t in_rssi_adjust;
 uint8_t rssi_index;
 int32_t rssi_saved[2];
 static uint8_t s_disconnect_evt_pending;
-void *s_eapol_txdone_cb;
+eapol_txcb_t s_eapol_txdone_cb;
 static uint8_t s_pending_disconnect_evt[41];
 ETSTimer send_wake_null_timer;
 ETSTimer sta_csa_timer;
@@ -142,7 +143,7 @@ void send_wake_null_timeout_process(void)
         pm_send_nullfunc();
 }
 
-void wifi_sta_reg_eapol_txdone_cb(void *cb)
+void wifi_sta_reg_eapol_txdone_cb(eapol_txcb_t cb)
 {
     s_eapol_txdone_cb = cb;
     ic_register_tx_cb(sta_eapol_txdone_cb, 3, 1);
