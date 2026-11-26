@@ -195,7 +195,6 @@ void clear_mac_queue(int type)
     g_osi_funcs_p->_mutex_unlock(mac_list_lock);
 }
 
-
 void ieee80211_hostapd_ps_txcb(struct esf_buf *eb)
 {
     struct ieee80211_node *ni;
