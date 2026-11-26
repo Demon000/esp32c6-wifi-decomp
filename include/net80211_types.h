@@ -535,6 +535,12 @@ struct ieee80211_node {
             uint8_t ni_hecap_bytes0_1[12];
             uint32_t : 3;
             uint32_t ni_he_dcm_max_const_rx : 2;
+            uint32_t : 26;
+            /* PPE Thresholds Present, bit 55 of the HE PHY Capabilities. */
+            uint32_t ni_he_ppe_thresholds_present : 1;
+            uint32_t : 22;
+            /* Nominal Packet Padding, bits 78 and 79 of the HE PHY Capabilities. */
+            uint32_t ni_he_nominal_packet_padding : 2;
         };
     };
     uint8_t byte852;

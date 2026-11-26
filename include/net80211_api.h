@@ -197,6 +197,34 @@ void ic_set_current_channel(const uint8_t *channel);
 uint32_t ic_get_random(void);
 struct trc *ic_get_trc(uint8_t ifidx, uint8_t index);
 void ic_update_trc_params(uint8_t ifidx, uint8_t index, uint8_t phy_type, int ampdu_param);
+
+struct ieee80211_lr_rateset;
+
+/* The station record that ic_set_sta() passes to ic_set_trc(), 32 bytes. */
+struct ic_trc_config {
+    uint8_t enable;
+    uint8_t ifidx;
+    uint8_t pad2[2];
+    const uint8_t *addr;
+    uint8_t index;
+    uint8_t pad9;
+    uint16_t aid;
+    uint8_t phy_type;
+    uint8_t pad13[3];
+    int32_t rssi;
+    const struct ieee80211_lr_rateset *lr_rateset;
+    uint8_t max_rate;
+    uint8_t rate_sig;
+    uint8_t ampdu_param;
+    uint8_t phymode;
+    uint8_t he_packet_padding;
+    int8_t noise;
+    uint32_t ht_ampdu_factor : 2;
+    uint32_t ht_mpdu_density : 3;
+    uint32_t : 11;
+};
+
+void ic_set_trc(struct ic_trc_config *config);
 bool ic_tx_is_idle(uint8_t ac);
 void *ic_get_pp_hdl(void);
 bool ic_set_rx_policy_ubssid_check(uint32_t ifidx, bool enable);

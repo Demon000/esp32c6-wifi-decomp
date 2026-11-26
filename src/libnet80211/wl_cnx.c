@@ -28,6 +28,10 @@
 
 #define IEEE80211_NODE_AUTH 0x0001
 #define IEEE80211_NODE_PWR_MGT 0x0010
+#define IEEE80211_NODE_HT 0x0040
+#define IEEE80211_NODE_HE 0x00200000
+
+#define IEEE80211_FHT_HT 0x00080000
 
 #define CNX_TIMER_SIG 7
 #define CNX_TIMER_CSA 3
@@ -69,6 +73,14 @@ void cnx_remove_rc(struct ieee80211_node *ni);
 extern uint8_t g_mesh_self_organized;
 void ieee80211_update_phy_country(void);
 void ic_set_sta(unsigned int enable, struct ieee80211_node *ni);
+int ieee80211_phy_type_get(struct ieee80211_node *ni);
+void hal_he_set_mmss_and_aid(uint32_t n, int mmss, int aid, uint32_t ru);
+void hal_he_set_packet_padding_us(uint8_t us);
+void hal_he_bsr_init(void);
+void ic_set_he_min_subframe_len_tab(uint8_t density);
+void ic_set_he_rts_threshold_bytes_tab(uint16_t threshold, uint8_t arg);
+void hal_he_disable_rts_threshold(void);
+const char *spacing2str(int spacing);
 void cnx_remove_from_blacklist(const uint8_t *bssid);
 void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
 void wifi_set_rx_policy(uint8_t policy);
