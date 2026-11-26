@@ -100,6 +100,19 @@ void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo);
 bool pm_allow_tx(uint8_t ifidx);
 bool ppMapWaitTxq(uint8_t ifidx);
 void wDevCheckBlockError(struct esf_buf *eb);
+bool lmacIsIdle(uint8_t ac);
+bool pm_twt_disallow_tx(void);
+bool pm_is_waked(void);
+bool trc_tid_isTxAmpduOperational(struct trc *trc, uint8_t tid);
+bool ppCalTxAMPDULength(struct esf_buf *eb);
+bool ppTxFragmentProc(struct esf_buf *eb);
+bool lmacRequestTxopQueue(uint8_t ac);
+void lmacReleaseTxopQueue(uint8_t ac);
+bool trc_isTxAmpduOperational(struct trc *trc);
+struct esf_buf *ppSearchTxframe(uint8_t ac);
+void pp_coex_tx_request(struct esf_buf *eb);
+extern uint8_t g_mesh_is_started;
+extern volatile bool g_mesh_is_root;
 int ppRxProtoProc(struct esf_buf *eb, const struct wdev_rx_ctrl *rx_ctrl);
 struct esf_buf *ppRxFragmentProc(struct esf_buf *eb);
 uint16_t RC_GetCtsTime(uint8_t rate, uint16_t len, uint16_t extra);
@@ -1299,3 +1312,64 @@ WIFI_IRAM_SECTION(57) struct esf_buf *ppSearchTxframe(uint8_t ac)
     }
     return NULL;
 }
+
+WIFI_IRAM_SECTION(20) int ppProcessTxQ(uint8_t ac)
+{
+    struct esf_buf *eb;
+    struct trc *trc;
+    uint32_t flags;
+
+    if (!lmacIsIdle(ac))
+        return -1;
+
+    if (pm_is_twt_start() && pm_twt_disallow_tx())
+        return -1;
+
+    if (g_mesh_is_started && !g_mesh_is_root && !pm_is_waked())
+        return -1;
+
+    eb = ppSearchTxframe(ac);
+    if (!eb)
+        return -2;
+
+    flags = eb->txinfo->flags;
+    trc = eb->trc;
+    if ((flags & PP_TXINFO_FLAG_HE) || (flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18))) {
+        if (!trc || !trc_isTxAmpduOperational(trc) || !trc_tid_isTxAmpduOperational(eb->trc, eb->txinfo->tid) ||
+            !ppCalTxAMPDULength(eb)) {
+            ppHEAMPDU2Normal(eb);
+            if (eb->next) {
+                struct esf_buf *more = eb->next;
+                struct esf_buf *last;
+                struct esf_buf *e = more;
+                struct tx_rx_ac *pending;
+
+                eb->next = NULL;
+                eb->last_desc->next = NULL;
+                do {
+                    e->last_desc->next = NULL;
+                    last = e;
+                    e = e->next;
+                } while (e);
+
+                pending = &pTxRx->ac[eb->txinfo->ac];
+                last->next = pending->pending_head;
+                if (!last->next)
+                    pending->pending_tail = &last->next;
+                pTxRx->ac[eb->txinfo->ac].pending_head = more;
+                pTxRx->ac[eb->txinfo->ac].ampdu = NULL;
+            } else if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT30)) {
+                pTxRx->ac[eb->txinfo->ac].ampdu = NULL;
+            }
+        }
+    } else if (trc && (trc->byte135 == 1 || is_easy_fragment) && eb->payload_len > lmacConfMib.half24 &&
+               !(flags & PP_TXINFO_FLAG_BIT1) && lmacRequestTxopQueue(ac) && !ppTxFragmentProc(eb)) {
+        lmacReleaseTxopQueue(ac);
+    }
+
+    pp_coex_tx_request(eb);
+    lmacTxFrame(eb, ac);
+
+    return 0;
+}
+
