@@ -98,7 +98,7 @@ void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result)
 }
 
 void rfcal_rxiq_new(uint8_t shift, uint16_t tone, uint8_t attenuation,
-                     uint8_t *output, uint8_t print)
+                     int8_t *output, uint8_t print)
 {
     uint8_t gain;
     uint8_t phase;
@@ -110,6 +110,42 @@ void rfcal_rxiq_new(uint8_t shift, uint16_t tone, uint8_t attenuation,
     g_phyFuns->callback156(1);
     output[0] = gain;
     output[1] = phase;
+}
+
+uint16_t get_rfcal_rxiq_data_new(uint16_t gain, uint8_t attenuation, uint8_t print)
+{
+    int8_t output[2];
+    int16_t sum_gain = 0;
+    int16_t sum_phase = 0;
+    int i = 0;
+    int8_t last_gain = 0;
+    int8_t last_phase = 0;
+    int8_t average_gain;
+    int8_t average_phase;
+
+    for (; i < 4; i++) {
+        rfcal_rxiq_new(14, gain, attenuation, output, print);
+        if (print)
+            phy_printf("%d_%d_%d\n", i, output[0], output[1]);
+        if (i && abs_temp(last_gain - output[0]) <= 1 && abs_temp(last_phase - output[1]) <= 1)
+            break;
+        last_gain = output[0];
+        last_phase = output[1];
+        sum_gain += last_gain;
+        sum_phase += last_phase;
+    }
+    if (i == 4) {
+        average_gain = (sum_gain + 2) >> 2;
+        average_phase = (sum_phase + 2) >> 2;
+    } else {
+        average_gain = (last_gain + output[0] + 1) >> 1;
+        average_phase = (last_phase + output[1] + 1) >> 1;
+    }
+
+    int8_t gain_out = get_data_sat(average_gain, 31, -31);
+    uint8_t phase_out = get_data_sat(average_phase, 63, -63);
+
+    return (gain_out << 8) | phase_out;
 }
 
 void rxdc_est_min_new(int32_t samples, uint8_t arg1, int32_t *output, uint8_t high)
