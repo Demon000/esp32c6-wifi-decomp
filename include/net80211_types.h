@@ -227,6 +227,19 @@ struct ieee80211_htrateset {
     uint8_t rs_rates[127];
 };
 
+/* The Extended Capabilities bits of a peer that ieee80211_parse_extcap()
+ * keeps. */
+struct ieee80211_he_extcap {
+    uint32_t mbssid : 1;
+    uint32_t opmode_notif : 1;
+    uint32_t twt_requester : 1;
+    uint32_t twt_responder : 1;
+    uint32_t obss_narrow_bw_ru : 1;
+    uint32_t complete_nontx_bssid : 1;
+    uint32_t ema : 1;
+    uint32_t twt_parameters_range : 1;
+} __attribute__((packed));
+
 /* The Espressif long range rates of a node or of a vap. */
 struct ieee80211_lr_rateset {
     uint8_t lr_only;
@@ -441,7 +454,9 @@ struct ieee80211_node {
     uint8_t ni_obss_scan_timer[20];
     uint32_t ni_nonht_chan_bitmap;
     uint32_t ni_ht_coex_flags;
-    uint8_t pad744[4];
+    /* Set when the 20/40 BSS Coexistence Management Support bit of the
+     * peer's Extended Capabilities is set and g_ic.word580 enables it. */
+    uint32_t ni_ht2040_coex;
     uint8_t ni_max_rate_b;
     uint8_t ni_max_rate_g;
     uint8_t ni_max_rate_n;
@@ -537,7 +552,7 @@ struct ieee80211_node {
     uint8_t ni_mbssid_index;
     union {
         struct {
-            uint8_t pad900;
+            struct ieee80211_he_extcap ni_he_extcap;
             uint8_t ni_htc_uph;
             uint8_t byte902;
             uint8_t byte903;

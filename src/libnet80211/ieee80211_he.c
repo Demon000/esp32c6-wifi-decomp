@@ -38,6 +38,20 @@
 
 #define HE_TXOP_RTS_THRESHOLD_DISABLED 1023
 
+#define EXTCAP_2040_COEX 0x01
+
+/* Offsets in the HE Capabilities element of the PHY capabilities and of
+ * the Supported HE-MCS And NSS Set for 80 MHz. */
+#define HE_CAP_PHY 9
+#define HE_CAP_PHY_LEN 11
+#define HE_CAP_MCS 20
+#define HE_CAP_MCS_LEN 4
+#define HE_PHY_PPE_THRESHOLDS_PRESENT 0x80
+
+/* The ni_max_rate_he of a peer that supports HE-MCS 0 to 7, or 0 to 9. */
+#define HE_MAX_RATE_MCS7 0xac
+#define HE_MAX_RATE_MCS9 0xe5
+
 /* The HE Operation element, IEEE 802.11ax 9.4.2.249. */
 struct he_opr_ie {
     uint8_t eid;
@@ -198,6 +212,8 @@ void hal_he_set_default_pe(uint8_t pe);
 void hal_he_disable_rts_threshold(void);
 void ic_set_he_rts_threshold_bytes_tab(uint16_t threshold, uint8_t arg);
 void hal_he_set_ersu(bool disable);
+bool ieee80211_is_he_cipher(void);
+void hal_he_set_packet_padding_us(uint8_t us);
 void ieee80211_parse_spatial_reuse(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_parse_he_mu_edca(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_event_report_bsscolor_collision(struct ieee80211_node *ni);
@@ -362,16 +378,6 @@ int ieee80211_parse_htc(struct ieee80211_node *ni, struct esf_buf *eb)
 
     return 0;
 }
-
-
-
-
-
-
-
-
-
-
 
 void ieee80211_update_bandwidth(struct ieee80211vap *vap)
 {

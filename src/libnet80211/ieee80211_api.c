@@ -6377,7 +6377,7 @@ esp_err_t esp_wifi_sta_itwt_setup(wifi_itwt_setup_config_t *config)
     node = vap->iv_bss;
     if (node == NULL)
         return ESP_ERR_WIFI_NOT_ASSOC;
-    if (!(node->pad900 & 8) && !(node->ni_hecap[3] & 4)) {
+    if (!node->ni_he_extcap.twt_responder && !(node->ni_hecap[3] & 4)) {
         WIFI_LOGE(71, 1, 2, "Connected AP does not support setup individual TWT agreement\n");
         return ESP_ERR_NOT_SUPPORTED;
     }
