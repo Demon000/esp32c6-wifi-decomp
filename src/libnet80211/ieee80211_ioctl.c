@@ -3302,6 +3302,99 @@ int wifi_ipc_process(struct ieee80211_ioctl_req *req)
     return ret;
 }
 
+bool ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag)
+{
+    bool ret = false;
+    uint8_t i;
+
+    if (type >= WIFI_APPIE_MAX) {
+        if (type < WIFI_APPIE_RAM_MAX) {
+            i = type - WIFI_APPIE_RAM_BEACON;
+            if (i == 0)
+                g_ic.byte540 = 1;
+
+            if (!g_ic.ic_appie_ram_nocopy[i] && g_ic.ic_appie_ram[i]) {
+                g_osi_funcs_p->_free(g_ic.ic_appie_ram[i]);
+                g_ic.ic_appie_ram[i] = NULL;
+            }
+
+            if (!ie && !len) {
+                g_ic.ic_appie_ram[i] = NULL;
+                return 0;
+            }
+
+            g_ic.ic_appie_ram_nocopy[i] = flag;
+            if (flag) {
+                g_ic.ic_appie_ram[i] = ie;
+                g_ic.ic_appie_ram[i]->ie_len = len;
+            } else {
+                g_ic.ic_appie_ram[i] = g_osi_funcs_p->_wifi_malloc(len + sizeof(struct wifi_appie));
+                if (!g_ic.ic_appie_ram[i]) {
+                    IOCTL_LOGW(142, LOG_IOCTL, "appie a f\n");
+                    return 1;
+                }
+                memcpy(g_ic.ic_appie_ram[i]->ie_data, ie, len);
+                g_ic.ic_appie_ram[i]->ie_len = len;
+            }
+        } else if (type > WIFI_APPIE_RAM_MAX + 1) {
+            ret = true;
+        } else {
+            i = type - WIFI_APPIE_RAM_MAX;
+            g_ic.byte540 = 1;
+
+            if (!g_ic.ic_appie_beacon_probe_nocopy[i] && g_ic.ic_appie_beacon_probe[i]) {
+                g_osi_funcs_p->_free(g_ic.ic_appie_beacon_probe[i]);
+                g_ic.ic_appie_beacon_probe[i] = NULL;
+            }
+
+            if (!ie && !len) {
+                g_ic.ic_appie_beacon_probe[i] = NULL;
+                return 0;
+            }
+
+            g_ic.ic_appie_beacon_probe_nocopy[i] = flag;
+            if (flag) {
+                g_ic.ic_appie_beacon_probe[i] = ie;
+                g_ic.ic_appie_beacon_probe[i]->ie_len = len;
+            } else {
+                g_ic.ic_appie_beacon_probe[i] = g_osi_funcs_p->_wifi_malloc(len + sizeof(struct wifi_appie));
+                if (!g_ic.ic_appie_beacon_probe[i]) {
+                    IOCTL_LOGW(141, LOG_IOCTL, "appie a f\n");
+                    return 1;
+                }
+                memcpy(g_ic.ic_appie_beacon_probe[i]->ie_data, ie, len);
+                g_ic.ic_appie_beacon_probe[i]->ie_len = len;
+            }
+        }
+    } else {
+        if (!g_ic.ic_appie_nocopy[type] && g_ic.ic_appie[type]) {
+            g_osi_funcs_p->_free(g_ic.ic_appie[type]);
+            g_ic.ic_appie[type] = NULL;
+        }
+
+        if (!ie && !len) {
+            g_ic.ic_appie[type] = NULL;
+            return 0;
+        }
+
+        g_ic.ic_appie_nocopy[type] = flag;
+        if (flag) {
+            g_ic.ic_appie[type] = ie;
+            g_ic.ic_appie[type]->ie_len = len;
+        } else {
+            g_ic.ic_appie[type] = g_osi_funcs_p->_wifi_malloc(len + sizeof(struct wifi_appie));
+            if (!g_ic.ic_appie[type]) {
+                IOCTL_LOGW(143, LOG_IOCTL, "appie a f\n");
+                return 1;
+            }
+            memcpy(g_ic.ic_appie[type]->ie_data, ie, len);
+            g_ic.ic_appie[type]->ie_len = len;
+        }
+    }
+
+    return ret;
+}
+
 int wifi_set_appie_process(struct ieee80211_ioctl_req *req)
 {
     return ieee80211_set_appie(req->byte8, req->extra.ptr, (uint16_t)req->arg.value, req->byte9);
