@@ -8,6 +8,7 @@
 #include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_types.h"
 #include "scan_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -52,10 +53,22 @@ bool pm_is_open(void);
 extern int g_mesh_init_ps_type;
 extern volatile bool g_mesh_is_root;
 void send_ap_probe(void);
+struct chm_chan *chm_get_current_channel(void);
+int chm_start_op(const struct chm_chan *chan, uint32_t min_dur, uint32_t max_dur, chm_op_cb_t start_cb,
+                 chm_op_cb_t end_cb, void *arg);
+int itwt_probe_rc_tx_cb(uint8_t tx_status);
+int wifi_get_macaddr(uint8_t ifx, uint8_t *macaddr);
+int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
+                           const uint8_t *destination, const uint8_t *bssid,
+                           const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
+struct ieee80211_node *cnx_get_next_rc(void);
+static void cnx_traverse_rc_lis_done(void *arg, int status);
 
 static uint8_t join_deny_flag = JOIN_DENY_STACONNECTED_EVENT;
 
 struct cnx_mgr g_cnxMgr;
+
+chm_op_cb_t *g_cnx_probe_rc_list_cb;
 
 bool ap_no_lr;
 
@@ -84,6 +97,22 @@ static void mgd_probe_send_timeout(void *arg)
 static void cnx_beacon_timeout(void *arg)
 {
     ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_BEACON, NULL);
+}
+
+static void cnx_probe_rc(void *arg, int status)
+{
+    struct ieee80211_node *ni = arg;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    struct chm_chan *chan = chm_get_current_channel();
+    uint8_t macaddr[IEEE80211_ADDR_LEN];
+
+    wifi_get_macaddr(0, macaddr);
+    if (ni->ni_chan != chan->chan) {
+        chm_start_op(&ni->ni_channel, 0, 0, cnx_probe_rc, NULL, ni);
+        return;
+    }
+
+    ieee80211_send_probereq(ni, macaddr, ni->ni_macaddr, ni->ni_macaddr, nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
 }
 
 bool cnx_can_do_obss_scan(void)
@@ -425,6 +454,33 @@ void cnx_rc_update_state_metric(struct ieee80211_node *ni, int metric, int op)
         cnx_remove_rc(ni);
 }
 
+static void cnx_probe_rc_tx_cb(struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+    struct ieee80211_frame *wh;
+    struct ieee80211_node *ni;
+
+    if (eb->bit13)
+        frame += 8;
+    wh = (struct ieee80211_frame *)frame;
+    ni = cnx_rc_search(wh->i_addr3);
+    if (ni) {
+        if (eb->txinfo->byte19 == 1)
+            ni->ni_rc_age = 5;
+        else
+            cnx_rc_update_state_metric(ni, -3, 1);
+    }
+
+    if (!itwt_probe_rc_tx_cb(eb->txinfo->byte19))
+        return;
+
+    ni = cnx_get_next_rc();
+    if (ni)
+        cnx_probe_rc(ni, 0);
+    else
+        cnx_traverse_rc_lis_done(NULL, 0);
+}
+
 int cnx_do_handoff_internal(const uint8_t *bssid)
 {
     struct ieee80211_node *ni = cnx_rc_search(bssid);
@@ -451,10 +507,6 @@ int cnx_do_handoff_internal(const uint8_t *bssid)
 
 extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 
-int wifi_get_macaddr(uint8_t ifx, uint8_t *macaddr);
-int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
-                           const uint8_t *destination, const uint8_t *bssid,
-                           const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
 void pm_send_probe_start(void);
 void pm_send_probe_stop(void);
 
@@ -527,7 +579,16 @@ struct ieee80211_node *cnx_get_next_rc(void)
     return NULL;
 }
 
-struct esf_buf;
+static __attribute__((noinline, noclone)) void cnx_traverse_rc_lis_done(void *arg, int status)
+{
+    chm_op_cb_t *cb = g_cnx_probe_rc_list_cb;
+
+    g_cnxMgr.next_candidate = 0;
+    chm_return_home_channel();
+    chm_release_lock();
+    if (cb)
+        (*cb)(NULL, status);
+}
 
 static void cnx_probe_rc_tx_cb(struct esf_buf *eb);
 
