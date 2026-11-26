@@ -32,6 +32,7 @@
 #include "esp_wifi.h"
 #include "rom/ets_sys.h"
 
+#include "chm_types.h"
 #include "ieee80211.h"
 #include "misc_nvs.h"
 #include "net80211_api.h"
@@ -140,8 +141,20 @@ void pm_coex_set_reconnect_policy(void);
 int mesh_sta_auth_expire_time(void);
 int wifi_nvs_reset_current_ap_info(void);
 void hal_crypto_enable(uint32_t ifidx, uint8_t alg, uint32_t arg2, bool arg3);
+int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
+struct ieee80211_key *get_iav_key(const uint8_t *addr);
+int ieee80211_ccmp_decrypt(struct esf_buf *eb, struct ieee80211_key *k);
+int ieee80211_decrypt_espnow_pkt(struct esf_buf *eb);
+int ieee80211_parse_mbssid(struct ieee80211vap *vap, struct esf_buf *eb, struct ieee80211_scanparams *sp, int isprobe,
+                           int rssi);
+int scan_parse_beacon(struct esf_buf *eb, struct ieee80211_scanparams *sp, int isprobe);
+void cnx_beacon_timeout_process(void);
+void pm_on_probe_resp_rx(uint16_t interval, uint32_t arg, uint64_t timestamp);
+void pm_send_probe_stop(void);
 
 extern volatile bool g_mesh_is_root;
+extern struct chm_context *g_chm;
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 
 uint8_t esp_test_dump_htc;
 uint8_t in_rssi_adjust;
