@@ -606,6 +606,55 @@ void dbg_dump_tx_link(const struct esf_dma_desc *desc)
     ets_printf("\n\n");
 }
 
+void dbg_dump_tx_end(const struct lmac_txq *txq)
+{
+    uint8_t queue = txq->queue;
+    struct esf_buf *eb = txq->eb;
+    const struct ieee80211_frame *wh;
+    struct esf_tx_info *txinfo;
+    const uint8_t *buf;
+    uint8_t type;
+    uint8_t subtype;
+    uint16_t seqno;
+
+    WIFI_LOGW(44, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "BIT(%d):0x%x, ac:%d, hal_now:%u", queue, 1 << queue,
+              queue, hal_now());
+
+    if (eb->bit13)
+        wh = (const struct ieee80211_frame *)((const uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (const struct ieee80211_frame *)eb->desc->buf;
+    type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    seqno = wh->i_seq >> 4;
+
+    WIFI_LOGW(45, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "addr1:%02x:%02x:%02x:%02x:%02x:%02x, addr2:%02x:%02x:%02x:%02x:%02x:%02x, "
+              "addr3:%02x:%02x:%02x:%02x:%02x:%02x, DIR:0x%x(%s), hal_now:%u",
+              wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5],
+              wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2], wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5],
+              wh->i_addr3[0], wh->i_addr3[1], wh->i_addr3[2], wh->i_addr3[3], wh->i_addr3[4], wh->i_addr3[5],
+              wh->i_fc[1] & IEEE80211_FC1_DIR_MASK, (wh->i_fc[1] & IEEE80211_FC1_RETRY) ? "retry" : "", hal_now());
+
+    txinfo = eb->txinfo;
+
+    WIFI_LOGW(46, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(%s)ac:%d, cw:%d, backoff:%d, rate:0x%x, tid:%d, seqno:%d(%s)(%s)(%s)(%s), type:0x%x, subtype:0x%x, "
+              "txseq:%d(%s), hal_now:%u",
+              (txinfo->flags & BIT(31)) ? "he" : "", txq->queue, txq->cw, txq->backoff, txinfo->rate, txinfo->tid,
+              eb->seqno, (txinfo->flags & BIT(3)) ? "data" : (txinfo->flags & BIT(23)) ? "beacon" : "",
+              (txinfo->flags & BIT(1)) ? "mcast" : "ucast",
+              (txinfo->flags & PP_TXINFO_FLAG_AMPDU) ? "ampdu" : "",
+              (txinfo->flags & PP_TXINFO_FLAG_PROTECTION) ? "rts" : "", type, subtype,
+              seqno, (wh->i_fc[1] & IEEE80211_FC1_RETRY) ? "retry" : "", hal_now());
+    WIFI_LOGW(47, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "");
+
+    buf = (const uint8_t *)eb->desc->buf;
+    for (int i = 0; i < eb->desc->length; i++)
+        ets_printf("%x ", buf[i]);
+    ets_printf("\n\n");
+}
+
 void dbg_dump_txq_txinfo(uint32_t queue)
 {
     WIFI_LOGW(48, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
