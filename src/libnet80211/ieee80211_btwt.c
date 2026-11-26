@@ -22,13 +22,17 @@
 #define IEEE80211_ACTION_S1G_TWT_SETUP 6
 #define IEEE80211_ACTION_S1G_TWT_TEARDOWN 7
 
-/* The TWT Flow field of a TWT Teardown frame for a broadcast TWT, IEEE
- * 802.11ax 9.6.24.9. */
-#define TWT_TEARDOWN_NEGOTIATION_BROADCAST 0x60
-#define TWT_TEARDOWN_ALL 0x80
-
 #define TWT_CONTROL_BROADCAST 0x08
 #define TWT_NEGOTIATION_BROADCAST_SCHEDULE 3
+
+/* A TWT Teardown frame for a broadcast TWT, IEEE 802.11ax 9.6.24.9. */
+struct btwt_teardown_frame {
+    uint8_t category;
+    uint8_t action;
+    uint8_t btwt_id : 5;
+    uint8_t negotiation_type : 2;
+    uint8_t teardown_all : 1;
+};
 
 /* A broadcast TWT parameter set, IEEE 802.11ax 9.4.2.199. */
 struct btwt_param {
@@ -315,6 +319,38 @@ void ieee80211_btwt_teardown_txcb(struct ieee80211_node *ni, struct esf_buf *eb)
     pm_start_twt(0, &pm_flow, 0, UINT32_MAX, -1, 0, 1);
     twt_update_inactive_time_secs(ni, 0, id, 0, 0, 0);
     he_btwt_teardown_post_event(id, BTWT_TEARDOWN_SUCCESS);
+}
+
+int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id)
+{
+    int ret;
+
+    NET80211_ASSERT(9, ni, BTWT_FILE, 320);
+
+    if (btwt_id == BTWT_ID_ALL) {
+        ret = 0;
+        if (!s_btwt_id_bitmap)
+            return ret;
+    } else {
+        ret = ESP_ERR_INVALID_ARG;
+        if (!((s_btwt_id_bitmap >> btwt_id) & 1))
+            return ret;
+    }
+
+    struct btwt_teardown_frame frame = {
+        .category = IEEE80211_ACTION_CAT_S1G,
+        .action = IEEE80211_ACTION_S1G_TWT_TEARDOWN,
+        .negotiation_type = TWT_NEGOTIATION_BROADCAST_SCHEDULE,
+    };
+
+    if (btwt_id == BTWT_ID_ALL)
+        frame.teardown_all = 1;
+    else
+        frame.btwt_id = btwt_id;
+
+    pm_twt_wake_up();
+
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_TEARDOWN, &frame);
 }
 
 int ieee80211_update_twt(struct ieee80211_node *ni, const struct twt_ie *ie)
