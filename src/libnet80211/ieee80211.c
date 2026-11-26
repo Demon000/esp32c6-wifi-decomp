@@ -495,6 +495,66 @@ int wifi_create_sta(void)
     return ESP_OK;
 }
 
+int wifi_mode_set(wifi_mode_t mode)
+{
+    int ret;
+
+    switch (mode) {
+    case WIFI_MODE_NULL:
+        MODE_LOGI(3, "mode : null");
+        wifi_destroy_sta();
+        if (net80211_funcs->_wifi_destroy_softap)
+            net80211_funcs->_wifi_destroy_softap();
+        break;
+    case WIFI_MODE_STA:
+    case WIFI_MODE_APSTA:
+        ret = wifi_create_sta();
+        if (ret)
+            return ret;
+
+        if (mode == WIFI_MODE_STA) {
+            if (net80211_funcs->_wifi_destroy_softap)
+                net80211_funcs->_wifi_destroy_softap();
+            break;
+        }
+        /* fall through */
+    case WIFI_MODE_AP:
+        if (!net80211_funcs->_wifi_create_softap)
+            return ESP_ERR_INVALID_ARG;
+
+        ret = net80211_funcs->_wifi_create_softap();
+        if (ret)
+            return ret;
+
+        if (mode == WIFI_MODE_AP)
+            wifi_destroy_sta();
+        break;
+    default:
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    switch (mode) {
+    case WIFI_MODE_STA:
+        MODE_LOGI(4, "mode : sta (%02x:%02x:%02x:%02x:%02x:%02x)", g_ic.sta_macaddr[0], g_ic.sta_macaddr[1],
+                  g_ic.sta_macaddr[2], g_ic.sta_macaddr[3], g_ic.sta_macaddr[4], g_ic.sta_macaddr[5]);
+        break;
+    case WIFI_MODE_AP:
+        MODE_LOGI(5, "mode : softAP (%02x:%02x:%02x:%02x:%02x:%02x)", g_ic.ap_macaddr[0], g_ic.ap_macaddr[1],
+                  g_ic.ap_macaddr[2], g_ic.ap_macaddr[3], g_ic.ap_macaddr[4], g_ic.ap_macaddr[5]);
+        break;
+    case WIFI_MODE_APSTA:
+        MODE_LOGI(6, "mode : sta (%02x:%02x:%02x:%02x:%02x:%02x) + softAP (%02x:%02x:%02x:%02x:%02x:%02x)",
+                  g_ic.sta_macaddr[0], g_ic.sta_macaddr[1], g_ic.sta_macaddr[2], g_ic.sta_macaddr[3],
+                  g_ic.sta_macaddr[4], g_ic.sta_macaddr[5], g_ic.ap_macaddr[0], g_ic.ap_macaddr[1],
+                  g_ic.ap_macaddr[2], g_ic.ap_macaddr[3], g_ic.ap_macaddr[4], g_ic.ap_macaddr[5]);
+        break;
+    default:
+        break;
+    }
+
+    return ESP_OK;
+}
+
 int ieee80211_is_robust_mgmt_frm(int subtype, int category)
 {
     if (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH)
