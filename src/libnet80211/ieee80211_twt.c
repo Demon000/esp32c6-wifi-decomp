@@ -17,24 +17,22 @@
 
 #define TWT_FILE "ieee80211_twt.c"
 
+#define IEEE80211_ELEMID_TWT 216
+
 #define IEEE80211_ACTION_CAT_S1G 22
+#define IEEE80211_ACTION_S1G_TWT_SETUP 6
 #define IEEE80211_ACTION_S1G_TWT_TEARDOWN 7
 #define IEEE80211_ACTION_S1G_TWT_INFORMATION 11
 
 struct itwt_element {
     uint8_t eid;
     uint8_t len;
-    union {
-        uint8_t control;
-        struct {
-            uint8_t ndp_paging : 1;
-            uint8_t responder_pm_mode : 1;
-            uint8_t negotiation_type : 2;
-            uint8_t info_frame_disabled : 1;
-            uint8_t wake_duration_unit : 1;
-            uint8_t : 2;
-        };
-    };
+    uint8_t ndp_paging : 1;
+    uint8_t responder_pm_mode : 1;
+    uint8_t negotiation_type : 2;
+    uint8_t info_frame_disabled : 1;
+    uint8_t wake_duration_unit : 1;
+    uint8_t : 2;
     uint16_t request : 1;
     uint16_t setup_cmd : 3;
     uint16_t trigger : 1;
@@ -50,6 +48,13 @@ struct itwt_element {
     uint8_t min_wake_dura;
     uint16_t wake_invl_mant;
     uint8_t channel;
+} __attribute__((packed));
+
+struct twt_setup_frame {
+    uint8_t category;
+    uint8_t action;
+    uint8_t dialog_token;
+    struct itwt_element elem;
 } __attribute__((packed));
 
 struct itwt_information {
@@ -88,7 +93,7 @@ struct itwt_setup_timer_param {
     uint16_t timeout_ms[8];
     int16_t twt_id[8];
     uint32_t state[8];
-    uint8_t byte368;
+    uint8_t timer_index_bitmap;
     uint8_t pad369[3];
 };
 
@@ -117,7 +122,7 @@ int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, v
 struct esf_buf *ieee80211_getmgtframe(uint8_t **frame, int headroom, int length);
 
 ETSTimer itwt_information_timer[FLOW_ID_ALL];
-uint32_t s_itwt_dialog_tokens;
+int s_itwt_dialog_tokens;
 uint8_t s_itwt_flow_id_bitmap;
 uint8_t s_itwt_resume_flow_id_bitmap;
 uint8_t s_itwt_suspend_flow_id_bitmap;
@@ -206,9 +211,6 @@ void twt_dump_setup(const uint8_t *frame)
                   twtsetupcmd_str(elem->setup_cmd), elem->request, elem->btwt_target_wake_time);
     }
 }
-
-
-
 
 esp_err_t ieee80211_itwt_get_flow_id_status(int *flow_id_bitmap)
 {
@@ -330,7 +332,7 @@ bool is_twt_fid_setup_full(void)
     if (s_itwt_flow_id_bitmap == 0xff)
         return true;
 
-    return setup_timer_param.byte368 == 0xff;
+    return setup_timer_param.timer_index_bitmap == 0xff;
 }
 
 bool is_fid_suspended(int flow_id)
@@ -427,7 +429,7 @@ void itwt_stop_process(void)
             g_osi_funcs_p->_timer_done(&setup_timer_param.timer[i]);
         }
     }
-    setup_timer_param.byte368 = 0;
+    setup_timer_param.timer_index_bitmap = 0;
 }
 
 void itwt_information_timeout_fn_process(struct itwt_information *arg)
@@ -778,7 +780,7 @@ void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int a
 
 bool is_twt_id_exist(uint16_t twt_id)
 {
-    uint32_t bitmap = setup_timer_param.byte368;
+    uint32_t bitmap = setup_timer_param.timer_index_bitmap;
 
     for (uint32_t i = 0; i < FLOW_ID_ALL; i++) {
         if ((((bitmap >> i) & 1) && setup_timer_param.twt_id[i] == twt_id) ||
@@ -786,7 +788,7 @@ bool is_twt_id_exist(uint16_t twt_id)
             WIFI_LOGW(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
                       "is_twt_id_exist id %d, setup_timer_param.timer_index_bitmap: %d, "
                       "setup_timer_param.twt_id[i]:%d, s_tmp_itwt_id:%d, s_itwt_id:%d",
-                      i, setup_timer_param.byte368, setup_timer_param.twt_id[i], s_tmp_itwt_id[i], s_itwt_id[i]);
+                      i, setup_timer_param.timer_index_bitmap, setup_timer_param.twt_id[i], s_tmp_itwt_id[i], s_itwt_id[i]);
             return true;
         }
     }
