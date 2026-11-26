@@ -48,7 +48,9 @@ struct ftm_initiator {
     uint8_t pad9[3];
     struct ieee80211_node *ni;
     int state;
-    uint8_t pad20[12];
+    uint32_t burst_period;
+    uint32_t word24;
+    uint32_t word28;
     uint32_t word32;
     uint8_t byte36;
     uint8_t pad37;
@@ -406,6 +408,25 @@ void ieee80211_ftm_request_txcb(struct esf_buf *eb)
 
     if (s_ftm_initiator && s_ftm_initiator->state && !((uint8_t *)wh)[26])
         ftm_initiator_session_abort(FTM_STATUS_USER_TERM);
+}
+
+void ieee80211_send_ftmr_process(void *arg)
+{
+    struct ftm_initiator *ini = s_ftm_initiator;
+
+    ieee80211_send_action(ini->ni, IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_REQUEST, (void *)1);
+    ini->word32--;
+    if (ini->word32) {
+        g_osi_funcs_p->_timer_disarm(&ftmr_timer);
+        g_osi_funcs_p->_timer_done(&ftmr_timer);
+        g_osi_funcs_p->_timer_setfn(&ftmr_timer, (void (*)(void *))ftm_send_request, arg);
+        g_osi_funcs_p->_timer_arm(&ftmr_timer, ini->burst_period * 100 + 1, false);
+    } else {
+        g_osi_funcs_p->_timer_disarm(&ftm_req_expiry_timer);
+        g_osi_funcs_p->_timer_done(&ftm_req_expiry_timer);
+        g_osi_funcs_p->_timer_setfn(&ftm_req_expiry_timer, (void (*)(void *))ftm_request_timeout, ini);
+        g_osi_funcs_p->_timer_arm_us(&ftm_req_expiry_timer, ini->word28, false);
+    }
 }
 
 int ftm_initiator_offchan_negotiate_sess(void)
