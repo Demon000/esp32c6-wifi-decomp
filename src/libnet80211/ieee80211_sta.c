@@ -1501,6 +1501,77 @@ int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
     return 1;
 }
 
+int sta_rx_csa(struct ieee80211vap *from_vap, const struct ieee80211_csa_ie *csa)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211vap *ap_vap = g_ic.ic_vap[WIFI_IF_AP];
+    uint8_t cur_chan = vap->iv_channel.chan;
+
+    if (csa->csa_newchan < 1 || csa->csa_newchan > 14) {
+        WIFI_LOGW(71, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(15), "sta rx wrong csa channel=%d", csa->csa_newchan);
+        return -1;
+    }
+
+    if (chm_get_band_from_chan(cur_chan) != chm_get_band_from_chan(csa->csa_newchan))
+        return -1;
+
+    if (!g_ic.ic_mesh && g_ic.byte495 == 1)
+        return -1;
+
+    if (csa->csa_newchan == cur_chan) {
+        if (!g_ic.ic_mesh)
+            return -1;
+
+        WIFI_LOGI(73, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(15),
+                  "<%s>sta rx csa, unchanged, newchan=%d, old=%d, csa_count:%d", from_vap ? "from beacon" : "from user",
+                  csa->csa_newchan, cur_chan, csa->csa_count);
+        return -1;
+    }
+
+    if (g_ic.ic_mesh && ap_vap && csa->csa_newchan == ap_vap->iv_channel.chan) {
+        WIFI_LOGI(74, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(15),
+                  "<%s>sta rx csa, unchanged, newchan=%d, old=%d, csa_count:%d", from_vap ? "from beacon" : "from user",
+                  csa->csa_newchan, ap_vap->iv_channel.chan, csa->csa_count);
+        return -1;
+    }
+
+    WIFI_LOGI(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(15), "sta rx csa, newchan=%d, old=%d", csa->csa_newchan, cur_chan);
+
+    g_ic.byte495 = 1;
+    g_ic.ic_csa_count = csa->csa_count;
+    g_ic.ic_csa_chan.chan = csa->csa_newchan;
+    g_ic.ic_csa_chan.second = 0;
+    if (g_wifi_nvs->mode == WIFI_MODE_APSTA && g_ic.byte494 && csa->csa_count < g_wifi_nvs->ap_csa_count)
+        g_ic.ic_csa_count = g_wifi_nvs->ap_csa_count;
+
+    uint8_t count = g_ic.ic_csa_count;
+
+    if (g_wifi_nvs->mode == WIFI_MODE_APSTA)
+        count++;
+
+    g_osi_funcs_p->_timer_disarm(&sta_csa_timer);
+    g_osi_funcs_p->_timer_done(&sta_csa_timer);
+    g_osi_funcs_p->_timer_setfn(&sta_csa_timer, cnx_csa_fn, NULL);
+
+    if (g_ic.ic_mesh) {
+        WIFI_LOGI(76, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(15), "<%s>sta rx csa, newchan=%d, old=%d, csa_count:%d",
+                  from_vap ? "from beacon" : "from user", csa->csa_newchan, ap_vap ? ap_vap->iv_channel.chan : cur_chan,
+                  csa->csa_count);
+
+        mesh_event_channel_switch_t channel_switch = { .channel = g_ic.ic_csa_chan.chan };
+
+        wifi_mesh_event_post(66, &channel_switch, sizeof(channel_switch));
+        g_osi_funcs_p->_timer_arm(&sta_csa_timer, g_wifi_nvs->beacon_interval * count, false);
+    } else {
+        g_osi_funcs_p->_timer_arm(&sta_csa_timer, vap->iv_bss->ni_intval * count, false);
+    }
+
+    WIFI_LOGD(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "rx csa newchan=%d, old_chan=%d, start csa timer=%d",
+              csa->csa_newchan, cur_chan, count);
+
+    return 0;
+}
+
 void sta_auth_sae(struct ieee80211_node *ni, const uint8_t *frame, size_t length,
                   int sequence, int status)
 {
