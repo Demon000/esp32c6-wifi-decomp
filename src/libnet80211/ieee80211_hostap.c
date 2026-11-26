@@ -72,6 +72,22 @@
 #define IEEE80211_NONQOS_TID 16
 #define IEEE80211_SEQ_SEQ_SHIFT 4
 #define IEEE80211_ELEMID_DSPARMS 3
+#define IEEE80211_FC0_VERSION_MASK 0x03
+#define IEEE80211_FC0_SUBTYPE_PS_POLL 0xa0
+#define IEEE80211_QOS_AMSDU 0x80
+#define IEEE80211_CRC_LEN 4
+#define IEEE80211_MGMT_TID 17
+#define IEEE80211_HAS_SEQ(type) (((type) & 0x4) == 0)
+#define IEEE80211_ADDR_EQ(a1, a2) (memcmp(a1, a2, 6) == 0)
+#define IEEE80211_QOS_HAS_SEQ(wh)                                                     \
+    (((wh)->i_fc[0] & (IEEE80211_FC0_TYPE_MASK | IEEE80211_FC0_SUBTYPE_QOS)) == \
+     (IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_QOS))
+#define IEEE80211_ACTION_CAT_BA 3
+#define IEEE80211_ACTION_CAT_VENDOR_PROT 126
+#define IEEE80211_NODE_AUTH 0x0001
+#define IEEE80211_REASON_NOT_AUTHED 6
+#define ESF_RX_INFO_AMPDU_MPDU 0x020
+#define RX_STATE_TKIP_ERROR 0xf5
 
 /* The head of a vendor specific element. */
 struct vendor_ie_head {
@@ -81,6 +97,23 @@ struct vendor_ie_head {
 } __attribute__((packed));
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
+int wifi_get_macaddr(uint8_t ifidx, uint8_t *mac);
+int ieee80211_parse_htc(struct ieee80211_node *ni, struct esf_buf *eb);
+int ieee80211_gettid(const void *wh);
+int ieee80211_ampdu_reorder(struct ieee80211_node *ni, struct esf_buf *eb);
+struct ieee80211_key *ieee80211_crypto_decap(struct ieee80211_node *ni, struct esf_buf *eb, int hdrlen);
+struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame *frame, unsigned int len,
+                                size_t hdrlen);
+struct esf_buf *ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb);
+void ieee80211_rfid_locp_recv(void *frame, uint32_t arg1, uint32_t arg2);
+void cnx_rc_update_rssi(struct ieee80211_node *ni, int rssi, int smooth);
+void ieee80211_node_pwrsave(struct ieee80211_node *ni, int enable);
+void hostap_recv_mgmt(struct ieee80211_node *ni, struct esf_buf *eb, int subtype, int rssi, int nf);
+void hostap_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
+void hostap_deliver_data(struct ieee80211vap *vap, struct esf_buf *eb);
+void ic_ebuf_recycle_rx(void *pkt);
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
+extern uint8_t esp_test_dump_htc;
 
 struct hostap_mac_info {
     struct hostap_mac_info *next;
@@ -549,7 +582,6 @@ void ieee80211_hostapd_beacon_txcb(struct esf_buf *eb)
 }
 
 extern void *mesh_rxcb;
-void ic_ebuf_recycle_rx(void *pkt);
 int ieee80211_output(int ifidx, void *buffer, int length);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 
@@ -823,7 +855,6 @@ __attribute__((weak)) void ieee80211_free_beacon_eb(void)
     g_beacon_eb_allocated = 0;
 }
 
-int wifi_get_macaddr(uint8_t ifidx, uint8_t *mac);
 void ieee80211_gpsq_init(struct ieee80211_gpsq *queue);
 
 static const uint32_t hostap_private_token;
