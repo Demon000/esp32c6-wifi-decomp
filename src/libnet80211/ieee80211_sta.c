@@ -32,6 +32,7 @@
 #include "rom/ets_sys.h"
 
 #include "ieee80211.h"
+#include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
@@ -155,6 +156,73 @@ void ieee80211_sta_tx_disconnect_cb(struct esf_buf *eb)
         wifi_event_post(WIFI_EVENT_STA_DISCONNECTED, s_pending_disconnect_evt, sizeof(s_pending_disconnect_evt));
         s_disconnect_evt_pending = 0;
     }
+}
+
+WIFI_EXTRA_IRAM_SECTION(50) int sta_rx_eapol(struct ieee80211vap *vap, struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    uint8_t *frm = (uint8_t *)eb->desc->buf;
+    struct ether_header *eh = (struct ether_header *)(eb->bit13 ? frm + 8 : frm);
+
+    if (g_misc_nvs->wps_type && g_misc_nvs->wps_status == 2) {
+        if (!g_ic.wps_cb || !g_ic.wps_cb->wps_sm_rx_eapol)
+            return 1;
+
+        if (!g_ic.wps_cb->wps_sm_rx_eapol(eh->ether_shost, frm + 14, eb->payload_len - 14))
+            WIFI_LOGD(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5),
+                      "wps handle eapol succeed");
+        else
+            WIFI_LOGD(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5), "wps handle eapol fail");
+        return 1;
+    }
+
+    if (eh->ether_type != __builtin_bswap16(ETHERTYPE_PAE) && eh->ether_type != __builtin_bswap16(ETHERTYPE_WAI))
+        return (vap->iv_bss->ni_flags & 1) + 1;
+
+    g_osi_funcs_p->_timer_disarm(&send_wake_null_timer);
+    g_osi_funcs_p->_timer_done(&send_wake_null_timer);
+
+    if (!(vap->iv_bss->ni_flags & 1) && ni->byte36 != 1 && ni->byte36 != 2)
+        return 1;
+
+    if (g_ic.sta_authmode == WPA2_AUTH_ENT || g_ic.sta_authmode == WPA2_AUTH_ENT_SHA256 ||
+        g_ic.sta_authmode == WPA2_AUTH_ENT_SHA384_SUITE_B) {
+        if (!g_ic.wpa2_cb || !g_ic.wpa2_cb->wpa2_sm_rx_eapol)
+            return 1;
+
+        g_ic.wpa2_cb->wpa2_sm_rx_eapol(eh->ether_shost, (uint8_t *)eb->desc->buf, eb->payload_len, ni->ni_macaddr);
+        switch (g_ic.wpa2_ent_state) {
+        case WPA2_ENT_EAP_STATE_SUCCESS:
+            if (g_ic.wpa_cb && g_ic.wpa_cb->wpa_config_bss)
+                g_ic.wpa_cb->wpa_config_bss(ni->ni_macaddr);
+            break;
+        case WPA2_ENT_EAP_STATE_FAIL:
+            if (g_ic.wpa2_cb && g_ic.wpa2_cb->wpa2_deinit)
+                g_ic.wpa2_cb->wpa2_deinit();
+            break;
+        }
+        return 1;
+    }
+
+    if (ni->byte36 == 2) {
+        if (eh->ether_type == __builtin_bswap16(ETHERTYPE_WAI) && g_ic.wapi_ops && g_ic.wapi_ops->callback0)
+            g_ic.wapi_ops->callback0(eh->ether_shost, (uint8_t *)eb->desc->buf + 14, eb->payload_len - 14);
+        return 1;
+    }
+
+    WIFI_LOGV(53, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5), "wpa_psk start");
+    if ((g_ic.sta_authmode == WPA2_AUTH_ENT || g_ic.sta_authmode == WPA2_AUTH_ENT_SHA256 ||
+         g_ic.sta_authmode == WPA2_AUTH_ENT_SHA384_SUITE_B) && g_ic.wpa2_ent_state != WPA2_ENT_EAP_STATE_SUCCESS)
+        return 1;
+
+    g_osi_funcs_p->_coex_wifi_release(46);
+    if (!g_ic.wpa_cb)
+        return 1;
+
+    if (!g_ic.wpa_cb->wpa_sta_rx_eapol(eh->ether_shost, (uint8_t *)eb->desc->buf, eb->payload_len))
+        WIFI_LOGV(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5), "wpa_psk handle fail");
+    else
+        WIFI_LOGV(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5), "wpa_psk handle succeed");
+    return 1;
 }
 
 void wifi_sta_reg_rxcb(void *cb)

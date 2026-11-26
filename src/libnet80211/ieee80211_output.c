@@ -80,9 +80,7 @@
 #define ETHERTYPE_IP 0x0800
 #define ETHERTYPE_ARP 0x0806
 #define ETHERTYPE_IPV6 0x86dd
-#define ETHERTYPE_PAE 0x888e
 #define IPPROTO_UDP 17
-#define ETHERTYPE_WAI 0x88b4
 
 #define IEEE80211_NODE_QOS 0x000002
 #define IEEE80211_NODE_HT 0x000040
@@ -90,12 +88,6 @@
 #define IEEE80211_NODE_AMSDU_TX 0x080000
 #define IEEE80211_AGGR_AMSDU 0x0080
 #define IEEE80211_NONQOS_TID 15
-
-struct ether_header {
-    uint8_t ether_dhost[6];
-    uint8_t ether_shost[6];
-    uint16_t ether_type;
-} __attribute__((packed));
 
 #define LLC_SNAP_LSAP 0xaa
 #define LLC_UI 0x03

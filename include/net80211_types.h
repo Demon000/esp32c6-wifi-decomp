@@ -27,7 +27,7 @@ struct ieee80211_wapi_callbacks {
     union {
         uint8_t pad0[20];
         struct {
-            uint8_t pad0_0[4];
+            int (*callback0)(uint8_t *src_addr, uint8_t *buf, uint32_t len);
             int (*callback4)(const uint8_t *ie, uint8_t len, struct ieee80211_wapi_ie *parsed);
             union {
                 uint8_t pad8[12];

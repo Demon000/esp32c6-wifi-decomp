@@ -43,6 +43,15 @@ struct ieee80211_frame {
 #define IEEE80211_FC1_RETRY 0x08
 #define IEEE80211_FC1_PROTECTED 0x40
 
+#define ETHERTYPE_PAE 0x888e
+#define ETHERTYPE_WAI 0x88b4
+
+struct ether_header {
+    uint8_t ether_dhost[6];
+    uint8_t ether_shost[6];
+    uint16_t ether_type;
+} __attribute__((packed));
+
 #define IEEE80211_FC0_SUBTYPE_BAR 0x80
 
 /* A Block Ack Request frame. The vendor stores its control and sequence
