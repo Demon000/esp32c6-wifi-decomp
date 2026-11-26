@@ -262,6 +262,61 @@ void btwt_setup_timeout_fn_process(void *arg)
     wifi_event_post(WIFI_EVENT_BTWT_SETUP, &evt, sizeof(evt));
 }
 
+static void btwt_update_max_wake_interval(struct ieee80211_node *ni, uint8_t id)
+{
+    uint64_t *wake_interval = ni->ni_btwt_wake_interval;
+
+    for (uint8_t i = 0; i < BTWT_ID_ALL; i++) {
+        if (id != i)
+            ni->dword1128 = MAX(ni->dword1128, wake_interval[i]);
+    }
+}
+
+void ieee80211_btwt_teardown_txcb(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    uint8_t *frm = (uint8_t *)eb->desc->buf;
+    uint8_t flow;
+    bool all;
+    uint64_t *wake_interval;
+    uint8_t id;
+
+    if (eb->bit13)
+        frm += 8;
+    flow = frm[26];
+    all = flow >> 7;
+
+    if (eb->txinfo->byte19 != 1) {
+        he_btwt_teardown_post_event(all ? BTWT_ID_ALL : flow & 0x1f, BTWT_TEARDOWN_FAIL);
+        return;
+    }
+
+    wake_interval = ni->ni_btwt_wake_interval;
+    if (all) {
+        memset(wake_interval, 0, BTWT_ID_ALL * sizeof(uint64_t));
+        ni->byte1114 = 0;
+        ni->dword1128 = 0;
+        s_btwt_id_bitmap = 0;
+        id = BTWT_ID_ALL;
+    } else {
+        id = flow & 0x1f;
+        wake_interval[id] = 0;
+        s_btwt_id_bitmap &= ~(1 << id);
+        if (s_btwt_id_bitmap) {
+            if (!ni->dword1128)
+                btwt_update_max_wake_interval(ni, id);
+        } else {
+            ni->byte1114 = 0;
+            ni->dword1128 = 0;
+        }
+    }
+
+    struct pm_twt_start_flow pm_flow = { .type = TWT_TYPE_BROADCAST, .flow_id = id };
+
+    pm_start_twt(0, &pm_flow, 0, UINT32_MAX, -1, 0, 1);
+    twt_update_inactive_time_secs(ni, 0, id, 0, 0, 0);
+    he_btwt_teardown_post_event(id, BTWT_TEARDOWN_SUCCESS);
+}
+
 int ieee80211_update_twt(struct ieee80211_node *ni, const struct twt_ie *ie)
 {
     int i;
