@@ -2203,6 +2203,50 @@ int wifi_sta_itwt_get_flow_id_status_process(struct ieee80211_ioctl_req *req)
     return ieee80211_itwt_get_flow_id_status(req->arg.ptr);
 }
 
+int wifi_sta_itwt_send_probe_req_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211_node *ni = vap->iv_bss;
+    struct wifi_nvs *nvs;
+    uint32_t timeout;
+    uint8_t mac[6];
+    int ret;
+
+    if (!ni)
+        return ESP_ERR_WIFI_NOT_ASSOC;
+
+    timeout = req->arg.value;
+    nvs = g_wifi_nvs;
+    wifi_get_macaddr(WIFI_IF_STA, mac);
+    if (vap->iv_state != IEEE80211_S_RUN)
+        return 0;
+
+    ni->ni_itwt_probe_pending = 0;
+    ni->byte993 = 0;
+    pm_wake_up();
+    ret = ieee80211_send_probereq(ni, mac, ni->ni_macaddr, ni->ni_macaddr, nvs->sta_ssid.ssid,
+                                  nvs->sta_ssid.len & 0xff, 0, 0);
+    if (ret) {
+        wifi_event_sta_itwt_probe_t event;
+
+        IOCTL_LOGW(149, LOG_IOCTL, "(itwt)failed to send probe req");
+        event = (wifi_event_sta_itwt_probe_t){ .status = ITWT_PROBE_FAIL };
+        wifi_event_post(WIFI_EVENT_ITWT_PROBE, &event, sizeof(event));
+        pm_wake_done();
+        return -1;
+    }
+
+    IOCTL_LOGW(150, LOG_IOCTL, "(itwt)set timeout for probe to %d ms", timeout);
+    ni->ni_itwt_probe_pending = 1;
+    ni->byte993 = 1;
+    g_ic.ic_vap[NET80211_IF_STA]->iv_itwt_probe_timeout = timeout;
+    g_osi_funcs_p->_timer_disarm(&itwt_probe_timer);
+    g_osi_funcs_p->_timer_done(&itwt_probe_timer);
+    g_osi_funcs_p->_timer_setfn(&itwt_probe_timer, itwt_probe_timeout_fn, &ni->byte993);
+    g_osi_funcs_p->_timer_arm(&itwt_probe_timer, timeout, false);
+    return 0;
+}
+
 int wifi_sta_itwt_set_target_wake_time_offset_process(struct ieee80211_ioctl_req *req)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
