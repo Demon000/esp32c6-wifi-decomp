@@ -524,7 +524,10 @@ struct ieee80211_node {
     uint64_t dword928[8];
     union {
         uint8_t pad992[4];
-        uint8_t ni_itwt_probe_pending;
+        struct {
+            uint8_t ni_itwt_probe_pending;
+            uint8_t byte993;
+        };
     };
     uint32_t ni_itwt_target_wake_time_offset;
     uint64_t dword1000[8];
@@ -860,7 +863,9 @@ struct ieee80211vap {
     uint8_t pad532[18];
     uint16_t iv_inactive_time;
     uint32_t word552;
-    uint8_t pad556[8];
+    uint8_t pad556[4];
+    /* The probe timeout in milliseconds of esp_wifi_sta_itwt_send_probe_req(). */
+    uint32_t iv_itwt_probe_timeout;
     /* hal_now() when esp_wifi_sta_itwt_send_probe_req() was called. */
     uint32_t iv_itwt_probe_time;
     union {

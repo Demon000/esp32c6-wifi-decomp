@@ -240,6 +240,7 @@ void ieee80211_he_attach(struct ieee80211vap *vap);
 void ieee80211_he_deattach(struct ieee80211vap *vap);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint8_t phymode);
+int itwt_probe_timeout_fn(void *arg);
 int wifi_station_start(const uint8_t *mac);
 int wifi_mode_set(uint8_t mode);
 void ieee80211_update_phy_country(void);
@@ -272,6 +273,7 @@ struct ieee80211_ioctl_entry s_ioctl_table[WIFI_IOCTL_MAX] = {
 bool g_mac_sleep_en;
 bool g_rmac_scan_saved;
 uint8_t g_rmac_scan_saved_mac[6];
+ETSTimer itwt_probe_timer;
 static void (*g_rmac_original_scan_cb)(void *arg, int status);
 
 int ieee80211_ioctl_process(struct ieee80211_ioctl_req *req);
