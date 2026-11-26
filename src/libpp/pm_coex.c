@@ -59,6 +59,27 @@ IRAM_SECTION(2) uint32_t pm_get_null_max_tx_time(bool sleep, uint32_t start)
     return time;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(5) void pm_coex_pwr_update(void)
+{
+    if (g_pm.sleep_type && g_pm.byte14)
+        g_pm.coex_pwr = g_pm_cfg.coex_pwr_enable;
+    else
+        g_pm.coex_pwr = false;
+
+    if (g_pm.coex_pwr) {
+        if (g_pm.sleep_type == WIFI_PS_MAX_MODEM)
+            g_osi_funcs_p->_coex_schm_flexible_period_set(g_pm.listen_interval);
+        else if (g_pm.sleep_type == WIFI_PS_MIN_MODEM)
+            g_osi_funcs_p->_coex_schm_flexible_period_set(g_pm.dtim_period);
+    } else {
+        g_osi_funcs_p->_coex_schm_flexible_period_set(1);
+    }
+
+    g_pm.coex_period = pm_coex_schm_overall_period_get();
+    if (g_pm.byte14 && g_osi_funcs_p->_coex_status_get())
+        pm_update_at_next_beacon();
+}
+
 bool pm_coex_reconnect_policy(void)
 {
     return !g_pm.byte1069;
