@@ -756,11 +756,11 @@ void wifi_nvs_deinit(void)
     g_wifi_nvs_cfg = NULL;
 }
 
-int wifi_nvs_compare_cfg_diff(unsigned index, const void *value)
+bool wifi_nvs_compare_cfg_diff(unsigned index, const void *value)
 {
     struct wifi_nvs_cfg_item *item;
     uint8_t *buffer;
-    int different = 0;
+    bool different = false;
 
     if (g_ic.ic_storage != WIFI_STORAGE_FLASH)
         return 0;

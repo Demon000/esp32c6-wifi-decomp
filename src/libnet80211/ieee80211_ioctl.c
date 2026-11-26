@@ -282,7 +282,7 @@ int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source, co
 int wifi_station_start(const uint8_t *mac);
 int wifi_mode_set(uint8_t mode);
 void ieee80211_update_phy_country(void);
-int wifi_nvs_compare_cfg_diff(unsigned index, const void *value);
+bool wifi_nvs_compare_cfg_diff(unsigned index, const void *value);
 void ieee80211_action_vendor_reset_seq_state(void);
 bool ieee80211_espnow_get_init_flag(void);
 void ant_dft_cfg(bool ant1);

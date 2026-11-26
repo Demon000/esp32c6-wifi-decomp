@@ -50,7 +50,7 @@
 #define WIFI_EVENT_STA_DISCONNECTED 5
 #define IEEE80211_STATUS_ALG 13
 
-int wifi_nvs_compare_cfg_diff(unsigned index, const void *value);
+bool wifi_nvs_compare_cfg_diff(unsigned index, const void *value);
 
 /* Action categories, IEEE 802.11-2020 table 9-51. */
 #define IEEE80211_ACTION_CAT_PUBLIC 4
