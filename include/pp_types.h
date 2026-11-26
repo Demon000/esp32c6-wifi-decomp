@@ -138,7 +138,10 @@ struct esf_tx_info {
         uint32_t word48;
     };
     uint32_t rts_threshold;
-    uint8_t pad56[8];
+    uint8_t pad56;
+    /* The flow ID of a TWT Teardown frame, 8 for all flows. */
+    uint8_t byte57;
+    uint8_t pad58[6];
     uint64_t timeout;
 };
 
