@@ -672,7 +672,7 @@ uint8_t *ieee80211_add_supportedchannels(uint8_t *frm, struct ieee80211_node *ni
     return frm + frm[1] + 2;
 }
 
-uint16_t ieee80211_vnd_lora_ie_size(wifi_vendor_ie_type_t type)
+int ieee80211_vnd_lora_ie_size(wifi_vendor_ie_type_t type)
 {
     if (chm_get_current_band() == WIFI_BAND_2G) {
         if (g_ic.ic_lora_ie[WIFI_IF_STA] &&
