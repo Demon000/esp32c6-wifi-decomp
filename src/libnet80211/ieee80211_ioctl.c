@@ -2493,7 +2493,6 @@ int wifi_deauth_sta_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
-
 bool wifi_wps_is_started(void)
 {
     return s_wps_start;
