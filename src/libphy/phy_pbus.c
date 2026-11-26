@@ -3,7 +3,6 @@
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
 
-
 #include "phy_types.h"
 
 void pbus_debugmode(void);
