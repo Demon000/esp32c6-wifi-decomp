@@ -229,6 +229,17 @@ void phy_i2c_master_cmd_mem_init(void)
     WIFI_PHY_I2C_MEM_REG(29) = ((uint32_t)phy_param.data237[3] << 16) | 0x1f67;
 }
 
+void phy_i2c_master_mem_cfg(uint8_t *config)
+{
+    config[0] = 0;
+    config[1] = 0;
+    config[3] = 1;
+    config[4] = 29;
+    config[2] = 1;
+    config[5] = 1;
+}
+
+
 void phy_i2c_master_command_mem_cfg(uint8_t *config, uint32_t *count)
 {
     config[0] = 0;
