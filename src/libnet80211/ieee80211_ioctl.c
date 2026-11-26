@@ -1240,6 +1240,41 @@ int wifi_deinit(void)
     return 0;
 }
 
+void esp_sta_reset_rmac_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211vap *vap;
+    int i;
+
+    if (!g_ic.ic_wifi_state || s_wifi_stop_in_progress || !g_wifi_menuconfig.privacy_enhancements || g_ic.ic_mesh)
+        return;
+
+    vap = g_ic.ic_vap[NET80211_IF_STA];
+    if (ieee80211_espnow_get_init_flag()) {
+        IOCTL_LOGD(88, LOG_CONN, "ESP-NOW active, skip MAC reset");
+        wifi_set_rmac_timer(g_wifi_menuconfig.rmac_auto_reset_int);
+        return;
+    }
+
+    if (g_rmac_scan_saved) {
+        IOCTL_LOGD(89, LOG_SCAN, "Scan with random MAC in progress, defer MAC reset and set pending flag");
+        g_ic.rmac_timer_pending = true;
+        return;
+    }
+
+    if (vap && (ieee80211_sta_is_connected() || vap->byte320 == 1 || vap->iv_state)) {
+        IOCTL_LOGD(90, LOG_CONN, "Connection active (state=%d, status=%d), defer MAC reset and set pending flag",
+                   vap->iv_state, vap->byte320);
+        g_ic.rmac_timer_pending = true;
+        return;
+    }
+
+    wifi_sta_set_random_macaddr();
+    for (i = 0; i < 5; i++)
+        g_ic.rmac_valid[i] = false;
+    g_ic.rmac_timer_pending = false;
+    wifi_set_rmac_timer(g_wifi_menuconfig.rmac_auto_reset_int);
+}
+
 int wifi_deinit_process(struct ieee80211_ioctl_req *req)
 {
     return wifi_deinit();
