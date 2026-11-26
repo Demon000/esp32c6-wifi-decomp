@@ -48,6 +48,24 @@ enum ftm_initiator_state {
     FTM_INITIATOR_MEASURE = 2,
 };
 
+/* The Fine Timing Measurement Parameters element body, IEEE 802.11-2016 9.4.2.168. */
+struct ieee80211_ftm_params {
+    uint8_t status_indication : 2;
+    uint8_t value : 5;
+    uint8_t : 1;
+    uint8_t num_bursts_exp : 4;
+    uint8_t burst_duration : 4;
+    uint8_t min_delta_ftm;
+    uint16_t partial_tsf;
+    uint8_t partial_tsf_no_pref : 1;
+    uint8_t asap_capable : 1;
+    uint8_t asap : 1;
+    uint8_t ftms_per_burst : 5;
+    uint8_t : 2;
+    uint8_t format_bw : 6;
+    uint16_t burst_period;
+} __attribute__((packed));
+
 /* The session of the FTM initiator, s_ftm_initiator. */
 struct ftm_initiator {
     bool asap;
@@ -59,17 +77,18 @@ struct ftm_initiator {
     int state;
     uint32_t burst_period;
     uint32_t burst_duration;
-    uint32_t word28;
+    uint32_t burst_duration_us;
     uint32_t word32;
     uint8_t byte36;
-    uint8_t pad37;
+    uint8_t byte37;
     uint8_t first_dialog_token;
-    uint8_t pad39[9];
+    struct ieee80211_ftm_params resp_params;
     uint32_t report_capacity;
     uint32_t rtt_raw;
     uint32_t num_bursts_exp;
     uint32_t ftms_per_burst;
-    uint8_t pad64[8];
+    uint32_t start_delay;
+    uint32_t word68;
     uint8_t bw40;
     uint8_t pad73;
     uint16_t phy_comp;
@@ -115,24 +134,6 @@ struct ftm_resp_session {
 };
 
 _Static_assert(sizeof(struct ftm_resp_session) == 120, "ftm_create_responder_session() allocates 120 bytes");
-
-/* The Fine Timing Measurement Parameters element body, IEEE 802.11-2016 9.4.2.168. */
-struct ieee80211_ftm_params {
-    uint8_t status_indication : 2;
-    uint8_t value : 5;
-    uint8_t : 1;
-    uint8_t num_bursts_exp : 4;
-    uint8_t burst_duration : 4;
-    uint8_t min_delta_ftm;
-    uint16_t partial_tsf;
-    uint8_t partial_tsf_no_pref : 1;
-    uint8_t asap_capable : 1;
-    uint8_t asap : 1;
-    uint8_t ftms_per_burst : 5;
-    uint8_t : 2;
-    uint8_t format_bw : 6;
-    uint16_t burst_period;
-} __attribute__((packed));
 
 struct ieee80211_ftm_frame {
     struct ieee80211_frame wh;
@@ -571,9 +572,110 @@ void ieee80211_send_ftmr_process(void *arg)
         g_osi_funcs_p->_timer_disarm(&ftm_req_expiry_timer);
         g_osi_funcs_p->_timer_done(&ftm_req_expiry_timer);
         g_osi_funcs_p->_timer_setfn(&ftm_req_expiry_timer, (void (*)(void *))ftm_request_timeout, ini);
-        g_osi_funcs_p->_timer_arm_us(&ftm_req_expiry_timer, ini->word28, false);
+        g_osi_funcs_p->_timer_arm_us(&ftm_req_expiry_timer, ini->burst_duration_us, false);
     }
 }
+
+int ftm_initiator_process_resp(const struct ieee80211_ftm_params *params, uint32_t tsf)
+{
+    struct ftm_initiator *ini = s_ftm_initiator;
+    uint32_t delay;
+
+    memcpy(&ini->resp_params, params, sizeof(*params));
+    if (ini->bw40 && ftm_map_bw_param_to_phybw(params->format_bw) != WIFI_BW_HT40) {
+        ini->bw40 = 0;
+        ini->phy_comp = ftm_get_phy_comp(0, chm_get_current_channel(), 0);
+    }
+
+    if (params->partial_tsf) {
+        uint16_t offset = params->partial_tsf - (tsf >> 10);
+
+        if (!params->asap) {
+            if (offset < 0xf800)
+                ini->start_delay = offset << 10;
+        } else if (offset >= 0xf800) {
+            ini->word68 = (0x10000 - offset) << 10;
+        }
+    } else {
+        ini->start_delay = 200000;
+    }
+
+    g_osi_funcs_p->_timer_disarm(&ftm_req_expiry_timer);
+    g_osi_funcs_p->_timer_done(&ftm_req_expiry_timer);
+    ini->word32 = 1 << ini->num_bursts_exp;
+    ini->report_capacity = params->ftms_per_burst << ini->num_bursts_exp;
+    if (ini->report_data) {
+        g_osi_funcs_p->_free(ini->report_data);
+        ini->report_data = NULL;
+    }
+
+    ini->report_data = g_osi_funcs_p->_wifi_zalloc(ini->report_capacity * sizeof(wifi_ftm_report_entry_t));
+    if (!ini->report_data) {
+        WIFI_LOGE(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "Failed to allocate for FTM report!");
+        return ESP_ERR_NO_MEM;
+    }
+
+    if (ini->num_bursts_exp) {
+        if (params->burst_period * 100000 < (125u << (params->burst_duration - 1))) {
+            WIFI_LOGE(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                      "Invalid Burst Period(%d), Burst Duration(%d) configuration!",
+                      params->burst_period, params->burst_duration);
+            ini->burst_period = 2;
+        } else {
+            ini->burst_period = params->burst_period;
+        }
+    }
+
+    ini->burst_duration_us = 125 << (params->burst_duration - 1);
+    if (ini->asap) {
+        if (!ini->num_bursts_exp) {
+            g_osi_funcs_p->_timer_setfn(&ftm_req_expiry_timer, (void (*)(void *))ftm_request_timeout, ini);
+            g_osi_funcs_p->_timer_arm_us(&ftm_req_expiry_timer, ini->burst_duration_us, false);
+            ini->word32--;
+            WIFI_LOGW(13, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(13),
+                      "Starting FTM session with %02x:%02x:%02x:%02x:%02x:%02x",
+                      ini->peer[0], ini->peer[1], ini->peer[2], ini->peer[3], ini->peer[4], ini->peer[5]);
+            goto out;
+        }
+        uint32_t offset = ini->word68;
+
+        delay = params->burst_period * 100000;
+        if (offset < delay)
+            delay -= offset;
+    } else {
+        delay = ini->start_delay;
+    }
+
+    g_osi_funcs_p->_timer_disarm(&ftmr_timer);
+    g_osi_funcs_p->_timer_done(&ftmr_timer);
+    if (delay > 30000000) {
+        WIFI_LOGW(14, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(13), "Start time delay for FTM too high! (%u uSec)", delay);
+        s_ftm_initiator->state = FTM_INITIATOR_IDLE;
+        return -1;
+    }
+
+    WIFI_LOGW(15, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(13),
+              "Starting FTM session with %02x:%02x:%02x:%02x:%02x:%02x in %u mSec",
+              ini->peer[0], ini->peer[1], ini->peer[2], ini->peer[3], ini->peer[4], ini->peer[5], delay / 1000);
+    g_osi_funcs_p->_timer_setfn(&ftmr_timer, (void (*)(void *))ftm_send_request, ini);
+    g_osi_funcs_p->_timer_arm_us(&ftmr_timer, delay, false);
+
+out:
+    WIFI_LOGW(16, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(13),
+              "Mode: %s, Bursts: %d, FTM's per burst: %d, Burst Period: %dmSec, Burst Duration: %duSec",
+              ini->asap ? "ASAP" : "non-ASAP", 1 << ini->num_bursts_exp, ini->ftms_per_burst,
+              ini->burst_period * 100, ini->burst_duration_us);
+    s_ftm_initiator->state = FTM_INITIATOR_MEASURE;
+
+    return 0;
+}
+
+
+
+
+
+
+
 
 int ftm_initiator_offchan_negotiate_sess(void)
 {
