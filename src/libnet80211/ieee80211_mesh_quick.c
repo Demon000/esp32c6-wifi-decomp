@@ -111,7 +111,7 @@ extern void *g_wifi_global_lock;
 struct mesh_appie *esp_mesh_appie;
 struct mesh_ps_duty esp_mesh_ps_duty;
 struct esp_mesh_quick_funcs esp_mesh_quick_funcs;
-int g_mesh_topology;
+uint32_t g_mesh_topology;
 uint8_t g_mesh_self_organized = 1;
 uint8_t g_mesh_is_started DRAM_SECTION(2);
 int g_mesh_init_ps_type DRAM_SECTION(3);
@@ -242,6 +242,18 @@ bool ieee80211_vnd_mesh_fully_associated(int num)
     }
 
     return count >= num;
+}
+
+bool is_esp_mesh_assoc(const uint8_t *ie)
+{
+    const struct mesh_ie_head *head = (const struct mesh_ie_head *)ie;
+
+    if (g_mesh_topology == MESH_TOPO_CHAIN)
+        return head->len > 3 && head->oui_type == MESH_IE_OUI_TYPE_CHAIN_ASSOC && head->len > 6 &&
+               head->version == (g_mesh_init_ps_type ? 2 : 1) && head->len == MESH_ASSOC_IE_LEN;
+
+    return head->len > 3 && head->oui_type == MESH_IE_OUI_TYPE_ASSOC && head->len > 6 &&
+           head->version == (g_mesh_init_ps_type ? 2 : 1) && head->len == MESH_ASSOC_IE_LEN;
 }
 
 int ieee80211_public_action_send_mesh_awake(uint32_t arg1, uint32_t arg2, uint32_t arg3)

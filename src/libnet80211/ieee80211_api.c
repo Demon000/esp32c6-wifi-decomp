@@ -177,8 +177,8 @@ extern int *g_mesh_init_ps_type_ptr;
 extern bool g_mesh_is_started;
 extern bool *g_mesh_is_started_ptr;
 extern volatile bool *g_mesh_is_root_ptr;
-extern int g_mesh_topology;
-extern int *g_mesh_topology_ptr;
+extern uint32_t g_mesh_topology;
+extern uint32_t *g_mesh_topology_ptr;
 
 const char *esp_net80211_rom_version_get(void);
 void ieee80211_register_hostap_timer(void);
