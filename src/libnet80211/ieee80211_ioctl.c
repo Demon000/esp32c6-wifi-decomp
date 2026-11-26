@@ -198,7 +198,7 @@ void ieee80211_output_init(void);
 void ieee80211_cnx_attach(void);
 bool ieee80211_pm_tx_null_process(bool sleep, bool mcs, uint32_t arg2);
 void ieee80211_timer_do_process(void *arg);
-void ieee80211_public_action_send_mesh_awake(void *arg0, uint8_t arg1, int arg2);
+int ieee80211_public_action_send_mesh_awake(uint32_t arg1, uint32_t arg2, uint32_t arg3);
 int hostap_ht_operation_update(struct ieee80211vap *vap);
 void ieee80211_empty_txq(int ifx);
 void scan_flush_all_tx_buf(int arg);
@@ -2719,6 +2719,18 @@ int wifi_mesh_ps_duty_ext_get_process(struct ieee80211_ioctl_req *req)
         return ESP_ERR_INVALID_ARG;
 
     return esp_mesh_quick_funcs.ps_duty_ext_get(req->arg.ptr);
+}
+
+int wifi_mesh_act_duty_signaling_process(struct ieee80211_ioctl_req *req)
+{
+    if (!g_ic.ic_mesh || !g_ic.ic_vap[NET80211_IF_STA])
+        return -1;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    ieee80211_public_action_send_mesh_awake(req->arg.value, req->byte10, 0);
+    return 0;
 }
 
 int ieee80211_ioctl_init(void)
