@@ -153,6 +153,10 @@ struct esf_tx_info {
             } he_flags;
             uint8_t byte51;
         };
+        struct esf_tx_txop {
+            uint16_t : 3;
+            uint16_t txop_duration_rts_threshold : 10;
+        } __attribute__((packed)) txop;
         uint32_t word48;
     };
     uint32_t rts_threshold;
