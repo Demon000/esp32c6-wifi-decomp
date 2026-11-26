@@ -65,11 +65,139 @@ int esf_buf_alloc_default_handler(uint32_t type)
     return 0;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(6) struct esf_buf *esf_buf_alloc(void *data, uint32_t type, uint32_t len)
+{
+    struct esf_buf_list_desc *desc;
+    struct esf_buf *eb;
+    int pool;
+
+    switch (type) {
+    case 1:
+        if (g_wifi_menuconfig.tx_buf_type)
+            goto dynamic;
+        goto from_pool;
+    case 8:
+        if (g_wifi_menuconfig.rx_mgmt_buf_type)
+            goto dynamic;
+        goto from_pool;
+    case 5:
+    case 6:
+    case 9:
+    case 10:
+from_pool:
+        desc = &g_eb_list_desc[type];
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        eb = desc->free;
+        if (eb)
+            goto found;
+
+        g_lmac_cnt.eb[desc->type].fail_fc++;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+        return NULL;
+found:
+        desc->free = eb->next;
+        eb->next = NULL;
+        g_lmac_cnt.eb[type].total_alloc++;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+        eb->payload_len = len;
+        if (eb->desc) {
+            eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->buf + desc->prefix_len);
+            eb->desc->size = desc->prefix_len + eb->payload_len;
+        }
+        if (data)
+            memcpy(eb->desc->buf, data, len);
+        eb->txinfo->flags |= g_eb_list_desc[type].txinfo_flags;
+        eb->txinfo->tid = 15;
+
+        return eb;
+    case 2:
+    case 3:
+    case 4:
+    case 7:
+dynamic:
+        return esf_buf_alloc_dynamic(&g_eb_list_desc[type], len, data);
+    default:
+        pool = esf_buf_alloc_default_handler(type);
+        if (pool == ESF_BUF_DYNAMIC)
+            goto dynamic;
+        if (pool == ESF_BUF_STATIC)
+            goto from_pool;
+        return NULL;
+    }
+}
+
+
 int esf_buf_recycle_default_handler(uint8_t type)
 {
     ESF_BUF_LOGE(7, "ebuf_free: invalid type=%d", type);
 
     return 0;
+}
+
+WIFI_RX_IRAM_SECTION(8) void esf_buf_recycle(struct esf_buf *eb)
+{
+    struct esf_buf_list_desc *desc;
+    uint8_t type;
+    int pool;
+
+    if (!eb)
+        return;
+
+    type = eb->type;
+    switch (type) {
+    case 1:
+        if (g_wifi_menuconfig.tx_buf_type)
+            goto dynamic;
+        goto to_pool;
+    case 8:
+        if (g_wifi_menuconfig.rx_mgmt_buf_type)
+            goto dynamic;
+        goto to_pool;
+    case 5:
+    case 6:
+    case 9:
+    case 10:
+to_pool:
+        memset(eb->txinfo, 0, sizeof(struct esf_tx_info));
+        eb->half36 = 0;
+        eb->ampdu_count = 0;
+        eb->byte39 = 0;
+        eb->prefix_len = 0;
+        eb->msdu_len = 0;
+        eb->byte40 = 0;
+        eb->half56 = 0;
+        eb->byte58 = 0;
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        eb->next = g_eb_list_desc[type].free;
+        g_eb_list_desc[type].free = eb;
+        g_lmac_cnt.eb[type].total_free++;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        break;
+    case 2:
+    case 3:
+    case 4:
+    case 7:
+dynamic:
+        g_osi_funcs_p->_free(eb);
+        desc = &g_eb_list_desc[type];
+        if (desc->max) {
+            g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+            if (desc->alloc)
+                desc->alloc--;
+            g_lmac_cnt.eb[type].total_free++;
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        }
+        break;
+    default:
+        pool = esf_buf_recycle_default_handler(type);
+        if (pool == ESF_BUF_DYNAMIC)
+            goto dynamic;
+        if (pool == ESF_BUF_STATIC)
+            goto to_pool;
+        break;
+    }
 }
 
 int esf_buf_setup_for_mesh(void)
