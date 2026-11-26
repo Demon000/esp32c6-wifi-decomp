@@ -1329,6 +1329,64 @@ void ppEnableQueue(uint8_t q, uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_
     cxt->enabled_queues |= bit;
 }
 
+WIFI_IRAM_SECTION(59) uint8_t ppSearchTxQueue(uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_t bitmap)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    uint32_t queues = cxt->queue_bitmaps[bitmap];
+    uint32_t enabled = cxt->enabled_queues;
+    uint32_t used;
+    uint32_t free;
+    uint32_t x;
+    int top;
+    int bottom;
+    int n;
+    uint8_t q;
+
+    if (!queues) {
+        q = cxt->cur_queue[bitmap];
+        if (!((enabled >> q) & 1)) {
+            ppEnableQueue(q, ifidx, byte13, tid, bitmap);
+            return q;
+        }
+    } else {
+        do {
+            int i = __builtin_ctz(queues);
+
+            if (cxt->ac[i].tid == tid && cxt->ac[i].byte13 == byte13 && cxt->ac[i].ifidx == ifidx)
+                return i;
+
+            queues &= ~(1 << i);
+        } while (queues);
+    }
+
+    used = enabled | 7;
+    free = used ^ 0xffff;
+    x = free & ~(-1 << cxt->cur_queue[bitmap]);
+    if (used == 0xffff)
+        return PP_TXQ_NUM;
+
+    if (x)
+        top = 31 - __builtin_clz(x);
+    else
+        top = 31 - __builtin_clz(free & (-1 << cxt->cur_queue[bitmap]));
+
+    x = enabled & ~(-1 << top);
+    if (x) {
+        bottom = 31 - __builtin_clz(x);
+        n = (top + bottom + 1) / 2;
+    } else {
+        bottom = 31 - __builtin_clz(enabled & (-1 << top)) + 13;
+        n = (top + bottom + 1) / 2;
+        if (n > 15)
+            n -= 13;
+    }
+
+    q = n;
+    ppEnableQueue(q, ifidx, byte13, tid, bitmap);
+
+    return q;
+}
+
 int ppTxqEmpty(void)
 {
     struct tx_rx_cxt *cxt;
