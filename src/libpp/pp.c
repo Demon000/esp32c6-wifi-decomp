@@ -367,6 +367,83 @@ WIFI_IRAM_SECTION(9) void ppTxProtoProc(struct esf_buf *eb)
     }
 }
 
+void ppAddTimCount(struct esf_buf *eb)
+{
+    uint16_t count = eb->desc_count;
+    struct esf_dma_desc *desc;
+    struct ieee80211_frame *wh;
+    int hdrlen;
+    uint16_t body_len;
+    uint8_t *frm;
+    uint8_t *base;
+    uint8_t *end;
+    uint8_t *p;
+    uint8_t *tim = NULL;
+    uint8_t *dtim_count;
+    uint8_t *dtim_period;
+    uint8_t *bitmap_ctrl;
+    uint8_t value;
+    bool first = true;
+
+    if (count > 2)
+        return;
+
+    desc = eb->desc;
+    wh = PP_EB_FRAME(eb);
+    hdrlen = pp_hdrsize(wh);
+    frm = (uint8_t *)wh;
+    body_len = eb->payload_len - 4 - hdrlen;
+    end = frm + sizeof(*wh) + body_len;
+    base = eb->buf;
+    if ((end < base || end >= base + desc->size) && count == 1)
+        return;
+
+    p = frm + sizeof(*wh) + 12;
+    while (end - p > 1) {
+        uint8_t len;
+
+        if (count == 2 && first && (p < base || p >= base + desc->size)) {
+            uint8_t *next = (uint8_t *)eb->last_desc->buf;
+
+            first = false;
+            p = next + (p - (base + desc->size));
+            end = next + (end - (base + desc->size));
+        }
+
+        tim = NULL;
+        if (*p == IEEE80211_ELEMID_TIM)
+            tim = p;
+        if (!first || (p + 1 >= base && p + 1 < base + desc->size))
+            len = p[1];
+        else
+            len = *eb->last_desc->data;
+        if (tim)
+            break;
+
+        p += len + 2;
+    }
+
+    if (!tim)
+        return;
+
+    dtim_count = tim + 2;
+    dtim_period = tim + 3;
+    bitmap_ctrl = tim + 4;
+    if (first && count == 2) {
+        if (dtim_count < base || dtim_count >= base + desc->size)
+            dtim_count = (uint8_t *)eb->last_desc->buf + (dtim_count - (base + desc->size));
+        if (dtim_period < base || dtim_period >= base + desc->size)
+            dtim_period = (uint8_t *)eb->last_desc->buf + (dtim_period - (base + desc->size));
+        if (bitmap_ctrl < base || bitmap_ctrl >= base + desc->size)
+            bitmap_ctrl = (uint8_t *)eb->last_desc->buf + (bitmap_ctrl - (base + desc->size));
+    }
+
+    value = (*dtim_count ? *dtim_count : *dtim_period) - 1;
+    *dtim_count = value;
+    if (!value)
+        *bitmap_ctrl |= 1;
+}
+
 int ppRegisterPromisRxCallback(void *cb)
 {
     pTxRx->promis_rx_cb = cb;

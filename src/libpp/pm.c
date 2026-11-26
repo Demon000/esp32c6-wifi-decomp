@@ -65,8 +65,6 @@ enum pm_disconnected_state {
 /* The TSF timer events of the TWT timers. */
 #define PM_TWT_TIMER_EVENTS 0x180000f0
 
-#define IEEE80211_ELEMID_TIM 5
-
 /* Offsets in the TIM element, from its element ID. */
 #define IEEE80211_TIM_DTIM_COUNT 2
 #define IEEE80211_TIM_DTIM_PERIOD 3
