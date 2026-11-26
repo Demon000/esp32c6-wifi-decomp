@@ -13,6 +13,8 @@ void txcal_work_mode(void);
 void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result);
 void dc_iq_est(uint32_t mode, int32_t samples, int32_t *result);
 void pbus_set_dco(const uint16_t *dc);
+void ets_delay_us(uint32_t delay);
+void set_txclk_en(uint32_t enable);
 int32_t get_power_atten(int16_t tone, int8_t attenuation, uint8_t gain, uint16_t reference, uint8_t arg4);
 void txiq_cover_new(uint8_t power, int16_t tone, int8_t *mismatch, uint8_t arg3, uint8_t print);
 uint32_t bt_bb_to_index(uint16_t gain);
