@@ -183,10 +183,11 @@ static void roc_op_start(void *arg, int status)
     if (g_offchan_ctx.type == 2) {
         int ret = ftm_initiator_offchan_negotiate_sess();
 
-        if (ret) {
-            OFFCHAN_LOGE(3, "ROC: FTM negotiation failed with error 0x%x, canceling operation", ret);
-            chm_cancel_op();
-        }
+        if (ret == 0)
+            return;
+
+        OFFCHAN_LOGE(3, "ROC: FTM negotiation failed with error 0x%x, canceling operation", ret);
+        chm_cancel_op();
     }
 }
 
