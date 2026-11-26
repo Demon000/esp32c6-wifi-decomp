@@ -120,6 +120,7 @@ void _he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, uint
 void he_twt_setup_event_post(esp_err_t status, const struct itwt_element *elem, uint16_t twt_id, uint8_t reason);
 void pm_twt_wake_up(void);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
+const char *twtsetupcmd_str(wifi_twt_setup_cmds_t cmd) __attribute__((pure));
 
 struct esf_buf *ieee80211_getmgtframe(uint8_t **frame, int headroom, int length);
 
