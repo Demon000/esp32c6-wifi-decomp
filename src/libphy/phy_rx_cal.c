@@ -23,7 +23,7 @@ void rx_pbus_reset(uint32_t enable);
 void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, int16_t *dco, uint8_t *state);
 void dc_iq_est(uint32_t mode, int32_t samples, int32_t *result);
 int16_t get_dco_comp(uint8_t first, uint8_t mode, int16_t estimate, int16_t previous, uint8_t ones, uint8_t high);
-void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
+void pbus_rx_dco_cal(uint32_t samples, int16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
 uint16_t get_rfcal_rxiq_data_new(uint16_t gain, uint8_t attenuation, uint8_t print);
 
 void phy_force_rx_gain_trig(void)
@@ -261,7 +261,7 @@ void set_lb_txiq_new(uint32_t word)
 
 void set_rx_gain_cal_iq_new(uint8_t bt, uint16_t gain, uint16_t *output, uint8_t print)
 {
-    uint16_t dco[4] = { 256, 256, 256, 256 };
+    int16_t dco[4] = { 256, 256, 256, 256 };
     uint8_t debug = (phy_param.half16 >> 3) & 1;
     uint8_t saved = 0;
     int16_t attenuation = 48;
@@ -375,7 +375,7 @@ uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain)
 
 void phy_check_rx_sat(void)
 {
-    uint16_t dco[4] = {256, 256, 256, 256};
+    int16_t dco[4] = {256, 256, 256, 256};
     uint16_t count = 0;
 
     pbus_debugmode();
