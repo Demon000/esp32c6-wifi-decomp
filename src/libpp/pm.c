@@ -2651,6 +2651,42 @@ WIFI_SLP_RX_IRAM_SECTION(39) void pm_process_tim(bool unicast, bool multicast)
         g_pm.byte20 = false;
 }
 
+void pm_keep_alive_timeout_process(void)
+{
+    pm_enable_keep_alive_timer();
+    if (!g_pm.byte14 || !g_pm.on_channel || g_pm.sending_probe) {
+        if (!g_pm.on_channel) {
+            g_pm.send_wake_null_on_channel = true;
+            g_pm.sending_keep_alive = true;
+            g_pm.force_return_home_chan = true;
+        }
+        return;
+    }
+
+    if (g_pm.sending_keep_alive || g_pm.byte694)
+        return;
+
+    if (pm_is_twt_start()) {
+        if (g_pm_cfg.bss_max_idle_enable || (pm_is_twt_active_cnt_zero() && g_pm_cfg.twt_enable_keep_alive)) {
+            g_pm.byte694 = true;
+        } else {
+            pm_reset_twt_active_cnt();
+            return;
+        }
+    }
+
+    g_pm.sending_keep_alive = true;
+    if (!g_pm.sleep_type) {
+        pm_go_to_wake(0, 0);
+    } else if (g_pm.state != PM_STATE_WAKED) {
+        pm_dream();
+        pm_send_nullfunc(true);
+    } else {
+        pm_send_nullfunc(false);
+    }
+    WIFI_LOGD(44, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "sending keep alive frame");
+}
+
 WIFI_EXTRA_IRAM_SECTION(60) bool pm_tx_data_process(uint32_t ifidx, int data)
 {
     bool ret = false;
