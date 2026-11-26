@@ -520,7 +520,7 @@ struct ieee80211_node {
     uint8_t *ni_sta_rsne_override;
     uint8_t *ni_sta_rsnxe_override;
     uint8_t *ni_owe_transition;
-    uint8_t byte1280;
+    bool byte1280;
     uint8_t pad1281[3];
     uint8_t *ni_owe_dh;
     uint8_t ni_owe_dh_len;
