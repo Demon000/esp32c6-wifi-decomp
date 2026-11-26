@@ -898,6 +898,67 @@ struct ieee80211_node *ieee80211_search_node(uint32_t ifx, const uint8_t *data, 
     return ni;
 }
 
+WIFI_EXTRA_IRAM_SECTION(4) int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf)
+{
+    struct ieee80211_node *ni;
+    struct esf_buf *eb;
+    int error = 0;
+
+    if (!buffer || !len) {
+        WIFI_LOGW(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "buffer null\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (len > 1560) {
+        WIFI_LOGW(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "ieee80211_output_do: Packets larger than static buffer size, len = %d\n", len);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    if (ifx == WIFI_IF_STA)
+        g_hmac_cnt.sta_tx++;
+    else
+        g_hmac_cnt.ap_tx++;
+
+    ni = ieee80211_search_node(ifx, buffer, &error);
+    if (!ni) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return error;
+    }
+
+    if (ifx == WIFI_IF_AP) {
+        if (ni->byte766) {
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+            return ESP_ERR_WIFI_NOT_CONNECT;
+        }
+
+        if ((ni->ni_flags & IEEE80211_NODE_PWR_MGT) && !type &&
+            g_ic.ic_vap[WIFI_IF_AP]->iv_gpsq.len >= g_ic.ic_vap[WIFI_IF_AP]->iv_gpsq.maxlen &&
+            ni->ni_psq.psq_len > 0) {
+            g_hmac_cnt.ps_uc1++;
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+            return ESP_ERR_NO_MEM;
+        }
+    }
+
+    if (is_wapi_alloc_tx_buf(ni) && !config_is_cache_tx_buf_enabled())
+        eb = ieee80211_wapi_alloc_tx_buf(buffer, len);
+    else
+        eb = ieee80211_alloc_tx_buf(buffer, len, netstack_buf);
+    if (!eb) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_ERR_NO_MEM;
+    }
+
+    eb->txinfo->ifidx = ifx;
+    eb->word28_bit16 = g_ic.ic_mesh ? type == 1 : 0;
+    ieee80211_post_hmac_tx(eb);
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return 0;
+}
+
 esp_err_t esp_wifi_internal_tx_by_ref(wifi_interface_t ifx, void *buffer, size_t len, void *netstack_buf)
 {
     wifi_gpio_debug(8, 2);
