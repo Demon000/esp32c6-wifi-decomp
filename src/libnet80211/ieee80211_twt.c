@@ -87,6 +87,7 @@ int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
 void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt);
 void pm_wake_done(void);
+void ieee80211_btwt_setup_txcb(struct esf_buf *eb);
 void sta_reset_beacon_timeout(void);
 int pm_get_sleep_type(void);
 void pm_set_sleep_type(uint8_t type);
