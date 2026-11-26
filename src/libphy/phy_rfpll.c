@@ -2,7 +2,7 @@
 
 void set_chan_reg(uint8_t value);
 void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
-                    const uint16_t *dc, const uint16_t *iq, const uint16_t *channel_dc,
+                    const int16_t *dc, const int16_t *iq, const int16_t *channel_dc,
                     uint16_t channel, uint8_t update);
 void phy_rfpll_set_freq_offset(uint16_t frequency, uint8_t xtal, int16_t offset, uint8_t *sdm);
 void phy_dis_hw_set_freq_1(void);

@@ -77,7 +77,7 @@ struct phy_params {
                 uint16_t data168[20];
             };
             uint16_t half208;
-            uint8_t pad210[2];
+            uint16_t half210;
             uint16_t data212[4];
             uint8_t data220[6];
             union {
@@ -90,17 +90,17 @@ struct phy_params {
             uint8_t byte232;
             uint8_t byte233;
             uint8_t byte234;
-            uint8_t pad235[2];
+            uint8_t byte235;
+            uint8_t byte236;
             uint8_t data237[4];
-            union {
-                uint8_t pad241[19];
-                struct {
-                    int8_t data241[3];
-                    int8_t data244[3];
-                    int8_t byte247;
-                    uint8_t pad248[12];
-                };
-            };
+            int8_t data241[3];
+            int8_t data244[3];
+            int8_t byte247;
+            int8_t data248[3];
+            int8_t data251[3];
+            int8_t byte254;
+            uint8_t pad255[3];
+            uint16_t half258;
             uint16_t data260[8];
             uint8_t pad276[8];
             union {
@@ -125,10 +125,10 @@ struct phy_params {
             uint8_t pad293[9];
             int16_t half302;
             int16_t half304;
-            uint8_t pad306[28];
-            uint16_t data334[16];
-            uint16_t data366[2];
-            uint16_t data370[14];
+            int16_t data306[14];
+            int16_t data334[16];
+            int16_t data366[2];
+            int16_t data370[14];
             uint16_t data398[4];
             uint8_t byte406;
             uint8_t pad407;
