@@ -154,6 +154,8 @@ struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int ar
 struct esf_buf *ieee80211_encap_esfbuf(struct ieee80211_node *ni, struct esf_buf *eb, int tid);
 uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
 int chm_get_band_from_chan(uint8_t channel);
+struct chm_chan *chm_get_current_channel(void);
+esp_err_t ieee80211_raw_frame_sanity_check(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq);
 struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
