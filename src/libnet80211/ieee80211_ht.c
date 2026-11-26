@@ -764,8 +764,8 @@ void ieee80211_ht_node_cleanup(struct ieee80211_node *ni)
 
 void addba_stop_timeout(struct ieee80211_tx_ampdu *tap)
 {
-    g_osi_funcs_p->_timer_disarm(tap->txa_timer);
-    g_osi_funcs_p->_timer_done(tap->txa_timer);
+    g_osi_funcs_p->_timer_disarm(&tap->txa_timer);
+    g_osi_funcs_p->_timer_done(&tap->txa_timer);
 }
 
 static void ampdu_tx_stop(struct ieee80211_node *ni, uint8_t tid)
@@ -1638,13 +1638,13 @@ static int tokens;
 
 static void addba_start_timeout(struct ieee80211_tx_ampdu *tap)
 {
-    g_osi_funcs_p->_timer_disarm(&tap->txa_timer_obj);
-    g_osi_funcs_p->_timer_done(&tap->txa_timer_obj);
-    g_osi_funcs_p->_timer_setfn(&tap->txa_timer_obj, addba_timeout, tap);
+    g_osi_funcs_p->_timer_disarm(&tap->txa_timer);
+    g_osi_funcs_p->_timer_done(&tap->txa_timer);
+    g_osi_funcs_p->_timer_setfn(&tap->txa_timer, addba_timeout, tap);
     if (tap->txa_attempts > 2)
-        g_osi_funcs_p->_timer_arm(&tap->txa_timer_obj, 10000, false);
+        g_osi_funcs_p->_timer_arm(&tap->txa_timer, 10000, false);
     else
-        g_osi_funcs_p->_timer_arm(&tap->txa_timer_obj, 1000, false);
+        g_osi_funcs_p->_timer_arm(&tap->txa_timer, 1000, false);
     tap->txa_flags |= IEEE80211_AGGR_XCHGPEND;
 }
 

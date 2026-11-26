@@ -107,32 +107,28 @@ extern struct hmac_cnt g_hmac_cnt;
 
 /* The transmit A-MPDU state of one TID of a node. */
 struct ieee80211_tx_ampdu {
-    union {
-        uint8_t pad0[4];
-        struct ieee80211_node *txa_ni;
-    };
-    /* The ETSTimer of the ADDBA exchange. */
-    union {
-        uint32_t txa_timer[5];
-        ETSTimer txa_timer_obj;
-    };
+    struct ieee80211_node *txa_ni;
+    /* The timer of the ADDBA exchange. */
+    ETSTimer txa_timer;
     uint8_t pad24[20];
     uint16_t txa_flags;
     uint8_t pad46;
     uint8_t txa_tid;
-    union {
-        uint8_t pad48[28];
-        struct {
-            uint8_t txa_token;
-            uint8_t pad49[21];
-            uint16_t txa_start;
-            uint8_t pad72[2];
-            uint16_t txa_wnd;
-        };
-    };
+    uint8_t txa_token;
+    uint8_t pad49[21];
+    uint16_t txa_start;
+    uint8_t pad72[2];
+    uint16_t txa_wnd;
     uint8_t txa_attempts;
     uint8_t pad77[43];
 };
+
+_Static_assert(offsetof(struct ieee80211_tx_ampdu, txa_flags) == 44, "ieee80211_tx_ampdu layout");
+_Static_assert(offsetof(struct ieee80211_tx_ampdu, txa_token) == 48, "ieee80211_tx_ampdu layout");
+_Static_assert(offsetof(struct ieee80211_tx_ampdu, txa_start) == 70, "ieee80211_tx_ampdu layout");
+_Static_assert(offsetof(struct ieee80211_tx_ampdu, txa_wnd) == 74, "ieee80211_tx_ampdu layout");
+_Static_assert(offsetof(struct ieee80211_tx_ampdu, txa_attempts) == 76, "ieee80211_tx_ampdu layout");
+_Static_assert(sizeof(struct ieee80211_tx_ampdu) == 120, "ieee80211_tx_ampdu layout");
 
 struct esf_buf;
 struct ieee80211_key;
