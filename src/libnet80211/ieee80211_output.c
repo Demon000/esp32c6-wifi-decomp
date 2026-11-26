@@ -149,7 +149,7 @@ struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
 int chm_get_current_band(void);
 bool chm_is_at_home_channel(void);
 int ppTxPkt(struct esf_buf *eb, int post);
-int ieee80211_get_cipher_mic_len(uint8_t cipher);
+uint8_t ieee80211_get_cipher_mic_len(uint8_t cipher);
 struct esf_buf *ieee80211_alloc_proberesp(struct ieee80211_node *ni, int legacy);
 struct ieee80211_key *ieee80211_crypto_encap(struct ieee80211_node *ni, struct esf_buf *eb);
 int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf);
@@ -1531,6 +1531,26 @@ uint16_t ieee80211_getcapinfo(struct ieee80211_node *ni)
     if (ni->ni_capinfo & IEEE80211_CAPINFO_SPECTRUM_MGMT)
         capabilities |= IEEE80211_CAPINFO_SPECTRUM_MGMT;
     return capabilities;
+}
+
+struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pktlen, struct ieee80211_node *ni)
+{
+    bool multicast = ni->ni_macaddr[0] & 1;
+    int miclen;
+
+    if (ni->byte764 && !multicast) {
+        headroom += IEEE80211_CCMP_HDR_LEN;
+        miclen = ieee80211_get_cipher_mic_len(ni->ni_pairwise_cipher);
+    } else if (multicast) {
+        miclen = ieee80211_get_cipher_mic_len(g_wifi_nvs->ap_pairwise_cipher);
+        pktlen += IEEE80211_MMIE_HDR_LEN;
+    } else {
+        goto alloc;
+    }
+    pktlen += miclen;
+
+alloc:
+    return ieee80211_getmgtframe(frm, headroom, pktlen);
 }
 
 bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb);
