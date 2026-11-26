@@ -808,6 +808,56 @@ void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int a
     }
 }
 
+void he_twt_setup_txcb(struct esf_buf *eb)
+{
+    uint8_t *frm;
+    uint8_t bitmap;
+    int8_t index = -1;
+
+    if (!eb->byte57) {
+        frm = (uint8_t *)eb->desc->buf;
+        if (eb->bit13)
+            frm += 8;
+        frm += (frm[1] & IEEE80211_FC1_PROTECTED) ? sizeof(struct ieee80211_frame) + 8 : sizeof(struct ieee80211_frame);
+
+        const struct itwt_element *elem = (const void *)(frm + 3);
+
+        bitmap = setup_timer_param.timer_index_bitmap;
+        while (bitmap) {
+            int i = __builtin_ctz(bitmap);
+
+            if (frm[2] == setup_timer_param.dialog_token[i])
+                index = i;
+            bitmap &= ~BIT(i);
+        }
+
+        if (index == -1 || setup_timer_param.state[index]) {
+            if (index != -1)
+                WIFI_LOGW(23, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
+                          "(twt) already received twt response, setup timer state: %d, no need to enable setup "
+                          "timer, just return.",
+                          setup_timer_param.state[index]);
+            s_tmp_itwt_id[elem->flow_id] = -1;
+            return;
+        }
+
+        uint8_t flow_id = elem->flow_id;
+
+        if (eb->txinfo->byte19 != 1) {
+            g_osi_funcs_p->_timer_done(&setup_timer_param.timer[index]);
+            setup_timer_param.timer_index_bitmap &= ~BIT(index);
+            he_twt_setup_event_post(ESP_ERR_WIFI_TWT_SETUP_TXFAIL, elem, s_tmp_itwt_id[flow_id], eb->txinfo->byte19);
+        } else {
+            setup_timer_param.state[index] = 1;
+            g_osi_funcs_p->_timer_arm(&setup_timer_param.timer[index], setup_timer_param.timeout_ms[flow_id], false);
+        }
+
+        s_tmp_itwt_id[elem->flow_id] = -1;
+    } else {
+        ieee80211_btwt_setup_txcb(eb);
+    }
+}
+
 bool is_twt_id_exist(uint16_t twt_id)
 {
     uint32_t bitmap = setup_timer_param.timer_index_bitmap;
