@@ -369,6 +369,82 @@ void ftm_record_t2t3_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t2, 
         entry->rssi = rssi;
 }
 
+static int public_send_action_ftm_req(struct ieee80211_node *ni, int category, int action, int arg)
+{
+    uint8_t source[6];
+    struct esf_buf *eb;
+
+    wifi_get_macaddr(WIFI_IF_STA, source);
+    struct ftm_initiator *ini = s_ftm_initiator;
+    uint8_t type = arg;
+    uint8_t *frm = NULL;
+
+    eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), type ? 27 : 38);
+    if (!eb) {
+        WIFI_LOGE(9, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "Failed to allocate memory for FTM Request frame!");
+        return ESP_ERR_NO_MEM;
+    }
+
+    memset(eb->desc->buf, 0, sizeof(struct ieee80211_frame));
+    struct ieee80211_ftm_request *req = (struct ieee80211_ftm_request *)frm;
+
+    req->category = IEEE80211_ACTION_CAT_PUBLIC;
+    req->action = IEEE80211_ACTION_PUBLIC_FTM_REQUEST;
+    req->trigger = type != FTM_REQUEST_STOP;
+    frm += 3;
+    if (!type) {
+        memset(frm, 0, 2 + sizeof(struct ieee80211_ftm_params));
+
+        bool asap = ini->asap;
+        uint8_t ftms_per_burst = ini->ftms_per_burst;
+        uint8_t num_bursts_exp = ini->num_bursts_exp;
+
+        req->ftm_params_id = IEEE80211_ELEMID_FTM_PARAMS;
+        req->ftm_params_len = sizeof(struct ieee80211_ftm_params);
+        req->ftm_params.num_bursts_exp = num_bursts_exp;
+        req->ftm_params.asap = asap;
+        req->ftm_params.ftms_per_burst = ftms_per_burst;
+        req->ftm_params.burst_duration = ini->burst_duration ? ini->burst_duration : 9;
+        req->ftm_params.format_bw = ini->bw40 ? 11 : 8;
+        req->ftm_params.burst_period = ini->burst_period;
+        req->ftm_params.partial_tsf_no_pref = 1;
+        frm += 2 + sizeof(struct ieee80211_ftm_params);
+    }
+
+    struct esf_dma_desc *desc = eb->desc;
+
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    eb->payload_len = frm - ((uint8_t *)desc->buf + sizeof(struct ieee80211_frame));
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = eb->prefix_len + eb->payload_len;
+    struct ieee80211_frame *wh = (void *)desc->buf;
+
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+    wh->i_fc[0] = IEEE80211_FC0_SUBTYPE_ACTION;
+    wh->i_fc[1] = 0;
+    wh->i_dur = 0;
+    memcpy(wh->i_addr1, s_ftm_initiator->peer, 6);
+    memcpy(wh->i_addr2, source, 6);
+    memcpy(wh->i_addr3, ieee80211_ethbroadcast, 6);
+    eb->txinfo->flags |= 0x4010;
+    eb->txinfo->byte4 = 7;
+    eb->txinfo->timestamp = hal_now();
+    eb->txinfo->ifidx = 0;
+    eb->txinfo->tx_cb_bitmap = 0x8000;
+    eb->txinfo->sched = ic_get_default_sched();
+    eb->txinfo->rate = 11;
+    wh->i_seq = ni->ni_txseqs[IEEE80211_NONQOS_TID]++ << 4;
+    if (ieee80211_post_hmac_tx(eb)) {
+        WIFI_LOGE(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "ActTx: Posting to HMAC failed!");
+        return -1;
+    }
+
+    return 0;
+}
+
 bool ftm_is_supported(void)
 {
     return (g_wifi_menuconfig.feature_caps & (CONFIG_FEATURE_FTM_INITIATOR_BIT | CONFIG_FEATURE_FTM_RESPONDER_BIT)) != 0;
