@@ -1064,8 +1064,6 @@ void ieee80211_parse_heopr(struct ieee80211_node *ni, const uint8_t *ie)
     }
 }
 
-
-
 int cnx_sta_color_change_fn_process(void *arg)
 {
     hal_he_set_bss_color(0, true, (uint8_t)(uintptr_t)arg, false);

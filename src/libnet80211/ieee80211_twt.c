@@ -776,7 +776,6 @@ void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, int 
     pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 2);
 }
 
-
 void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt)
 {
     int was_enabled = pm_get_sleep_type() != 0;

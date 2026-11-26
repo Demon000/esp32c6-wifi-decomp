@@ -1048,4 +1048,3 @@ uint64_t ftm_resp_get_burst_inst_delay(struct ftm_resp_session *sess, uint64_t t
     }
     return target;
 }
-
