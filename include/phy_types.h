@@ -164,7 +164,7 @@ struct phy_functions {
         struct {
             uint32_t (*callback0)(void);
             void (*callback4)(uint32_t value);
-            uint8_t pad8[4];
+            int8_t (*set_chan_cal_interp)(const int8_t *values, uint16_t channel);
             void (*callback12)(uint8_t value);
             void (*bb_bss_cbw40)(uint32_t offset);
             uint8_t pad20[8];
