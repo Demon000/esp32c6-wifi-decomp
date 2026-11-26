@@ -8,6 +8,8 @@
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
+#include "wdev_types.h"
+#include "wifi_osi.h"
 
 #define IEEE80211_ACTION_CAT_VENDOR 127
 #define IEEE80211_FC1_PROTECTED 0x40
@@ -19,24 +21,25 @@
 #define ESP_VENDOR_TYPE_ESP_NOW 4
 
 typedef struct ieee80211_key *(*action_vendor_get_key_cb_t)(const uint8_t *addr);
-typedef int (*action_vendor_spec_cb_t)(void *arg0, const uint8_t *frm, uint32_t len, void *arg3);
 
 struct esf_buf *ieee80211_alloc_tx_buf(void *arg0, uint32_t len, uint32_t arg2);
 uint8_t *ieee80211_add_ie_vendor_esp_now(uint8_t *frm, const uint8_t *data, uint16_t len);
-int ieee80211_recv_action_vendor_esp_now(void *arg0, struct ieee80211_frame *wh, const uint8_t *frm, uint32_t len);
-int ieee80211_recv_action_vendor_spec(void *arg0, struct ieee80211_frame *wh, const uint8_t *frm, uint32_t len);
+int ieee80211_recv_action_vendor_spec(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                      const uint8_t *efrm);
 int ieee80211_recv_action_register(uint8_t category, uint8_t action, void *recv);
 int ieee80211_post_hmac_tx(struct esf_buf *eb);
 int ieee80211_construct_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
                                            int send_cb, const esp_now_rate_config_t *rate_config,
                                            struct esf_buf **result);
 
+extern uint8_t g_espnow_user_oui[3];
+
 static action_vendor_get_key_cb_t get_key_cb;
 static uint32_t avs_tx_content;
 static uint8_t s_random_seq_num_set;
 static uint16_t s_global_vendor_seq = 1;
 static uint32_t avs_rx_content;
-static action_vendor_spec_cb_t avs_cb;
+static esp_now_recv_cb_t avs_cb;
 
 struct ieee80211_key *get_iav_key(const uint8_t *addr)
 {
@@ -141,7 +144,67 @@ int ieee80211_send_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, c
     return ieee80211_post_hmac_tx(frame);
 }
 
-int ieee80211_recv_action_vendor_spec(void *arg0, struct ieee80211_frame *wh, const uint8_t *frm, uint32_t len)
+int ieee80211_recv_action_vendor_esp_now(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                         const uint8_t *efrm)
+{
+    const uint8_t *start;
+    const uint8_t *ie;
+    uint16_t data_len = 0;
+    uint8_t count = 0;
+    uint16_t ies_len;
+    uint8_t *data;
+    uint8_t *out;
+    esp_now_recv_info_t info;
+    uint32_t len = efrm - frm;
+
+    if (len < 15 || memcmp(frm + 1, "\x18\xfe\x34", 3))
+        return ESP_ERR_ESPNOW_INTERNAL;
+
+    if ((wh->i_fc[1] & IEEE80211_FC1_RETRY) && !memcmp(&avs_rx_content, frm + 4, sizeof(avs_rx_content)))
+        return ESP_ERR_ESPNOW_INTERNAL;
+
+    memcpy(&avs_rx_content, frm + 4, sizeof(avs_rx_content));
+
+    start = frm + ESP_ACTION_VENDOR_SPEC_LEN;
+    ie = start;
+    do {
+        if (ie[0] != IEEE80211_ELEMID_VENDOR || ie[1] + 1 >= efrm - ie || ie[1] <= 4 ||
+            memcmp(ie + 2, g_espnow_user_oui, 3) || ie[5] != ESP_VENDOR_TYPE_ESP_NOW)
+            return ESP_ERR_ESPNOW_INTERNAL;
+
+        data_len += ie[1] - 5;
+        count++;
+        ie += ie[1] + 2;
+    } while (efrm - ie > 0);
+
+    ies_len = efrm - start;
+    ie = efrm - ies_len;
+    data = g_osi_funcs_p->_wifi_malloc(data_len);
+    if (!data)
+        return ESP_ERR_ESPNOW_INTERNAL;
+
+    out = data;
+    do {
+        memcpy(out, ie + ESPNOW_IE_HDR_LEN, ie[1] - 5);
+        out += ie[1] - 5;
+        ie += ie[1] + 2;
+    } while (--count);
+
+    data = out - data_len;
+    info.des_addr = (uint8_t *)wh->i_addr1;
+    info.src_addr = (uint8_t *)wh->i_addr2;
+    info.rx_ctrl = (wifi_pkt_rx_ctrl_t *)((uint8_t *)wh - WDEV_RX_CTRL_LEN);
+    if (avs_cb)
+        avs_cb(&info, data, data_len);
+
+    g_osi_funcs_p->_free(data);
+
+    return ESP_OK;
+}
+
+
+int ieee80211_recv_action_vendor_spec(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                      const uint8_t *efrm)
 {
     uint8_t addr[IEEE80211_ADDR_LEN];
     struct ieee80211_key *k;
@@ -164,7 +227,7 @@ int ieee80211_recv_action_vendor_spec(void *arg0, struct ieee80211_frame *wh, co
     }
 
     if (frm[13] == ESP_VENDOR_TYPE_ESP_NOW)
-        return ieee80211_recv_action_vendor_esp_now(arg0, wh, frm, len);
+        return ieee80211_recv_action_vendor_esp_now(ni, wh, frm, efrm);
 
     return ESP_OK;
 }
@@ -177,7 +240,7 @@ void ieee80211_action_vendor_spec_attach(void)
     g_ic.espnow_init_flag = 0;
 }
 
-int register_ieee80211_action_vendor_spec_cb(action_vendor_spec_cb_t cb)
+int register_ieee80211_action_vendor_spec_cb(esp_now_recv_cb_t cb)
 {
     if (!cb)
         return ESP_FAIL;
