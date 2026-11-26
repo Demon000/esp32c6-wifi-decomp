@@ -76,6 +76,13 @@ extern int hal_mac_tx_config_edca(struct lmac_txq *txq);
 extern void hal_mac_txq_enable(uint32_t queue);
 extern void wifi_gpio_debug(int event, int level);
 extern void wDev_ftm_set_t1t4(struct esf_buf *eb);
+extern int hal_mac_get_txq_complete(struct lmac_txq *txq, uint8_t queue, struct hal_txq_complete *complete,
+                                    struct hal_txq_end *end);
+extern void esp_test_tx_tb_complete(uint32_t aci, const struct hal_txq_complete *complete,
+                                    const struct hal_txq_end *end);
+void lmacProcessTxSuccess(uint8_t ac, uint8_t ack_rssi);
+void lmacProcessTxRtsError(uint8_t ac, uint32_t match, uint8_t error, uint32_t arg);
+void lmacProcessTxError(uint8_t ac, uint32_t status, uint32_t arg);
 
 extern bool offchan_tx_progress_in;
 extern uint8_t g_mesh_is_started;

@@ -315,7 +315,12 @@ struct lmac_txq {
     uint8_t mu_ecw_min;
     uint8_t mu_ecw_max;
     uint8_t mu_timer;
-    uint8_t pad45[5];
+    /* lmacProcessTxComplete() copies these from the last completion. */
+    bool byte45;
+    uint8_t last_tb;
+    uint8_t tb_sent_last;
+    uint8_t tb_sent;
+    uint8_t tb_times;
     uint16_t tb_final;
 };
 
