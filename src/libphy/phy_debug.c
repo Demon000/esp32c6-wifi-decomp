@@ -9,6 +9,8 @@ void pbus_workmode(void);
 uint16_t get_sar2_vol_new(uint8_t mode);
 uint32_t phy_get_rf_cal_version(void);
 void wifi_get_tx_tab(uint16_t channel, int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, uint8_t print);
+void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth);
+uint16_t read_pll_cap(void);
 void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t print);
 
 char phy_version_str[40] = {0};
@@ -136,6 +138,28 @@ uint16_t phy_get_vdd33(void)
     g_phyFuns->callback116(5, 1, 0);
     pbus_workmode();
     return voltage * 206 / 100;
+}
+
+void rfpll_cap_check(uint32_t print)
+{
+    uint16_t capacitance[14];
+    uint8_t dac[14];
+
+    for (uint32_t channel = 1; channel < 15; channel++) {
+        chip_v7_set_chan(channel, 0);
+        capacitance[channel - 1] = read_pll_cap();
+        dac[channel - 1] = g_phyFuns->i2c_read_reg(0x62, 1, 6);
+    }
+    if (!print)
+        return;
+    phy_printf("ir_cap_ext:");
+    for (int i = 0; i < 14; i++)
+        phy_printf("%d,", capacitance[i]);
+    phy_printf("\n");
+    phy_printf("ir_dac_ext:");
+    for (int i = 0; i < 14; i++)
+        phy_printf("%d,", dac[i]);
+    phy_printf("\n");
 }
 
 void pbus_print(void)
