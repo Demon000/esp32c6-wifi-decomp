@@ -44,6 +44,7 @@
 
 #define WPA_OUI 0xf25000
 #define WPA_VERSION 1
+#define WPA_ASE_NONE 0x00
 #define WPA_ASE_8021X_UNSPEC 0x01
 #define WPA_ASE_8021X_PSK 0x02
 #define WPA_SEL(x) (((x) << 24) | WPA_OUI)
@@ -161,6 +162,22 @@ int wpa_cipher(const uint8_t *sel, uint8_t *keylen)
     }
 
     return IEEE80211_CIPHER_INVALID;
+}
+
+static int wpa_keymgmt(const uint8_t *sel)
+{
+    uint32_t w = LE_READ_4(sel);
+
+    switch (w) {
+    case WPA_SEL(WPA_ASE_8021X_UNSPEC):
+        return WPA_ASE_8021X_UNSPEC;
+    case WPA_SEL(WPA_ASE_8021X_PSK):
+        return WPA_ASE_8021X_PSK;
+    case WPA_SEL(WPA_ASE_NONE):
+        return WPA_ASE_NONE;
+    }
+
+    return 0;
 }
 
 int rsn_cipher(const uint8_t *sel, uint8_t *keylen)
@@ -924,6 +941,69 @@ int ieee80211_parse_beacon(struct ieee80211_node *ni, struct esf_buf *eb,
         return -1;
     }
     return status;
+}
+
+bool ieee80211_parse_wpa(struct ieee80211_scanparams *scan)
+{
+    const uint8_t *ie = scan->wpa;
+    const uint8_t *frm;
+    uint8_t keylen = 0;
+    uint8_t cipher;
+    uint32_t w;
+    uint16_t n;
+    int len;
+    uint32_t i;
+
+    if (!ie)
+        return false;
+
+    len = ie[1];
+    if (LE_READ_2(ie + 6) != WPA_VERSION)
+        return false;
+
+    g_ic.byte516 = 3;
+    g_ic.sta_group_cipher = wpa_cipher(ie + 8, &keylen);
+
+    n = LE_READ_2(ie + 12);
+    len -= 12;
+    for (i = 0; len > 0 && i < n; i++) {
+        cipher = wpa_cipher(ie + 14 + 4 * i, &keylen);
+        if (g_ic.sta_pairwise_cipher <= 1)
+            g_ic.sta_pairwise_cipher = cipher;
+        len -= 4;
+    }
+
+    if (len <= 0)
+        return false;
+
+    frm = ie + 14 + 4 * n;
+    n = LE_READ_2(frm);
+    frm += 2;
+    len -= 2;
+    for (i = 0; len > 0 && i < n; i++) {
+        w = wpa_keymgmt(frm);
+        if (w == WPA_ASE_8021X_UNSPEC)
+            g_ic.sta_authmode = 4;
+        else if (w == WPA_ASE_8021X_PSK)
+            g_ic.sta_authmode = 3;
+        frm += 4;
+        len -= 4;
+    }
+
+    if (g_ic.wpa2_cb) {
+        if (g_ic.sta_authmode != 4 && g_ic.sta_authmode != 10 && g_ic.sta_authmode != 13) {
+            WIFI_LOGD(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "wpa: AKM mismatch: AP is not Enterprise");
+            scan->incompatible = 1;
+            return false;
+        }
+
+        scan->authmode = WIFI_AUTH_WPA_ENTERPRISE;
+        g_ic.byte516 = 5;
+    } else {
+        scan->authmode = WIFI_AUTH_WPA_PSK;
+    }
+
+    return len >= 0;
 }
 
 _Static_assert(sizeof(struct ieee80211_beacon_fixed) == 12, "beacon fixed body size");
