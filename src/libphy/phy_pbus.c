@@ -3,7 +3,6 @@
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
 
-#include <string.h>
 
 #include "phy_types.h"
 
@@ -12,13 +11,6 @@ void pbus_set_dco(const uint16_t *dc);
 uint32_t txbbgain_to_index(uint32_t gain);
 void set_txclk_en(uint32_t enable);
 void save_pbus_reg(void);
-
-static const uint32_t phy_pbus_data[] __attribute__((section(".rodata"))) = {
-    0x1000100, 0x1000100, 0x401ff, 0x801ff, 0x1401ff, 0x1801ff,
-    0x4801ff, 0x501ff, 0x14f9ff, 0x4801ff, 0x4417ff, 0xf00000,
-    0xf10000, 0xf20000, 0xf40000, 0x401ff, 0x4801ff, 0x1401ff,
-    0x1801ff, 0x4401ff, 0x14f9ff, 0x5781ff, 0xf30000,
-};
 
 PHY_IRAM void pbus_clear_reg(void)
 {
@@ -94,9 +86,7 @@ void ram_pbus_xpd_rx_on(uint16_t gain)
 
 void ram_pbus_xpd_tx_on(uint16_t arg0, uint16_t arg1)
 {
-    uint16_t dc[4];
-
-    memcpy(dc, phy_pbus_data, sizeof(dc));
+    uint16_t dc[4] = { 256, 256, 256, 256 };
 
     g_phyFuns->callback116(0, 1, 128);
     g_phyFuns->callback116(0, 2, 0);
@@ -244,6 +234,45 @@ void write_pbus_mem(const uint32_t *mem0, const uint32_t *mem1, const uint32_t *
 
         start = end;
     }
+}
+
+void set_pbus_mem(void)
+{
+    uint32_t mem0[8] = {
+        (phy_param.byte2 << 9) | 0x801ff, 0x4401ff, 0x1713ff, 0x4803ff, 0x5401ff, 0x487ff, 0xf50000, 0xf60000,
+    };
+    uint32_t mem1[5] = { 0x401ff, 0x801ff, 0x1401ff, 0x1801ff, 0x4801ff };
+    uint32_t mem2[8] = { 0x501ff, 0x14f9ff, 0x4801ff, 0x4417ff, 0xf00000, 0xf10000, 0xf20000, 0xf40000 };
+    uint32_t mem3[5] = { 0x401ff, 0x4801ff, 0x1401ff, 0x1801ff, 0x4401ff };
+    uint32_t mem4[3] = { 0x14f9ff, 0x5781ff, 0xf30000 };
+    uint32_t mem5[1] = { 0x5401ff };
+    uint32_t mem6[8];
+    uint32_t mem7[5];
+    uint32_t mem8[8];
+    uint32_t mem9[5];
+    uint32_t mem10[3];
+    uint32_t mem11[1];
+    int i;
+
+    for (i = 0; i < 8; i++)
+        mem6[i] = mem0[i];
+    for (i = 0; i < 5; i++)
+        mem7[i] = mem1[i];
+    for (i = 0; i < 8; i++)
+        mem8[i] = mem2[i];
+    for (i = 0; i < 5; i++)
+        mem9[i] = mem3[i];
+    for (i = 0; i < 3; i++)
+        mem10[i] = mem4[i];
+    mem11[0] = mem5[0];
+
+    mem6[2] = 0x1717ff;
+    mem10[0] = 0x14fdff;
+    mem8[1] = 0x14fdff;
+    mem8[2] = (phy_param.byte20 << 12) | 0x4801ff;
+
+    write_pbus_mem(mem0, mem1, mem2, mem3, mem4, mem5, mem6, mem7, mem8, mem9, mem10, mem11);
+    save_pbus_reg();
 }
 
 void rx_pbus_reset(uint32_t enable)
