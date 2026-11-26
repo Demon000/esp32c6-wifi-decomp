@@ -1105,9 +1105,6 @@ bool scan_update_scan_history(const char *ssid, uint8_t chan, uint8_t len, uint8
     return true;
 }
 
-
-
-
 int scan_set_default_params(wifi_scan_default_params_t *params)
 {
     if (params->scan_time.active.max) {
