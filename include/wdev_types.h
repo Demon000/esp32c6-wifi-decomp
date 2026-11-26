@@ -100,6 +100,17 @@ struct wdev_rx_ctrl {
 #define WDEV_RX_CTRL_HEAD_LEN 84
 #define WDEV_RX_CTRL_LEN 92
 
+/* The head the MAC writes in front of each MPDU of a received A-MPDU, laid
+ * out as the last 8 bytes of struct wdev_rx_ctrl. */
+struct wdev_rx_mpdu_head {
+    uint32_t sig_len : 14;
+    uint32_t : 2;
+    uint32_t dump_len : 14;
+    uint32_t : 2;
+    uint32_t rx_state : 8;
+    uint32_t : 24;
+};
+
 /* The internal Wi-Fi configuration in g_wifi_menuconfig. It holds fields of
  * wifi_init_config_t of ESP-IDF in another order: nvs_enable comes before
  * nano_enable, tx_ba_win precedes rx_ba_win, and amsdu_tx_enable

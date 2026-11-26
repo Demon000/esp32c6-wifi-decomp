@@ -210,6 +210,7 @@ void wDev_IndicateBeaconMemoryFrame(bool single, uint16_t fc, struct esf_dma_des
                                     uint32_t timestamp);
 void wDev_SnifferRxData(struct esf_dma_desc *last, uint8_t nblocks, uint8_t rx_state);
 void lmacRxDone(struct esf_buf *eb);
+uint32_t roundup2(uint32_t x, uint32_t y);
 void wDev_ProcessRxSucData(struct esf_dma_desc *last, uint16_t nblocks);
 
 static uint32_t s_promis_ctrl_filter WIFI_DRAM_SECTION(2);
