@@ -132,7 +132,7 @@ extern uint32_t esp_wifi_cert_tx_nss;
 extern uint32_t esp_wifi_cert_tx_ersu;
 
 int ieee80211_timer_process(uint32_t type, uint32_t sig, uint32_t par);
-void cnx_start_obss_scan(void);
+int cnx_start_obss_scan(void);
 void cnx_stop_obss_scan(void);
 int cnx_sta_scan_cmd(void *arg0, void *arg1, void *bss_queue);
 void ieee80211_ifdetach(void);

@@ -684,6 +684,30 @@ void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, boo
     }
 }
 
+int cnx_start_obss_scan(void)
+{
+    if (cnx_can_do_obss_scan()) {
+        struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
+
+        ni->ni_nonht_chan_bitmap = 0;
+        ni->ni_ht_coex_flags = 0;
+        g_osi_funcs_p->_timer_setfn(ni->ni_obss_scan_timer, cnx_obss_scan_timeout, NULL);
+        if (!ni->ni_obss_scan.trigger_interval) {
+            ni->ni_obss_scan.trigger_interval = 120;
+            WIFI_LOGD(106, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "start obss scan, set default trigger interval to 120s");
+        }
+        WIFI_LOGI(107, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "start obss scan, interval: %d",
+                  ni->ni_obss_scan.trigger_interval);
+        g_osi_funcs_p->_timer_arm(ni->ni_obss_scan_timer, ni->ni_obss_scan.trigger_interval * 1000, false);
+    } else {
+        WIFI_LOGD(108, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "start obss scan: obss scan is stopped");
+    }
+
+    return 0;
+}
+
+
 struct ieee80211_node *cnx_rc_search(const uint8_t *bssid)
 {
     size_t count = g_cnxMgr.candidate_count;

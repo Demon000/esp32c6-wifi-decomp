@@ -12,6 +12,7 @@
 
 #include "esp_mesh_quick.h"
 #include "chm_types.h"
+#include "ieee80211.h"
 
 struct ieee80211_wapi_ie {
     int proto;
@@ -447,8 +448,11 @@ struct ieee80211_node {
     /* The country of the BSS, from its Country element. */
     wifi_country_t ni_country;
     uint8_t ni_ant;
-    /* The body of the last Overlapping BSS Scan Parameters element. */
-    uint8_t ni_obss_scan_param[16];
+    /* The last Overlapping BSS Scan Parameters element. */
+    union {
+        uint8_t ni_obss_scan_param[16];
+        struct ieee80211_obss_scan_ie ni_obss_scan;
+    };
     uint8_t pad713[3];
     /* The ETSTimer that cnx_stop_obss_scan() stops. */
     uint8_t ni_obss_scan_timer[20];

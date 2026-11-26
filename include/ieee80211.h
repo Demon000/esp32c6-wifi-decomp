@@ -113,6 +113,20 @@ struct ieee80211_country_ie {
     } band[];
 };
 
+/* The Overlapping BSS Scan Parameters element of IEEE 802.11, 9.4.2.58.
+ * The times are in TUs and seconds as the standard has them. */
+struct ieee80211_obss_scan_ie {
+    uint8_t ie;
+    uint8_t len;
+    uint16_t passive_dwell;
+    uint16_t active_dwell;
+    uint16_t trigger_interval;
+    uint16_t passive_total;
+    uint16_t active_total;
+    uint16_t width_trigger_delay;
+    uint16_t activity_threshold;
+} __attribute__((packed));
+
 /* An element as the Linux cfg80211 struct element. */
 struct ieee80211_elem {
     uint8_t id;
