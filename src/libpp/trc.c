@@ -398,6 +398,91 @@ int he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm)
     return s_he_min_len_bytes[gi_ltf][mcs];
 }
 
+void rcUpdateAMPDUParam(struct trc *trc, uint8_t phy_type, uint8_t factor, uint8_t density)
+{
+    uint8_t density_us[8] = { 0, 1, 1, 1, 2, 4, 8, 16 };
+
+    trc->byte134 = phy_type;
+    s_ht_ampdu_density_us = density_us[density];
+    s_ht_ampdu_density = density;
+    s_running_phy_type = phy_type;
+
+    switch (phy_type) {
+    case 2:
+    case 3:
+        switch (factor) {
+        case 2:
+            trc->max_ampdu_len = 0x7fff;
+            break;
+        case 3:
+            trc->max_ampdu_len = 0xffff;
+            break;
+        case 1:
+            trc->max_ampdu_len = 0x3fff;
+            break;
+        default:
+            trc->max_ampdu_len = 0x1fff;
+            break;
+        }
+
+        switch (density) {
+        case 0:
+        case 1:
+        case 2:
+        case 3:
+        case 4:
+            trc->half130 = 20;
+            break;
+        case 5:
+            trc->half130 = 40;
+            break;
+        case 6:
+            trc->half130 = 76;
+            break;
+        default:
+            trc->half130 = 148;
+            break;
+        }
+        break;
+    case 4:
+    case 5:
+        switch (factor) {
+        case 2:
+            trc->max_ampdu_len = 0x7fff;
+            break;
+        case 3:
+            trc->max_ampdu_len = 0xffff;
+            break;
+        case 1:
+            trc->max_ampdu_len = 0x3fff;
+            break;
+        default:
+            trc->max_ampdu_len = 0x1fff;
+            break;
+        }
+
+        switch (density) {
+        case 0:
+        case 1:
+        case 2:
+        case 3:
+        case 4:
+            trc->half130 = 20;
+            break;
+        case 5:
+            trc->half130 = 76;
+            break;
+        case 6:
+            trc->half130 = 152;
+            break;
+        default:
+            trc->half130 = 300;
+            break;
+        }
+        break;
+    }
+}
+
 uint8_t rcGet11AXHighestRateIdx(uint8_t max_rate)
 {
     switch (max_rate) {
