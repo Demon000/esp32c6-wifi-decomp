@@ -26,6 +26,10 @@ uint8_t *ieee80211_add_ie_vendor_esp_now(uint8_t *frm, const uint8_t *data, uint
 int ieee80211_recv_action_vendor_esp_now(void *arg0, struct ieee80211_frame *wh, const uint8_t *frm, uint32_t len);
 int ieee80211_recv_action_vendor_spec(void *arg0, struct ieee80211_frame *wh, const uint8_t *frm, uint32_t len);
 int ieee80211_recv_action_register(uint8_t category, uint8_t action, void *recv);
+int ieee80211_post_hmac_tx(struct esf_buf *eb);
+int ieee80211_construct_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
+                                           int send_cb, const esp_now_rate_config_t *rate_config,
+                                           struct esf_buf **result);
 
 static action_vendor_get_key_cb_t get_key_cb;
 static uint32_t avs_tx_content;
@@ -117,6 +121,24 @@ struct esf_buf *ieee80211_alloc_action_vendor_spec(struct ieee80211vap *vap, con
     eb->payload_len = frm - ((uint8_t *)eb->desc->buf + sizeof(struct ieee80211_frame));
 
     return eb;
+}
+
+int ieee80211_send_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
+                                      int send_cb, const esp_now_rate_config_t *rate_config)
+{
+    struct esf_buf *frame;
+
+    {
+        struct esf_buf *eb = NULL;
+        int ret = ieee80211_construct_action_vendor_spec(ifx, da, data, len, send_cb, rate_config, &eb);
+
+        if (ret != ESP_OK)
+            return ret;
+
+        frame = eb;
+    }
+
+    return ieee80211_post_hmac_tx(frame);
 }
 
 int ieee80211_recv_action_vendor_spec(void *arg0, struct ieee80211_frame *wh, const uint8_t *frm, uint32_t len)
