@@ -25,6 +25,7 @@
 #define IOCTL_LOGW(n, sub, format, ...) WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
 #define IOCTL_LOGI(n, sub, format, ...) WIFI_LOGI(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
 #define IOCTL_LOGD(n, sub, format, ...) WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
+#define IOCTL_LOGV(n, sub, format, ...) WIFI_LOGV(n, WIFI_LOG_MODULE_WIFI, sub, format, ##__VA_ARGS__)
 
 /* The vendor's assertion: it logs the file and its line in the vendor source,
  * then stops. */
@@ -229,6 +230,7 @@ void pm_noise_check_enable(void);
 void pm_disconnected_start(void);
 int esp_wifi_get_mode(wifi_mode_t *mode);
 int wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss);
+uint16_t scan_get_apnum(void);
 void wifi_nvs_reset_current_ap_info(void);
 uint8_t chm_get_band_from_chan(uint8_t chan);
 bool ieee80211_regdomain_check_ap_channel(uint8_t chan);
@@ -1590,6 +1592,73 @@ int wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss)
     record->akm_dpp = authmode == WIFI_AUTH_DPP || authmode == SCAN_AUTH_WPA2_PSK_DPP ||
                       authmode == SCAN_AUTH_WPA3_PSK_DPP || authmode == SCAN_AUTH_WPA2_WPA3_PSK_DPP;
     memcpy(&record->country, &bss->country, sizeof(record->country));
+    return 0;
+}
+
+int wifi_get_ap_list_process(struct ieee80211_ioctl_req *req)
+{
+    uint16_t *number = req->arg.ptr;
+    wifi_ap_record_t *ap_records = req->extra.ptr;
+    uint16_t apnum = scan_get_apnum();
+    struct scan_bss **list;
+    struct scan_bss *bss;
+    uint16_t expected;
+    uint16_t count;
+    uint16_t i;
+    uint16_t j;
+
+    if (!number || !ap_records) {
+        IOCTL_LOGV(116, LOG_IOCTL | LOG_SCAN, "invalid param: number or ap_list is NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (!apnum) {
+        *number = 0;
+        IOCTL_LOGV(117, LOG_IOCTL | LOG_SCAN, "scan number 0");
+        return 0;
+    }
+
+    expected = *number;
+    *number = 0;
+    list = g_osi_funcs_p->_wifi_malloc(apnum * sizeof(*list));
+    if (!list) {
+        IOCTL_LOGW(118, LOG_IOCTL, "no mem\n");
+        return ESP_ERR_NO_MEM;
+    }
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    count = 0;
+    while ((bss = g_ic.bss_queue.stqh_first)) {
+        g_ic.bss_queue.stqh_first = bss->next;
+        if (!g_ic.bss_queue.stqh_first)
+            g_ic.bss_queue.stqh_last = &g_ic.bss_queue.stqh_first;
+
+        for (i = 0; i < count; i++) {
+            if (bss->rssi > list[i]->rssi)
+                break;
+        }
+
+        for (j = count; j > i; j--)
+            list[j] = list[j - 1];
+
+        list[i] = bss;
+        count++;
+    }
+
+    memset(ap_records, 0, expected * sizeof(*ap_records));
+    for (i = 0; i < expected && i < count; i++) {
+        wifi_copy_ap_record(&ap_records[i], list[i]);
+        free_bss_info(list[i]);
+    }
+
+    while (i < count)
+        free_bss_info(list[i++]);
+
+    g_osi_funcs_p->_free(list);
+    scannum = 0;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    *number = count < expected ? count : expected;
+    IOCTL_LOGV(119, LOG_IOCTL | LOG_SCAN, "real_num=%d, expected_num=%d, scan_num=%d\n", count, expected, apnum);
     return 0;
 }
 
