@@ -9,8 +9,11 @@ also prints the instruction diff of each variant that differs.
 """
 import difflib
 import pathlib
+import atexit
 import re
+import shutil
 import sys
+import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import match  # noqa: E402
@@ -42,13 +45,16 @@ def main():
     library = source.parent.name
     original = ROOT / 'build' / 'orig' / library / f'{source.stem}.o'
     vendor = match.functions(original)[function]
-    work = ROOT / 'build' / 'try' / library
-    work.mkdir(parents=True, exist_ok=True)
+    (ROOT / 'build' / 'try').mkdir(parents=True, exist_ok=True)
+    scratch = pathlib.Path(tempfile.mkdtemp(dir=ROOT / 'build' / 'try'))
+    atexit.register(shutil.rmtree, scratch, True)
+    work = scratch / library
+    work.mkdir()
     for variant in variants:
         trial = work / f'{source.stem}.c'
         trial.write_text(text[:start] + pathlib.Path(variant).read_text().strip() + text[end:])
         try:
-            candidate = match.compile_source(trial)
+            candidate = match.compile_source(trial, work / f'{source.stem}.o')
         except Exception as error:
             print(f'{variant}: does not compile ({error})')
             continue

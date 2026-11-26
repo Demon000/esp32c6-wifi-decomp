@@ -169,9 +169,9 @@ def cflags(library=None):
             + [flag for path in idf['include_after'] for flag in ('-idirafter', str(root / path))])
 
 
-def compile_source(source):
+def compile_source(source, output=None):
     library = source.parent.name
-    output = ROOT / 'build' / library / (source.stem + '.o')
+    output = output or ROOT / 'build' / library / (source.stem + '.o')
     output.parent.mkdir(parents=True, exist_ok=True)
     extra = os.environ.get('MATCH_EXTRA_CFLAGS', '').split()
     subprocess.run([tool(library, 'gcc'), *cflags(library), *extra, '-c', str(source), '-o', str(output)],
