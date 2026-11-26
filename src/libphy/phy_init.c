@@ -48,7 +48,7 @@ void phy_wait_freq_set_busy(void);
 void phy_en_hw_set_freq(void);
 void phy_wifi_enable_set(uint8_t enable);
 void tsens_read_init_new(uint8_t enable, uint8_t range);
-void tsens_temp_read_new(void);
+int16_t tsens_temp_read_new(void);
 void i2c_rc_cal_set(uint8_t arg0, uint8_t arg1);
 void phy_i2c_init1(void);
 void rfpll_chgp_cal(void);

@@ -31,7 +31,7 @@ void pbus_workmode(void);
 void phy_set_most_tpw(int8_t power);
 void phy_reg_init(void);
 void enable_agc(void);
-void tsens_temp_read_new(void);
+int16_t tsens_temp_read_new(void);
 uint32_t phy_get_rf_cal_version(void);
 uint16_t read_pll_cap(void);
 void write_pll_cap(int16_t cap);

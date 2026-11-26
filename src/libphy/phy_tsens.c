@@ -95,9 +95,11 @@ __attribute__((weak)) int16_t phy_get_tsens_value(void)
     return ram_tsens_temp_read_new();
 }
 
-void tsens_temp_read_new(void)
+int16_t tsens_temp_read_new(void)
 {
     phy_param.half0 = phy_get_tsens_value();
+
+    return phy_param.half0;
 }
 
 int8_t ram_temp_to_power(int16_t temperature, int16_t reference, bool bt)

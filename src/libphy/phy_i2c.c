@@ -3,7 +3,7 @@
 
 #include "phy_types.h"
 
-void tsens_temp_read_new(void);
+int16_t tsens_temp_read_new(void);
 
 void i2c_paral_write_num(const uint8_t *block0, const uint8_t *reg0, const uint8_t *value0,
                         const uint8_t *block1, const uint8_t *reg1, const uint8_t *value1,
@@ -320,3 +320,20 @@ void phy_i2c_master_command_mem_cfg(uint8_t *config, uint32_t *count)
     config[7] = 1;
     *count = 2;
 }
+
+void set_freq_i2c(uint16_t frequency)
+{
+    uint8_t value;
+
+    tsens_temp_read_new();
+    if (phy_param.half0 > 54)
+        value = 7;
+    else if (phy_param.half0 < 0)
+        value = 5;
+    else
+        value = 8;
+
+    g_phyFuns->i2c_write_reg_mask(107, 1, 7, 3, 0, frequency > 2470 ? 5 : value);
+}
+
+
