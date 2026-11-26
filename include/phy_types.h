@@ -154,6 +154,11 @@ struct phy_params {
     };
 };
 
+struct phy_rx_dc {
+    int16_t i;
+    int16_t q;
+};
+
 struct phy_functions {
     union {
         struct {

@@ -14,6 +14,7 @@ void pbus_set_dco(const uint16_t *data);
 int8_t rxiq_set_reg(int8_t value, uint8_t gain);
 uint8_t get_data_sat(int16_t value, int8_t max, int8_t min);
 void rxiq_get_mis_new(uint8_t shift, int8_t *mismatch, uint8_t print);
+int abs_temp(int value);
 
 void phy_force_rx_gain_trig(void)
 {
@@ -129,6 +130,42 @@ void set_lb_txiq_new(uint32_t word)
     get_iq_value(iq, word);
     txiq_set_reg(iq[0], 1);
     txiq_set_reg((int8_t)(iq[1] - 4), 0);
+}
+
+void rx_chan_dc_sort(struct phy_rx_dc *dc, const uint8_t *state)
+{
+    uint8_t count = 0;
+    uint8_t target;
+
+    for (int8_t i = 0; i < 7; i++) {
+        if (state[i] == 1)
+            count++;
+    }
+
+    target = count ? 1 : 2;
+    for (int8_t i = 0; i < 7; i++) {
+        int8_t distance = 20;
+        int8_t nearest = i;
+
+        if (state[i])
+            continue;
+
+        for (int8_t j = 0; j < 7; j++) {
+            if (state[j] == target) {
+                int8_t d = abs_temp(i - j);
+
+                if (d < distance) {
+                    distance = d;
+                    nearest = j;
+                }
+            }
+        }
+        int16_t dc_i = dc[nearest].i;
+        int16_t dc_q = dc[nearest].q;
+
+        dc[i].i = dc_i;
+        dc[i].q = dc_q;
+    }
 }
 
 void phy_check_rx_sat(void)
