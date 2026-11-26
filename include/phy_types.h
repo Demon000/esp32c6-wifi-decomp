@@ -135,7 +135,7 @@ struct phy_functions {
             void (*i2c_enter_critical)(void);
             void (*i2c_exit_critical)(void);
             uint16_t (*get_i2c_read_mask)(uint8_t block);
-            uint16_t (*get_i2c_mst0_mask)(uint8_t block);
+            uint32_t (*get_i2c_mst0_mask)(uint8_t block);
             uint8_t pad68[12];
             uint8_t (*i2c_read_reg)(uint8_t block, uint8_t host, uint8_t reg);
             uint8_t pad84[4];

@@ -57,6 +57,70 @@ PHY_IRAM void phy_i2c_init1(void)
     g_phyFuns->callback88(103, 1, 2, 38);
 }
 
+PHY_IRAM void phy_i2c_init2(void)
+{
+    uint8_t block0[7] = { 0 };
+    uint8_t reg0[7] = { 0 };
+    uint8_t value0[7] = { 0 };
+    uint8_t block1[7] = { 0 };
+    uint8_t reg1[7] = { 0 };
+    uint8_t value1[7] = { 0 };
+    uint16_t mask;
+
+    g_phyFuns->i2c_enter_critical();
+
+    block0[0] = 107;
+    reg0[0] = 2;
+    value0[0] = 0x72;
+    block0[1] = 107;
+    reg0[1] = 3;
+    value0[1] = 0x3b;
+    block0[2] = 107;
+    reg0[2] = 4;
+    value0[2] = 0xa4;
+    block0[3] = 107;
+    reg0[3] = 5;
+    value0[3] = 0x02;
+    block0[4] = 107;
+    reg0[4] = 6;
+    value0[4] = 0x88;
+    block0[5] = 107;
+    reg0[5] = 7;
+    value0[5] = 0xb8;
+    block0[6] = 107;
+    reg0[6] = 8;
+    value0[6] = 0x81;
+
+    block1[0] = 98;
+    reg1[0] = 0;
+    value1[0] = 0x68;
+    block1[1] = 98;
+    reg1[1] = 4;
+    value1[1] = 0x28;
+    block1[2] = 98;
+    reg1[2] = 15;
+    value1[2] = phy_param.byte406;
+    block1[3] = 98;
+    reg1[3] = 11;
+    value1[3] = 0x44;
+    block1[4] = 103;
+    reg1[4] = 2;
+    value1[4] = 0x26;
+    block1[5] = 103;
+    reg1[5] = 2;
+    value1[5] = 0x26;
+    block1[6] = 103;
+    reg1[6] = 2;
+    value1[6] = 0x26;
+
+    mask = g_phyFuns->get_i2c_mst0_mask(107) >> 4;
+    WIFI_PHY_I2C_HOST_REG = (WIFI_PHY_I2C_HOST_REG & ~0x1fff0) | ((mask & 0x1fff) << 4);
+    i2c_paral_write_num(block0, reg0, value0, block1, reg1, value1, 7, 0);
+    WIFI_PHY_I2C_HOST_REG = (WIFI_PHY_I2C_HOST_REG & ~0x1fff0) | 0x1f00;
+
+    g_phyFuns->i2c_exit_critical();
+}
+
 PHY_IRAM void i2c_bbpll_set(uint32_t enable)
 {
     if (enable) {
