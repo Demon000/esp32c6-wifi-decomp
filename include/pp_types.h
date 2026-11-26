@@ -251,12 +251,11 @@ struct esf_buf {
             uint16_t bit13 : 1;
             uint16_t bit14 : 1;
             uint16_t : 1;
-            uint8_t ampdu_count;
-            uint8_t byte39;
         };
-        uint32_t word36;
         uint16_t half36;
     };
+    uint8_t ampdu_count;
+    uint8_t byte39;
     bool byte40;
     uint8_t pad41[3];
     struct trc *trc;
