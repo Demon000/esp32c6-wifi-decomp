@@ -905,10 +905,7 @@ struct wifi_user_ie {
 
 /* g_ic in ieee80211.o, 780 bytes. */
 struct ieee80211com {
-    union {
-        uint8_t pad0[4];
-        struct cnx_mgr *cnx_mgr;
-    };
+    struct cnx_mgr *cnx_mgr;
     /* gScanStruct, as ieee80211_scan_attach() sets it. */
     struct scan_ctx *ic_scan;
     uint8_t pad8[4];
@@ -921,38 +918,22 @@ struct ieee80211com {
     uint8_t pad34[6];
     /* The application IEs, indexed by wifi_appie_t of ESP-IDF. */
     struct wifi_appie *ic_appie[11];
-    union {
-        uint8_t pad84[32];
-        struct {
-            /* Set for an IE of ic_appie that points to the caller's buffer. */
-            uint8_t ic_appie_nocopy[11];
-            uint8_t pad95;
-            struct wifi_appie *ic_appie96;
-            struct wifi_appie *ic_appie100;
-            struct wifi_appie *ic_appie104;
-            uint8_t pad108[8];
-        };
-    };
+    /* Set for an IE of ic_appie that points to the caller's buffer. */
+    uint8_t ic_appie_nocopy[11];
+    uint8_t pad95;
+    struct wifi_appie *ic_appie96;
+    struct wifi_appie *ic_appie100;
+    struct wifi_appie *ic_appie104;
+    uint8_t pad108[8];
     void *ic_mesh;
     uint8_t pad120[16];
     /* The user IEs that wifi_set_user_ie() installs, indexed by its type. */
     struct wifi_user_ie *ic_user_ie[5];
     void *ic_user_ie_manufacturer_recv_cb;
-    union {
-        uint8_t data160[40];
-        struct wifi_vendor_ie *ic_vendor_ie[5][2];
-    };
+    struct wifi_vendor_ie *ic_vendor_ie[5][2];
     void *vnd_ie_cb;
     void *vnd_ie_cb_ctx;
-    union {
-        uint8_t pad208[104];
-        struct scan_bss ic_scan_bss;
-        struct {
-            uint8_t pad208_0[45];
-            int8_t byte253;
-            uint8_t pad254[58];
-        };
-    };
+    struct scan_bss ic_scan_bss;
     /* The scanned BSSs, a STAILQ_HEAD that check_bss_queue() and
      * clear_bss_queue() walk. */
     struct scan_bss_queue bss_queue;
@@ -1092,13 +1073,8 @@ struct ieee80211com {
     uint8_t pad686[2];
     /* The Espressif long range IE of esp_wifi_vnd_lora_enable(), per interface. */
     struct wifi_appie *ic_lora_ie[2];
-    union {
-        uint8_t pad696[4];
-        struct {
-            uint8_t byte696;
-            uint8_t pad697[3];
-        };
-    };
+    uint8_t byte696;
+    uint8_t pad697[3];
     void *vnd_ie_cb_with_ret;
     void *vnd_ie_cb_with_ret_ctx;
     /* The ETSTimer that resets the random station MAC. */
@@ -1121,6 +1097,19 @@ struct ieee80211com {
     uint8_t ic_appie_beacon_probe_nocopy[2];
     uint8_t pad778[2];
 };
+
+_Static_assert(offsetof(struct ieee80211com, ic_appie) == 40, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, ic_appie96) == 96, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, ic_mesh) == 116, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, ic_vendor_ie) == 160, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, vnd_ie_cb) == 200, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, ic_scan_bss) == 208, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, ic_scan_bss.rssi) == 253, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, bss_queue) == 312, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, ic_lora_ie) == 688, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, byte696) == 696, "ieee80211com layout");
+_Static_assert(offsetof(struct ieee80211com, vnd_ie_cb_with_ret) == 700, "ieee80211com layout");
+_Static_assert(sizeof(struct ieee80211com) == 780, "ieee80211com layout");
 
 extern struct ieee80211com g_ic;
 

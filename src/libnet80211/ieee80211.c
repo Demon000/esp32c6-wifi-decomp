@@ -228,7 +228,7 @@ void ieee80211_user_ie_init(void)
     for (int i = 0; i < 5; i++)
         g_ic.ic_user_ie[i] = NULL;
     g_ic.ic_user_ie_manufacturer_recv_cb = NULL;
-    memset(g_ic.data160, 0, sizeof(g_ic.data160));
+    memset(g_ic.ic_vendor_ie, 0, sizeof(g_ic.ic_vendor_ie));
     g_ic.vnd_ie_cb = NULL;
     g_ic.vnd_ie_cb_ctx = NULL;
     g_ic.vnd_ie_cb_with_ret = NULL;

@@ -1615,5 +1615,5 @@ void cnx_rc_update_rssi(struct ieee80211_node *ni, int rssi, int smooth)
         ni->ni_rc_rssi_delta = delta;
     }
     ni->ni_rc_rssi = rssi;
-    g_ic.byte253 = sample;
+    g_ic.ic_scan_bss.rssi = sample;
 }
