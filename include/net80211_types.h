@@ -1244,39 +1244,24 @@ struct cnx_blacklist {
 
 /* The connection manager, g_cnxMgr in wl_cnx.o, 5256 bytes. */
 struct cnx_mgr {
-    union {
-        uint8_t pad0[5208];
-        struct {
-            uint32_t flags;
-            uint32_t word4;
-            struct ieee80211_node nodes[4];
-            struct ieee80211_node *candidates[4];
-        };
-    };
+    uint32_t flags;
+    uint32_t word4;
+    struct ieee80211_node nodes[4];
+    struct ieee80211_node *candidates[4];
     struct cnx_blacklist *blacklist;
-    union {
-        uint8_t pad5212[4];
-        struct {
-            uint8_t blacklist_count;
-            uint8_t utility_flags;
-            uint8_t candidate_count;
-            uint8_t next_candidate;
-        };
-    };
+    uint8_t blacklist_count;
+    uint8_t utility_flags;
+    uint8_t candidate_count;
+    uint8_t next_candidate;
     union {
         struct cnx_word5216 *word5216;
         struct ieee80211_node *current_bss;
     };
-    union {
-        uint8_t pad5220[16];
-        struct {
-            struct ieee80211_node *node5220;
-            uint32_t word5224;
-            uint32_t word5228;
-            uint8_t byte5232;
-            uint8_t pad5233[3];
-        };
-    };
+    struct ieee80211_node *node5220;
+    uint32_t word5224;
+    uint32_t word5228;
+    uint8_t byte5232;
+    uint8_t pad5233[3];
     uint8_t timer5236[20];
 };
 
