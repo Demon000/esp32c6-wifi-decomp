@@ -987,7 +987,6 @@ COEX_IRAM_SECTION(3) uint32_t coex_schm_status_bitmap_get(void)
     return status;
 }
 
-
 int coex_schm_curr_phase_idx_set(int idx)
 {
     int ret;
