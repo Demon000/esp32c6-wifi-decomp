@@ -19,7 +19,7 @@ extern bool esp_test_mu_print_ru_allocation;
 uint32_t hal_he_get_aid(void);
 uint8_t mumimo_spatial_cfg_get_nsts(uint8_t user_num, uint8_t spatial_config, uint8_t user_idx);
 void test_mimo_update_user_info(uint16_t aid, uint8_t mcs, uint8_t ss);
-uint8_t get_user_num(uint32_t ru_allocation, int8_t position, uint8_t *ru_type, uint8_t *multiplexed);
+int get_user_num(uint32_t ru_allocation, int8_t position, uint8_t *ru_type, uint8_t *multiplexed);
 const char *rutype2str(int type);
 int test_rx_parse_mumimo(const struct wdev_rx_ctrl *rx_ctrl);
 int test_rx_parse_nonmumimo(const struct wdev_rx_ctrl *rx_ctrl);
