@@ -41,7 +41,7 @@ void btwt_setup_dwell_timeout_fn_process(void *arg);
 void btwt_setup_timeout_fn_process(void *arg);
 void itwt_information_timeout_fn_process(void *arg);
 void itwt_probe_timeout_fn_process(void *arg);
-void itwt_setup_dwell_timeout_fn_process(void *arg);
+void itwt_setup_dwell_timeout_fn_process(const uint8_t *dialog_token);
 void itwt_setup_timeout_fn_process(void *arg);
 void cnx_sta_color_change_fn_process(void *arg);
 void sta_retry_assoc(void);
