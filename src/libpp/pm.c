@@ -1312,6 +1312,91 @@ void pm_force_soc_wakeup(void)
         pm_mac_try_enable_modem_state(&g_pm);
 }
 
+void pm_coex_separate_connectionless_window(void)
+{
+    int64_t now;
+    uint64_t window;
+    uint64_t slice_end;
+
+    if (!g_osi_funcs_p->_coex_status_get())
+        return;
+
+    if (g_pm.disconnected_state <= 1 && !g_pm.byte14)
+        return;
+
+    now = g_osi_funcs_p->_esp_timer_get_time();
+    if (g_pm.byte396 && g_pm.connectionless_wake_interval) {
+        int64_t left;
+
+        g_osi_funcs_p->_timer_disarm(&g_pm.connectionless_wake_interval_timer);
+        left = g_pm.time424 + g_pm.time416 - now;
+        g_pm.time424 = left < 0 ? 0 : left;
+    }
+
+    window = g_pm.time424;
+    slice_end = g_pm.wifi_slice_end;
+    if (!window)
+        goto sleep;
+
+    if (!g_pm.connectionless_wake_interval) {
+        g_osi_funcs_p->_timer_disarm(&g_pm.connectionless_wake_window_timer);
+        g_osi_funcs_p->_timer_arm_us(&g_pm.connectionless_wake_window_timer,
+                                     pm_coex_schm_overall_period_get() * g_osi_funcs_p->_coex_schm_interval_get() * 100,
+                                     false);
+        if (now >= slice_end)
+            goto sleep;
+
+        window = g_pm.wifi_slice_end - now;
+        g_osi_funcs_p->_coex_wifi_request(1, 0, window);
+    } else if (now < slice_end) {
+        uint64_t left = slice_end - now;
+
+        if (left < window)
+            window = left;
+        g_osi_funcs_p->_coex_wifi_request(1, 0, left);
+        goto wake;
+    } else {
+        int64_t next_wake = g_pm.time408 + g_pm.connectionless_wake_interval * 1000 - now;
+        int64_t next_slice = g_pm.non_wifi_slice_time + slice_end - now;
+        uint64_t wake_left = next_wake < 0 ? 0 : next_wake;
+        uint64_t slice_left = next_slice < 0 ? 0 : next_slice;
+
+        if (wake_left < slice_left) {
+            g_osi_funcs_p->_coex_wifi_request(38, 0, window);
+        } else if ((wake_left - slice_left) * 2 < window) {
+            window = slice_left + window - wake_left;
+            g_osi_funcs_p->_coex_wifi_request(38, 0, window);
+        } else {
+            window = 0;
+        }
+
+        if (window < g_pm.time424)
+            pm_force_soc_wakeup();
+    }
+
+    if (!window)
+        goto sleep;
+
+wake:
+    if (!g_pm.byte396) {
+        pm_wake_up();
+        g_pm.byte396 = 1;
+        wifi_gpio_debug(17, 0);
+    }
+
+    if (g_pm.connectionless_wake_interval)
+        g_osi_funcs_p->_timer_arm_us(&g_pm.connectionless_wake_interval_timer, window, false);
+    g_pm.time416 = g_osi_funcs_p->_esp_timer_get_time();
+    return;
+
+sleep:
+    if (g_pm.byte396) {
+        g_pm.byte396 = 0;
+        wifi_gpio_debug(17, 1);
+        pm_wake_done();
+    }
+}
+
 WIFI_SLP_IRAM_SECTION(43) void pm_connectionless_wake_window_timeout_process(void)
 {
     if (g_pm.disconnected_state <= 1 && !g_pm.byte14)
@@ -2333,7 +2418,7 @@ WIFI_SLP_IRAM_SECTION(21) void pm_update_by_connectionless_status(void)
         wifi_event_post(22, NULL, 0);
         g_osi_funcs_p->_timer_arm_us(&g_pm.connectionless_wake_window_timer,
                                     g_pm.connectionless_wake_interval * 1000, false);
-        *(uint64_t *)(void *)&g_pm.word408 = g_osi_funcs_p->_esp_timer_get_time();
+        g_pm.time408 = g_osi_funcs_p->_esp_timer_get_time();
         wifi_gpio_debug(16, 2);
         g_pm.byte400 = 1;
     }

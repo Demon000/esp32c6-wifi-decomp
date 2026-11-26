@@ -156,10 +156,20 @@ struct pm {
     uint8_t byte400;
     uint8_t pad401[3];
     uint32_t word404;
-    uint32_t word408;
-    uint32_t word412;
-    uint32_t word416;
-    uint32_t word420;
+    union {
+        uint64_t time408;
+        struct {
+            uint32_t word408;
+            uint32_t word412;
+        };
+    };
+    union {
+        uint64_t time416;
+        struct {
+            uint32_t word416;
+            uint32_t word420;
+        };
+    };
     union {
         uint64_t time424;
         struct {
