@@ -190,6 +190,7 @@ void ic_set_bssid(uint32_t n, const uint8_t *bssid);
 void ic_set_current_channel(const uint8_t *channel);
 uint32_t ic_get_random(void);
 struct trc *ic_get_trc(uint8_t ifidx, uint8_t index);
+void ic_update_trc_params(uint8_t ifidx, uint8_t index, uint8_t phy_type, int ampdu_param);
 bool ic_tx_is_idle(uint8_t ac);
 void *ic_get_pp_hdl(void);
 bool ic_set_rx_policy_ubssid_check(uint32_t ifidx, bool enable);

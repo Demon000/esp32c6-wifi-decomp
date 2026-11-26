@@ -529,6 +529,17 @@ int ic_trc_update_ifx_phy_mode(uint8_t ifidx, uint8_t phymode)
     return trc_update_ifx_phy_mode(ifidx, phymode);
 }
 
+void ic_update_trc_params(uint8_t ifidx, uint8_t index, uint8_t phy_type, int ampdu_param)
+{
+    struct trc *trc = rc_get_trc_by_index(ifidx, index);
+
+    if (!trc)
+        return;
+
+    trc->byte134 = phy_type;
+    rcUpdateAMPDUParam(trc, phy_type, ampdu_param & 3, (ampdu_param >> 2) & 7);
+}
+
 int ic_stop_hw_txq(void)
 {
     return lmac_stop_hw_txq();
