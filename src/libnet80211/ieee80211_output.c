@@ -155,6 +155,8 @@ int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
 extern void *s_encap_amsdu_func;
+extern uint8_t g_itwt_fid;
+uint8_t hal_he_get_bss_color(uint32_t ifidx);
 
 uint8_t he_dcm_max_constellation_tx;
 uint8_t len_dh_ie;

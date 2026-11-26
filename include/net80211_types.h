@@ -526,6 +526,13 @@ struct ieee80211_node {
             uint8_t ni_hecap_bytes0[4];
             uint32_t ni_hecap_word4;
         };
+        /* Bits 27 and 28 of the HE PHY Capabilities Information, DCM Max
+         * Constellation Rx. */
+        struct {
+            uint8_t ni_hecap_bytes0_1[12];
+            uint32_t : 3;
+            uint32_t ni_he_dcm_max_const_rx : 2;
+        };
     };
     uint8_t byte852;
     /* The fields of the last HE Operation element. */
