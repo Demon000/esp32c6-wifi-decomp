@@ -205,3 +205,6 @@ void he_get_min_subframe_len(uint8_t format, uint8_t gi_ltf, uint8_t rate, uint8
 int he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm);
 int ht_get_min_subframe_len(void);
 uint32_t get_estimated_batime(uint8_t mcs);
+
+void dbg_read_txq_conf1(void);
+void dbg_read_tx_ppdu(struct lmac_txq *txq, uint32_t queue);

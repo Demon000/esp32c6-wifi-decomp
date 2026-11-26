@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_private/esp_wifi_he_private.h"
+
+#include "ieee80211.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wifi_log.h"
@@ -57,7 +60,7 @@ void hal_init_tx_pwr(void)
     hal_init_imrsp_power();
 }
 
-void hal_set_tx_pwr(uint32_t rate, int8_t pwr)
+void hal_set_tx_pwr(wifi_phy_rate_t rate, int8_t pwr)
 {
     s_phy_get_max_pwr[rate].pwr0 = pwr;
 }

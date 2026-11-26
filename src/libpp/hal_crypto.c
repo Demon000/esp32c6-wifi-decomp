@@ -5,6 +5,7 @@
 #include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
+#include "wifi_osi.h"
 
 union hal_crypto_key_conf {
     struct {
