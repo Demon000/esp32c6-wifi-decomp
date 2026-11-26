@@ -17,6 +17,26 @@ void set_rx_gain_table(uint16_t value, uint8_t mode);
 void txiq_cal_init_new(void);
 void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain);
 
+void phy_rfpll_cap_track_new(uint8_t print)
+{
+    uint8_t threshold = 15;
+    int16_t delta;
+
+    if (phy_param.byte421 & 1)
+        threshold = phy_param.byte422;
+    if (abs_temp(phy_param.half0 - phy_param.half304) < threshold || phy_param.byte412)
+        return;
+
+    phy_param.byte412 = 1;
+    phy_dis_hw_set_freq_new();
+    delta = phy_rfpll_cap_correct_new(phy_param.byte9);
+    if (print)
+        phy_printf("temp=%d,%d,delta=%d\n", phy_param.half0, phy_param.half304, delta);
+    phy_param.half304 = phy_param.half0;
+    phy_en_hw_set_freq_new();
+    phy_param.byte412 = 0;
+}
+
 void txpwr_correct(bool bt, int8_t *power, const int16_t *limits, int16_t temperature, int16_t reference)
 {
     int8_t previous = *power;
