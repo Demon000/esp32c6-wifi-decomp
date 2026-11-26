@@ -66,6 +66,7 @@ void ppProcessWaitingQueue(void);
 int tsf_hal_set_tbtt_soc_wakeup_enable(uint32_t tsf);
 void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const uint8_t *tim);
 void pm_set_sleep_type(int type);
+void pm_tbtt_process(int *twt_index);
 
 bool g_is_pm_show;
 static bool s_legacy_ps_started;
@@ -519,7 +520,7 @@ void pm_twt_keep_alive_timeout(void *arg)
     pp_timer_process(PM_TIMER_TWT_KEEP_ALIVE, NULL);
 }
 
-int pm_enable_twt_keep_alive(int index, int flow_id)
+int pm_enable_twt_keep_alive(int index, uint8_t flow_id)
 {
     if (!pm_is_twt_start() || pp_check_pending_data())
         return 0;
