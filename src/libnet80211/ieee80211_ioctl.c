@@ -2441,6 +2441,59 @@ int wifi_set_fix_rate_process(struct ieee80211_ioctl_req *req)
     return ic_set_fix_rate(ifx, enable != 0, rate);
 }
 
+int wifi_deauth_sta_process(struct ieee80211_ioctl_req *req)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+    uint16_t aid = req->arg.value;
+    uint32_t mode;
+    int max_conn;
+    uint8_t i;
+    int disassoc_ret;
+    int deauth_ret;
+
+    if (!vap)
+        return ESP_ERR_INVALID_ARG;
+
+    mode = g_wifi_nvs->mode;
+    if (mode != WIFI_MODE_AP && mode != WIFI_MODE_APSTA)
+        return ESP_ERR_WIFI_MODE;
+
+    if (!(vap->byte321 & BIT(0)))
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    max_conn = g_wifi_nvs->ap_max_connection;
+    if (aid > max_conn)
+        return ESP_ERR_INVALID_ARG;
+
+    if (!aid) {
+        for (i = 1; i <= g_wifi_nvs->ap_max_connection; i++) {
+            ni = i <= IEEE80211_AID_NODE_MAX ? vap->iv_aid_node[i] :
+                                             vap->iv_aid_node_ext[i - IEEE80211_AID_NODE_MAX - 1];
+            if (ni) {
+                disassoc_ret = ieee80211_send_mgmt(ni, 0xa0, WIFI_REASON_AUTH_EXPIRE);
+                deauth_ret = ieee80211_send_mgmt(ni, 0xc0, WIFI_REASON_AUTH_EXPIRE);
+                ni->half1260 = WIFI_REASON_AUTH_EXPIRE;
+                if (deauth_ret && disassoc_ret)
+                    cnx_node_leave(ni);
+            }
+        }
+    } else {
+        ni = aid <= IEEE80211_AID_NODE_MAX ? vap->iv_aid_node[aid] :
+                                           vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+        if (ni) {
+            disassoc_ret = ieee80211_send_mgmt(ni, 0xa0, WIFI_REASON_AUTH_EXPIRE);
+            deauth_ret = ieee80211_send_mgmt(ni, 0xc0, WIFI_REASON_AUTH_EXPIRE);
+            ni->half1260 = WIFI_REASON_AUTH_EXPIRE;
+            if (deauth_ret && disassoc_ret)
+                cnx_node_leave(ni);
+        }
+    }
+
+    return 0;
+}
+
+
 bool wifi_wps_is_started(void)
 {
     return s_wps_start;
