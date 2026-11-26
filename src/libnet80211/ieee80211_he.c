@@ -29,6 +29,9 @@
 #define IEEE80211_ELEMID_EXT_UL_MU_POWER_CAP 60
 
 #define IEEE80211_ACTION_CAT_WNM 10
+#define IEEE80211_ACTION_CAT_S1G 22
+#define IEEE80211_ACTION_CAT_PROTECTED_S1G 23
+#define IEEE80211_ACTION_CAT_PROTECTED_HE 31
 #define IEEE80211_ACTION_WNM_EVENT_REPORT 1
 #define IEEE80211_ELEMID_EVENT_REPORT 79
 
@@ -63,6 +66,25 @@ int pp_unregister_tx_cb(uint32_t id);
 void hal_he_set_ul_mu(bool ul_mu_disable, bool ul_mu_data_disable);
 uint8_t chm_get_current_band(void);
 void ieee80211_he_deattach(struct ieee80211vap *vap);
+int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
+void hal_he_bssid_init(uint32_t ifidx);
+int ieee80211_recv_action_register(int category, int action, void *func);
+int ieee80211_send_action_register(int category, int action, void *func);
+int he_recv_action_twt_setup(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                             const uint8_t *efrm);
+int he_send_action_twt_setup(struct ieee80211_node *ni, int category, int action, uint8_t *request);
+int he_recv_action_twt_teardown(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                const uint8_t *efrm);
+int he_send_action_twt_teardown(struct ieee80211_node *ni, int category, int action, uint8_t *request);
+int he_recv_action_twt_information(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                   const uint8_t *efrm);
+int he_send_action_twt_information(struct ieee80211_node *ni, int category, int action, uint8_t *request);
+void he_twt_setup_txcb(struct esf_buf *eb);
+void he_twt_teardown_txcb(struct esf_buf *eb);
+void he_twt_information_txcb(struct esf_buf *eb);
+int he_recv_action_event_bsscolor(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                  const uint8_t *efrm);
+int he_send_action_event_bsscolor(struct ieee80211_node *ni, int category, int action, void *arg);
 void hal_he_reset_muedca_timer(uint8_t aci_bitmap);
 void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
 void hal_he_set_uora_parameter(const uint8_t *ocw_range);
@@ -627,6 +649,55 @@ uint8_t *ieee80211_add_power_cap(uint8_t *frm, struct ieee80211_node *ni)
     frm[3] = max_pwr;
 
     return frm + 4;
+}
+
+void ieee80211_he_attach(struct ieee80211vap *vap)
+{
+    struct ieee80211vap *sta;
+    struct ieee80211vap *ap;
+    const char *name;
+    uint8_t phymode;
+    uint8_t band;
+
+    NET80211_ASSERT(9, vap, HE_FILE, 631);
+
+    sta = g_ic.ic_vap[WIFI_IF_STA];
+    ap = g_ic.ic_vap[WIFI_IF_AP];
+    band = chm_get_current_band();
+    name = vap == sta ? "station" : "ap";
+    if (band == WIFI_BAND_2G)
+        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.byte682 : g_ic.sta_phymode;
+    else
+        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.ap_phymode_5g : g_ic.sta_phymode_5g;
+
+    WIFI_LOGV(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(he)attach, %s, phymode:%s", name,
+              phymode2str(phymode, band));
+    if (vap == ap) {
+        ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW20, band);
+        hal_he_bssid_init(WIFI_IF_AP);
+    }
+
+    if (vap == sta)
+        ieee80211_set_phy_bw(WIFI_IF_STA, WIFI_BW20, band);
+
+    vap->word552 = 1;
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_S1G, 6, he_recv_action_twt_setup);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_PROTECTED_S1G, 4, he_recv_action_twt_setup);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_S1G, 6, he_send_action_twt_setup);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_S1G, 7, he_recv_action_twt_teardown);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_PROTECTED_S1G, 5, he_recv_action_twt_teardown);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_S1G, 7, he_send_action_twt_teardown);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_S1G, 11, he_recv_action_twt_information);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_PROTECTED_S1G, 6, he_recv_action_twt_information);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_S1G, 11, he_send_action_twt_information);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_PROTECTED_HE, 1, he_recv_action_muedca_reset);
+    ic_register_tx_cb(he_twt_setup_txcb, 19, false);
+    ic_register_tx_cb(he_twt_teardown_txcb, 18, false);
+    ic_register_tx_cb(he_twt_information_txcb, 20, false);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_WNM, IEEE80211_ACTION_WNM_EVENT_REPORT,
+                                   he_recv_action_event_bsscolor);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_WNM, IEEE80211_ACTION_WNM_EVENT_REPORT,
+                                   he_send_action_event_bsscolor);
 }
 
 void ieee80211_he_deattach(struct ieee80211vap *vap)
