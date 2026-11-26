@@ -146,6 +146,45 @@ void txdc_cal_init_new(uint16_t *dc, uint8_t gain, uint8_t mode, uint8_t loopbac
         phy_printf("\n");
 }
 
+void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
+                     uint16_t tone, int8_t attenuation, uint8_t mode)
+{
+    uint8_t gain = 64 - phy_param.byte43;
+    uint16_t reference = phy_param.half14;
+    int8_t mismatch[2];
+    uint32_t saved;
+    uint8_t power;
+
+    WIFI_PHY_REG_0450 |= 0x2000;
+    WIFI_PHY_REG_0450 &= ~0x4000;
+    g_phyFuns->callback148();
+    g_phyFuns->callback116(1, 2, 0);
+    if (mode == 1) {
+        void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
+        uint16_t value = g_phyFuns->callback120_word(1, 1);
+
+        write(1, 1, value | 2);
+    }
+    if (mode == 2) {
+        g_phyFuns->callback12(1);
+        txdc_cal_new(dco);
+    } else {
+        pbus_set_dco(dco);
+    }
+
+    saved = WIFI_PHY_TX_TONE0_REG;
+    power = get_power_atten(tone, attenuation, gain, reference, 0);
+    txiq_cover_new(power, tone, mismatch, 0, 0);
+    txcal_work_mode();
+    mismatch[0] = get_data_sat(mismatch[0], 31, -31);
+    mismatch[1] = get_data_sat(mismatch[1], 63, -63);
+    *output = ((mismatch[0] & 0x3f) << 7) | (mismatch[1] & 0x7f);
+    WIFI_PHY_TX_TONE0_REG = saved;
+    if (mode == 2)
+        g_phyFuns->callback12(0);
+    WIFI_PHY_REG_0450 |= 0x4000;
+}
+
 void txiq_cal_init_new(void)
 {
     if (phy_param.word164 & 0x4000)
