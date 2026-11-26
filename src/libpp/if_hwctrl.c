@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -29,6 +30,10 @@ extern uint8_t g_mesh_is_started;
 extern volatile uint8_t g_mesh_is_root;
 extern int esp_wifi_internal_on_coex_start(void);
 extern int esp_wifi_internal_on_coex_schm_phase(int phase);
+extern float he_time_per_sym[];
+extern float he_preamble_su[];
+extern float he_preamble_ersu[];
+extern int he_data_bits_per_sym[][10];
 
 struct he_rts_threshold_bytes g_rts_threshold_bytes;
 struct if_ctrl if_ctrl[IC_IF_NUM];
@@ -800,3 +805,4 @@ WIFI_EXTRA_IRAM_SECTION(14) uint16_t ic_get_he_rts_threshold_bytes(bool su, uint
 
     return dcm ? g_rts_threshold_bytes.ersu_dcm[i][mcs] : g_rts_threshold_bytes.ersu[i][mcs];
 }
+

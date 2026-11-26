@@ -216,7 +216,7 @@ void he_get_min_subframe_len_dcm(uint8_t format, uint8_t gi_ltf, uint8_t rate);
 void he_get_min_subframe_len(uint8_t format, uint8_t gi_ltf, uint8_t rate, uint8_t dcm);
 int he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm);
 int ht_get_min_subframe_len(void);
-uint32_t get_estimated_batime(uint8_t mcs);
+int get_estimated_batime(uint8_t mcs);
 
 void wDev_ftm_record_t1t4(const uint8_t *addr, uint8_t dialog_token, uint64_t t1, uint64_t t4, int8_t rssi);
 void dbg_read_txq_conf1(void);

@@ -34,9 +34,9 @@ int ppRemoveHTC(struct esf_buf *eb);
 
 uint32_t estimated_rts_cts_len[10] = { 130, 234, 336, 379, 568, 758, 852, 947, 1136, 1262 };
 
-WIFI_IRAM_SECTION(2) uint32_t get_estimated_batime(uint8_t mcs)
+WIFI_IRAM_SECTION(2) int get_estimated_batime(uint8_t mcs)
 {
-    uint32_t time;
+    int time;
 
     if (mcs == 0)
         time = 68;
