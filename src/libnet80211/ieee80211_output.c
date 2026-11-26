@@ -1305,6 +1305,82 @@ uint8_t ieee80211_get_nvs_he_dcm_max_constellation_tx(void)
     return g_wifi_nvs->byte1098;
 }
 
+WIFI_EXTRA_IRAM_SECTION(69) void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb, uint8_t tid, uint32_t type, uint32_t arg)
+{
+    struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211vap *vap = ni->ni_vap;
+    wifi_interface_t ifx = vap != sta;
+    uint8_t ac;
+    uint8_t index;
+    struct esf_tx_txop *txop;
+
+    if (tid == 0 || tid == 3)
+        ac = 2;
+    else if (tid < 3)
+        ac = 3;
+    else
+        ac = tid < 6;
+
+    index = 0;
+    if (vap != sta)
+        index = ni->ni_associd;
+
+    struct esf_tx_info *txinfo = eb->txinfo;
+
+    txinfo->tid = tid;
+    txinfo->lmac_ac = ac;
+    txinfo->timestamp = hal_now();
+    eb->txinfo->ifidx = ifx;
+    eb->txinfo->flags |= type;
+    eb->txinfo->bits12 = ni->ni_ant;
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_HE) {
+        uint32_t bitmap = wifi_he_get_hetb_tid_bitmap();
+        bool ul_mu = (bitmap >> tid) & 1;
+
+        if (ul_mu)
+            ul_mu = !eb->txinfo->ifidx && !ni->ni_htc_omc.ul_mu_disable;
+        eb->bit12 = ul_mu;
+        txop = &eb->txinfo->txop;
+        txop->txop_duration_rts_threshold = ni->ni_txop_rts_threshold;
+        if (!hal_he_get_bss_color(eb->txinfo->ifidx))
+            eb->txinfo->he_flags.bss_color = 0;
+        else
+            eb->txinfo->he_flags.bss_color = 1;
+    } else {
+        eb->txinfo->rts_threshold = 0;
+        txop = &eb->txinfo->txop;
+        txop->txop_duration_rts_threshold = 0;
+    }
+
+    eb->txinfo->byte42 = 1;
+    eb->txinfo->byte46 = 1;
+    if (!eb->byte40) {
+        eb->txinfo->byte57 = g_itwt_fid;
+        eb->txinfo->timeout = ni->dword928[g_itwt_fid];
+    }
+
+    uint8_t x = 0;
+
+    if (vap == sta) {
+        x = 1;
+        if (!ni->byte908)
+            x = ni->byte1114;
+    }
+    eb->txinfo->byte56 = x & 1;
+    eb->txinfo->bits0 = g_wifi_nvs->byte1098 & ni->ni_he_dcm_max_const_rx;
+    eb->txinfo->dcm = 0;
+    uint8_t er_su = ni->ni_er_su_disable ? 0 : ni->byte1267;
+
+    eb->txinfo->bit2 = er_su;
+    eb->trc = ic_get_trc(ifx, index);
+    if (vap == sta) {
+        if (sta->iv_phymode == 4)
+            eb->txinfo->word16_bit16 = 1;
+        else
+            eb->txinfo->word16_bit16 = 0;
+    }
+}
+
 bool ieee80211_pm_tx_null_process(bool sleep, bool mcs, uint32_t arg2)
 {
     struct esf_buf *eb;
