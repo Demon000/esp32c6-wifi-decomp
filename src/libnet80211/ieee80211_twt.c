@@ -18,6 +18,7 @@
 
 #define IEEE80211_ACTION_CAT_S1G 22
 #define IEEE80211_ACTION_S1G_TWT_TEARDOWN 7
+#define IEEE80211_ACTION_S1G_TWT_INFORMATION 11
 
 struct itwt_element {
     uint8_t eid;
@@ -45,11 +46,19 @@ struct itwt_information {
         uint8_t info;
         struct {
             uint8_t flow_id : 3;
-            uint8_t : 4;
+            uint8_t response_requested : 1;
+            uint8_t next_twt_request : 1;
+            uint8_t next_twt_size : 2;
             uint8_t all : 1;
         };
     };
     uint64_t next_twt;
+} __attribute__((packed));
+
+struct twt_information_frame {
+    uint8_t category;
+    uint8_t action;
+    struct itwt_information info;
 } __attribute__((packed));
 
 struct twt_teardown_frame {
@@ -296,6 +305,47 @@ void he_twt_information_event_post(esp_err_t status, uint32_t flow_id_bitmap, co
     }
     wifi_event_post(WIFI_EVENT_ITWT_SUSPEND, &evt, sizeof(evt));
 }
+
+int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8_t next_twt_size, bool all,
+                               uint32_t suspend_time_ms)
+{
+    NET80211_ASSERT(38, ni, TWT_FILE, 1078);
+
+    if (!s_itwt_flow_id_bitmap) {
+        WIFI_LOGE(39, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
+                  "(itwt)s_itwt_flow_id_bitmap:0x%x, no existing iTWT agreement", s_itwt_flow_id_bitmap);
+        he_twt_information_event_post(ESP_ERR_INVALID_ARG, 0, NULL);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    struct twt_information_frame frame = {
+        .category = IEEE80211_ACTION_CAT_S1G,
+        .action = IEEE80211_ACTION_S1G_TWT_INFORMATION,
+        .info = {
+            .flow_id = flow_id,
+            .next_twt_size = next_twt_size,
+            .all = all,
+        },
+    };
+    uint64_t tsf = hal_get_tsf_time(0);
+
+    if (next_twt_size == 3) {
+        uint64_t next_twt = tsf + suspend_time_ms * 1000;
+
+        if (!(*(const uint32_t *)&ni->ni_hecap[4] & BIT(22)) && !all) {
+            int n = get_suspend_sp_number(ni, flow_id, next_twt);
+
+            next_twt = ni->dword1000[flow_id] + ni->dword928[flow_id] * n;
+        }
+
+        frame.info.next_twt = next_twt;
+    }
+
+    pm_twt_wake_up();
+
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_INFORMATION, &frame);
+}
+
 
 void itwt_stop_process(void)
 {
