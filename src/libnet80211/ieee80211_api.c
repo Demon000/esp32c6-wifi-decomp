@@ -1436,7 +1436,6 @@ esp_err_t esp_wifi_start(void)
     return ieee80211_ioctl(req);
 }
 
-
 esp_err_t esp_wifi_connect_internal(void)
 {
     struct ieee80211_ioctl_req *req;
@@ -2569,6 +2568,52 @@ int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_s
         WIFI_LOGE(61, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), "failed to post event=%d ret=%d", event_id, ret);
 
     return ret;
+}
+
+esp_err_t esp_wifi_vnd_lora_enable(wifi_interface_t ifx)
+{
+    static const uint8_t lr_rates[] = { 0x20, 0x21 };
+    struct wifi_appie *ie;
+    uint8_t phymode;
+
+    if (ifx == WIFI_IF_STA)
+        phymode = g_wifi_nvs->sta_phymode;
+    else
+        phymode = g_wifi_nvs->ap_phymode;
+
+    ie = g_ic.ic_lora_ie[WIFI_IF_STA];
+    if (ie && ifx == WIFI_IF_STA) {
+        ie->ie_data[7] = phymode == WIFI_NVS_PHYMODE_LR;
+        return ESP_OK;
+    }
+
+    ie = g_ic.ic_lora_ie[WIFI_IF_AP];
+    if (ie && ifx == WIFI_IF_AP) {
+        ie->ie_data[7] = phymode == WIFI_NVS_PHYMODE_LR;
+        return ESP_OK;
+    }
+
+    ie = g_osi_funcs_p->_wifi_malloc(sizeof(*ie) + 11);
+    if (!ie)
+        return ESP_ERR_NO_MEM;
+
+    ieee80211_add_ie_vendor_esp_head(ie->ie_data, 7, 1, 9);
+    ie->ie_data[8] = sizeof(lr_rates);
+    memcpy(&ie->ie_data[9], lr_rates, sizeof(lr_rates));
+    ie->ie_data[7] = phymode == WIFI_NVS_PHYMODE_LR;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    if (ifx == WIFI_IF_STA) {
+        g_ic.ic_lora_ie[WIFI_IF_STA] = ie;
+        ie->ie_len = 11;
+    } else if (ifx == WIFI_IF_AP) {
+        g_ic.ic_lora_ie[WIFI_IF_AP] = ie;
+        ie->ie_len = 11;
+        g_ic.byte540 = ifx;
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ESP_OK;
 }
 
 esp_err_t esp_wifi_vnd_lora_disable(wifi_interface_t ifx)
