@@ -715,6 +715,31 @@ void ftm_initiator_session_end(void)
     s_ftm_initiator = NULL;
 }
 
+void ftm_initiator_session_abort(int status)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    wifi_roc_req_t req;
+
+    if (s_ftm_initiator->offchan) {
+        memset(&req, 0, sizeof(req));
+        offchan_roc_req(&req, 2);
+    } else {
+        pm_wake_done();
+        if (vap && vap->iv_bss) {
+            cnx_sta_pm(1, vap->iv_bss);
+            ic_rx_enable_bssid_check(0);
+        }
+    }
+
+    g_osi_funcs_p->_timer_disarm(&ftmr_timer);
+    g_osi_funcs_p->_timer_done(&ftmr_timer);
+    g_osi_funcs_p->_timer_disarm(&ftm_req_expiry_timer);
+    g_osi_funcs_p->_timer_done(&ftm_req_expiry_timer);
+    ftm_initiator_post_event(status);
+    g_osi_funcs_p->_free(s_ftm_initiator);
+    s_ftm_initiator = NULL;
+}
+
 void ieee80211_ftm_request_txcb(struct esf_buf *eb)
 {
     struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
