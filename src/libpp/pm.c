@@ -195,6 +195,9 @@ void pwr_hal_clear_mac_modem_beacon_miss_intr_filter(void);
 uint32_t pwr_hal_get_mac_modem_state_sleep_limit_exceeded_status(void);
 void pwr_hal_clear_mac_modem_rx_beacon_sleep_counter(void);
 void bss_color_check_collision_status(uint64_t elapsed_us);
+void hal_enable_sta_tbtt(void);
+void hal_set_sta_tbtt(uint64_t start, uint32_t interval, uint32_t ahead_time, uint32_t wake_ahead_time);
+uint32_t pm_handle_tbtt_interval(uint32_t n, const uint8_t *tim);
 
 struct pm g_pm;
 static pm_tx_null_cb_t g_pm_tx_null_func;
