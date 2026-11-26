@@ -2027,6 +2027,31 @@ uint32_t ppMessageInQ(void)
     return g_osi_funcs_p->_queue_msg_waiting(xphyQueue);
 }
 
+WIFI_IRAM_SECTION(71) void ppProcessLifeTime(struct esf_buf *eb, uint32_t now, uint32_t *lifetime)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint32_t duration = (txinfo->flags & PP_TXINFO_FLAG_AMPDU ? lmacConfMib.word0 : lmacConfMib.word8) << 10;
+
+    if (txinfo->flags & (BIT(5) | BIT(16))) {
+        struct ieee80211_frame *wh = PP_EB_FRAME(eb);
+        uint8_t type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+        uint8_t subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+
+        if (type == IEEE80211_FC0_TYPE_MGT && subtype == IEEE80211_FC0_SUBTYPE_PROBE_REQ) {
+            duration = 120 << 10;
+        } else if (type == IEEE80211_FC0_TYPE_DATA) {
+            duration = pm_get_null_max_tx_time((wh->i_fc[1] & BIT(4)) != 0, txinfo->timestamp);
+        } else if (type == IEEE80211_FC0_TYPE_MGT && subtype == IEEE80211_FC0_SUBTYPE_ACTION) {
+            if (g_offchan_packet_lifetime)
+                duration = g_offchan_packet_lifetime << 10;
+        } else {
+            PP_ASSERT_FAIL(72, 4741);
+        }
+    }
+
+    *lifetime = duration;
+}
+
 int config_get_wifi_task_stack_size(void);
 void ppTask(void *arg);
 
