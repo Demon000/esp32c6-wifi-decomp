@@ -237,7 +237,6 @@ void sta_eapol_txdone_cb(struct esf_buf *eb)
         s_eapol_txdone_cb((uint8_t *)wh + hdrlen + header + 8, len, eb->txinfo->byte19 != 1);
 }
 
-
 void send_wake_null_timeout_process(void)
 {
     if (is_off_channel())
