@@ -38,6 +38,7 @@
 #include "net80211_types.h"
 #include "pp_api.h"
 #include "pp_types.h"
+#include "scan_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -470,6 +471,18 @@ void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie);
 void ic_set_sta(unsigned int ifidx, struct ieee80211_node *ni);
 
 struct chm_chan *chm_get_home_channel(void);
+void chm_set_home_channel(const struct chm_chan *chan);
+void chm_set_current_channel(const struct chm_chan *chan);
+void chm_set_snd_chan(struct chm_chan *chan);
+bool ieee80211_is_40mhz_valid_bw(uint8_t chan);
+int ieee80211_phy_type_get(struct ieee80211_node *ni);
+int ieee80211_has_ht40_bss(void);
+void ieee80211_ht_attach(struct ieee80211vap *vap);
+void ieee80211_ht_deattach(struct ieee80211vap *vap);
+void ieee80211_he_attach(struct ieee80211vap *vap);
+void ieee80211_he_deattach(struct ieee80211vap *vap);
+
+extern struct scan_ctx gScanStruct;
 
 uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni)
 {
@@ -1516,7 +1529,6 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
     return frm + 26;
 }
 
-bool ieee80211_is_40mhz_valid_bw(uint8_t chan);
 int ieee80211_recv_action_register(int category, int action, void *func);
 int ieee80211_send_action_register(int category, int action, void *func);
 static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
