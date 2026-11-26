@@ -103,7 +103,8 @@ struct ftm_initiator {
     uint8_t pad73;
     uint16_t phy_comp;
     uint8_t report_num_entries;
-    uint8_t pad77[3];
+    uint8_t second_chan;
+    uint8_t pad78[2];
     wifi_ftm_report_entry_t *report_data;
 };
 
