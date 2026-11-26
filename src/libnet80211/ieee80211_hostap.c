@@ -95,8 +95,6 @@
 #define IEEE80211_RATE_MAXSIZE 15
 #define IEEE80211_RATE_BASIC 0x80
 #define IEEE80211_RATE_VAL 0x7f
-#define IEEE80211_AUTH_ALG_OPEN 0
-#define IEEE80211_AUTH_ALG_SAE 3
 #define IEEE80211_HTCAP_40INTOLERANT 0x4000
 #define IEEE80211_NODE_QOS 0x0002
 #define IEEE80211_NODE_HT 0x0040
@@ -115,18 +113,6 @@
 #define IEEE80211_ELEMID_EXT_MU_EDCA 38
 #define WPA_OUI 0xf25000
 #define WPA_SEL(x) (((x) << 24) | WPA_OUI)
-
-struct ieee80211_reason_body {
-    uint16_t reason;
-};
-
-struct ieee80211_auth_frame {
-    struct ieee80211_frame header;
-    uint16_t algorithm;
-    uint16_t sequence;
-    uint16_t status;
-    uint8_t ies[];
-};
 
 /* The head of a vendor specific element. */
 struct vendor_ie_head {

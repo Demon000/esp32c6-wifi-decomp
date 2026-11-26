@@ -30,6 +30,23 @@ struct ieee80211_assoc_resp_body {
     uint8_t ies[];
 };
 
+#define IEEE80211_AUTH_ALG_OPEN 0
+#define IEEE80211_AUTH_ALG_SHARED 1
+#define IEEE80211_AUTH_ALG_FT 2
+#define IEEE80211_AUTH_ALG_SAE 3
+
+struct ieee80211_auth_frame {
+    struct ieee80211_frame header;
+    uint16_t algorithm;
+    uint16_t sequence;
+    uint16_t status;
+    uint8_t ies[];
+};
+
+struct ieee80211_reason_body {
+    uint16_t reason;
+};
+
 #define IEEE80211_FC1_ORDER 0x80
 
 #define IEEE80211_FC0_TYPE_MASK 0x0c
