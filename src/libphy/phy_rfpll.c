@@ -10,6 +10,16 @@ void phy_en_hw_set_freq(void);
 void write_rfpll_sdm(const uint8_t *sdm);
 void restart_cal(void);
 void wait_rfpll_cal_end(void);
+void disable_agc(void);
+void force_txrx_off(uint8_t enable);
+void phy_bbpll_cal(uint8_t enable);
+uint16_t chan_to_freq(uint16_t channel);
+void set_freq_i2c(uint16_t frequency);
+void set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
+void phy_i2c_master_mem_txcap(void);
+void chan14_mic_cfg(uint8_t enable);
+void phy_11p_set(uint32_t enable, uint32_t arg1);
+void set_rx_comp_new(void);
 
 void ram_rfpll_set_freq(uint16_t frequency, uint8_t xtal, int32_t offset, uint8_t *output)
 {
@@ -99,6 +109,40 @@ void chip_v7_set_chan_misc(uint16_t channel)
     wifi_set_tx_gain(channel, 0);
     wr_rx_gain_mem(0, phy_param.byte289 + 1, table, phy_param.data334,
                    phy_param.data366, phy_param.data370, channel, 1);
+}
+
+void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth)
+{
+    uint32_t saved = g_phyFuns->callback0();
+    int16_t offset = phy_param.half32;
+
+    if (channel > 2000)
+        channel = mhz2ieee(channel);
+    phy_param.byte287 = bandwidth;
+    phy_param.byte286 = bandwidth != 0;
+    phy_param.half284 = channel;
+    disable_agc();
+    force_txrx_off(1);
+    phy_bbpll_cal(1);
+    uint16_t frequency = chan_to_freq(channel);
+
+    set_freq_i2c(frequency);
+    set_channel_rfpll_freq(frequency, phy_param.byte81, offset);
+    chip_v7_set_chan_misc(channel);
+    phy_i2c_master_mem_txcap();
+    if (phy_param.byte38) {
+        if (channel == 14)
+            chan14_mic_cfg(1);
+        else
+            chan14_mic_cfg(0);
+    }
+    if (phy_param.byte40)
+        phy_11p_set(phy_param.byte40, phy_param.byte41);
+    set_rx_comp_new();
+    phy_bbpll_cal(0);
+    force_txrx_off(0);
+    enable_agc();
+    g_phyFuns->callback4(saved);
 }
 
 int set_chanfreq(uint16_t frequency, uint8_t bandwidth)
