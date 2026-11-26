@@ -413,7 +413,15 @@ uint8_t rcLoRaRate2SchedIdx(uint8_t rate)
     }
 }
 
-static void rcBuildIndex(struct rc_sched *tbl, uint8_t num);
+static void rcBuildIndex(struct rc_sched *tbl, uint8_t num)
+{
+    uint8_t i;
+
+    for (i = 0; i < num; i++) {
+        tbl->index = i;
+        tbl++;
+    }
+}
 
 void rcAttach(void)
 {
