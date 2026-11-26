@@ -484,6 +484,18 @@ void ieee80211_nvs_set_default_ssid(const uint8_t *mac)
     g_wifi_nvs->ap_ssid.len = WIFI_NVS_DEFAULT_SSID_LEN;
 }
 
+int wifi_nvs_commit(void)
+{
+    if (g_wifi_menuconfig.nvs_enable && g_ic.ic_storage == WIFI_STORAGE_FLASH) {
+        if (!g_wifi_nvs || !g_wifi_nvs->nvs_handle)
+            return -1;
+
+        return g_osi_funcs_p->_nvs_commit(g_wifi_nvs->nvs_handle);
+    }
+
+    return 0;
+}
+
 int wifi_nvs_set(int id, uint32_t value, bool commit)
 {
     struct wifi_nvs_cfg_item *item;

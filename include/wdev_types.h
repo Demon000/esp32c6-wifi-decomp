@@ -116,7 +116,7 @@ struct wifi_menuconfig {
     int csi_enable;
     int ampdu_rx_enable;
     int ampdu_tx_enable;
-    int nvs_enable;
+    uint32_t nvs_enable;
     int nano_enable;
     int tx_ba_win;
     int rx_ba_win;
