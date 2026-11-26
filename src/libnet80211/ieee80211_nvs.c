@@ -770,7 +770,7 @@ int wifi_nvs_init(void)
             ret = wifi_nvs_load(0);
         else
             WIFI_LOGW(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(8),
-                      "wifi osi_nvs_open fail ret=%d", ret);
+                      "wifi osi_nvs_open fail ret=%d\n", ret);
     } else {
         ret = wifi_nvs_load(0);
     }
