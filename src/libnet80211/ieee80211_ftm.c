@@ -687,6 +687,78 @@ int ftm_get_estimated_dist(int rtt)
     return rtt * 15;
 }
 
+wifi_ftm_status_t ftm_parse_data(void)
+{
+    struct ftm_initiator *ini = s_ftm_initiator;
+    wifi_ftm_report_entry_t *report = ini->report_data;
+    wifi_ftm_report_entry_t *entry = report;
+    int64_t rtt_sum = 0;
+    int64_t rtt_avg;
+    int rssi_sum = 0;
+    uint32_t i;
+    int valid = 0;
+
+    if (!report) {
+        WIFI_LOGE(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "FTM report data is NULL!");
+        return FTM_STATUS_NO_VALID_MSMT;
+    }
+
+    for (i = 0; i < ini->report_capacity - 1; i++, entry++) {
+        int64_t rtt;
+
+        if (!entry->t1 || !entry->t2 || !entry->t3 || !entry->t4 || entry->t4 < entry->t1 || entry->t3 < entry->t2) {
+            entry->rtt = UINT32_MAX;
+            continue;
+        }
+
+        rtt = (entry->t4 - entry->t1) - (entry->t3 - entry->t2);
+        if (rtt < -24992) {
+            entry->rtt = UINT32_MAX;
+            continue;
+        }
+
+        if (rtt > 10000000) {
+            entry->rtt = UINT32_MAX;
+            continue;
+        }
+
+        entry->rtt = rtt;
+        if (rtt > 0) {
+            rtt_sum += rtt;
+            valid++;
+            rssi_sum += entry->rssi;
+        }
+    }
+
+    if (!ini->report_num_entries) {
+        WIFI_LOGE(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "No FTM Measurements received from responder!");
+        return FTM_STATUS_NO_VALID_MSMT;
+    }
+
+    if (g_ftm_report_data)
+        g_osi_funcs_p->_free(g_ftm_report_data);
+    g_ftm_report_data = report;
+    ini->report_data = NULL;
+    g_ftm_report_num_entries = ini->report_num_entries;
+
+    if (!valid) {
+        WIFI_LOGE(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                  "No valid FTM Measurements found out of %d received measurements!", ini->report_num_entries);
+        g_osi_funcs_p->_free(g_ftm_report_data);
+        g_ftm_report_data = NULL;
+        return FTM_STATUS_NO_VALID_MSMT;
+    }
+
+    rtt_avg = rtt_sum / valid;
+    WIFI_LOGW(8, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(13),
+              "FTM session ends with %d valid readings out of %d readings received, Avg raw RTT: %lld.%lld nSec, "
+              "Avg RSSI: %d",
+              valid, ini->report_num_entries, rtt_avg / 1000, rtt_avg % 1000, rssi_sum / valid);
+    ini->rtt_raw = rtt_avg / 1000;
+
+    return FTM_STATUS_SUCCESS;
+}
+
 void ftm_initiator_session_end(void)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
