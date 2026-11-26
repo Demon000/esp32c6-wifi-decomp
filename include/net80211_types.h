@@ -745,7 +745,7 @@ struct scan_bss_queue {
 /* One interface, 600 bytes as wifi_create_sta() allocates it. */
 struct ieee80211vap {
     uint8_t pad0[4];
-    uint8_t iv_mgt_timer[20];
+    ETSTimer iv_mgt_timer;
     uint8_t timer24[20];
     uint8_t pad44[40];
     uint8_t timer84[20];
@@ -865,6 +865,7 @@ struct ieee80211vap {
     struct ieee80211_node *iv_aid_node_ext[5];
 };
 
+_Static_assert(offsetof(struct ieee80211vap, timer24) == 24, "ieee80211vap layout");
 _Static_assert(offsetof(struct ieee80211vap, iv_flags) == 164, "ieee80211vap layout");
 _Static_assert(offsetof(struct ieee80211vap, iv_jointime) == 172, "ieee80211vap layout");
 _Static_assert(offsetof(struct ieee80211vap, iv_challenge) == 176, "ieee80211vap layout");

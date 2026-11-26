@@ -1494,12 +1494,12 @@ void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, boo
     g_osi_funcs_p->_timer_done(vap->timer24);
     g_osi_funcs_p->_timer_setfn(vap->timer24, cnx_beacon_timeout, NULL);
     g_osi_funcs_p->_timer_arm(vap->timer24, vap->iv_inactive_time * 1000, false);
-    g_osi_funcs_p->_timer_disarm(vap->iv_mgt_timer);
-    g_osi_funcs_p->_timer_done(vap->iv_mgt_timer);
-    g_osi_funcs_p->_timer_setfn(vap->iv_mgt_timer, cnx_handshake_timeout, NULL);
+    g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+    g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+    g_osi_funcs_p->_timer_setfn(&vap->iv_mgt_timer, cnx_handshake_timeout, NULL);
     if (g_misc_nvs->wps_type && g_misc_nvs->wps_status == WPS_STATUS_PENDING) {
         CNX_LOGD(83, "start 20s connect timer");
-        g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 20000, false);
+        g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 20000, false);
         if (g_ic.wps_cb && g_ic.wps_cb->wps_start_pending)
             g_ic.wps_cb->wps_start_pending();
     } else if (g_ic.sta_authmode == WPA2_AUTH_ENT ||
@@ -1508,17 +1508,17 @@ void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, boo
         if (g_ic.wpa2_cb && g_ic.wpa2_cb->wpa2_init) {
             if (g_ic.wpa2_cb->wpa2_init()) {
                 CNX_LOGD(84, "start 1s connect timer for 4 way handshake");
-                g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 1000, false);
+                g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 1000, false);
             } else {
                 CNX_LOGD(85, "start 30s connect timer for 4 way handshake");
-                g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 30000, false);
+                g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 30000, false);
                 if (g_ic.wpa2_cb && g_ic.wpa2_cb->wpa2_start)
                     g_ic.wpa2_cb->wpa2_start();
             }
         }
     } else {
         CNX_LOGD(86, "start 10s connect timer for 4 way handshake");
-        g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 10000, false);
+        g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 10000, false);
     }
 }
 

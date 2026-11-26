@@ -798,8 +798,8 @@ comeback_failed:
                 WIFI_LOGI(96, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
                           "Association refused temporarily time %lu, comeback time %lu (TUs)",
                           timeout->value, timeout->value + 100);
-                g_osi_funcs_p->_timer_disarm(vap->iv_mgt_timer);
-                g_osi_funcs_p->_timer_done(vap->iv_mgt_timer);
+                g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+                g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
                 g_osi_funcs_p->_timer_disarm(vap->timer84);
                 g_osi_funcs_p->_timer_done(vap->timer84);
                 g_osi_funcs_p->_timer_setfn(vap->timer84, sta_assoc_comeback, NULL);
@@ -1053,10 +1053,10 @@ void sta_auth_sae(struct ieee80211_node *ni, const uint8_t *frame, size_t length
     case 1:
         if (status == 76)
             return;
-        g_osi_funcs_p->_timer_disarm(vap->iv_mgt_timer);
-        g_osi_funcs_p->_timer_done(vap->iv_mgt_timer);
-        g_osi_funcs_p->_timer_setfn(vap->iv_mgt_timer, cnx_auth_timeout, NULL);
-        g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 2000, false);
+        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_setfn(&vap->iv_mgt_timer, cnx_auth_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(&vap->iv_mgt_timer, 2000, false);
         break;
     case 2:
         g_ic.byte527 = 0;

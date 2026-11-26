@@ -967,8 +967,8 @@ int scan_start(uint32_t flags, uint32_t priority, void (*callback)(void *, int),
     if (vap->byte320 == 1 && (g_scan->byte70 & 1))
         connect_scan_flag = 1;
 
-    g_osi_funcs_p->_timer_disarm(vap->iv_mgt_timer);
-    g_osi_funcs_p->_timer_done(g_ic.ic_vap[WIFI_IF_STA]->iv_mgt_timer);
+    g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+    g_osi_funcs_p->_timer_done(&g_ic.ic_vap[WIFI_IF_STA]->iv_mgt_timer);
     memset(&passive_scan_send_probereq, 0, sizeof(passive_scan_send_probereq));
 
     if (chm_acquire_lock(priority, scan_done, NULL) == 3) {

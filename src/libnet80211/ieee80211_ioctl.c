@@ -820,8 +820,8 @@ int ieee80211_sta_disconnect(void)
         return 0;
     }
 
-    g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->iv_mgt_timer);
-    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->iv_mgt_timer);
+    g_osi_funcs_p->_timer_disarm(&g_ic.ic_vap[NET80211_IF_STA]->iv_mgt_timer);
+    g_osi_funcs_p->_timer_done(&g_ic.ic_vap[NET80211_IF_STA]->iv_mgt_timer);
     g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
     g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
     g_osi_funcs_p->_timer_disarm(g_cnxMgr.timer5236);
