@@ -225,6 +225,13 @@ struct ieee80211_htrateset {
     uint8_t rs_rates[127];
 };
 
+/* The Espressif long range rates of a node or of a vap. */
+struct ieee80211_lr_rateset {
+    uint8_t lr_only;
+    uint8_t lr_nrates;
+    uint8_t lr_rates[2];
+};
+
 /* A node, 1296 bytes as wifi_create_sta() allocates it. */
 struct ieee80211_node {
     struct ieee80211vap *ni_vap;
@@ -278,9 +285,14 @@ struct ieee80211_node {
     };
     /* The rate set that cnx_update_bss() takes from the beacon. */
     uint8_t ni_rates[16];
-    uint8_t ni_lr_only;
-    uint8_t ni_lr_nrates;
-    uint8_t ni_lr_rates[2];
+    union {
+        struct {
+            uint8_t ni_lr_only;
+            uint8_t ni_lr_nrates;
+            uint8_t ni_lr_rates[2];
+        };
+        struct ieee80211_lr_rateset ni_lr_rateset;
+    };
     union {
         uint8_t pad135[29];
         uint8_t ni_wme_params[29];
@@ -811,17 +823,22 @@ struct ieee80211vap {
     uint8_t iv_nrates;
     uint8_t iv_rates[15];
     uint8_t pad357[48];
-    uint8_t byte405;
-    union {
-        uint8_t byte406;
-        uint8_t iv_lr_nrates;
-    };
     union {
         struct {
-            uint8_t byte407;
-            uint8_t byte408;
+            uint8_t byte405;
+            union {
+                uint8_t byte406;
+                uint8_t iv_lr_nrates;
+            };
+            union {
+                struct {
+                    uint8_t byte407;
+                    uint8_t byte408;
+                };
+                uint8_t iv_lr_rates[2];
+            };
         };
-        uint8_t iv_lr_rates[2];
+        struct ieee80211_lr_rateset iv_lr_rateset;
     };
     uint8_t pad409[7];
     /* The rate bitmap of ieee80211_set_user_sup_rate(), 0 for all rates. */
