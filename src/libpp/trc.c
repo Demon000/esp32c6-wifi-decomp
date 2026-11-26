@@ -1404,6 +1404,90 @@ WIFI_IRAM_SECTION(15) void rcUpdateTxDoneAmpdu2(struct trc *trc, struct esf_tx_i
     trc->word76 = 0;
 }
 
+void rcUpdateRate(struct trc *trc)
+{
+    uint32_t now = WIFI_PWR_NOW_REG;
+    uint32_t tries = trc->tx_tries;
+    uint32_t previous = trc->word60;
+    uint8_t old;
+    int avg;
+
+    if (!tries || trc->tx_done_count < 100 || trc_calc_duration(now, previous) < 125000) {
+        if (trc->ampdu_state != 2)
+            return;
+
+        uint32_t ampdu_time = trc->word80;
+
+        if (trc_calc_duration(ampdu_time, previous) < 125000)
+            return;
+
+        uint8_t index = trc->sched->index;
+
+        trc->word60 = ampdu_time;
+        trc->word96 = 500000;
+        rcClearCurSched(trc);
+        trc->sched = &trc->sched_tbl[trc->rate2sched_idx(trc->ampdu_rate)];
+        if (index < trc->sched->index)
+            trc->lower_time = trc->word80;
+        else if (index > trc->sched->index)
+            trc->up_time = trc->word80;
+    } else {
+        uint32_t count = ++trc_ctl.word0;
+        uint8_t per = (trc->tx_count << 7) / tries;
+        struct rc_sched *sched;
+
+        trc->word60 = now;
+        sched = trc->sched;
+        trc->byte29 = per;
+        old = trc->byte30;
+        if (old) {
+            avg = (per + old) >> 1;
+            trc->byte30 = avg;
+        } else {
+            int threshold = (sched->byte9 * 3 + 128) >> 2;
+
+            trc->byte30 = threshold;
+            if (trc->byte30 < per)
+                trc->byte30 = (per + threshold) >> 1;
+        }
+
+        if (old) {
+            uint32_t since_up = trc_calc_duration(now, trc->up_time);
+
+            if (TRC_PER_IS_GOOD(trc, avg) && trc->word96 < since_up) {
+                if (sched->series[0].rate == WIFI_PHY_RATE_1M_L && trc->byte135 == 1)
+                    trc->byte135 = 0;
+                rcUpSched(trc);
+            } else if ((sched->flags & RC_SCHED_FLAG_BIT0) || !(count & 3)) {
+                uint8_t flags = sched->flags;
+                uint8_t rate = sched->series[0].rate;
+                uint8_t margin = rssi_margin(trc->ack_snr_avg, rate) >> 1;
+
+                if (avg < sched->byte9 - margin) {
+                    if ((flags & RC_SCHED_FLAG_BIT0) && trc->word96 < 4000000)
+                        trc->word96 <<= 1;
+                    if (trc_calc_duration(now, trc->lower_time) > 125000 && since_up > 125000) {
+                        if (rate == WIFI_PHY_RATE_1M_L || rate == WIFI_PHY_RATE_LORA_250K ||
+                            rate == WIFI_PHY_RATE_LORA_500K)
+                            trc->byte135 = 1;
+                        rcLowerSched(trc, 1);
+                    }
+                } else {
+                    if ((rate == WIFI_PHY_RATE_1M_L && trc->rssi < 11) || rate == WIFI_PHY_RATE_LORA_250K ||
+                        rate == WIFI_PHY_RATE_LORA_500K)
+                        trc->byte135 = 1;
+                    if (flags & RC_SCHED_FLAG_BIT0) {
+                        sched->flags = flags & ~RC_SCHED_FLAG_BIT0;
+                        trc->word96 = 500000;
+                    }
+                }
+            }
+        }
+    }
+
+    rcClearCurStat(trc);
+}
+
 void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo)
 {
     uint8_t idx;
