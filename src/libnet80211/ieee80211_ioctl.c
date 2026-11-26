@@ -1233,7 +1233,12 @@ int wpa_crypto_funcs_init(void *funcs)
 
 int wifi_crypto_init(wifi_init_config_t *config)
 {
-    return wpa_crypto_funcs_init(&config->wpa_crypto_funcs);
+    int ret = wpa_crypto_funcs_init(&config->wpa_crypto_funcs);
+
+    if (ret)
+        return ret;
+
+    return 0;
 }
 
 int wifi_hmac_deinit(void)
