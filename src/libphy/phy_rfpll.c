@@ -16,7 +16,8 @@ void force_txrx_off(uint8_t enable);
 void phy_bbpll_cal(uint8_t enable);
 uint16_t chan_to_freq(uint16_t channel);
 void set_freq_i2c(uint16_t frequency);
-void set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
+int set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
+void phy_freq_correct(uint8_t enable, int16_t offset);
 void phy_i2c_master_mem_txcap(void);
 void chan14_mic_cfg(uint8_t enable);
 void phy_11p_set(uint32_t enable, uint32_t arg1);
@@ -144,6 +145,21 @@ void chip_v7_set_chan(uint16_t channel, int8_t bandwidth)
     force_txrx_off(0);
     enable_agc();
     g_phyFuns->callback4(saved);
+}
+
+void chip_v7_set_chan_offset(int16_t offset)
+{
+    uint32_t state = g_phyFuns->callback0();
+
+    phy_param.half32 = (offset + 2) & ~3;
+    if (phy_param.byte161)
+        phy_param.half32 += phy_param.byte162 * 8;
+
+    phy_freq_correct(1, phy_param.half32);
+    disable_agc();
+    set_channel_rfpll_freq(phy_param.half284, phy_param.byte81, phy_param.half32);
+    enable_agc();
+    g_phyFuns->callback4(state);
 }
 
 int set_chanfreq(uint16_t frequency, int8_t bandwidth)

@@ -21,7 +21,7 @@ void bt_get_tx_gain_new(const int8_t *offsets, int8_t arg1, int8_t arg2,
                         const uint16_t *values0, const uint16_t *values1, const int16_t *powers,
                         int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, int8_t arg9, int8_t arg10,
                         uint8_t print);
-void set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
+int set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
 void bt_txdc_cal_new(void);
 void bt_tx_pwctrl_init_new(void);
 void get_rate_fcc_index(uint16_t channel, uint8_t *limits, const int8_t *arg2, const int8_t *arg3);

@@ -8,7 +8,7 @@ int phy_printf(const char *format, ...);
 uint16_t index_to_txbbgain(uint8_t index);
 void pbus_debugmode(void);
 void pbus_workmode(void);
-void set_channel_rfpll_freq(uint8_t channel, uint8_t xtal, uint8_t arg2);
+int set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
 void txcal_work_mode(void);
 void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result);
 void dc_iq_est(uint32_t mode, int32_t samples, int32_t *result);
