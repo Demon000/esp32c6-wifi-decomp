@@ -17,6 +17,14 @@ void write_gain_mem_new(uint32_t data0, uint32_t data1, uint32_t data2, uint8_t 
 void set_rxclk_en(uint32_t enable);
 void set_txclk_en(uint32_t enable);
 uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain);
+void set_rx_gain_cal_dc_new(uint8_t mode, uint8_t bt, int16_t *dc, int16_t *reference, int16_t *channel_dc);
+uint8_t gen_rx_gain_table_new(uint32_t *table, uint8_t max_gain, const uint16_t *rf_gains, const int8_t *steps,
+                              const int8_t *levels, uint8_t count, uint8_t print);
+void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
+                    const int16_t *dc, const int16_t *iq, const int16_t *channel_dc,
+                    uint16_t channel, uint8_t update);
+void bt_gain_offset(uint8_t offset);
+void iq_corr_enable(void);
 
 uint16_t phy_get_interp_data(const uint16_t *values, const uint16_t *positions, uint16_t position)
 {
