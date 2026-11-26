@@ -167,7 +167,7 @@ static void scan_inter_channel_timeout(void *arg)
     ieee80211_timer_process(SCAN_TIMER_SIG, SCAN_TIMER_INTER_CHAN, arg);
 }
 
-__attribute__((noinline)) static void scan_send_probe(void)
+static void scan_send_probe(void)
 {
     uint8_t macaddr[6];
 
@@ -227,11 +227,52 @@ static void scan_op_start(void *arg, int status)
     scan_send_probe();
 }
 
+static bool is_profile_match(const struct ieee80211_scanparams *sp, const struct ieee80211_frame *wh,
+                             struct ieee80211vap *vap, bool owe, bool owe_open, bool owe_hidden, bool hidden)
+{
+    struct wifi_nvs *nvs;
+
+    if (owe && (owe_open || owe_hidden))
+        return true;
+
+    nvs = g_wifi_nvs;
+    if (!hidden && nvs->sta_ssid.len == sp->ssid[1] && !memcmp(nvs->sta_ssid.ssid, sp->ssid + 2, nvs->sta_ssid.len))
+        return true;
+
+    if (nvs->sta_bssid_set && !memcmp(nvs->sta_bssid, wh->i_addr3, 6))
+        return true;
+
+    if (hidden && vap && vap->iv_bss)
+        return !memcmp(vap->iv_bss->ni_macaddr, wh->i_addr3, 6);
+
+    return false;
+}
+
 static void scan_set_global_scan_times(const wifi_scan_default_params_t *params)
 {
     scan_set_act_duration(params->scan_time.active.min, params->scan_time.active.max);
     scan_set_pas_duration(params->scan_time.passive);
     scan_set_home_chan_dwell_time(params->home_chan_dwell_time);
+}
+
+static void sta_update_owe_bssid(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp, bool hidden)
+{
+    struct wifi_owe_data *owe;
+
+    if (sp->mbssid_max_indicator)
+        return;
+
+    owe = sta_get_owe_data();
+    memcpy(ni->ni_owe_transition_bssid, g_wifi_nvs->sta_bssid, 6);
+    if (hidden)
+        return;
+
+    if (s_owe_scan_flag & SCAN_OWE_OPEN_SKIPPED) {
+        memcpy(ni->ni_macaddr, g_wifi_nvs->sta_bssid, 6);
+        g_ic.sta_authmode = 1;
+    } else {
+        memcpy(ni->ni_macaddr, owe->bssid, 6);
+    }
 }
 
 void ieee80211_scan_deattach(void)
@@ -536,6 +577,341 @@ bool scan_check_hidden(const uint8_t *ssid_ie)
     }
 
     return true;
+}
+
+static uint32_t scan_get_phy_flags(uint8_t lr, const uint8_t *rates, const uint8_t *xrates, const uint8_t *htcap,
+                                   const uint8_t *hecap)
+{
+    uint32_t phy = 0;
+
+    if (lr)
+        return WIFI_PHY_LR;
+
+    if (rates) {
+        for (int i = 0; i < rates[1]; i++) {
+            if (rates[2 + i] == (IEEE80211_RATE_BASIC | 2))
+                phy |= WIFI_PHY_11B;
+            else if ((rates[2 + i] & IEEE80211_RATE_VAL) == 12)
+                phy |= WIFI_PHY_11G;
+        }
+    }
+
+    if (xrates)
+        phy |= WIFI_PHY_11G;
+
+    if (htcap) {
+        phy |= WIFI_PHY_11N;
+        if (hecap)
+            phy |= WIFI_PHY_11AX;
+    }
+
+    return phy;
+}
+
+static void scan_add_ssid_do(struct ieee80211com *ic, struct scan_bss *bss, const struct ieee80211_scanparams *sp,
+                             int8_t rssi, int16_t interval, uint8_t ant)
+{
+    wifi_wpa_ie_t rsn_ie;
+    wifi_wpa_ie_t override_ie;
+    uint32_t proto = 0;
+    uint32_t key_mgmt = 0;
+    uint32_t rsn_key_mgmt;
+    uint32_t akm;
+    uint16_t rsn_caps;
+    bool override = false;
+    const uint8_t *ssid;
+    const uint8_t *ht;
+
+    memset(&rsn_ie, 0, sizeof(rsn_ie));
+    memset(&override_ie, 0, sizeof(override_ie));
+    bss->authmode = WIFI_AUTH_UNKNOWN;
+    memcpy(bss->bssid, sp->bssid, 6);
+    bss->he_ap.bssid_index = sp->mbssid_index;
+    memset(bss->ssid, 0, sizeof(bss->ssid));
+    ssid = sp->ssid;
+    if (scan_check_hidden(ssid)) {
+        bss->hidden = 1;
+        bss->ssid_len = 0;
+    } else {
+        bss->hidden = 0;
+        strncpy((char *)bss->ssid, (const char *)ssid + 2, ssid[1]);
+        bss->ssid_len = sp->ssid[1];
+    }
+
+    bss->second = WIFI_SECOND_CHAN_NONE;
+    ht = sp->htinfo;
+    if (ht) {
+        if (ht[0] == IEEE80211_ELEMID_VENDOR)
+            ht += 4;
+        if (ht[3] & IEEE80211_HTINFO_TXWIDTH_2040) {
+            if ((ht[3] & IEEE80211_HTINFO_2NDCHAN) == IEEE80211_HTINFO_2NDCHAN_ABOVE)
+                bss->second = WIFI_SECOND_CHAN_ABOVE;
+            else if ((ht[3] & IEEE80211_HTINFO_2NDCHAN) == IEEE80211_HTINFO_2NDCHAN_BELOW)
+                bss->second = WIFI_SECOND_CHAN_BELOW;
+        }
+    }
+
+    bss->primary = sp->chan;
+    bss->rssi = rssi;
+    bss->interval = interval;
+    bss->half50 = sp->half134;
+
+    if (sp->wpa) {
+        if (ic->wpa_cb && ic->wpa_cb->wpa_parse_wpa_ie) {
+            wifi_wpa_ie_t wpa_ie;
+
+            if (!ic->wpa_cb->wpa_parse_wpa_ie(sp->wpa, sp->wpa[1] + 2, &wpa_ie)) {
+                proto = WPA_PROTO_WPA;
+                key_mgmt = wpa_ie.key_mgmt;
+                bss->pairwise_cipher = wpa_ie.pairwise_cipher;
+                bss->group_cipher = wpa_ie.group_cipher;
+            } else {
+                SCAN_LOGE(94, "Failed to parse WPA IE");
+            }
+        } else {
+            SCAN_LOGE(95, "wpa_parse_wpa_ie function not found");
+        }
+    }
+
+    if (sp->rsn) {
+        if (ic->wpa_cb && ic->wpa_cb->wpa_parse_wpa_ie) {
+            if (!ic->wpa_cb->wpa_parse_wpa_ie(sp->rsn, sp->rsn[1] + 2, &rsn_ie)) {
+                proto |= WPA_PROTO_RSN;
+                key_mgmt = rsn_ie.key_mgmt;
+            } else {
+                SCAN_LOGE(96, "Failed to parse RSN IE");
+            }
+        } else {
+            SCAN_LOGE(97, "wpa_parse_wpa_ie function not found");
+        }
+    }
+
+    if (sp->rsne_override) {
+        if (ic->wpa_cb && ic->wpa_cb->wpa_parse_wpa_ie) {
+            if (!ic->wpa_cb->wpa_parse_wpa_ie(sp->rsne_override, sp->rsne_override[1] + 2, &override_ie)) {
+                proto |= override_ie.proto;
+                key_mgmt |= override_ie.key_mgmt;
+                bss->pairwise_cipher = override_ie.pairwise_cipher;
+                bss->group_cipher = override_ie.group_cipher;
+                override = true;
+            } else {
+                SCAN_LOGE(98, "Failed to parse rsne_override_ie");
+            }
+        } else {
+            SCAN_LOGE(99, "wpa_parse_wpa_ie function not found");
+        }
+    }
+
+    if (sp->wapi && ic->wapi_ops && ic->wapi_ops->callback4) {
+        struct ieee80211_wapi_ie wapi_ie;
+
+        if (!ic->wapi_ops->callback4(sp->wapi, sp->wapi[1] + 2, &wapi_ie)) {
+            proto |= wapi_ie.proto;
+            key_mgmt |= wapi_ie.key_mgmt;
+        }
+    }
+
+    if (override) {
+        rsn_key_mgmt = rsn_ie.key_mgmt | override_ie.key_mgmt;
+        rsn_caps = override_ie.capabilities;
+    } else {
+        rsn_key_mgmt = rsn_ie.key_mgmt;
+        rsn_caps = rsn_ie.capabilities;
+    }
+
+    akm = key_mgmt & ~WPA_KEY_MGMT_FT_IEEE8021X;
+    if (!akm || (key_mgmt & (WPA_KEY_MGMT_PSK_ANY | WPA_KEY_MGMT_SAE_ANY))) {
+        switch (proto) {
+        case 0:
+            if (sp->capinfo & IEEE80211_CAPINFO_PRIVACY)
+                bss->authmode = WIFI_AUTH_WEP;
+            else
+                bss->authmode = WIFI_AUTH_OPEN;
+            break;
+        case WPA_PROTO_WPA:
+            if (key_mgmt & (WPA_KEY_MGMT_PSK | WPA_KEY_MGMT_PSK_SHA256))
+                bss->authmode = WIFI_AUTH_WPA_PSK;
+            else
+                SCAN_LOGD(100, "Invalid AP(" MACSTR ") SSID=%s: WPA proto but no PSK AKM. proto=0x%x keymgmt=0x%x",
+                          MAC2STR(bss->bssid), bss->ssid, WPA_PROTO_WPA, akm);
+            break;
+        case WPA_PROTO_RSN:
+            if (key_mgmt & WPA_KEY_MGMT_SAE_ANY) {
+                if ((rsn_caps & WPA_CAPABILITY_MFPC) && bss->pairwise_cipher != WIFI_CIPHER_TYPE_TKIP &&
+                    bss->group_cipher != WIFI_CIPHER_TYPE_TKIP && (key_mgmt & WPA_KEY_MGMT_PSK_ANY)) {
+                    if (key_mgmt & WPA_KEY_MGMT_DPP)
+                        bss->authmode = SCAN_AUTH_WPA2_WPA3_PSK_DPP;
+                    else
+                        bss->authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+                } else if ((rsn_caps & WPA_CAPABILITY_MFPR) && bss->pairwise_cipher != WIFI_CIPHER_TYPE_TKIP &&
+                           bss->group_cipher != WIFI_CIPHER_TYPE_TKIP) {
+                    if (key_mgmt & WPA_KEY_MGMT_DPP)
+                        bss->authmode = SCAN_AUTH_WPA3_PSK_DPP;
+                    else
+                        bss->authmode = WIFI_AUTH_WPA3_PSK;
+                } else if (key_mgmt & WPA_KEY_MGMT_PSK_ANY) {
+                    if ((rsn_caps & WPA_CAPABILITY_MFPR) && bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                        SCAN_LOGD(101, "AP(" MACSTR "): PMF required but TKIP-only pairwise in RSN IE, invalid RSN config",
+                                  MAC2STR(bss->bssid));
+                    } else if (bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                        SCAN_LOGD(102, "AP(" MACSTR "): TKIP pairwise cipher is a WPA security level, falling back to WPA_PSK",
+                                  MAC2STR(bss->bssid));
+                        bss->authmode = WIFI_AUTH_WPA_PSK;
+                    } else {
+                        SCAN_LOGD(103, "AP(" MACSTR ") does not fulfill WPA3 specification requirements, falling back to WPA2_PSK",
+                                  MAC2STR(bss->bssid));
+                        if ((key_mgmt & WPA_KEY_MGMT_DPP) && (rsn_caps & WPA_CAPABILITY_MFPC))
+                            bss->authmode = SCAN_AUTH_WPA2_PSK_DPP;
+                        else
+                            bss->authmode = WIFI_AUTH_WPA2_PSK;
+                    }
+                } else {
+                    SCAN_LOGD(104, "Invalid AP(" MACSTR ") SSID=%s: WPA3 requirements not met. proto=0x%x keymgmt=0x%x pairwise=%d group=%d rsn_cap=0x%x",
+                              MAC2STR(bss->bssid), bss->ssid, WPA_PROTO_RSN, akm, bss->pairwise_cipher, bss->group_cipher,
+                              rsn_caps);
+                }
+            } else if (key_mgmt & WPA_KEY_MGMT_PSK_ANY) {
+                if ((rsn_caps & WPA_CAPABILITY_MFPR) && bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                    SCAN_LOGD(105, "AP(" MACSTR "): PMF required but TKIP-only pairwise in RSN IE, invalid RSN config",
+                              MAC2STR(bss->bssid));
+                } else if (bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                    SCAN_LOGD(106, "AP(" MACSTR "): TKIP pairwise cipher is a WPA security level, falling back to WPA_PSK",
+                              MAC2STR(bss->bssid));
+                    bss->authmode = WIFI_AUTH_WPA_PSK;
+                } else if ((key_mgmt & WPA_KEY_MGMT_DPP) && (rsn_caps & WPA_CAPABILITY_MFPC)) {
+                    bss->authmode = SCAN_AUTH_WPA2_PSK_DPP;
+                } else {
+                    bss->authmode = WIFI_AUTH_WPA2_PSK;
+                }
+            } else {
+                SCAN_LOGD(107, "Invalid AP(" MACSTR ") SSID=%s: Unexpected configuration. proto=0x%x keymgmt=0x%x pairwise=%d group=%d rsn_cap=0x%x",
+                          MAC2STR(bss->bssid), bss->ssid, WPA_PROTO_RSN, akm, bss->pairwise_cipher, bss->group_cipher,
+                          rsn_caps);
+            }
+            break;
+        case WPA_PROTO_WPA | WPA_PROTO_RSN:
+            if (key_mgmt & WPA_KEY_MGMT_SAE_ANY) {
+                if ((rsn_caps & WPA_CAPABILITY_MFPC) && bss->pairwise_cipher != WIFI_CIPHER_TYPE_TKIP &&
+                    bss->group_cipher != WIFI_CIPHER_TYPE_TKIP && (rsn_key_mgmt & WPA_KEY_MGMT_PSK_ANY)) {
+                    SCAN_LOGD(108, "AP(" MACSTR ") RSN(SAE+PSK)+WPA%s, classifying as WPA2_WPA3_PSK", MAC2STR(bss->bssid),
+                              sp->rsne_override ? " [using override IE]" : "");
+                    if (key_mgmt & WPA_KEY_MGMT_DPP)
+                        bss->authmode = SCAN_AUTH_WPA2_WPA3_PSK_DPP;
+                    else
+                        bss->authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+                } else if ((rsn_caps & WPA_CAPABILITY_MFPR) && bss->pairwise_cipher != WIFI_CIPHER_TYPE_TKIP &&
+                           bss->group_cipher != WIFI_CIPHER_TYPE_TKIP) {
+                    SCAN_LOGD(109, "AP(" MACSTR ") RSN(SAE)+WPA%s, classifying as WPA3_PSK", MAC2STR(bss->bssid),
+                              sp->rsne_override ? " [using override IE]" : "");
+                    if (key_mgmt & WPA_KEY_MGMT_DPP)
+                        bss->authmode = SCAN_AUTH_WPA3_PSK_DPP;
+                    else
+                        bss->authmode = WIFI_AUTH_WPA3_PSK;
+                } else if (key_mgmt & WPA_KEY_MGMT_PSK_ANY) {
+                    if ((rsn_caps & WPA_CAPABILITY_MFPR) && bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                        SCAN_LOGD(110, "AP(" MACSTR "): PMF required but TKIP-only pairwise in RSN IE, using WPA IE fallback",
+                                  MAC2STR(bss->bssid));
+                        bss->authmode = WIFI_AUTH_WPA_PSK;
+                    } else if (bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                        SCAN_LOGD(111, "AP(" MACSTR "): TKIP pairwise cipher is a WPA security level, falling back to WPA_PSK",
+                                  MAC2STR(bss->bssid));
+                        bss->authmode = WIFI_AUTH_WPA_PSK;
+                    } else {
+                        SCAN_LOGD(112, "AP(" MACSTR ") does not fulfill WPA3 specification requirements, falling back to WPA_WPA2_PSK",
+                                  MAC2STR(bss->bssid));
+                        bss->authmode = WIFI_AUTH_WPA_WPA2_PSK;
+                    }
+                } else {
+                    SCAN_LOGD(113, "Invalid AP(" MACSTR ") SSID=%s: WPA3 requirements not met. proto=0x%x keymgmt=0x%x pairwise=%d group=%d rsn_cap=0x%x",
+                              MAC2STR(bss->bssid), bss->ssid, WPA_PROTO_WPA | WPA_PROTO_RSN, akm, bss->pairwise_cipher,
+                              bss->group_cipher, rsn_caps);
+                }
+            } else if (key_mgmt & WPA_KEY_MGMT_PSK_ANY) {
+                if ((rsn_caps & WPA_CAPABILITY_MFPR) && bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                    SCAN_LOGD(114, "AP(" MACSTR "): PMF required but TKIP-only pairwise in RSN IE, using WPA IE fallback",
+                              MAC2STR(bss->bssid));
+                    bss->authmode = WIFI_AUTH_WPA_PSK;
+                } else if (bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                    SCAN_LOGD(115, "AP(" MACSTR "): TKIP pairwise cipher is a WPA security level, falling back to WPA_PSK",
+                              MAC2STR(bss->bssid));
+                    bss->authmode = WIFI_AUTH_WPA_PSK;
+                } else {
+                    bss->authmode = WIFI_AUTH_WPA_WPA2_PSK;
+                }
+            } else {
+                SCAN_LOGD(116, "Invalid AP(" MACSTR ") SSID=%s: Unexpected configuration for proto=WPA|RSN. proto=0x%x keymgmt=0x%x pairwise=%d group=%d rsn_cap=0x%x",
+                          MAC2STR(bss->bssid), bss->ssid, WPA_PROTO_WPA | WPA_PROTO_RSN, akm, bss->pairwise_cipher,
+                          bss->group_cipher, rsn_caps);
+            }
+            break;
+        }
+    } else if (key_mgmt & WPA_KEY_MGMT_WAPI_PSK) {
+        bss->authmode = WIFI_AUTH_WAPI_PSK;
+    } else if ((key_mgmt & WPA_KEY_MGMT_IEEE8021X_SUITE_B_192) && proto == WPA_PROTO_RSN &&
+               (rsn_caps & WPA_CAPABILITY_MFPR) && bss->pairwise_cipher != WIFI_CIPHER_TYPE_TKIP &&
+               bss->group_cipher != WIFI_CIPHER_TYPE_TKIP) {
+        bss->authmode = WIFI_AUTH_WPA3_ENT_192;
+    } else if (key_mgmt & (WPA_KEY_MGMT_IEEE8021X | WPA_KEY_MGMT_IEEE8021X_SHA256)) {
+        if (proto == WPA_PROTO_RSN && (key_mgmt & WPA_KEY_MGMT_IEEE8021X_SHA256)) {
+            if (akm == WPA_KEY_MGMT_IEEE8021X_SHA256 && (rsn_caps & WPA_CAPABILITY_MFPR) &&
+                bss->pairwise_cipher != WIFI_CIPHER_TYPE_TKIP && bss->group_cipher != WIFI_CIPHER_TYPE_TKIP) {
+                bss->authmode = WIFI_AUTH_WPA3_ENTERPRISE;
+            } else if ((rsn_caps & WPA_CAPABILITY_MFPC) && bss->pairwise_cipher != WIFI_CIPHER_TYPE_TKIP &&
+                       bss->group_cipher != WIFI_CIPHER_TYPE_TKIP) {
+                bss->authmode = WIFI_AUTH_WPA2_WPA3_ENTERPRISE;
+            } else if (bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                if (rsn_caps & WPA_CAPABILITY_MFPR) {
+                    SCAN_LOGW(117, "Invalid AP(" MACSTR ") SSID=%s: PMF Required but TKIP pairwise cipher. proto=0x%x keymgmt=0x%x pairwise=%d group=%d rsn_cap=0x%x",
+                              MAC2STR(bss->bssid), bss->ssid, WPA_PROTO_RSN, akm, WIFI_CIPHER_TYPE_TKIP, bss->group_cipher,
+                              rsn_caps);
+                } else {
+                    SCAN_LOGD(118, "AP(" MACSTR "): TKIP pairwise cipher is a WPA security level, falling back to WPA_ENTERPRISE",
+                              MAC2STR(bss->bssid));
+                    bss->authmode = WIFI_AUTH_WPA_ENTERPRISE;
+                }
+            } else {
+                bss->authmode = WIFI_AUTH_WPA2_ENTERPRISE;
+            }
+        } else if (proto & WPA_PROTO_RSN) {
+            if (rsn_caps & WPA_CAPABILITY_MFPR) {
+                if (bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP)
+                    SCAN_LOGW(119, "Invalid AP(" MACSTR ") SSID=%s: PMF Required but TKIP pairwise cipher. proto=0x%x keymgmt=0x%x pairwise=%d group=%d rsn_cap=0x%x",
+                              MAC2STR(bss->bssid), bss->ssid, proto, akm, WIFI_CIPHER_TYPE_TKIP, bss->group_cipher,
+                              rsn_caps);
+                else
+                    bss->authmode = WIFI_AUTH_WPA2_ENTERPRISE;
+            } else if (bss->pairwise_cipher == WIFI_CIPHER_TYPE_TKIP) {
+                SCAN_LOGD(120, "AP(" MACSTR "): TKIP pairwise cipher is a WPA security level, falling back to WPA_ENTERPRISE",
+                          MAC2STR(bss->bssid));
+                bss->authmode = WIFI_AUTH_WPA_ENTERPRISE;
+            } else {
+                bss->authmode = WIFI_AUTH_WPA2_ENTERPRISE;
+            }
+        } else {
+            bss->authmode = WIFI_AUTH_WPA_ENTERPRISE;
+        }
+    } else if ((key_mgmt & WPA_KEY_MGMT_OWE) && (rsn_caps & WPA_CAPABILITY_MFPR) && (proto & WPA_PROTO_RSN)) {
+        bss->authmode = WIFI_AUTH_OWE;
+    } else if ((key_mgmt & WPA_KEY_MGMT_DPP) && (rsn_caps & WPA_CAPABILITY_MFPR) && (proto & WPA_PROTO_RSN)) {
+        bss->authmode = WIFI_AUTH_DPP;
+    } else {
+        SCAN_LOGD(121, "Invalid AP(" MACSTR ") SSID=%s: Unable to determine authmode. proto=0x%x keymgmt=0x%x pairwise=%d group=%d rsn_cap=0x%x",
+                  MAC2STR(bss->bssid), bss->ssid, proto, akm, bss->pairwise_cipher, bss->group_cipher, rsn_caps);
+    }
+
+    if (sp->wps)
+        bss->wps = true;
+
+    bss->phy_flags = scan_get_phy_flags(sp->lr_rates[0], sp->rates, sp->xrates, sp->htcap, sp->hecap);
+    ieee80211_regdomain_update_in_scan(bss, sp->country);
+    bss->ant = ant;
+    if (sp->heopr) {
+        const struct ieee80211_he_operation_ie *heop = (const void *)sp->heopr;
+
+        bss->he_ap.bss_color = heop->bss_color;
+        bss->he_ap.partial_bss_color = heop->partial_bss_color;
+        bss->he_ap.bss_color_disabled = heop->bss_color_disabled;
+    }
 }
 
 void scan_reset_cipher_and_akm(void)
@@ -931,6 +1307,75 @@ void free_bss_info(struct scan_bss *bss)
     if (bss->buf56)
         g_osi_funcs_p->_free(bss->buf56);
     g_osi_funcs_p->_free(bss);
+}
+
+static int scan_add_ssid(const struct ieee80211_scanparams *sp, int8_t rssi, int16_t interval, uint8_t ant,
+                         bool ftm_responder)
+{
+    struct scan_bss *bss;
+    int extra;
+
+    bss = g_osi_funcs_p->_wifi_zalloc(sizeof(*bss));
+    if (!bss)
+        return -1;
+
+    bss->buf52 = NULL;
+    bss->buf56 = NULL;
+    if (g_ic.ic_mesh && sp->mesh_association) {
+        if ((sp->mesh_channel_switch && g_mesh_init_ps_type) || (!sp->mesh_channel_switch && !g_mesh_init_ps_type)) {
+            bss->buf52 = g_osi_funcs_p->_wifi_zalloc(62);
+            if (!bss->buf52) {
+                free_bss_info(bss);
+                return -1;
+            }
+
+            memcpy(bss->buf52, sp->mesh_association, 62);
+            if (sp->mesh_config) {
+                bss->buf56 = g_osi_funcs_p->_wifi_zalloc(13);
+                if (bss->buf56)
+                    memcpy(bss->buf56, sp->mesh_config, 13);
+            }
+        }
+    }
+
+    if (g_wifi_nvs->sta_owe && sp->owe_transition) {
+        const uint8_t *owe = sp->owe_transition;
+        uint8_t len = owe[12];
+
+        extra = owe[1] - (len + 11);
+        if (extra == 1) {
+            free_bss_info(bss);
+            return -1;
+        }
+
+        if (extra == 2) {
+            bss->owe_transition_op_class = owe[len + 13];
+            bss->owe_transition_channel = owe[len + 14];
+            if (!sp->rsn) {
+                if (bss->owe_transition_op_class != 81)
+                    s_owe_scan_flag |= SCAN_OWE_OPEN_SKIPPED;
+            } else if (bss->owe_transition_op_class != 81) {
+                free_bss_info(bss);
+                return -1;
+            }
+        } else {
+            bss->owe_transition_channel = 0;
+            bss->owe_transition_op_class = 0;
+        }
+    }
+
+    bss->byte60 = sp->mesh_lr;
+    bss->ftm_responder = ftm_responder;
+    scan_add_ssid_do(&g_ic, bss, sp, rssi, interval, ant);
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    bss->next = NULL;
+    *g_ic.bss_queue.stqh_last = bss;
+    g_ic.bss_queue.stqh_last = &bss->next;
+    scannum++;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return 0;
 }
 
 void clear_bss_queue(void)
@@ -1550,4 +1995,454 @@ int scan_set_default_params(wifi_scan_default_params_t *params)
     app_scan_params.home_chan_dwell_time = home_chan_dwell_time;
     scan_set_global_scan_times(&app_scan_params);
     return ESP_OK;
+}
+
+static bool scan_owe_check_open_bss(const uint8_t *trans, const uint8_t *bssid)
+{
+    struct wifi_owe_data *owe;
+    struct wifi_nvs *cfg;
+    struct wifi_nvs *nvs;
+    const uint8_t *owe_bssid;
+    const uint8_t *owe_ssid;
+    int len;
+
+    if (!s_owe_scan_flag)
+        s_owe_scan_flag = SCAN_OWE_OPEN_FIRST;
+
+    owe = sta_get_owe_data();
+    if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 5)
+        return true;
+
+    cfg = wifi_nvs_get();
+    nvs = g_wifi_nvs;
+    len = trans[12];
+    owe_ssid = trans + 13;
+    owe_bssid = trans + 6;
+    if (len == nvs->sta_ssid.len && !memcmp(nvs->sta_ssid.ssid, owe_ssid, len)) {
+        SCAN_LOGD(126, "Error : SSID of open and owe bss are same");
+        return false;
+    }
+
+    if (nvs->sta_bssid_set && memcmp(nvs->sta_bssid, bssid, 6)) {
+        SCAN_LOGD(127, "BSSID mismatch");
+        return false;
+    }
+
+    if (len > 32)
+        len = 32;
+    owe->ssid.len = len;
+    memcpy(owe->ssid.ssid, owe_ssid, 32);
+    if (s_owe_scan_flag & SCAN_OWE_HIDDEN_FIRST) {
+        if (memcmp(nvs->sta_bssid, bssid, 6) || memcmp(owe->bssid, owe_bssid, 6)) {
+            SCAN_LOGD(128, "BSSID mismatch");
+            return false;
+        }
+        return true;
+    }
+
+    if (!nvs->sta_bssid_set) {
+        memcpy(cfg->sta_bssid, bssid, 6);
+        if (wifi_nvs_set(WIFI_NVS_STA_BSSID, (uint32_t)cfg->sta_bssid, g_ic.ic_storage == WIFI_STORAGE_FLASH))
+            return true;
+    }
+
+    memcpy(owe->bssid, owe_bssid, 6);
+    if (!wifi_nvs_set(WIFI_NVS_STA_OWE_RECORD, (uint32_t)owe, g_ic.ic_storage == WIFI_STORAGE_FLASH))
+        wifi_nvs_commit();
+
+    return true;
+}
+
+static bool scan_owe_check_hidden_bss(const uint8_t *trans, const uint8_t *bssid)
+{
+    struct wifi_owe_data *owe;
+    struct wifi_nvs *cfg;
+    struct wifi_nvs *nvs;
+    const uint8_t *owe_bssid;
+    uint8_t len;
+
+    if (!s_owe_scan_flag)
+        s_owe_scan_flag = SCAN_OWE_HIDDEN_FIRST;
+
+    owe = sta_get_owe_data();
+    if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 5)
+        return true;
+
+    len = trans[12];
+    cfg = wifi_nvs_get();
+    nvs = g_wifi_nvs;
+    owe_bssid = trans + 6;
+    if (nvs->sta_bssid_set && memcmp(nvs->sta_bssid, owe_bssid, 6)) {
+        SCAN_LOGD(129, "BSSID mismatch");
+        return false;
+    }
+
+    if (len != nvs->sta_ssid.len || memcmp(nvs->sta_ssid.ssid, trans + 13, len)) {
+        SCAN_LOGD(130, "SSID mismatch");
+        return false;
+    }
+
+    if (s_owe_scan_flag & SCAN_OWE_OPEN_FIRST) {
+        if (memcmp(owe->bssid, bssid, 6) || memcmp(nvs->sta_bssid, owe_bssid, 6)) {
+            SCAN_LOGD(131, "BSSID or ssid mismatch. Ignore beacon");
+            return false;
+        }
+        return true;
+    }
+
+    if (!nvs->sta_bssid_set) {
+        memcpy(cfg->sta_bssid, owe_bssid, 6);
+        if (wifi_nvs_set(WIFI_NVS_STA_BSSID, (uint32_t)cfg->sta_bssid, g_ic.ic_storage == WIFI_STORAGE_FLASH))
+            return true;
+    }
+
+    memcpy(owe->bssid, bssid, 6);
+
+    return true;
+}
+
+static bool scan_bss_security_match(const struct ieee80211_scanparams *sp, const struct ieee80211_node *ni)
+{
+    if (!ni)
+        return false;
+
+    if (g_ic.sta_authmode == 11 || g_ic.sta_authmode == 12)
+        return true;
+
+    if (sp->rsn || ni->ni_sta_rsn_ie_len) {
+        if (!sp->rsn || !ni->ni_sta_rsn_ie_len || memcmp(sp->rsn, ni->ni_sta_rsn_ie, ni->ni_sta_rsn_ie_len))
+            return false;
+    }
+
+    if (sp->wpa || ni->ni_rsn_ie_len) {
+        if (!sp->wpa || !ni->ni_rsn_ie_len || memcmp(sp->wpa, ni->ni_rsn_ie, ni->ni_rsn_ie_len))
+            return false;
+    }
+
+    if (sp->rsnxe || ni->ni_sta_rsnxe) {
+        if (!sp->rsnxe || !ni->ni_sta_rsnxe || sp->rsnxe[2] != ni->ni_sta_rsnxe[2])
+            goto rsnxe_mismatch;
+    }
+
+    if (sp->rsne_override || ni->ni_sta_rsne_override) {
+        if (!sp->rsne_override || !ni->ni_sta_rsne_override || sp->rsne_override[2] != ni->ni_sta_rsne_override[2])
+            goto rsne_override_mismatch;
+    }
+
+    if (sp->rsnxe_override || ni->ni_sta_rsnxe_override) {
+        if (!sp->rsnxe_override || !ni->ni_sta_rsnxe_override || sp->rsnxe_override[2] != ni->ni_sta_rsnxe_override[2])
+            goto rsnxe_override_mismatch;
+    }
+
+    return true;
+
+rsnxe_mismatch:
+    SCAN_LOGD(135, "RSNXE did not match correctly");
+    return false;
+
+rsne_override_mismatch:
+    SCAN_LOGD(136, "RSNE Override IE did not match correctly");
+    return false;
+
+rsnxe_override_mismatch:
+    SCAN_LOGD(137, "RSNE Override IE did not match correctly");
+    return false;
+}
+
+static void scan_passive_chan_send_probe(uint8_t chan)
+{
+    if (sta_support_auto_mode_connect_passive_channel_hidden_ap() &&
+        !(passive_scan_send_probereq.ghz_2_channels & CHANNEL_TO_BIT(chan)) && !ieee80211_regdomain_is_active_scan(chan)) {
+        SCAN_LOGD(138, "receive beacon in passive scan channel = %d, send probe request", chan);
+        passive_scan_send_probereq.ghz_2_channels |= CHANNEL_TO_BIT(chan);
+        scan_send_probe();
+    }
+}
+
+static int scan_hidden_owe_accept(const struct ieee80211_scanparams *sp, const uint8_t *bssid, bool owe,
+                                  bool cur_bss, struct ieee80211vap *vap, bool *owe_hidden, bool *hidden_ok)
+{
+    if (owe && sp->owe_transition && sp->rsn) {
+        if (!scan_owe_check_hidden_bss(sp->owe_transition, bssid))
+            return -1;
+        *owe_hidden = true;
+    }
+
+    if (cur_bss || (owe && *owe_hidden && vap && vap->byte320 == 1) || g_scan->byte163)
+        *hidden_ok = true;
+    else
+        return -1;
+
+    return 0;
+}
+
+int scan_parse_beacon(struct esf_buf *eb, struct ieee80211_scanparams *sp, int isprobe)
+{
+    uint8_t chan = eb->rxinfo->channel;
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    int8_t rssi = ((struct wdev_rx_ctrl *)eb->buf)->rssi;
+    uint8_t ant = ((struct wdev_rx_ctrl *)eb->buf)->ant;
+    struct wifi_owe_data *owe_data = sta_get_owe_data();
+    uint8_t owe = g_wifi_nvs->sta_owe;
+    bool valid;
+    struct ieee80211_frame *wh;
+    const uint8_t *bssid;
+    bool cur_bss = false;
+    bool hidden;
+    bool owe_hidden = false;
+    bool owe_open = false;
+    bool hidden_ok = false;
+    uint8_t ftm_responder;
+    struct ieee80211_node *ni;
+
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+
+    bssid = wh->i_addr3;
+    if (vap && vap->iv_bss && vap->byte320 == 5)
+        cur_bss = !memcmp(vap->iv_bss->ni_macaddr, bssid, 6);
+
+    hidden = scan_check_hidden(sp->ssid);
+    NET80211_ASSERT(139, chm_get_chan_info(chan), "ieee80211_scan.c", 3044);
+
+    if (!ieee80211_regdomain_chan_in_range(sp->chan)) {
+        SCAN_LOGD(140, "illegal scan channel = %d, drop it", sp->chan);
+        return -1;
+    }
+
+    if (sp->chan != chan)
+        return -1;
+
+    scan_passive_chan_send_probe(chan);
+
+    valid = scan_validate_owe_scenarios(sp, owe);
+    if (!valid)
+        return -1;
+
+    if (owe) {
+        if (g_wifi_nvs->sta_ssid.len == sp->ssid[1] &&
+            !memcmp(g_wifi_nvs->sta_ssid.ssid, sp->ssid + 2, g_wifi_nvs->sta_ssid.len) && g_wifi_nvs->sta_ssid.len &&
+            !sp->rsn &&
+            sp->owe_transition) {
+            if (!scan_owe_check_open_bss(sp->owe_transition, bssid))
+                return -1;
+            owe_open = true;
+        }
+    }
+
+    if (hidden && scan_hidden_owe_accept(sp, bssid, owe, cur_bss, vap, &owe_hidden, &hidden_ok))
+        return -1;
+
+    if (owe && !owe_open && !owe_hidden && sp->owe_transition)
+        return -1;
+
+    if (g_scan->byte70 & 1)
+        g_osi_funcs_p->_timer_disarm(&g_chm->min_timer);
+
+    if (!isprobe && (g_ic.word580 & 1))
+        scan_parse_ht2040_coex(sp);
+
+    ftm_responder = 0;
+    if (sp->extcap && sp->extcap[1] > 8)
+        ftm_responder = (sp->extcap[10] >> 6) & 1;
+
+    if (!(g_scan->byte70 & 1) || (g_scan->probe_ssid_type[0] && (!owe || (!owe_open && !owe_hidden))) ||
+        check_bss_queue(wh->i_addr2)) {
+        valid = false;
+    } else {
+        struct scan_ctx *scan = g_scan;
+
+        if (owe && owe_hidden && scan->byte68 == 3 && !cur_bss &&
+            !is_profile_match(sp, wh, vap, owe, owe_open, owe_hidden, hidden_ok))
+            return -1;
+
+        if (scan->probe_ssid_type[1] == 1) {
+            if (scan->bssid_set == 1) {
+                if (scan->probe_ssid[1].len != sp->ssid[1] ||
+                    strncmp((const char *)scan->probe_ssid[1].ssid, (const char *)sp->ssid + 2, scan->probe_ssid[1].len) ||
+                    memcmp(scan->bssid, wh->i_addr2, 6)) {
+                    valid = false;
+                    goto wps;
+                }
+                scan_add_ssid(sp, rssi, eb->rx_interval, ant, ftm_responder);
+                SCAN_LOGV(141, "find matched ssid/bssid state");
+            } else {
+                if (scan->probe_ssid[1].len != sp->ssid[1] ||
+                    strncmp((const char *)scan->probe_ssid[1].ssid, (const char *)sp->ssid + 2, scan->probe_ssid[1].len)) {
+                    valid = false;
+                    goto wps;
+                }
+                scan_add_ssid(sp, rssi, eb->rx_interval, ant, ftm_responder);
+                SCAN_LOGV(142, "find matched ssid state");
+            }
+        } else if (scan->bssid_set == 1) {
+            if (memcmp(scan->bssid, wh->i_addr2, 6)) {
+                valid = false;
+                goto wps;
+            }
+            scan_add_ssid(sp, rssi, eb->rx_interval, ant, ftm_responder);
+            SCAN_LOGV(143, "find matched bssid");
+        } else {
+            scan_add_ssid(sp, rssi, eb->rx_interval, ant, ftm_responder);
+            goto wps;
+        }
+
+        if (g_scan->type & BIT(10)) {
+            g_scan->byte70 |= 4;
+            SCAN_LOGV(144, "set terminate flag");
+        }
+        scan_update_scan_history((const char *)g_scan->probe_ssid[1].ssid, chan, sp->ssid[1], ftm_responder);
+    }
+
+wps:
+    if (g_ic.wps_cb && g_ic.wps_cb->wps_parse_scan_result && g_misc_nvs->wps_type) {
+        struct scan_wps_info wps;
+
+        scan_fill_wps_scan_ie(sp, &wps);
+        g_ic.wps_cb->wps_parse_scan_result((struct wps_scan_ie *)&wps);
+    }
+
+    if (g_ic.wpa_cb->wpa_sta_rx_mgmt && valid) {
+        uint8_t subtype = isprobe ? IEEE80211_FC0_SUBTYPE_PROBE_RESP : IEEE80211_FC0_SUBTYPE_BEACON;
+
+        if (((1 << (subtype >> 4)) & g_ic.mgmt_frame_type) || (g_scan->byte70 & 1)) {
+            uint8_t *frm = (uint8_t *)eb->desc->buf;
+
+            if (eb->bit13)
+                frm += 8;
+
+            g_ic.wpa_cb->wpa_sta_rx_mgmt(subtype >> 4, frm + 24, eb->payload_len, frm + 10,
+                                         ((struct wdev_rx_ctrl *)eb->buf)->rssi, eb->rxinfo->channel, hal_get_tsf_time(0));
+        }
+    }
+
+    if (g_wifi_nvs->sta_ssid.len == 0 || g_wifi_nvs->sta_ssid.len == UINT32_MAX) {
+        SCAN_LOGV(145, "ssid not configure");
+        return 0;
+    }
+
+    if (g_scan->byte68 == 3)
+        return 0;
+
+    if (!is_profile_match(sp, wh, vap, owe, owe_open, owe_hidden, hidden_ok))
+        return 0;
+
+    if (g_ic.ic_vap[WIFI_IF_STA]->byte320 != 1 && g_ic.ic_vap[WIFI_IF_STA]->byte320 != 5)
+        return 0;
+
+    if ((*wifi_sta_get_prof_password() || g_ic.wpa2_cb || g_ic.sta_dpp_configured) &&
+        !(sp->capinfo & IEEE80211_CAPINFO_PRIVACY) && !g_ic.ic_mesh) {
+        WIFI_LOGD(146, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Open AP, but we want an encrypted AP, ignore");
+        g_authmode_incompatible = true;
+        return -1;
+    }
+
+    if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 5 && !scan_bss_security_match(sp, g_ic.ic_vap[WIFI_IF_STA]->iv_bss)) {
+        WIFI_LOGD(147, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Not our AP, security level doesn't match");
+        return -1;
+    }
+
+    if (owe && owe_open && !g_wifi_nvs->sta_minauth)
+        ni = cnx_rc_search(owe_data->bssid);
+    else
+        ni = cnx_rc_search(sp->mbssid_index ? sp->bssid : bssid);
+
+    if (scan_profile_check(wh, sp, isprobe) || g_in_blacklist_scanned_again) {
+        if (!ni) {
+            ni = cnx_bss_alloc(sp->mbssid_index ? sp->bssid : bssid, rssi, sp->authmode);
+            if (!ni) {
+                g_in_blacklist_scanned_again = false;
+                return -1;
+            }
+
+            cnx_bss_init(ni, g_ic.ic_vap[WIFI_IF_STA]);
+            ni->byte759 = 0;
+            ni->ni_ftm_responder = ftm_responder;
+            cnx_rc_update_rssi(ni, rssi, 2);
+            cnx_rc_update_state_metric(ni, 10, 0);
+            cnx_rc_update_age(ni, 5, 0);
+            cnx_update_bss(ni, sp, wh);
+            sta_update_mbssid(ni, sp);
+            ieee80211_update_twt(ni, sp->twt);
+            memset(ni->ni_owe_transition_bssid, 0, 6);
+            if (owe && (owe_open || owe_hidden))
+                sta_update_owe_bssid(ni, sp, hidden);
+            ieee80211_amsdu_negotiate(ni, sp->spp_capable, sp->spp_required);
+            ni->ni_channel.chan = chan;
+            ni->ni_channel.second = 0;
+            ni->byte651 = sp->authmode;
+            ni->ni_tsf_rx_time = eb->rxinfo->timestamp;
+            if (g_in_blacklist_scanned_again) {
+                ni->byte1280 = 1;
+                ni->ni_flags &= ~BIT(2);
+            }
+            cnx_update_bss_more(ni, sp, isprobe);
+            ni->ni_lr = sp->mesh_lr;
+            if (g_ic.ic_mesh && !g_mesh_is_root) {
+                if (sp->mesh_association)
+                    cnx_add_rc(ni);
+                else
+                    wifi_mesh_event_post(62, NULL, 0);
+            } else {
+                cnx_add_rc(ni);
+            }
+            scan_add_ssid_do(&g_ic, &g_ic.ic_scan_bss, sp, rssi, eb->rx_interval, ant);
+            if (!g_wifi_nvs->sta_scan_method && g_scan->byte68 == 2) {
+                g_osi_funcs_p->_timer_disarm(&g_chm->max_timer);
+                g_osi_funcs_p->_timer_arm(&g_chm->max_timer, 0, false);
+            }
+        } else {
+            uint8_t old_chan = ni->ni_channel.chan;
+
+            ni->ni_channel.chan = chan;
+            if (owe && owe_open)
+                ni->ni_channel.chan = old_chan;
+            cnx_rc_update_rssi(ni, rssi, 2);
+            if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 5 && g_ic.rssi_threshold && ni->ni_rc_rssi < g_ic.rssi_threshold) {
+                int32_t rssi_event = ni->ni_rc_rssi;
+
+                g_ic.rssi_threshold = 0;
+                wifi_event_post(WIFI_EVENT_STA_BSS_RSSI_LOW, &rssi_event, sizeof(rssi_event));
+            }
+            cnx_rc_update_state_metric(ni, 6, 1);
+            cnx_rc_update_age(ni, 5, 0);
+            if (sp->tim) {
+                ni->ni_dtim_count = sp->tim[2];
+                ni->ni_dtim_period = sp->tim[3];
+            }
+            ni->ni_tsf_rx_time = eb->rxinfo->timestamp;
+            sta_update_mbssid(ni, sp);
+            ieee80211_update_twt(ni, sp->twt);
+            if (owe && (owe_open || owe_hidden))
+                sta_update_owe_bssid(ni, sp, hidden);
+            cnx_update_bss_more(ni, sp, isprobe);
+        }
+
+        if (g_in_blacklist_scanned_again) {
+            g_in_blacklist_scanned_again = false;
+            return 0;
+        }
+
+        if (g_wifi_nvs->sta_bssid_set) {
+            if (!memcmp(g_wifi_nvs->sta_bssid, sp->mbssid_index ? sp->bssid : bssid, 6) ||
+                ((owe_open || owe_hidden) && !memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, 6))) {
+                g_scan->byte70 |= 4;
+                SCAN_LOGD(148, "bssid equal: ss_state=0x%x", g_scan->byte70);
+            }
+        }
+
+        if (g_scan->type & BIT(10)) {
+            g_scan->byte70 |= 4;
+            SCAN_LOGD(149, "profile match: ss_state=0x%x", g_scan->byte70);
+        }
+
+        ni->byte10 |= 4;
+        scan_update_scan_history((const char *)g_wifi_nvs->sta_ssid.ssid, chan, g_wifi_nvs->sta_ssid.len, ftm_responder);
+    } else if (ni && !g_ic.ic_mesh) {
+        ni->ni_flags &= ~BIT(2);
+    }
+
+    return 0;
 }
