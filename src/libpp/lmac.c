@@ -67,10 +67,15 @@ extern int ppRemoveHTC(struct esf_buf *eb);
 void lmacTxFrame(struct esf_buf *eb, uint8_t ac);
 extern bool is_off_channel(void);
 extern bool ic_interface_enabled(uint32_t ifidx);
+extern int ppCalTxopDur(struct esf_buf *eb, uint16_t txop_limit);
+extern int hal_mac_tx_config_timeout(struct lmac_txq *txq, int timeout);
+extern int hal_mac_tx_set_ppdu(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
+bool lmacRequestTxopQueue(uint8_t ac);
 
 extern uint8_t offchan_tx_progress_in;
 extern uint8_t g_mesh_is_started;
 extern struct esf_buf *our_tx_eb;
+extern struct esf_buf *our_wait_eb;
 extern struct tx_rx_cxt *pTxRx;
 extern struct wifi_menuconfig g_wifi_menuconfig;
 
@@ -154,6 +159,94 @@ void lmacReleaseTxopQueue(uint8_t ac)
     g_txop_queue_status[txq->txop_index] = 1;
     txq->txop_index = LMAC_TXOP_QUEUE_NONE;
 }
+
+WIFI_EXTRA_IRAM_SECTION(4) void lmacSetTxFrame(struct lmac_txq *txq, bool wait)
+{
+    struct esf_buf *eb;
+    struct esf_tx_info *txinfo;
+    uint32_t flags;
+    uint8_t ac;
+    uint32_t now;
+    uint32_t remaining;
+    uint32_t timeout;
+
+    if (wait)
+        eb = our_wait_eb;
+    else
+        eb = txq->eb;
+
+    txinfo = eb->txinfo;
+    ac = txinfo->ac;
+    flags = txinfo->flags;
+    if (!(flags & PP_TXINFO_FLAG_AMPDU)) {
+        if (flags & BIT(7)) {
+            txq->txop_count = 0;
+            if (!(flags & BIT(6))) {
+                struct esf_buf *next;
+
+                for (next = eb->next; next; next = next->next)
+                    txq->txop_count++;
+            }
+        } else if (!txq->byte13 && !txq->byte15 && txq->txop_limit && !txq->txop_count && !pTxRx->ac[ac].blocked &&
+                   (flags & (PP_TXINFO_FLAG_BIT30 | PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19)) !=
+                       PP_TXINFO_FLAG_AMPDU &&
+                   !(flags & PP_TXINFO_FLAG_HE) &&
+                   !(flags &
+                     (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18 | PP_TXINFO_FLAG_BIT10 | PP_TXINFO_FLAG_BIT1)) &&
+                   (txinfo->flags & BIT(3)) && !(txinfo->flags & BIT(7)) && eb->trc && eb->trc->byte134 == 1 &&
+                   lmacRequestTxopQueue(txinfo->lmac_ac)) {
+            txq->txop_count = ppCalTxopDur(eb, txq->txop_limit);
+            if (txq->txop_count)
+                eb->txinfo->flags |= PP_TXINFO_FLAG_PROTECTION;
+            else
+                lmacReleaseTxopQueue(eb->txinfo->lmac_ac);
+        }
+    }
+
+    txinfo = eb->txinfo;
+    if (lmacConfMib.plcp46) {
+        if (lmacConfMib.plcp45) {
+            if (txinfo->rate >= 4 && txinfo->rate <= 7)
+                txinfo->rate -= 4;
+        } else {
+            if (txinfo->rate >= 1 && txinfo->rate <= 3)
+                txinfo->rate += 4;
+        }
+    }
+
+    now = WIFI_MAC_REG(0x600ad000);
+    if (g_mesh_is_started) {
+        timeout = lmacConfMib.word8;
+        remaining = timeout - ((now - txinfo->timestamp) >> 10);
+        if (remaining <= timeout) {
+            timeout = remaining;
+            if (!timeout)
+                timeout = 1;
+        }
+    } else {
+        uint32_t lifetime;
+
+        if (txinfo->flags & PP_TXINFO_FLAG_AMPDU)
+            lifetime = lmacConfMib.word0;
+        else
+            lifetime = lmacConfMib.word8;
+        lifetime <<= 10;
+        ppProcessLifeTime(eb, now, &lifetime);
+        remaining = lifetime - now + eb->txinfo->timestamp;
+        timeout = 10;
+        if (remaining < lifetime) {
+            timeout = remaining >> 10;
+            if (!timeout)
+                timeout = 1;
+        }
+    }
+
+    hal_mac_tx_config_timeout(txq, timeout);
+    hal_mac_tx_set_ppdu(txq, pTxRx);
+}
+
+
+
 
 void lmacSetAcParam(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop)
 {
