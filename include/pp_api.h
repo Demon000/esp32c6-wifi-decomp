@@ -26,6 +26,7 @@ uint16_t ppCalSubFrameLength(struct esf_buf *eb);
 uint16_t ppEmptyDelimiterLength(struct esf_buf *eb);
 void pm_active_timeout_process(void *data);
 void pm_twt_process(wifi_twt_type_t type, bool awake);
+void pm_parse_mbssid_element(uint8_t *ies, int len);
 
 extern bool g_bss_color_collision_detection_enabled[2];
 
