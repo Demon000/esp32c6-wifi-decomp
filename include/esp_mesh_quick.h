@@ -78,7 +78,7 @@ struct esp_mesh_quick_funcs {
     void (*fn120)(uint32_t beacon_interval, uint8_t dtim_period, uint32_t *arg);
     uint8_t pad124[4];
     void (*fn128)(bool *allow);
-    uint8_t pad132[4];
+    void (*fn132)(uint8_t sleep, uint8_t status, uint8_t retries);
     void (*fn136)(int arg, bool *sending_sleep_null, bool *sending_wake_null);
     void (*fn140)(int arg, bool *sending_sleep_null, bool *sending_wake_null);
     uint8_t pad144[4];
