@@ -28,11 +28,17 @@ int ieee80211_recv_action_vendor_spec(struct ieee80211_node *ni, const struct ie
                                       const uint8_t *efrm);
 int ieee80211_recv_action_register(uint8_t category, uint8_t action, void *recv);
 int ieee80211_post_hmac_tx(struct esf_buf *eb);
+uint8_t chm_get_current_band(void);
+int wifi_get_macaddr(wifi_interface_t ifx, uint8_t *mac);
+void ieee80211_set_tx_pti(struct esf_buf *eb, uint32_t event);
+bool ieee80211_espnow_get_init_flag(void);
 int ieee80211_construct_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
                                            int send_cb, const esp_now_rate_config_t *rate_config,
                                            struct esf_buf **result);
 
 extern uint8_t g_espnow_user_oui[3];
+extern void *g_wifi_global_lock;
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 
 static action_vendor_get_key_cb_t get_key_cb;
 static uint32_t avs_tx_content;
