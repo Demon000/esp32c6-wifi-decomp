@@ -6,6 +6,8 @@ void rfpll_cap_track(uint8_t print);
 void phy_rfpll_cap_track_new(uint8_t print);
 void phy_cal_param_track(uint8_t print);
 int abs_temp(int value);
+int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
+void phy_bbpll_cal(uint8_t enable);
 void phy_dis_hw_set_freq_new(void);
 void phy_en_hw_set_freq_new(void);
 int16_t phy_rfpll_cap_correct_new(uint8_t print);
