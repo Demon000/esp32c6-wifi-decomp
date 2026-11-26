@@ -59,7 +59,7 @@ void hal_he_init(void);
 uint8_t wifi_he_get_hetb_tid_bitmap(void);
 void hal_he_clr_tid_bitmap(uint8_t tid);
 void hal_he_set_tid_bitmap(uint8_t tid);
-void hal_ba_session_restore_by_hw_index(uint32_t idx, const uint32_t *ssn, const uint32_t *bitmap0,
+void hal_ba_session_restore_by_hw_index(uint8_t idx, const uint32_t *ssn, const uint32_t *bitmap0,
                                         const uint32_t *bitmap1);
 extern const uint8_t mu_mimo_special_cfg_user_num_2[][8];
 extern const uint8_t mu_mimo_special_cfg_user_num_3[][8];

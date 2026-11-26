@@ -168,8 +168,7 @@ struct ieee80211_rx_ampdu {
     };
     struct esf_buf **rxa_m;
     struct esf_buf *rxa_addba_resp;
-    uint8_t rxa_ba_index;
-    uint8_t pad33[3];
+    int rxa_ba_index;
     uint8_t byte36;
     uint8_t byte37;
     uint8_t rxa_token;
@@ -541,7 +540,7 @@ int addba_timeout(void *arg)
     return ieee80211_timer_process(7, 10, arg);
 }
 
-void ampdu_free_rx_ba_index(uint32_t index)
+void ampdu_free_rx_ba_index(uint8_t index)
 {
     if (index >= sizeof(g_ic.ic_rx_ba_index)) {
         WIFI_LOGW(3, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "invalid free ba index=%d", index);

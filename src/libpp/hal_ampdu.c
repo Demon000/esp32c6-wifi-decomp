@@ -77,7 +77,7 @@ void hal_ba_session_restore(const uint32_t *ssn, const uint32_t *bitmap0, const 
     }
 }
 
-void hal_ba_session_restore_by_hw_index(uint32_t idx, const uint32_t *ssn, const uint32_t *bitmap0,
+void hal_ba_session_restore_by_hw_index(uint8_t idx, const uint32_t *ssn, const uint32_t *bitmap0,
                                         const uint32_t *bitmap1)
 {
     if (!(WIFI_RX_BA_CONF_REG(idx) & WIFI_RX_BA_CONF_EN_M))
