@@ -902,6 +902,335 @@ void esp_wifi_set_bmfmee_nsts(bool he, uint8_t bmfmee_sts)
         s_phy_cap_bmfmee_sts = bmfmee_sts;
 }
 
+uint8_t *ieee80211_add_hecap(uint8_t *frm, struct ieee80211_node *ni)
+{
+    struct he_mac_cap {
+        uint8_t min_frag_size : 2;
+        uint8_t trigger_frame_mac_padding_dur : 2;
+        uint8_t multi_tid_aggregation_rx : 3;
+        uint8_t he_link_adaptation : 2;
+        uint8_t all_ack : 1;
+        uint8_t trs : 1;
+        uint8_t bsr : 1;
+        uint8_t broadcast_twt : 1;
+        uint8_t ba_bitmap_32bit : 1;
+        uint8_t mu_cascading : 1;
+        uint8_t ack_enabled_aggregation : 1;
+        uint8_t mac_reserved24 : 1;
+        uint8_t om_control : 1;
+        uint8_t ofdma_ra : 1;
+        uint8_t max_ampdu_length_exp_ext : 2;
+        uint8_t amsdu_fragmentation : 1;
+        uint8_t flexible_twt_schedule : 1;
+        uint8_t rx_control_frame_to_multibss : 1;
+        uint8_t bsrp_bqrp_ampdu_aggregation : 1;
+        uint8_t qtp : 1;
+        uint8_t bqr : 1;
+        uint8_t psr_responder : 1;
+        uint8_t ndp_feedback_report : 1;
+        uint8_t ops : 1;
+        uint8_t amsdu_not_under_ba_in_ack_enabled_ampdu : 1;
+        uint8_t multi_tid_aggregation_tx : 3;
+        uint8_t he_subchannel_selective_tx : 1;
+        uint8_t ul_2x996_tone_ru : 1;
+        uint8_t om_control_ul_mu_data_disable_rx : 1;
+        uint8_t he_dynamic_sm_power_save : 1;
+        uint8_t punctured_sounding : 1;
+        uint8_t ht_vht_trigger_frame_rx : 1;
+    } __attribute__((packed)) *mac = (struct he_mac_cap *)(frm + 4);
+    struct he_phy_cap {
+        uint8_t phy_reserved0 : 1;
+        uint8_t channel_width_set : 7;
+        uint8_t punctured_preamble_rx : 4;
+        uint8_t device_class : 1;
+        uint8_t ldpc_coding_in_payload : 1;
+        uint8_t su_ppdu_1x_ltf_08us_gi : 1;
+        uint8_t midamble_tx_rx_max_nsts : 2;
+        uint8_t ndp_4x_ltf_32us_gi : 1;
+        uint8_t stbc_tx_le_80 : 1;
+        uint8_t stbc_rx_le_80 : 1;
+        uint8_t doppler_tx : 1;
+        uint8_t doppler_rx : 1;
+        uint8_t full_bw_ul_mu_mimo : 1;
+        uint8_t partial_bw_ul_mu_mimo : 1;
+        uint8_t dcm_max_constellation_tx : 2;
+        uint8_t dcm_max_nss_tx : 1;
+        uint8_t dcm_max_constellation_rx : 2;
+        uint8_t dcm_max_nss_rx : 1;
+        uint8_t rx_partial_bw_su_in_20mhz_mu_ppdu : 1;
+        uint8_t su_beamformer : 1;
+        uint8_t su_beamformee : 1;
+        uint8_t mu_beamformer : 1;
+        uint8_t beamformee_sts_le_80 : 3;
+        uint8_t beamformee_sts_gt_80 : 3;
+        uint8_t sounding_dimensions_le_80 : 3;
+        uint8_t sounding_dimensions_gt_80 : 3;
+        uint8_t ng16_su_feedback : 1;
+        uint8_t ng16_mu_feedback : 1;
+        uint8_t codebook_size_42_su : 1;
+        uint8_t codebook_size_75_mu : 1;
+        uint8_t triggered_su_bf_feedback : 1;
+        uint8_t triggered_mu_bf_feedback : 1;
+        uint8_t triggered_cqi_feedback : 1;
+        uint8_t partial_bw_extended_range : 1;
+        uint8_t partial_bw_dl_mu_mimo : 1;
+        uint8_t ppe_thresholds_present : 1;
+        uint8_t psr_based_sr : 1;
+        uint8_t power_boost_factor : 1;
+        uint8_t su_mu_ppdu_4x_ltf_08us_gi : 1;
+        uint8_t max_nc : 3;
+        uint8_t stbc_tx_gt_80 : 1;
+        uint8_t stbc_rx_gt_80 : 1;
+        uint8_t er_su_ppdu_4x_ltf_08us_gi : 1;
+        uint8_t ppdu_20mhz_in_40mhz_2g : 1;
+        uint8_t ppdu_20mhz_in_160mhz : 1;
+        uint8_t ppdu_80mhz_in_160mhz : 1;
+        uint8_t er_su_ppdu_1x_ltf_08us_gi : 1;
+        uint8_t midamble_2x_1x_ltf : 1;
+        uint8_t dcm_max_ru : 2;
+        uint8_t longer_than_16_sigb_symbols : 1;
+        uint8_t non_triggered_cqi_feedback : 1;
+        uint8_t tx_1024qam_lt_242_ru : 1;
+        uint8_t rx_1024qam_lt_242_ru : 1;
+        uint8_t rx_full_bw_su_compressed_sigb : 1;
+        uint8_t rx_full_bw_su_non_compressed_sigb : 1;
+        uint8_t nominal_packet_padding : 2;
+        uint8_t mu_ppdu_more_than_one_ru_rx_max_ltf : 1;
+        uint8_t phy_reserved81 : 7;
+    } __attribute__((packed)) phy;
+    struct he_mcs_map {
+        uint16_t nss1 : 2;
+        uint16_t other : 14;
+    };
+    struct {
+        struct he_mcs_map rx;
+        struct he_mcs_map tx;
+    } mcs;
+
+    NET80211_ASSERT(5, ni, HE_FILE, 458);
+
+    frm[0] = IEEE80211_ELEMID_EXTN;
+    frm[1] = 22;
+    frm[2] = 35;
+    NET80211_ASSERT(4, ni->ni_vap, HE_FILE, 282);
+
+    memset(&mcs, 0, sizeof(mcs));
+
+    if (g_wifi_nvs->mode == WIFI_MODE_AP) {
+        frm[3] = 0;
+        mac->min_frag_size = 0;
+        mac->trigger_frame_mac_padding_dur = 0;
+        mac->multi_tid_aggregation_rx = 1;
+        mac->he_link_adaptation = 0;
+        mac->all_ack = 0;
+        mac->trs = 0;
+        mac->bsr = 0;
+        mac->broadcast_twt = 0;
+        mac->ba_bitmap_32bit = 0;
+        mac->mu_cascading = 0;
+        mac->ack_enabled_aggregation = 1;
+        mac->mac_reserved24 = 0;
+        mac->om_control = 0;
+        mac->ofdma_ra = 0;
+        mac->max_ampdu_length_exp_ext = 1;
+        mac->amsdu_fragmentation = 0;
+        mac->flexible_twt_schedule = 0;
+        mac->rx_control_frame_to_multibss = 0;
+        mac->bsrp_bqrp_ampdu_aggregation = 0;
+        mac->qtp = 0;
+        mac->bqr = 0;
+        mac->psr_responder = 0;
+        mac->ndp_feedback_report = 0;
+        mac->ops = 0;
+        mac->amsdu_not_under_ba_in_ack_enabled_ampdu = 0;
+        mac->multi_tid_aggregation_tx = 0;
+        mac->he_subchannel_selective_tx = 0;
+        mac->ul_2x996_tone_ru = 0;
+        mac->om_control_ul_mu_data_disable_rx = 0;
+        mac->he_dynamic_sm_power_save = 0;
+        mac->punctured_sounding = 0;
+        mac->ht_vht_trigger_frame_rx = 0;
+
+        phy.phy_reserved0 = 0;
+        phy.channel_width_set = 0;
+        phy.punctured_preamble_rx = 0;
+        phy.device_class = 1;
+        phy.ldpc_coding_in_payload = 0;
+        phy.su_ppdu_1x_ltf_08us_gi = 0;
+        phy.midamble_tx_rx_max_nsts = 0;
+        phy.ndp_4x_ltf_32us_gi = 0;
+        phy.stbc_tx_le_80 = 0;
+        phy.stbc_rx_le_80 = 0;
+        phy.doppler_tx = 0;
+        phy.doppler_rx = 0;
+        phy.full_bw_ul_mu_mimo = 0;
+        phy.partial_bw_ul_mu_mimo = 0;
+        phy.dcm_max_constellation_tx = g_wifi_nvs->byte1098;
+        phy.dcm_max_nss_tx = 0;
+        phy.dcm_max_constellation_rx = g_wifi_nvs->byte1099;
+        phy.dcm_max_nss_rx = 0;
+        phy.rx_partial_bw_su_in_20mhz_mu_ppdu = 0;
+        phy.su_beamformer = 0;
+        phy.su_beamformee = 0;
+        phy.mu_beamformer = 0;
+        phy.beamformee_sts_le_80 = 0;
+        phy.beamformee_sts_gt_80 = 0;
+        phy.sounding_dimensions_le_80 = 0;
+        phy.sounding_dimensions_gt_80 = 0;
+        phy.ng16_su_feedback = 0;
+        phy.ng16_mu_feedback = 0;
+        phy.codebook_size_42_su = 0;
+        phy.codebook_size_75_mu = 0;
+        phy.triggered_su_bf_feedback = 0;
+        phy.triggered_mu_bf_feedback = 0;
+        phy.triggered_cqi_feedback = 0;
+        phy.partial_bw_extended_range = 0;
+        phy.partial_bw_dl_mu_mimo = 0;
+        phy.ppe_thresholds_present = 0;
+        phy.psr_based_sr = 0;
+        phy.power_boost_factor = 0;
+        phy.su_mu_ppdu_4x_ltf_08us_gi = 0;
+        phy.max_nc = 0;
+        phy.stbc_tx_gt_80 = 0;
+        phy.stbc_rx_gt_80 = 0;
+        phy.er_su_ppdu_4x_ltf_08us_gi = 0;
+        phy.ppdu_20mhz_in_40mhz_2g = 0;
+        phy.ppdu_20mhz_in_160mhz = 0;
+        phy.ppdu_80mhz_in_160mhz = 0;
+        phy.er_su_ppdu_1x_ltf_08us_gi = 0;
+        phy.midamble_2x_1x_ltf = 0;
+        phy.dcm_max_ru = 0;
+        phy.longer_than_16_sigb_symbols = 0;
+        phy.non_triggered_cqi_feedback = 0;
+        phy.tx_1024qam_lt_242_ru = 0;
+        phy.rx_1024qam_lt_242_ru = 0;
+        phy.rx_full_bw_su_compressed_sigb = 0;
+        phy.rx_full_bw_su_non_compressed_sigb = 0;
+        phy.nominal_packet_padding = 2;
+        phy.mu_ppdu_more_than_one_ru_rx_max_ltf = 0;
+        phy.phy_reserved81 = 0;
+        memcpy(frm + 9, &phy, sizeof(phy));
+
+        memset(&mcs, 0xff, sizeof(mcs));
+        if (g_wifi_nvs->he_mcs9 == 1) {
+            mcs.rx.nss1 = 1;
+            mcs.tx.nss1 = 1;
+        } else {
+            mcs.rx.nss1 = 0;
+            mcs.tx.nss1 = 0;
+        }
+    } else {
+        bool twt_requester = ni->ni_vap->iv_ifidx == WIFI_IF_STA;
+
+        mac->min_frag_size = 0;
+        mac->trigger_frame_mac_padding_dur = s_mac_cap_padding_duration;
+        frm[3] = twt_requester << 1 | 1;
+        mac->multi_tid_aggregation_rx = 1;
+        mac->he_link_adaptation = 0;
+        mac->all_ack = 0;
+        mac->trs = 1;
+        mac->bsr = 0;
+        mac->broadcast_twt = twt_requester;
+        mac->ba_bitmap_32bit = 0;
+        mac->mu_cascading = 0;
+        mac->ack_enabled_aggregation = 1;
+        mac->mac_reserved24 = 0;
+        mac->om_control = 1;
+        mac->ofdma_ra = 0;
+        mac->max_ampdu_length_exp_ext = 1;
+        mac->amsdu_fragmentation = 0;
+        mac->flexible_twt_schedule = 1;
+        mac->rx_control_frame_to_multibss = 0;
+        mac->bsrp_bqrp_ampdu_aggregation = 0;
+        mac->qtp = 0;
+        mac->bqr = 0;
+        mac->psr_responder = 0;
+        mac->ndp_feedback_report = 1;
+        mac->ops = 0;
+        mac->amsdu_not_under_ba_in_ack_enabled_ampdu = 0;
+        mac->multi_tid_aggregation_tx = 0;
+        mac->he_subchannel_selective_tx = 0;
+        mac->ul_2x996_tone_ru = 0;
+        mac->om_control_ul_mu_data_disable_rx = 0;
+        mac->he_dynamic_sm_power_save = 0;
+        mac->punctured_sounding = 0;
+        mac->ht_vht_trigger_frame_rx = 1;
+
+        phy.phy_reserved0 = 0;
+        phy.channel_width_set = 0;
+        phy.punctured_preamble_rx = 0;
+        phy.device_class = 1;
+        phy.ldpc_coding_in_payload = 0;
+        phy.su_ppdu_1x_ltf_08us_gi = 0;
+        phy.midamble_tx_rx_max_nsts = 0;
+        phy.ndp_4x_ltf_32us_gi = 1;
+        phy.stbc_tx_le_80 = 0;
+        phy.stbc_rx_le_80 = g_phy_cap_rx_stbc;
+        phy.doppler_tx = 0;
+        phy.doppler_rx = 0;
+        phy.full_bw_ul_mu_mimo = 0;
+        phy.partial_bw_ul_mu_mimo = 1;
+        phy.dcm_max_constellation_tx = g_wifi_nvs->byte1098;
+        phy.dcm_max_nss_tx = 0;
+        phy.dcm_max_constellation_rx = g_wifi_nvs->byte1099;
+        phy.dcm_max_nss_rx = 0;
+        phy.rx_partial_bw_su_in_20mhz_mu_ppdu = 0;
+        phy.su_beamformer = 0;
+        phy.su_beamformee = !g_wifi_nvs->su_bmfmee_disabled;
+        phy.mu_beamformer = 0;
+        phy.beamformee_sts_le_80 = s_phy_cap_bmfmee_sts;
+        phy.beamformee_sts_gt_80 = 0;
+        phy.sounding_dimensions_le_80 = 0;
+        phy.sounding_dimensions_gt_80 = 0;
+        phy.ng16_su_feedback = 1;
+        phy.ng16_mu_feedback = 1;
+        phy.codebook_size_42_su = 1;
+        phy.codebook_size_75_mu = 1;
+        phy.triggered_su_bf_feedback = !g_wifi_nvs->byte1102;
+        phy.triggered_mu_bf_feedback = !g_wifi_nvs->byte1103;
+        phy.triggered_cqi_feedback = !g_wifi_nvs->byte1104;
+        phy.partial_bw_extended_range = 0;
+        phy.partial_bw_dl_mu_mimo = 0;
+        phy.ppe_thresholds_present = 0;
+        phy.psr_based_sr = 0;
+        phy.power_boost_factor = 0;
+        phy.su_mu_ppdu_4x_ltf_08us_gi = 0;
+        phy.max_nc = 0;
+        phy.stbc_tx_gt_80 = 0;
+        phy.stbc_rx_gt_80 = 0;
+        phy.er_su_ppdu_4x_ltf_08us_gi = 0;
+        phy.ppdu_20mhz_in_40mhz_2g = 0;
+        phy.ppdu_20mhz_in_160mhz = 0;
+        phy.ppdu_80mhz_in_160mhz = 0;
+        phy.er_su_ppdu_1x_ltf_08us_gi = 0;
+        phy.midamble_2x_1x_ltf = 0;
+        phy.dcm_max_ru = 0;
+        phy.longer_than_16_sigb_symbols = 0;
+        phy.non_triggered_cqi_feedback = 1;
+        phy.tx_1024qam_lt_242_ru = 0;
+        phy.rx_1024qam_lt_242_ru = 0;
+        phy.rx_full_bw_su_compressed_sigb = 0;
+        phy.rx_full_bw_su_non_compressed_sigb = 0;
+        phy.nominal_packet_padding = 2;
+        phy.mu_ppdu_more_than_one_ru_rx_max_ltf = 1;
+        phy.phy_reserved81 = 0;
+        memcpy(frm + 9, &phy, sizeof(phy));
+
+        memset(&mcs, 0xff, sizeof(mcs));
+        if (g_wifi_nvs->he_mcs9 == 1) {
+            mcs.rx.nss1 = 1;
+            mcs.tx.nss1 = 1;
+        } else {
+            mcs.rx.nss1 = 0;
+            mcs.tx.nss1 = 0;
+        }
+    }
+
+    memcpy(frm + 20, &mcs, sizeof(mcs));
+
+    return frm + 24;
+}
+
 uint8_t *ieee80211_add_ulmu_pwrcap(uint8_t *frm, struct ieee80211_node *ni)
 {
     NET80211_ASSERT(7, ni, HE_FILE, 515);
