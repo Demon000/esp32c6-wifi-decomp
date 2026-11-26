@@ -27,7 +27,12 @@ struct wifi_nvs_cfg_item {
     uint16_t max;
     uint8_t pad42[2];
     uint32_t default_value;
-    void *data;
+    union {
+        void *data;
+        uint8_t *data_u8;
+        int8_t *data_i8;
+        uint16_t *data_u16;
+    };
 };
 
 _Static_assert(sizeof(struct wifi_nvs_cfg_item) == 52, "wifi_nvs_cfg_item");
@@ -513,19 +518,19 @@ int wifi_nvs_set(int id, uint32_t value, bool commit)
     item = &g_wifi_nvs_cfg[id];
     switch (item->type) {
     case 1:
-        *(int8_t *)item->data = value;
+        *item->data_i8 = value;
         if (commit)
-            ret = g_osi_funcs_p->_nvs_set_i8(g_wifi_nvs->nvs_handle, item->key, *(int8_t *)item->data);
+            ret = g_osi_funcs_p->_nvs_set_i8(g_wifi_nvs->nvs_handle, item->key, *item->data_i8);
         break;
     case 0:
-        *(uint8_t *)item->data = value;
+        *item->data_u8 = value;
         if (commit)
-            ret = g_osi_funcs_p->_nvs_set_u8(g_wifi_nvs->nvs_handle, item->key, *(uint8_t *)item->data);
+            ret = g_osi_funcs_p->_nvs_set_u8(g_wifi_nvs->nvs_handle, item->key, *item->data_u8);
         break;
     case 2:
-        *(uint16_t *)item->data = value;
+        *item->data_u16 = value;
         if (commit)
-            ret = g_osi_funcs_p->_nvs_set_u16(g_wifi_nvs->nvs_handle, item->key, *(uint16_t *)item->data);
+            ret = g_osi_funcs_p->_nvs_set_u16(g_wifi_nvs->nvs_handle, item->key, *item->data_u16);
         break;
     case 6:
         if (!value) {
