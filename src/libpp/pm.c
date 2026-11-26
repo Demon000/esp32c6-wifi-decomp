@@ -253,6 +253,14 @@ static void pm_disable_active_timer(void)
     g_osi_funcs_p->_timer_disarm(&g_pm.active_timer);
 }
 
+static void pm_illegal_beacon_logger(void)
+{
+    WIFI_LOGI(9, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "The router/mobile-hotspot does not follow Wi-Fi protocol.");
+    WIFI_LOGI(10, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
+              "Please report this bug to the manufaturer of the router/mobile-hotspot.");
+    WIFI_LOGI(11, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "And use another outer/mobile-hotspot instead.");
+}
+
 static void pm_set_state(uint8_t state)
 {
     if (g_pm.state != state) {
@@ -1919,6 +1927,113 @@ void pm_on_sample_beacon(void)
     if (ptr_beacon_offset_funcs->is_sampling && ptr_beacon_offset_funcs->is_sampling())
         pm_update_at_next_beacon();
 }
+
+WIFI_SLP_RX_IRAM_SECTION(12) uint8_t pm_parse_beacon(uint8_t *frm, uint8_t *efrm, struct ieee80211_tim_ie **tim, uint64_t **timestamp)
+{
+    struct ieee80211_beacon_body *body;
+    uint16_t interval;
+    uint32_t beacon_interval;
+    bool zero_len = false;
+    uint32_t dtim_period;
+    uint32_t count, period;
+    uint8_t ret;
+    uint8_t known;
+    struct ieee80211_tim_ie *t;
+
+    if (efrm - frm < 12)
+        return 0;
+
+    body = (struct ieee80211_beacon_body *)frm;
+    *timestamp = &body->timestamp;
+    interval = body->beacon_int;
+    beacon_interval = interval << 10;
+    if (!beacon_interval) {
+        beacon_interval = 100 * 1024;
+        if (!g_pm.byte17) {
+            WIFI_LOGI(13, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "Beacon interval IE of Beacon frame is 0.");
+            pm_illegal_beacon_logger();
+        }
+    }
+
+    frm += 12;
+    pm_parse_mbssid_element(frm, efrm - frm);
+    while (efrm - frm > 1) {
+        if (frm[1] + 1 >= efrm - frm)
+            break;
+        if (!frm[1])
+            zero_len = true;
+        if (frm[0] == IEEE80211_ELEMID_TIM) {
+            *tim = (struct ieee80211_tim_ie *)frm;
+            break;
+        }
+        frm += frm[1] + 2;
+    }
+
+    g_pm_cfg.beacon_filter_enable = !zero_len;
+    g_pm.modem_state_force = !zero_len;
+    g_pm.beacon_abort = !zero_len;
+
+    t = *tim;
+    known = g_pm.byte17;
+    if (!t) {
+        dtim_period = 0;
+        if (!known) {
+            WIFI_LOGI(14, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "There is no TIM IE in Beacon frame.");
+            pm_illegal_beacon_logger();
+        }
+    } else {
+        dtim_period = t->period;
+        if (!dtim_period) {
+            dtim_period = 1;
+            if (!known) {
+                WIFI_LOGI(15, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "DTIM PERIOD of Beacon frame is 0.");
+                pm_illegal_beacon_logger();
+            }
+        }
+    }
+
+    ret = g_pm.byte17;
+    if (ret) {
+        if (g_pm.beacon_interval != beacon_interval) {
+            g_pm.beacon_interval = beacon_interval;
+            pm_scale_listen_interval();
+            if (g_osi_funcs_p->_coex_status_get() && g_pm.on_channel)
+                g_osi_funcs_p->_coex_schm_interval_set(beacon_interval / 100);
+            g_pm.update_at_next_beacon = true;
+        }
+
+        if (*tim && (g_pm.dtim_period != dtim_period || (g_pm.byte19 && (*tim)->count))) {
+            bool changed = g_pm.dtim_period != dtim_period;
+
+            g_pm.dtim_period = dtim_period;
+            if (changed)
+                pm_scale_listen_interval();
+            if ((!g_osi_funcs_p->_coex_status_get() || g_pm.coex_pwr) && g_pm.sleep_type != WIFI_PS_NONE) {
+                pm_get_tbtt_count(&count, &period);
+                if (!count)
+                    g_pm.update_at_next_beacon = true;
+            }
+        }
+
+    } else {
+        g_pm.beacon_interval = beacon_interval;
+        if (*tim)
+            g_pm.dtim_period = dtim_period;
+        if (!g_pm.dtim_period)
+            g_pm.dtim_period = 1;
+        pm_scale_listen_interval();
+        if (g_osi_funcs_p->_coex_status_get() && g_pm.on_channel)
+            g_osi_funcs_p->_coex_schm_interval_set(beacon_interval / 100);
+        g_pm.byte17 = true;
+        g_pm.update_at_next_beacon = true;
+        WIFI_LOGI(16, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "AP's beacon interval = %u us, DTIM period = %u",
+                  g_pm.beacon_interval, g_pm.dtim_period);
+        ret = 1;
+    }
+
+    return ret;
+}
+
 
 void pm_on_probe_resp_rx(uint16_t interval, uint32_t arg, uint64_t timestamp)
 {
