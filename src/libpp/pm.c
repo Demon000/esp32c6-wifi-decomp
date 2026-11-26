@@ -6,6 +6,7 @@
 #include "esp_mesh_decls.h"
 #include "esp_mesh_quick.h"
 #include "ieee80211.h"
+#include "net80211_types.h"
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
 #include "pp_api.h"
@@ -133,7 +134,7 @@ int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 int ppCheckTxConnTrafficIdle(int arg);
 int pm_go_to_wake(int arg0, int arg1);
 void pm_on_channel(void);
-void pm_tx_null_data_done_process(bool sleep, uint8_t arg1, uint32_t arg2);
+void pm_tx_null_data_done_process(bool sleep, uint8_t status, uint32_t encrypted);
 void pm_on_coex_schm_status_config(int arg);
 void pm_update_by_connectionless_status(void);
 void pm_rx_data_process(bool multicast, bool more_data);
