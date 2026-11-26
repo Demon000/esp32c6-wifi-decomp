@@ -186,6 +186,88 @@ void test_parse_rx_mu_nonmimo(uint8_t ru_allocation, uint32_t position, esp_wifi
                                   user.dcm);
 }
 
+int test_rx_parse_nonmumimo(const struct wdev_rx_ctrl *rx_ctrl)
+{
+    esp_test_rx_mu_statistics_t *stats = esp_test_rx_mu_statistics;
+    union {
+        uint32_t value;
+        esp_wifi_mu_sigb_common_t sigb;
+    } common = { .value = rx_ctrl->he_sigb0 };
+    uint8_t ru_allocation = common.sigb.ru_allocation;
+    uint32_t sigb_len_bits = rx_ctrl->he_sigb_len * 8;
+    uint8_t user_num = get_user_num(ru_allocation, -1, NULL, NULL);
+    union {
+        uint32_t value;
+        esp_wifi_mu_sigb_user_non_mimo_t user;
+    } user;
+
+    if (!user_num) {
+        WIFI_LOGW(25, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(nonmimo)unexpected mu_users_num:%d, sigb_len:%d, ru_allocation:0x%x", user_num,
+                  rx_ctrl->he_sigb_len, common.sigb.ru_allocation);
+        WIFI_IPENCIL(26, 788);
+        return -1;
+    }
+
+    if (esp_test_mu_print_ru_allocation)
+        WIFI_LOGW(27, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14), "ru_allocation:0x%x(%d), mu_users_num:%d, sigb_len:%d",
+                  common.sigb.ru_allocation, common.sigb.ru_allocation, user_num, rx_ctrl->he_sigb_len);
+
+    stats->nonmimo_sigb_mcs[((const esp_wifi_mu_siga1_t *)&rx_ctrl->he_siga1)->sigb_mcs]++;
+    stats->nonmimo_user_num_occu[user_num - 1]++;
+
+    user.value = rx_ctrl->he_sigb0 >> 18 | (rx_ctrl->he_sigb1 & 0x7f) << 14;
+    test_parse_rx_mu_nonmimo(ru_allocation, 0, user.user);
+    if (user_num == 1)
+        return 0;
+
+    user.value = (rx_ctrl->he_sigb1 >> 7) & 0x1fffff;
+    test_parse_rx_mu_nonmimo(ru_allocation, 1, user.user);
+    if (user_num == 2)
+        return 0;
+
+    user.value = (rx_ctrl->he_sigb2 >> 6) & 0x1fffff;
+    test_parse_rx_mu_nonmimo(ru_allocation, 2, user.user);
+    if (user_num == 3)
+        return 0;
+
+    user.value = rx_ctrl->he_sigb2 >> 27 | (rx_ctrl->he_sigb3 & 0xffff) << 5;
+    test_parse_rx_mu_nonmimo(ru_allocation, 3, user.user);
+    if (user_num == 4)
+        return 0;
+
+    user.value = rx_ctrl->he_sigb3 >> 26 | (rx_ctrl->he_sigb4 & 0x7fff) << 6;
+    test_parse_rx_mu_nonmimo(ru_allocation, 4, user.user);
+    if (user_num == 5)
+        return 0;
+
+    user.value = rx_ctrl->he_sigb4 >> 15 | (rx_ctrl->he_sigb5 & 0xf) << 17;
+    test_parse_rx_mu_nonmimo(ru_allocation, 5, user.user);
+    if (user_num == 6)
+        return 0;
+
+    user.value = rx_ctrl->he_sigb5 >> 14 | (rx_ctrl->he_sigb6 & 0x7) << 18;
+    test_parse_rx_mu_nonmimo(ru_allocation, 6, user.user);
+    if (user_num == 7)
+        return 0;
+
+    user.value = (rx_ctrl->he_sigb6 >> 3) & 0x1ffff;
+    test_parse_rx_mu_nonmimo(ru_allocation, 7, user.user);
+    if (user_num == 8)
+        return 0;
+
+    user.value = (rx_ctrl->he_sigb7 >> 2) & 0x1ffff;
+    test_parse_rx_mu_nonmimo(ru_allocation, 8, user.user);
+    if (user_num == 9)
+        return 0;
+
+    WIFI_LOGW(28, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(mimo)unexpected sigb_len_bits:%d, rx_sigb_len:%d",
+              sigb_len_bits - 992, rx_ctrl->he_sigb_len);
+    WIFI_IPENCIL(29, 882);
+
+    return 0;
+}
+
 int esp_test_rx_parse_mu(void *arg, const struct wdev_rx_ctrl *rx_ctrl)
 {
     if (!esp_test_rx_mu_statistics)
