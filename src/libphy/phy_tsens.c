@@ -115,3 +115,17 @@ int8_t ram_temp_to_power(int16_t temperature, int16_t reference, bool bt)
         return delta / 6;
     return delta / 4;
 }
+
+void get_temp_init_new(bool track, bool init)
+{
+    tsens_temp_read_new();
+
+    if (init) {
+        phy_param.half302 = phy_param.half0;
+        phy_param.half72 = phy_param.half0;
+    }
+
+    phy_param.half4 = phy_param.half302;
+    if (track)
+        phy_param.half304 = phy_param.half0;
+}
