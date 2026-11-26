@@ -1105,7 +1105,7 @@ void wifi_get_rand_macaddr(uint8_t *mac)
     mac[0] |= 2;
 }
 
-static void wifi_sta_set_random_macaddr(void)
+void wifi_sta_set_random_macaddr(void)
 {
     uint8_t mac[6];
 
