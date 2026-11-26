@@ -866,7 +866,8 @@ struct ieee80211vap {
     /* The softAP's stations by association ID; IDs above 10 are in
      * iv_aid_node_ext. */
     struct ieee80211_node *iv_aid_node[11];
-    uint8_t pad280[4];
+    /* The AIDs in use, bit n for AID n. */
+    uint32_t iv_aid_bitmap;
     struct ieee80211_gpsq iv_gpsq;
     union {
         uint8_t pad304[8];
@@ -1061,8 +1062,13 @@ struct ieee80211com {
     uint8_t ic_rx_ba_index[8];
     uint8_t pad486[6];
     /* The new channel and the count of the Channel Switch Announcement. */
-    uint8_t ic_csa_channel;
-    uint8_t byte493;
+    union {
+        struct {
+            uint8_t ic_csa_channel;
+            uint8_t byte493;
+        };
+        struct chm_chan ic_csa_chan;
+    };
     uint8_t byte494;
     uint8_t byte495;
     uint8_t ic_csa_count;
