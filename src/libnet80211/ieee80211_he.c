@@ -237,6 +237,32 @@ uint8_t softap_choose_bss_color_without_conflict(uint64_t bitmap)
     return 1;
 }
 
+int wifi_softap_process_bsscolor_collision(uint64_t bitmap)
+{
+    uint8_t color;
+
+    if (esp_wifi_opr_bss_color.countdown &&
+        (!esp_wifi_opr_bss_color.color || !((bitmap >> esp_wifi_opr_bss_color.color) & 1)))
+        return 0;
+
+    color = hal_he_get_bss_color(WIFI_IF_AP);
+    if (!color || !((bitmap >> color) & 1)) {
+        WIFI_LOGW(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "(softap)bss color collision processed, color:%d, bitmap_hi:0x%08x, bitmap_lw:0x%08x", color,
+                  (uint32_t)(bitmap >> 32), (uint32_t)bitmap);
+        hal_mac_color_clr_bitmap();
+    } else {
+        color = softap_choose_bss_color_without_conflict(bitmap);
+        esp_wifi_opr_bss_color.countdown = 10;
+        esp_wifi_opr_bss_color.enabled = false;
+        esp_wifi_opr_bss_color.color = color;
+        hal_mac_color_clr_bitmap();
+        g_ic.byte540 = 1;
+    }
+
+    return 0;
+}
+
 ETSTimer color_change_timer;
 
 int cnx_sta_color_change_fn(void *arg);
