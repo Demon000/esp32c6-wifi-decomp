@@ -23,7 +23,7 @@ spec.loader.exec_module(trymod)
 
 
 def defined(source, function):
-    pattern = rf'^[^\n;{{}}]*\b{re.escape(function)}\s*\([^;{{]*\)\s*\{{'
+    pattern = rf'^(?![ \t])[^\n;{{}}]*\b{re.escape(function)}\s*\([^;{{]*\)\s*\{{'
     return re.search(pattern, source, re.M) is not None
 
 

@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def definition_span(text, function):
-    pattern = re.compile(rf'^[^\n;{{}}]*\b{re.escape(function)}\s*\([^;{{]*\)\s*\{{', re.M)
+    pattern = re.compile(rf'^(?![ \t])[^\n;{{}}]*\b{re.escape(function)}\s*\([^;{{]*\)\s*\{{', re.M)
     found = pattern.search(text)
     if not found:
         raise SystemExit(f'no definition of {function}')
