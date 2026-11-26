@@ -252,6 +252,11 @@ uint32_t phy_encode_i2c_master(uint8_t block, uint8_t reg, uint8_t value)
     return block | (reg << 8) | (value << 16);
 }
 
+void phy_i2c_master_fill(uint32_t index, uint32_t data)
+{
+    WIFI_PHY_I2C_MEM[index] = data;
+}
+
 void phy_i2c_master_mem_txcap(void)
 {
     uint8_t value = g_phyFuns->i2c_read_reg(107, 1, 2);
