@@ -471,17 +471,10 @@ struct input_llc_snap {
     uint16_t ether_type;
 } __attribute__((packed));
 
-struct input_mesh_rx_flags {
-    uint32_t bits0 : 16;
-    uint32_t mesh : 1;
-    uint32_t : 15;
-};
-
 _Static_assert(sizeof(struct input_ether_header) == 14, "Ethernet header size");
 _Static_assert(offsetof(struct input_ether_header, ether_type) == 12, "Ethernet type offset");
 _Static_assert(sizeof(struct input_llc_snap) == 8, "LLC SNAP header size");
 _Static_assert(offsetof(struct input_llc_snap, ether_type) == 6, "LLC SNAP type offset");
-_Static_assert(offsetof(struct esf_buf, pad28) == 28, "mesh receive flags offset");
 
 struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame *frame,
                               unsigned int len, size_t hdrlen)
@@ -492,7 +485,6 @@ struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame
     uint8_t *data;
     struct input_llc_snap *llc;
     struct input_ether_header *eh;
-    struct input_mesh_rx_flags *flags = (struct input_mesh_rx_flags *)eb->pad28;
 
     if ((frame->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_QOS) {
         if ((frame->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_DSTODS)
@@ -505,7 +497,7 @@ struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame
         return NULL;
     }
     memcpy(&wh, frame, hdrlen);
-    flags->mesh = 0;
+    eb->word28_bit16 = 0;
     data = (uint8_t *)eb->desc->buf;
     llc = (struct input_llc_snap *)data;
     if (eb->half36 & 0x2000)
@@ -537,7 +529,7 @@ struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame
         if (eb->half36 & 0x2000)
             eh = (struct input_ether_header *)(data + 2);
         eh->ether_type = 0xeeee;
-        flags->mesh = 1;
+        eb->word28_bit16 = 1;
     } else {
         eb->desc->buf = (union esf_buf_head *)(data - 14);
         eb->payload_len += 14;

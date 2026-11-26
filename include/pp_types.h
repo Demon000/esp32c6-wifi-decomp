@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -228,25 +229,16 @@ struct esf_buf {
     void *buf;
     uint16_t prefix_len;
     uint16_t payload_len;
-    union {
-        uint8_t pad24[2];
-        int16_t rx_interval;
-    };
+    int16_t rx_interval;
     uint8_t type;
     uint8_t winsize;
-    union {
-        uint8_t pad28[6];
-        uint16_t half28;
-        struct {
-            uint32_t word28;
-            uint8_t byte32;
-            uint8_t pad33;
-        } __attribute__((packed));
-        struct {
-            uint32_t : 16;
-            uint32_t word28_bit16 : 1;
-        } __attribute__((packed, aligned(2)));
-    };
+    /* The sequence number of a received frame, and the mesh bit that
+     * ieee80211_output() and the softAP receive path test. */
+    uint32_t half28 : 16;
+    uint32_t word28_bit16 : 1;
+    uint32_t : 15;
+    uint8_t byte32;
+    uint8_t pad33;
     uint16_t msdu_len;
     union {
         struct {
@@ -281,6 +273,10 @@ struct esf_buf {
     bool byte58;
     uint8_t pad59;
 };
+
+_Static_assert(offsetof(struct esf_buf, rx_interval) == 24, "esf_buf layout");
+_Static_assert(offsetof(struct esf_buf, byte32) == 32, "esf_buf layout");
+_Static_assert(offsetof(struct esf_buf, msdu_len) == 34, "esf_buf layout");
 
 /* The per-frame receive information of a received esf_buf. wDev hands a
  * frame to lmacRxDone() with the receive time and the channel. */

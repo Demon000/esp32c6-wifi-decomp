@@ -650,7 +650,7 @@ void hostap_deliver_data(struct ieee80211vap *vap, struct esf_buf *eb)
     uint8_t *rx_ctrl;
     int rate;
 
-    if (g_ic.ic_mesh && eb && (*(uint32_t *)eb->pad28 & BIT(16))) {
+    if (g_ic.ic_mesh && eb && eb->word28_bit16) {
         buffer = (uint8_t *)eb->desc->buf;
         frame = buffer;
         if (eb->bit13)
@@ -663,7 +663,7 @@ void hostap_deliver_data(struct ieee80211vap *vap, struct esf_buf *eb)
         }
         if (mesh_rxcb)
             ((void (*)(int, uint8_t *, int, uint8_t *, uint16_t, int))mesh_rxcb)(
-                1, buffer, eb->payload_len, frame + 6, *(uint16_t *)eb->pad28, rate);
+                1, buffer, eb->payload_len, frame + 6, eb->half28, rate);
     } else if (eb) {
         if (ap_rxcb) {
             buffer = (uint8_t *)eb->desc->buf;
