@@ -134,7 +134,8 @@ struct esf_buf *ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t 
 void rcUpdateTxDoneAmpdu2(struct trc *trc, struct esf_tx_info *txinfo, uint16_t len);
 uint16_t ppTxFragmentProc(struct esf_buf *eb);
 int ppProcTxSecFrame(struct esf_buf *eb);
-int ppMapTxQueue(struct esf_buf *eb);
+uint32_t ppMapTxQueue(struct esf_buf *eb);
+bool pm_on_twt_force_tx(struct esf_buf *eb);
 uint8_t ppSearchTxQueue(uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_t bitmap);
 bool ic_interface_enabled(uint32_t ifidx);
 bool lmacRequestTxopQueue(uint8_t ac);
