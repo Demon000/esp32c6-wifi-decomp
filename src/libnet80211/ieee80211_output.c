@@ -59,6 +59,9 @@
 
 #define IEEE80211_S_RUN 5
 
+#define IEEE80211_F_WME 0x00002000
+#define IEEE80211_REASON_ASSOC_TOOMANY 5
+
 #define IEEE80211_RATE_SIZE 8
 
 /* The IANA group of the OWE Diffie-Hellman Parameter element, NIST P-256. */
@@ -82,6 +85,7 @@
 #define ETHERTYPE_WAI 0x88b4
 
 #define IEEE80211_NODE_QOS 0x000002
+#define IEEE80211_NODE_HT 0x000040
 #define IEEE80211_NODE_AMPDU_TX 0x000800
 #define IEEE80211_NODE_AMSDU_TX 0x080000
 #define IEEE80211_AGGR_AMSDU 0x0080
@@ -137,6 +141,13 @@ struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, i
 bool ftm_is_initiator_supported(void);
 bool ftm_is_responder_supported(void);
 bool ieee80211_is_he_cipher(void);
+struct ieee80211_node *cnx_node_alloc(const uint8_t *mac);
+void ieee80211_ht_node_init(struct ieee80211_node *ni);
+void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie);
+int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
+void ieee80211_setup_phy_mode(struct ieee80211_node *ni, int mode, int arg2, int arg3);
+void ic_set_sta(unsigned int enable, struct ieee80211_node *ni);
+int hostap_handle_timer(void *arg);
 struct esf_buf *ieee80211_auth_construct(struct ieee80211_node *ni, int arg);
 struct esf_buf *ieee80211_assoc_req_construct(struct ieee80211_node *ni, int type);
 struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int arg);
