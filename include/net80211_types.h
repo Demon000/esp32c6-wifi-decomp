@@ -354,7 +354,7 @@ struct ieee80211_node {
                 };
                 struct {
                     uint8_t pad172_2[2];
-                    uint16_t ni_txseqs[8];
+                    uint16_t ni_txseqs[18];
                 };
                 struct {
                     uint8_t pad172_1[38];
@@ -493,7 +493,8 @@ struct ieee80211_node {
     int ni_sa_query_count;
     uint8_t timer776[20];
     uint8_t timer796[20];
-    uint8_t pad816[6];
+    /* The BSSID of the open BSS of an OWE transition pair. */
+    uint8_t ni_owe_transition_bssid[6];
     /* The transmitted BSSID of the Multiple BSSID set the BSS belongs to,
      * or the BSSID itself. */
     uint8_t ni_mbssid_tx_bssid[6];
