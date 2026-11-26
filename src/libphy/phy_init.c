@@ -6,6 +6,8 @@
 
 void ets_delay_us(uint32_t delay);
 void phy_get_mac_addr(uint8_t *output);
+int abs_temp(int value);
+void get_iq_value(int8_t *iq, uint32_t word);
 void phy_rfcal_data_sub(struct phy_cal_data *data, uint8_t backup);
 void rc_cal_new(const uint8_t *reference, const uint8_t *divisors, const uint8_t *filter_divisors);
 uint32_t rtc_clk_xtal_freq_get(void);
