@@ -69,6 +69,39 @@ void get_chan_target_power_new(uint16_t channel, int8_t power, int8_t *output, c
     }
 }
 
+uint8_t get_tx_gain_value_new(uint8_t index, int16_t power, uint16_t *gain0, uint16_t *gain1,
+                              int16_t *residual, const uint16_t *values0, const uint16_t *values1,
+                              const int16_t *powers, uint8_t count, int16_t correction, int16_t limit)
+{
+    for (uint8_t attempts = 0; attempts < count; attempts++) {
+        if (power >= powers[index]) {
+            if (!index || power < powers[index - 1])
+                break;
+            index--;
+        } else {
+            if (index == count - 1)
+                break;
+            int16_t next = powers[index + 1];
+
+            index++;
+            if (power >= next)
+                break;
+        }
+    }
+    uint16_t difference = power - powers[index];
+
+    *residual = difference;
+    int16_t adjusted = difference + correction;
+
+    if (adjusted > limit && index) {
+        index--;
+        *residual = power - powers[index];
+    }
+    *gain0 = values0[index];
+    *gain1 = values1[index];
+    return index;
+}
+
 void bt_get_tx_gain_new(const int8_t *offsets, int8_t arg1, int8_t arg2,
                         const uint16_t *values0, const uint16_t *values1, const int16_t *powers,
                         int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, int8_t arg9, int8_t arg10,
