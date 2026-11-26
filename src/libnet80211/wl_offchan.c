@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sys/time.h>
 
+#include "esp_now.h"
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
@@ -35,6 +36,21 @@ struct offchan_tx_session {
     wifi_second_chan_t second;
 };
 
+/* An ESP-NOW peer of mt_get_peer_info(). */
+struct mt_peer_info {
+    uint8_t pad0[9];
+    uint8_t ifidx;
+    uint8_t peer_addr[6];
+    uint8_t pad16[8];
+    const esp_now_rate_config_t *rate_config;
+};
+
+/* The ESP-NOW context of libespnow. */
+struct mt_context {
+    uint8_t pad0[52];
+    void *send_cb;
+};
+
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 uint32_t chm_acquire_lock(uint32_t priority, chm_op_cb_t cb, void *arg);
 void chm_cancel_op(void);
@@ -52,6 +68,17 @@ void pm_wake_done(void);
 void pm_wake_up(void);
 int wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second);
 bool wifi_set_rx_policy(uint8_t policy);
+struct mt_peer_info *mt_get_peer_info(const uint8_t *addr);
+int ieee80211_construct_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
+                                           int send_cb, const esp_now_rate_config_t *rate_config,
+                                           struct esf_buf **result);
+int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
+struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
+int ieee80211_post_hmac_tx(struct esf_buf *eb);
+
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
+extern void *g_wifi_global_lock;
+extern struct mt_context g_mt;
 
 struct offchan_ctx g_offchan_ctx;
 static uint8_t g_offchan_current_op_id;
