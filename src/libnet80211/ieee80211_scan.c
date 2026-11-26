@@ -137,7 +137,7 @@ extern const uint8_t ieee80211_ethbroadcast[6];
     WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), format, ##__VA_ARGS__)
 
 bool sta_support_auto_mode_connect_passive_channel_hidden_ap(void);
-int scan_profile_check(const struct ieee80211_frame *wh, struct ieee80211_scanparams *params, int isprobe);
+bool scan_profile_check(const struct ieee80211_frame *wh, struct ieee80211_scanparams *params, int isprobe);
 bool scan_update_scan_history(const char *ssid, uint8_t chan, uint8_t len, uint8_t ftm_responder);
 int ieee80211_regdomain_update_in_scan(struct scan_bss *bss, const uint8_t *country);
 struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
@@ -586,6 +586,344 @@ int cnx_get_authtype_strength(uint8_t authmode)
         return -1;
     }
 }
+
+bool scan_profile_check(const struct ieee80211_frame *wh, struct ieee80211_scanparams *params, int isprobe)
+{
+    struct wifi_nvs *cfg = g_wifi_nvs;
+    struct wifi_nvs *nvs;
+    wifi_wpa_ie_t rsnxe;
+    const uint8_t *ssid;
+    const uint8_t *bssid;
+    const uint8_t *password;
+    uint8_t *key;
+    size_t key_len;
+    bool pmf_required;
+    bool rsn_override_ok = false;
+    bool rsn_ok = false;
+    uint8_t authmode;
+    uint8_t minauth;
+    uint8_t h2e;
+    uint8_t ap_h2e;
+    bool sta_h2e;
+
+    sta_get_owe_data();
+    memset(&rsnxe, 0, sizeof(rsnxe));
+    nvs = g_wifi_nvs;
+    pmf_required = nvs->sta_pmf_required || g_ic.sta_wpa2_authmode_disabled;
+
+    if (g_ic.byte24 == 2)
+        return true;
+
+    if (g_ic.sta_owe_trans_disabled && nvs->sta_owe && !(params->capinfo & IEEE80211_CAPINFO_PRIVACY) &&
+        !params->owe_transition) {
+        SCAN_LOGD(63, "OWE transition is disabled, reject legacy open bss profile");
+        g_authmode_threshold_failure = true;
+        return false;
+    }
+
+    ssid = params->ssid;
+    if (!scan_check_hidden(ssid)) {
+        if (cfg->sta_ssid.len != ssid[1] || memcmp(cfg->sta_ssid.ssid, ssid + 2, cfg->sta_ssid.len))
+            return false;
+    }
+
+    if (nvs->sta_bssid_set && !params->owe_transition) {
+        if (memcmp(nvs->sta_bssid, params->mbssid_index ? params->bssid : wh->i_addr3, 6))
+            return false;
+    }
+
+    if (params->capinfo & IEEE80211_CAPINFO_IBSS) {
+        g_authmode_incompatible = true;
+        return false;
+    }
+
+    if (g_ic.ic_vap[WIFI_IF_STA]->byte320 == 5)
+        return true;
+
+    if (g_ic.ic_vap[WIFI_IF_STA]->iv_state == 2 || g_ic.ic_vap[WIFI_IF_STA]->iv_state == 3 ||
+        g_ic.ic_vap[WIFI_IF_STA]->iv_state == 5)
+        return false;
+
+    params->authmode = WIFI_AUTH_OPEN;
+    if (params->rsn || params->wpa || params->rsne_override) {
+        scan_reset_cipher_and_akm();
+        params->authmode = WIFI_AUTH_WPA2_ENTERPRISE;
+        g_ic.ic_vap[WIFI_IF_STA]->iv_flags &= ~IEEE80211_F_PRIVACY;
+        if (params->rsne_override && !g_wifi_nvs->sta_wpa3_com_d && g_wifi_nvs->sta_pmf_capable) {
+            g_ic.ic_vap[WIFI_IF_STA]->iv_flags |= IEEE80211_F_PRIVACY;
+            rsn_override_ok = ieee80211_parse_rsn(params, params->rsne_override);
+            g_authmode_incompatible = params->incompatible;
+            if (rsn_override_ok) {
+                SCAN_LOGD(64, "rsn override valid: gcipher=%d ucipher=%d akm=%d mac=%02x:%02x:%02x:%02x:%02x:%02x",
+                          g_ic.sta_group_cipher, g_ic.sta_pairwise_cipher, g_ic.sta_authmode, wh->i_addr2[0],
+                          wh->i_addr2[1], wh->i_addr2[2], wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5]);
+                if (!params->rsnxe_override) {
+                    rsn_override_ok = false;
+                } else if (g_ic.wpa_cb && g_ic.wpa_cb->wpa_parse_wpa_ie) {
+                    if (g_ic.wpa_cb->wpa_parse_wpa_ie(params->rsnxe_override, params->rsnxe_override[1] + 2, &rsnxe)) {
+                        WIFI_LOGD(65, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "RSNXE parsing failed");
+                        rsn_override_ok = false;
+                    }
+                } else {
+                    WIFI_LOGE(66, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "null wpa_parse_wpa_ie");
+                }
+            }
+        }
+
+        if (params->rsn && !rsn_override_ok) {
+            g_ic.ic_vap[WIFI_IF_STA]->iv_flags |= IEEE80211_F_PRIVACY;
+            rsn_ok = ieee80211_parse_rsn(params, params->rsn);
+            g_authmode_incompatible = params->incompatible;
+            if (rsn_ok)
+                SCAN_LOGD(67, "rsn valid: gcipher=%d ucipher=%d akm=%d mac=%02x:%02x:%02x:%02x:%02x:%02x",
+                          g_ic.sta_group_cipher, g_ic.sta_pairwise_cipher, g_ic.sta_authmode, wh->i_addr2[0],
+                          wh->i_addr2[1], wh->i_addr2[2], wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5]);
+        }
+
+        if (params->rsnxe && rsn_ok) {
+            if (g_ic.wpa_cb && g_ic.wpa_cb->wpa_parse_wpa_ie) {
+                if (g_ic.wpa_cb->wpa_parse_wpa_ie(params->rsnxe, params->rsnxe[1] + 2, &rsnxe)) {
+                    WIFI_LOGD(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "RSNXE parsing failed");
+                    g_authmode_incompatible = true;
+                    return false;
+                }
+            } else {
+                WIFI_LOGE(69, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "null wpa_parse_wpa_ie");
+            }
+        }
+
+        if (params->wpa && !pmf_required && !g_wifi_nvs->sta_mbo_enabled && !rsn_override_ok) {
+            if (rsn_ok) {
+                if (ieee80211_parse_wpa(params)) {
+                    scan_reset_cipher_and_akm();
+                    ieee80211_parse_rsn(params, params->rsn);
+                    g_authmode_incompatible = params->incompatible;
+                    if (params->authmode != WIFI_AUTH_WPA2_WPA3_PSK && !g_ic.wpa2_cb) {
+                        if (g_ic.sta_pairwise_cipher == IEEE80211_CIPHER_TKIP)
+                            params->authmode = WIFI_AUTH_WPA_PSK;
+                        else
+                            params->authmode = WIFI_AUTH_WPA_WPA2_PSK;
+                    }
+                }
+            } else {
+                scan_reset_cipher_and_akm();
+                g_ic.ic_vap[WIFI_IF_STA]->iv_flags |= IEEE80211_F_PRIVACY;
+                rsn_ok = ieee80211_parse_wpa(params);
+                g_authmode_incompatible = params->incompatible;
+                if (!rsn_ok) {
+                    SCAN_LOGD(70, "wpa invalid: gcipher=%d ucipher=%d akm=%d mac=%02x:%02x:%02x:%02x:%02x:%02x",
+                              g_ic.sta_group_cipher, g_ic.sta_pairwise_cipher, g_ic.sta_authmode, wh->i_addr2[0],
+                              wh->i_addr2[1], wh->i_addr2[2], wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5]);
+                    return false;
+                }
+            }
+        } else if (!rsn_override_ok && !rsn_ok) {
+            if (params->wpa && pmf_required) {
+                SCAN_LOGD(71, "WPA AP beacon recieved but sta has set PMF required configuration");
+                g_authmode_incompatible = true;
+            }
+            return false;
+        }
+    } else if (params->wapi) {
+        scan_reset_cipher_and_akm();
+        ieee80211_parse_wapi(params);
+        g_ic.ic_vap[WIFI_IF_STA]->iv_flags |= IEEE80211_F_PRIVACY;
+    } else if (params->capinfo & IEEE80211_CAPINFO_PRIVACY) {
+        key_len = strlen((const char *)nvs->sta_password);
+        if (g_ic.wpa_cb && g_ic.wpa_cb->wpa_config_parse_string) {
+            key = (uint8_t *)g_ic.wpa_cb->wpa_config_parse_string((const char *)nvs->sta_password, &key_len);
+            if (!key) {
+                WIFI_LOGW(72, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "WEP key pasrsing failed%s",
+                          g_wifi_nvs->sta_password);
+                g_authmode_incompatible = true;
+                return false;
+            }
+        } else {
+            WIFI_LOGE(73, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "wpa_config_parse_string is null");
+            g_authmode_incompatible = true;
+            return false;
+        }
+
+        if (key_len != 5 && key_len != 13) {
+            SCAN_LOGD(74, "Invalid WEP key %s", g_wifi_nvs->sta_password);
+            g_osi_funcs_p->_free(key);
+            g_authmode_incompatible = true;
+            return false;
+        }
+
+        scan_reset_cipher_and_akm();
+        if (key_len == 5)
+            g_ic.sta_pairwise_cipher = IEEE80211_CIPHER_WEP40;
+        else if (key_len == 13)
+            g_ic.sta_pairwise_cipher = IEEE80211_CIPHER_WEP104;
+        memset(g_ic.ic_wep_key, 0, sizeof(g_ic.ic_wep_key));
+        memcpy(g_ic.ic_wep_key, key, key_len);
+        g_osi_funcs_p->_free(key);
+        g_ic.ic_vap[WIFI_IF_STA]->iv_flags |= IEEE80211_F_PRIVACY;
+        params->authmode = WIFI_AUTH_WEP;
+    } else {
+        if (nvs->sta_owe && params->owe_transition && ssid[1])
+            return true;
+
+        scan_reset_cipher_and_akm();
+        g_ic.ic_vap[WIFI_IF_STA]->iv_flags &= ~IEEE80211_F_PRIVACY;
+        params->authmode = WIFI_AUTH_OPEN;
+    }
+
+    if (params->xrates) {
+        for (int i = 2; i <= params->xrates[1] + 1; i++) {
+            if ((params->xrates[i] & 0x7f) == BSS_MEMBERSHIP_SELECTOR_SAE_H2E_ONLY && !g_wifi_nvs->sta_sae_h2e &&
+                params->authmode == WIFI_AUTH_WPA3_PSK) {
+                WIFI_LOGE(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Station SAE H2E disabled, which is required by AP");
+                g_authmode_incompatible = true;
+                return false;
+            }
+        }
+    }
+
+    if (params->rsnxe || params->rsnxe_override) {
+        if (g_ic.wpa_cb && g_ic.wpa_cb->wpa_parse_wpa_ie) {
+            if (g_wifi_nvs->sta_sae_h2e && g_wifi_nvs->sta_sae_h2e != 3 && (rsnxe.rsnxe_capa & WLAN_RSNX_CAPAB_SAE_H2E))
+                g_ic.byte664 = 1;
+            if (g_wifi_nvs->sta_sae_pk_mode != 2 && (rsnxe.rsnxe_capa & WLAN_RSNX_CAPAB_SAE_PK))
+                g_ic.sta_sae_pk = 1;
+        } else {
+            WIFI_LOGE(76, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "null wpa_parse_wpa_ie");
+        }
+    }
+
+    if ((g_wifi_nvs->sta_sae_pk_mode == 1 || g_ic.sta_sae_pk_only) && !g_ic.sta_sae_pk) {
+        WIFI_LOGI(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "SAE-PK is mandatory but AP does not support it");
+        g_authmode_incompatible = true;
+        return false;
+    }
+
+    h2e = g_wifi_nvs->sta_sae_h2e;
+    if (h2e == 1 && !g_ic.byte664) {
+        WIFI_LOGI(78, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "SAE H2E is configured as mandatory but AP does not support it");
+        g_authmode_incompatible = true;
+        return false;
+    }
+
+    if (g_ic.sta_authmode == WPA3_AUTH_PSK_EXT_KEY) {
+        ap_h2e = rsnxe.rsnxe_capa & WLAN_RSNX_CAPAB_SAE_H2E;
+        sta_h2e = h2e == 1 || h2e == 2;
+        if (!ap_h2e || !sta_h2e) {
+            if (params->akm & RSN_AKM_SAE) {
+                if (params->authmode != WIFI_AUTH_WPA3_PSK && params->authmode != WIFI_AUTH_WPA2_WPA3_PSK)
+                    goto ext_key;
+                WIFI_LOGI(79, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "%s does not have H2E enabled. Using SAE to connect",
+                          !ap_h2e ? "AP" : "STA");
+                g_ic.sta_authmode = WPA3_AUTH_PSK;
+            } else if (params->authmode == WIFI_AUTH_WPA2_WPA3_PSK) {
+                if (params->akm & RSN_AKM_PSK_SHA256) {
+                    WIFI_LOGI(80, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "%s does not have H2E enabled. Using WPA2-PSK-SHA256 to connect", !ap_h2e ? "AP" : "STA");
+                    g_ic.sta_authmode = WPA2_AUTH_PSK_SHA256;
+                } else {
+                    WIFI_LOGI(81, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "%s does not have H2E enabled. Using WPA2-PSK to connect", !ap_h2e ? "AP" : "STA");
+                    g_ic.sta_authmode = WPA2_AUTH_PSK;
+                }
+            } else {
+ext_key:
+                WIFI_LOGE(82, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "AP's AKM suite is 'SAE Extended Key' but %s does not have H2E enabled", !ap_h2e ? "AP" : "STA");
+                if (ap_h2e && !sta_h2e)
+                    g_authmode_incompatible = true;
+                return false;
+            }
+        }
+    }
+
+    if (params->authmode == WIFI_AUTH_OWE) {
+        if (g_wifi_nvs->sta_minauth == WIFI_AUTH_OWE && !g_wifi_nvs->sta_owe) {
+            WIFI_LOGD(83, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Authmode is bad");
+            g_authmode_incompatible = true;
+            return false;
+        }
+
+        if (*wifi_sta_get_prof_password()) {
+            SCAN_LOGD(84, "Rejecting OWE beacon - password configured but OWE doesn't use passwords");
+            g_authmode_incompatible = true;
+            return false;
+        }
+    }
+
+    if (cnx_check_bssid_in_blacklist(params->mbssid_index ? params->bssid : wh->i_addr3)) {
+        bssid = params->mbssid_index ? params->bssid : wh->i_addr3;
+        WIFI_LOGD(85, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "find the %02x:%02x:%02x:%02x:%02x:%02x in blacklist.\n",
+                  bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5]);
+        g_in_blacklist_flag = true;
+        g_in_blacklist_scanned_again = true;
+        return false;
+    }
+
+    if (!*wifi_sta_get_prof_password() &&
+        (!g_misc_nvs->wps_type || !g_misc_nvs->wps_status || g_misc_nvs->wps_status == 3) && !g_ic.wpa2_cb &&
+        !g_ic.sta_dpp_configured && params->authmode != WIFI_AUTH_OPEN && params->authmode != WIFI_AUTH_OWE &&
+        params->authmode != WIFI_AUTH_DPP) {
+        WIFI_LOGD(86, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "receive encrypted ap, but password is empty and no DPP credentials");
+        g_authmode_incompatible = true;
+        return false;
+    }
+
+    if (params->authmode == WIFI_AUTH_DPP && !g_ic.sta_dpp_configured) {
+        WIFI_LOGD(87, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "DPP AP but DPP credentials not configured");
+        g_authmode_incompatible = true;
+        return false;
+    }
+
+    password = wifi_sta_get_prof_password();
+    authmode = params->authmode;
+    if (!*password && (!g_misc_nvs->wps_type || !g_misc_nvs->wps_status || g_misc_nvs->wps_status == 3) &&
+        !g_ic.wpa2_cb) {
+        if (g_ic.sta_dpp_configured && ((authmode >= WIFI_AUTH_WPA_PSK && authmode <= WIFI_AUTH_WPA_WPA2_PSK) ||
+                                        authmode == WIFI_AUTH_WPA3_PSK || authmode == WIFI_AUTH_WPA2_WPA3_PSK)) {
+            WIFI_LOGD(88, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "PSK AP requires password, but only DPP credentials configured");
+            g_authmode_incompatible = true;
+            return false;
+        }
+    } else if (g_ic.wpa2_cb && authmode != WIFI_AUTH_WPA_ENTERPRISE) {
+        switch (authmode) {
+        case WIFI_AUTH_WPA2_ENTERPRISE:
+        case WIFI_AUTH_WPA3_ENT_192:
+        case WIFI_AUTH_WPA3_ENTERPRISE:
+        case WIFI_AUTH_WPA2_WPA3_ENTERPRISE:
+            break;
+        default:
+            WIFI_LOGD(89, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Enterprise mode enabled, but AP is open/PSK");
+            g_authmode_incompatible = true;
+            return false;
+        }
+    }
+
+    nvs = g_wifi_nvs;
+    minauth = nvs->sta_minauth;
+    if (authmode >= WIFI_AUTH_MAX || cnx_get_authtype_strength(authmode) < cnx_get_authtype_strength(minauth)) {
+        WIFI_LOGW(90, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "authmode threshold failure, ignore!, (recvd, thresh) : (%d, %d)", authmode, minauth);
+        g_authmode_threshold_failure = true;
+        return false;
+    }
+
+    if (params->rssi < nvs->sta_minrssi) {
+        WIFI_LOGD(91, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "rssi(%d)is below threshold(%d), ignore!",
+                  params->rssi, nvs->sta_minrssi);
+        g_rssi_threshold_failure = true;
+        return false;
+    }
+
+    return true;
+}
+
+
+
+
+
+
 
 void free_bss_info(struct scan_bss *bss)
 {

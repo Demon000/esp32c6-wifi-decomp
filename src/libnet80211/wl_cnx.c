@@ -590,7 +590,7 @@ void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap)
               ni->ni_connect_retry_count);
 }
 
-bool cnx_check_bssid_in_blacklist(const uint8_t *bssid)
+int cnx_check_bssid_in_blacklist(const uint8_t *bssid)
 {
     for (struct cnx_blacklist *entry = g_cnxMgr.blacklist; entry; entry = entry->next) {
         if (!memcmp(bssid, entry->bssid, sizeof(entry->bssid)))

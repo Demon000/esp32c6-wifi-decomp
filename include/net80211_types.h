@@ -1046,7 +1046,7 @@ struct ieee80211com {
      * fires. */
     bool rmac_valid[5];
     bool rmac_timer_pending;
-    uint8_t sta_dpp_configured;
+    bool sta_dpp_configured;
     bool sta_wpa3_disabled;
     uint8_t pad766[2];
     union {
