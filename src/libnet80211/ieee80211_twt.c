@@ -72,6 +72,15 @@ void he_twt_setup_event_post(esp_err_t status, const struct itwt_element *elem, 
 void pm_twt_wake_up(void);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 
+struct esf_buf *ieee80211_getmgtframe(uint8_t **frame, int headroom, int length);
+
+struct itwt_protected_node {
+    uint8_t pad0[1113];
+    uint8_t pmf_enabled;
+};
+
+_Static_assert(offsetof(struct itwt_protected_node, pmf_enabled) == 1113, "TWT PMF state");
+
 ETSTimer itwt_information_timer[FLOW_ID_ALL];
 uint32_t s_itwt_dialog_tokens;
 uint8_t s_itwt_flow_id_bitmap;
@@ -417,15 +426,6 @@ void ieee80211_close_all_twt_sessions(void)
     pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 1);
     twt_update_inactive_time_secs(ni, 0, FLOW_ID_ALL, 0, 0, 0);
 }
-
-struct esf_buf *ieee80211_getmgtframe(uint8_t **frame, int headroom, int length);
-
-struct itwt_protected_node {
-    uint8_t pad0[1113];
-    uint8_t pmf_enabled;
-};
-
-_Static_assert(offsetof(struct itwt_protected_node, pmf_enabled) == 1113, "TWT PMF state");
 
 int he_send_action_twt_information(struct ieee80211_node *ni, int category, int action, uint8_t *request)
 {
