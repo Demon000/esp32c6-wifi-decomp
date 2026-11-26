@@ -233,6 +233,18 @@ struct ieee80211_lr_rateset {
     uint8_t lr_rates[2];
 };
 
+/* One AC record of the WMM parameters a node keeps, as in the WMM Parameter
+ * element. */
+struct ieee80211_wme_ac_params {
+    uint8_t byte0;
+    uint8_t acm;
+    uint8_t aifsn;
+    uint8_t logcwmin;
+    uint8_t logcwmax;
+    uint8_t txop_limit;
+    uint8_t byte6;
+};
+
 /* A node, 1296 bytes as wifi_create_sta() allocates it. */
 struct ieee80211_node {
     struct ieee80211vap *ni_vap;
@@ -297,6 +309,10 @@ struct ieee80211_node {
     union {
         uint8_t pad135[29];
         uint8_t ni_wme_params[29];
+        struct {
+            uint8_t ni_wme_qosinfo;
+            struct ieee80211_wme_ac_params ni_wme_ac[4];
+        };
     };
     union {
         uint8_t byte164;
