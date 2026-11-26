@@ -60,18 +60,31 @@ struct if_ctrl {
 /* The per-frame transmit descriptor the vendor calls txinfo, 0x48 bytes. */
 struct esf_tx_info {
     uint32_t flags;
-    uint32_t tid : 4;
-    uint32_t lmac_ac : 4;
-    uint32_t tries : 8;
-    uint32_t byte6 : 8;
-    uint32_t byte7 : 8;
     union {
-        uint32_t word8;
         struct {
-            uint16_t half8;
-            /* lmacRetryTxFrame() copies it into the Duration field of the frame. */
-            uint16_t duration;
+            uint32_t tid : 4;
+            uint32_t lmac_ac : 4;
+            uint32_t tries : 8;
+            uint32_t byte6 : 8;
+            uint32_t byte7 : 8;
+            union {
+                uint32_t word8;
+                struct {
+                    uint16_t half8;
+                    /* lmacRetryTxFrame() copies it into the Duration field of the frame. */
+                    uint16_t duration;
+                };
+            };
         };
+        /* ppResortTxAMPDU() accesses tries, byte6 and byte7 as bytes. */
+        struct {
+            uint8_t byte4;
+            uint8_t tries;
+            uint8_t byte6;
+            uint8_t byte7;
+        } bytes;
+        /* A pointer member: ppMapWaitTxq() reloads lmac_ac after a queue tail store. */
+        void *ptr4;
     };
     uint32_t rate : 8;
     uint32_t ack_rssi : 8;
