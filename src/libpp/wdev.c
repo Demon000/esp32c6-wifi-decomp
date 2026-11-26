@@ -1404,6 +1404,106 @@ WIFI_SLP_RX_IRAM_SECTION(15) void wDev_IndicateFrame(bool mgmt, bool ampdu, stru
     }
 }
 
+WIFI_RX_IRAM_SECTION(17) void wDev_IndicateAmpdu(struct esf_dma_desc *last, uint32_t nblocks, uint32_t timestamp)
+{
+    struct esf_dma_desc *desc = wDevCtrl.rx_base;
+    struct wdev_rx_ctrl *rx_ctrl = desc->rx_ctrl;
+    uint32_t csi_len = rx_ctrl->rx_channel_estimate_len;
+    bool eof = false;
+    uint32_t len;
+    uint32_t offset = csi_len + WDEV_RX_CTRL_HEAD_LEN;
+    bool csi = true;
+
+    while (!desc->eof || (desc->eof == 1 && offset + 24 < desc->length)) {
+        struct wdev_rx_mpdu_head *head = (struct wdev_rx_mpdu_head *)((uint8_t *)desc->buf + offset);
+        uint32_t frame;
+        struct esf_buf *eb;
+        uint16_t fc;
+
+        len = head->sig_len;
+        if (head->sig_len < 24 || head->sig_len > 1699)
+            goto out;
+
+        frame = offset + sizeof(*head);
+        if (frame < desc->length)
+            fc = ((const struct ieee80211_frame_fc *)(head + 1))->fc;
+        else
+            fc = ((const struct ieee80211_frame_fc *)desc->next->buf)->fc;
+        if ((fc & 0x4000) && (rx_ctrl->rxmatch0 || rx_ctrl->rxmatch1))
+            len -= 8;
+
+        if (head->rx_state && !wDev_RxSecError(head->rx_state)) {
+            offset += len;
+            if (offset >= desc->length) {
+                if (desc->eof == 1)
+                    break;
+
+                offset -= desc->length;
+                desc = desc->next;
+            }
+            offset = roundup2(offset, 4);
+            continue;
+        }
+
+        eb = esf_buf_alloc(NULL, 7, head->sig_len + WDEV_RX_CTRL_LEN);
+        if (!eb)
+            goto out;
+
+        memcpy(eb->desc->buf, rx_ctrl, WDEV_RX_CTRL_HEAD_LEN);
+        memcpy((uint8_t *)eb->desc->buf + WDEV_RX_CTRL_HEAD_LEN, head, sizeof(*head));
+        if (offset + len >= desc->length) {
+            uint32_t length = desc->length;
+            uint32_t first = length - offset;
+
+            offset = offset - length + len;
+            memcpy((uint8_t *)eb->desc->buf + WDEV_RX_CTRL_LEN, (uint8_t *)desc->buf + frame, first - 8);
+            if (desc->eof == 1) {
+                if (offset) {
+                    esf_buf_recycle(eb);
+                    break;
+                }
+                eof = true;
+            } else {
+                desc = desc->next;
+                if (offset) {
+                    memcpy((uint8_t *)eb->desc->buf + WDEV_RX_CTRL_HEAD_LEN + first, desc->buf, offset);
+                    offset = roundup2(offset, 4);
+                }
+            }
+        } else {
+            memcpy((uint8_t *)eb->desc->buf + WDEV_RX_CTRL_LEN, (uint8_t *)desc->buf + frame, len - 8);
+            offset += roundup2(len, 4);
+        }
+
+        if (csi_len && csi) {
+            struct wdev_rx_ctrl *copied = eb->buf;
+
+            wdev_csi_rx_process((int8_t *)wDevCtrl.rx_base->buf + WDEV_RX_CTRL_HEAD_LEN, csi_len, copied,
+                                (uint8_t *)copied + WDEV_RX_CTRL_LEN, len, 0);
+            csi = false;
+        }
+
+        eb->rxinfo->timestamp = timestamp;
+        eb->rxinfo->channel = wDevCtrl.channel;
+        eb->rxinfo->second_channel = wDevCtrl.second_channel;
+        eb->rxinfo->flags |= ESF_RX_INFO_AMPDU;
+        if (wDevCtrl.sniffer_mode == 1 && rx_ctrl->rxmatch3)
+            wDev_SnifferRxAmpdu(eb);
+
+        if (rx_ctrl->rxmatch0 || rx_ctrl->rxmatch1)
+            lmacRxDone(eb);
+        else
+            esf_buf_recycle(eb);
+
+        if (eof)
+            break;
+    }
+
+    eof = desc->eof;
+out:
+    wDev_DiscardFrame(last, nblocks);
+}
+
 static void wDevProcessDirtyBuf(struct esf_dma_desc *desc)
 {
     uint32_t *buf = (uint32_t *)desc->buf;
