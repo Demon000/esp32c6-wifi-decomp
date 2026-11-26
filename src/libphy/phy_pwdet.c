@@ -3,6 +3,8 @@
 #include "phy_api.h"
 #include "wifi_phy_reg.h"
 
+uint16_t read_sar2_code(void);
+
 PHY_IRAM void pwdet_reg_init_new(void)
 {
     WIFI_PHY_REG_0818 = 0x0f0f0fff;
