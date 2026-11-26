@@ -557,6 +557,39 @@ uint32_t cnx_csa_fn_process(void)
     return 0;
 }
 
+bool cnx_validate_owe_bss(struct ieee80211_node *ni)
+{
+    struct wifi_owe_data *owe = sta_get_owe_data();
+    uint8_t info[6];
+    uint8_t zero_bssid[IEEE80211_ADDR_LEN] = {0};
+    struct wifi_nvs *nvs;
+
+    memset(info, 0, sizeof(info));
+    scan_get_owe_channel_info(info, ni->ni_owe_transition_bssid, ni->ni_macaddr);
+    if (info[5] && info[5] != 81)
+        return !check_bss_queue(owe->bssid);
+
+    if (memcmp(ni->ni_owe_transition_bssid, zero_bssid, IEEE80211_ADDR_LEN) && !check_bss_queue(ni->ni_macaddr))
+        return false;
+
+    nvs = g_wifi_nvs;
+    if (!nvs->sta_owe || g_ic.sta_authmode != WPA3_AUTH_OWE || nvs->sta_minauth)
+        return true;
+
+    if (!memcmp(ni->ni_owe_transition_bssid, zero_bssid, IEEE80211_ADDR_LEN))
+        return true;
+
+    if (memcmp(nvs->sta_bssid, ni->ni_owe_transition_bssid, IEEE80211_ADDR_LEN) ||
+        memcmp(owe->bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN) || !check_bss_queue(ni->ni_owe_transition_bssid) ||
+        !check_bss_queue(ni->ni_macaddr))
+        return false;
+
+    if (__predict_true((info[1] && info[3] && info[2] == info[1] && info[0] == info[3]) || (!info[1] && !info[3])))
+        return true;
+
+    return false;
+}
+
 void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap)
 {
     static uint16_t s_sta_last_start_txseq;
