@@ -104,6 +104,9 @@ struct llc {
 /* The esf_buf type ieee80211_wapi_alloc_tx_buf() takes. */
 #define WIFI_EB_TYPE_TX 1
 #define WIFI_CIPHER_SMS4 4
+#define WIFI_CIPHER_GCMP 9
+#define MGMT_GROUP_CIPHER_BIP_CMAC_128 9
+#define IEEE80211_SEQ_SEQ_SHIFT 4
 #define IEEE80211_BSS_MEMBERSHIP_SELECTOR_SAE_H2E 0xfb
 
 /* The signal pp_post() takes to send the cached frames. */

@@ -249,7 +249,6 @@ uint8_t ieee80211_regdomain_ap_max_chan(int arg);
 const char *band2str(int band);
 void wifi_set_default_ssid(void);
 bool is_off_channel(void);
-bool ieee80211_is_robust_mgmt_frm(int subtype, int category);
 struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
 int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int type);
 void ieee80211_scan_deattach(void);

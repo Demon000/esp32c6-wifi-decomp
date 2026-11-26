@@ -487,7 +487,7 @@ int wifi_create_sta(void)
     return ESP_OK;
 }
 
-bool ieee80211_is_robust_mgmt_frm(int subtype, int category)
+int ieee80211_is_robust_mgmt_frm(int subtype, int category)
 {
     if (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC || subtype == IEEE80211_FC0_SUBTYPE_DEAUTH)
         return true;

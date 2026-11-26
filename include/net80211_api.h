@@ -120,6 +120,7 @@ int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie);
 int ieee80211_setup_lr_rates(struct ieee80211_node *ni, const uint8_t *rates, int flags);
 int ieee80211_ampdu_enable(struct ieee80211_node *ni, uint8_t tid);
 int ieee80211_ampdu_request(struct ieee80211_node *ni, uint8_t tid);
+int ieee80211_is_robust_mgmt_frm(int subtype, int category);
 void ieee80211_set_tx_desc(struct ieee80211_node *ni, struct esf_buf *eb,
                          uint8_t tid, uint32_t type, uint32_t arg);
 void free_bss_info(struct scan_bss *bss);
