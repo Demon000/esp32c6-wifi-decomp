@@ -9,6 +9,7 @@
 
 #include "pp_api.h"
 #include "he_frame_types.h"
+#include "net80211_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_phy_rate.h"
@@ -46,6 +47,7 @@ struct he_trig_nfrp_user {
 } __attribute__((packed));
 
 int ets_printf(const char *format, ...);
+const char *txformat2str(int format);
 void esp_test_clr_hw_statistics(void);
 
 void dbg_read_tx_sig(uint32_t queue)
@@ -771,6 +773,37 @@ void dbg_tb_ignore_cca_enable(bool enable)
         WIFI_MAC_HE_CTRL_REG &= ~WIFI_MAC_TB_IGNORE_CCA_M;
         WIFI_LOGW(102, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "tb ignore CCA and NAV");
     }
+}
+
+bool dbg_complete_ignore_no_key(const struct lmac_txq *txq, int ac, const struct test_txq_result *res)
+{
+    struct esf_buf *eb = txq->eb;
+    struct esf_tx_info *txinfo;
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    uint32_t conf3;
+
+    esp_wifi_get_mode(&mode);
+    if (((!eb->txinfo->ifidx && !ieee80211_sta_is_connected() && mode == WIFI_MODE_STA) ||
+         ((mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) && res->error == 0xc0)) &&
+        res->state == 4) {
+        conf3 = WIFI_CRYPTO_KEY_VALID_REG;
+        txinfo = eb->txinfo;
+        if (txinfo->flags & BIT(1)) {
+            if (!(conf3 & 0x3))
+                return true;
+        } else if (!(conf3 & 0xf0)) {
+            return true;
+        }
+
+        WIFI_LOGW(103, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(txq:%d)disconnect, complete(mcast:%d), proto:%d(%s), crypto_type:0x%x, kid:%d/%d, "
+                  "state:0x%x, match:0x%x, error:0x%x(WDEVSEC_CONF3:0x%x)",
+                  ac, (txinfo->flags >> 1) & 1, txinfo->tx_format_word, txformat2str(txinfo->tx_format_word),
+                  eb->txinfo->key_type, eb->txinfo->keyslot, (WIFI_TXQ_PLCP1_REG(txq->queue) >> 17) & 0xff,
+                  res->state, res->match, res->error, conf3);
+    }
+
+    return false;
 }
 
 void dbg_read_axtb_diag(void)

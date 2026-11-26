@@ -12,15 +12,6 @@
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
 
-/* The completion state of a transmit queue, as WIFI_TXQ_RESULT_REG holds
- * it: the error code, the wait result (esp_test_tx_fail_match_t) and the
- * failed step (esp_test_tx_fail_state_t). */
-struct test_txq_result {
-    uint8_t error;
-    uint8_t match : 4;
-    uint8_t state : 4;
-};
-
 /* The failure statistics of one AC, one block per failed step. */
 struct esp_test_tx_fail_statistics_ac {
     esp_test_tx_fail_statistics_t *state[TEST_TX_FAIL_MAX];

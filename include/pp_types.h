@@ -97,22 +97,32 @@ struct esf_tx_info {
     uint16_t half40;
     uint8_t byte42;
     uint8_t pad43;
-    uint16_t half44;
-    uint8_t byte46;
     union {
         struct {
-            uint8_t gi_ltf : 2;
-            uint8_t : 1;
-            uint8_t bit3 : 1;
-            uint8_t format : 3;
-            uint8_t : 1;
+            uint16_t half44;
+            uint8_t byte46;
+            union {
+                struct {
+                    uint8_t gi_ltf : 2;
+                    uint8_t : 1;
+                    uint8_t bit3 : 1;
+                    uint8_t format : 3;
+                    uint8_t : 1;
+                };
+                struct {
+                    uint8_t : 3;
+                    uint8_t tx_format : 4;
+                    uint8_t : 1;
+                };
+                uint8_t byte47;
+            };
         };
+        /* The same word as hal_debug.c reads it, with a 32-bit load. */
         struct {
-            uint8_t : 3;
-            uint8_t tx_format : 4;
-            uint8_t : 1;
+            uint32_t : 27;
+            uint32_t tx_format_word : 4;
+            uint32_t : 1;
         };
-        uint8_t byte47;
     };
     union {
         struct {
@@ -284,6 +294,15 @@ struct esf_rx_info {
 #define ESF_RX_INFO_SINGLE_BLOCK 0x100
 
 /* One entry of our_instances, as returned by GetAccess(). */
+/* The completion state of a transmit queue, as WIFI_TXQ_RESULT_REG holds
+ * it: the error code, the wait result (esp_test_tx_fail_match_t) and the
+ * failed step (esp_test_tx_fail_state_t). */
+struct test_txq_result {
+    uint8_t error;
+    uint8_t match : 4;
+    uint8_t state : 4;
+};
+
 struct lmac_txq {
     struct esf_buf *eb;
     uint8_t queue;
