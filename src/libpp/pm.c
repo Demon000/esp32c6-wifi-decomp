@@ -2034,6 +2034,45 @@ WIFI_SLP_RX_IRAM_SECTION(12) uint8_t pm_parse_beacon(uint8_t *frm, uint8_t *efrm
     return ret;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(68) void pm_on_beacon_rx(uint32_t arg, uint8_t *frm, uint8_t *efrm, bool probe)
+{
+    uint64_t tsf = 0;
+    uint64_t *timestamp = NULL;
+    struct ieee80211_tim_ie *tim = NULL;
+    uint8_t parsed;
+    bool local;
+
+    if (g_osi_funcs_p->_coex_status_get() && pm_coex_schm_overall_period_get() != 1)
+        pm_beacon_monitor_tbtt_stop(&g_pm);
+    if (g_mesh_is_root && g_mesh_init_ps_type && esp_mesh_quick_funcs.fn148)
+        esp_mesh_quick_funcs.fn148();
+    if (!g_pm.byte14)
+        return;
+
+    local = pm_local_tsf_process(&tsf);
+    parsed = 0;
+    if (!probe)
+        parsed = pm_parse_beacon(frm, efrm, &tim, &timestamp);
+
+    if (ptr_beacon_offset_funcs->is_sampling && ptr_beacon_offset_funcs->is_sampling() && parsed)
+        pm_update_next_tbtt(arg, timestamp, tim);
+    else if (parsed || local)
+        pm_update_next_tbtt(arg, &tsf, tim);
+
+    pm_mac_try_enable_modem_state(&g_pm);
+    if (g_pm_cfg.beacon_filter_enable)
+        pm_set_beacon_filter(probe);
+    else
+        hal_disable_sta_beacon_filter();
+
+    g_pm.half32++;
+    g_pm_cnt.beacon++;
+    pm_rx_beacon_process(tim, timestamp, probe);
+    pm_beacon_timestamp_statistic(timestamp);
+    if (ptr_beacon_offset_funcs->check)
+        ptr_beacon_offset_funcs->check(timestamp, arg);
+}
+
 void pm_on_probe_resp_rx(uint16_t interval, uint32_t arg, uint64_t timestamp)
 {
     uint32_t beacon_interval;
