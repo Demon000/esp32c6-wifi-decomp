@@ -9,7 +9,7 @@ void pbus_workmode(void);
 uint16_t get_sar2_vol_new(uint8_t mode);
 uint32_t phy_get_rf_cal_version(void);
 void wifi_get_tx_tab(uint16_t channel, int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, uint8_t print);
-void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth);
+void chip_v7_set_chan(uint16_t channel, int8_t bandwidth);
 uint16_t read_pll_cap(void);
 void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t print);
 

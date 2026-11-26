@@ -16,7 +16,7 @@ bool phy_wait_freq_set_busy(void);
 void phy_chan_dump_cfg_rom(uint32_t arg0, uint32_t arg1, uint32_t arg2,
                            uint32_t arg3, uint32_t arg4);
 
-void RFChannelSel(uint16_t channel, uint8_t bandwidth)
+void RFChannelSel(uint16_t channel, int8_t bandwidth)
 {
     chip_v7_set_chan(channel, bandwidth);
 }

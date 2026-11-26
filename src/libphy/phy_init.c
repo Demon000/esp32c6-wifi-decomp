@@ -68,7 +68,7 @@ void phy_rx_table_init(void);
 void rfrx_sat_rst(uint8_t enable);
 void phy_check_rx_sat(void);
 void set_rx_gain_table(uint16_t value, uint8_t mode);
-void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth);
+void chip_v7_set_chan(uint16_t channel, int8_t bandwidth);
 void phy_param_addr(struct phy_params *data);
 struct phy_functions *phy_get_romfuncs(void);
 void ram_chip_i2c_readReg_org(void);

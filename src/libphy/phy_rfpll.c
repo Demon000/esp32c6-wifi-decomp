@@ -112,7 +112,7 @@ void chip_v7_set_chan_misc(uint16_t channel)
                    phy_param.data366, phy_param.data370, channel, 1);
 }
 
-void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth)
+void chip_v7_set_chan(uint16_t channel, int8_t bandwidth)
 {
     uint32_t saved = g_phyFuns->callback0();
     int16_t offset = phy_param.half32;
@@ -146,7 +146,7 @@ void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth)
     g_phyFuns->callback4(saved);
 }
 
-int set_chanfreq(uint16_t frequency, uint8_t bandwidth)
+int set_chanfreq(uint16_t frequency, int8_t bandwidth)
 {
     chip_v7_set_chan(mhz2ieee(frequency), bandwidth);
     return 0;

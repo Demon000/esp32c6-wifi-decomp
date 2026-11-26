@@ -39,7 +39,7 @@ void pll_cap_mem_update_new(int16_t correction);
 int16_t phy_rfpll_cap_init_cal_new(void);
 void set_rf_freq_offset(uint8_t xtal, uint16_t frequency, int16_t offset);
 uint32_t mhz2ieee(uint16_t frequency);
-void chip_v7_set_chan(uint16_t channel, uint8_t bandwidth);
+void chip_v7_set_chan(uint16_t channel, int8_t bandwidth);
 void freq_chan_en_sw(void);
 void get_rf_freq_init_new(uint8_t channel, uint8_t arg1);
 void freq_i2c_data_write_new(void);
