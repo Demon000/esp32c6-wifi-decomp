@@ -574,6 +574,56 @@ void ftm_record_t1t4_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t1, 
     sess->follow_up_token = dialog_token;
 }
 
+void ftm_set_t1t4_cb(void *arg)
+{
+    struct esf_buf *eb = arg;
+    struct ieee80211_ftm_frame *frm = (struct ieee80211_ftm_frame *)eb->desc->buf;
+    struct ftm_resp_session *sess;
+    int len;
+    uint8_t last_token;
+
+    if (eb->bit13)
+        frm = (struct ieee80211_ftm_frame *)((uint8_t *)frm + 8);
+
+    len = eb->payload_len;
+    sess = ftm_get_resp_session_for_peer(frm->wh.i_addr1);
+    if (!sess)
+        return;
+
+    if (frm->dialog_token == 5 && hal_now() - sess->rx_time > 10000) {
+        if (len >= 24 && len <= 34)
+            return;
+
+        if (frm->ftm_params.status_indication == 1) {
+            frm->ftm_params.status_indication = 3;
+            frm->ftm_params.value = 1;
+            ftm_free_resp_session(sess);
+            eb->txinfo->flags |= PP_TXINFO_FLAG_BIT28;
+        }
+    }
+
+    if (frm->dialog_token)
+        return;
+
+    last_token = sess->byte28;
+    frm->follow_up_token = sess->follow_up_token;
+    if (!sess->asap)
+        last_token += 5;
+    else
+        last_token += 4;
+    if (sess->dialog_token != last_token - 1)
+        frm->dialog_token = ++sess->dialog_token;
+    else
+        frm->dialog_token = 0;
+
+    if (sess->t1 && sess->t4) {
+        *(uint32_t *)frm->tod = sess->t1;
+        *(uint16_t *)&frm->tod[4] = sess->t1 >> 32;
+        *(uint32_t *)frm->toa = sess->t4;
+        *(uint16_t *)&frm->toa[4] = sess->t4 >> 32;
+    }
+}
+
 void ftm_responder_cleanup(void)
 {
     for (int i = 0; i < FTM_RESP_SESSION_MAX; i++) {
