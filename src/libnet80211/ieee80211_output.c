@@ -187,7 +187,7 @@ struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 bool sta_is_wpa3_enabled(void);
-uint8_t ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag);
+bool ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag);
 uint8_t *ieee80211_add_htcap(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_add_htinfo(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_add_htcap_vendor(uint8_t *frm, struct ieee80211_node *ni);

@@ -130,7 +130,7 @@ int cnx_sta_scan_cmd(void *arg0, void *arg1, void *bss_queue);
 void ieee80211_ifdetach(void);
 void hal_mac_rx_disable(void);
 int wpa_crypto_funcs_init(void *funcs);
-uint8_t ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag);
+bool ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag);
 int wifi_deinit(void);
 int wifi_mesh_sta_disassoc(struct ieee80211_ioctl_req *req);
 void pm_set_sleep_type(uint8_t type);
