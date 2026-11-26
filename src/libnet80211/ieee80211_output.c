@@ -1135,6 +1135,59 @@ int ieee80211_send_nulldata(struct ieee80211_node *ni)
     return 0;
 }
 
+struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_node *ni = vap ? vap->iv_bss : NULL;
+    struct ieee80211_frame *wh;
+    struct ether_header *eh;
+    struct esf_dma_desc *desc;
+    struct esf_buf *eb;
+    uint8_t *buf;
+    uint8_t source[6];
+
+    wifi_get_macaddr(WIFI_IF_STA, source);
+    if (!ni) {
+        WIFI_LOGW(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "tx action vendor, bss is null");
+        return NULL;
+    }
+
+    eb = ic_ebuf_alloc(NULL, 3, 54);
+    if (!eb) {
+        WIFI_LOGW(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f keep alive data for max idle\n");
+        return NULL;
+    }
+
+    desc = eb->desc;
+    buf = (uint8_t *)desc->buf;
+    desc->buf = (void *)(buf + 40);
+    desc->size -= 40;
+    eb->payload_len -= 40;
+    if (eb->bit13)
+        eh = (struct ether_header *)(buf + 48);
+    else
+        eh = (struct ether_header *)(buf + 40);
+    eh->ether_type = __builtin_bswap16(ETHERTYPE_IP);
+    memcpy(eh->ether_dhost, ni->ni_macaddr, sizeof(eh->ether_dhost));
+    memcpy(eh->ether_shost, source, sizeof(eh->ether_shost));
+    eb = ieee80211_encap_esfbuf(ni, eb, 7);
+    if (!eb)
+        return NULL;
+
+    if (eb->bit13)
+        wh = (void *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (void *)eb->desc->buf;
+    if (sleep) {
+        wh->i_fc[1] |= IEEE80211_FC1_PWR_MGT;
+        eb->txinfo->tx_cb_bitmap = 32;
+    } else {
+        eb->txinfo->tx_cb_bitmap = 64;
+    }
+
+    return eb;
+}
+
 int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, int arg)
 {
     struct esf_buf *eb;
