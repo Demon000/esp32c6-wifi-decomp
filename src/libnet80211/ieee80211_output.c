@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_mesh_decls.h"
 #include "esp_wifi.h"
 
 #include "ieee80211.h"
@@ -38,6 +39,7 @@
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
+#include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -90,6 +92,36 @@
 #define IEEE80211_NODE_AMSDU_TX 0x080000
 #define IEEE80211_AGGR_AMSDU 0x0080
 #define IEEE80211_NONQOS_TID 15
+#define IEEE80211_AGGR_XCHGPEND 0x0002
+#define IEEE80211_AGGR_NAK 0x0010
+#define IEEE80211_AMPDU_RUNNING(tap) (((tap)->txa_flags & IEEE80211_AGGR_RUNNING) != 0)
+#define IEEE80211_AMPDU_REQUESTED(tap) \
+    (((tap)->txa_flags & (IEEE80211_AGGR_RUNNING | IEEE80211_AGGR_XCHGPEND | IEEE80211_AGGR_NAK)) != 0)
+#define IEEE80211_NODE_AUTH 0x000001
+#define IEEE80211_FHT_AMPDU_TX 0x00100000
+#define IEEE80211_QOS_ACKPOLICY_NOACK 0x20
+#define IEEE80211_QOS_AMSDU 0x80
+
+/* Bit 4 of the QoS Control field of a frame from a station, which marks the
+ * high byte as the queue size. */
+#define IEEE80211_QOS_QUEUE_SIZE 0x10
+
+/* Internal AC numbers of ic_set_ac_param(). */
+#define WME_AC_VO 0
+#define WME_AC_VI 1
+#define WME_AC_BE 2
+#define WME_AC_BK 3
+#define TID_TO_WME_AC(tid)                                                                           \
+    (((tid) == 0 || (tid) == 3) ? WME_AC_BE : ((tid) < 3) ? WME_AC_BK : ((tid) < 6) ? WME_AC_VI : WME_AC_VO)
+
+/* The ESP-MESH header that follows the LLC header of a mesh data frame. */
+struct mesh_hdr {
+    uint8_t byte0;
+    uint8_t len;
+    uint8_t pad2[2];
+    uint32_t flags;
+    uint8_t dst[6];
+};
 
 #define LLC_SNAP_LSAP 0xaa
 #define LLC_UI 0x03
@@ -148,6 +180,7 @@ int ppTxPkt(struct esf_buf *eb, int post);
 uint8_t ieee80211_get_cipher_mic_len(uint8_t cipher);
 struct esf_buf *ieee80211_alloc_proberesp(struct ieee80211_node *ni, int legacy);
 struct ieee80211_key *ieee80211_crypto_encap(struct ieee80211_node *ni, struct esf_buf *eb);
+void ieee80211_align_eb(struct esf_buf *eb, uint32_t headroom);
 int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf);
 void wifi_gpio_debug(int gpio, int level);
 bool pp_post(uint32_t sig, uint32_t par);
@@ -205,6 +238,9 @@ extern void (*s_netstack_free)(void *netstack_buf);
 extern void (*s_encap_amsdu_func)(struct esf_buf **ebp);
 extern uint8_t g_itwt_fid;
 extern volatile uint8_t g_mesh_is_root;
+extern esp_mesh_topology_t g_mesh_topology;
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
+extern uint8_t esp_test_tx_addba_request;
 extern uint32_t g_mesh_init_ps_type;
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 void ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni, struct esf_buf *eb, uint8_t *qos);
