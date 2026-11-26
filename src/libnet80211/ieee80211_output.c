@@ -647,6 +647,36 @@ struct esf_buf *ieee80211_disassoc_construct(struct ieee80211_node *ni, uint16_t
     return eb;
 }
 
+int ieee80211_delete_node(const uint8_t *mac)
+{
+    static const uint8_t ZERO_ADDR[IEEE80211_ADDR_LEN] = { 0 };
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    struct ieee80211_node *ni;
+
+    if (!vap || !mac)
+        return -1;
+
+    if (vap->iv_ifidx != WIFI_IF_AP) {
+        WIFI_LOGI(39, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "%s: is only supported for softAP mode", __func__);
+        return -1;
+    }
+
+    if (!memcmp(mac, ZERO_ADDR, IEEE80211_ADDR_LEN)) {
+        for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+            if (vap->iv_aid_node[aid])
+                cnx_node_leave(vap->iv_aid_node[aid]);
+        }
+
+        return 0;
+    }
+
+    ni = cnx_node_search(mac);
+    if (ni)
+        cnx_node_leave(ni);
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(44) bool ieee80211_is_tx_allowed(struct ieee80211_node *ni, bool eapol)
 {
     if (!ni->byte36)
@@ -1224,7 +1254,7 @@ enum {
     IEEE80211_CAPINFO_RADIOMEAS = 0x1000,
 };
 
-uint32_t ieee80211_getcapinfo(struct ieee80211_node *ni)
+uint16_t ieee80211_getcapinfo(struct ieee80211_node *ni)
 {
     if (!ni || !ni->ni_vap) {
         WIFI_LOGE(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
@@ -1234,7 +1264,7 @@ uint32_t ieee80211_getcapinfo(struct ieee80211_node *ni)
     }
 
     struct ieee80211vap *vap = ni->ni_vap;
-    uint32_t capabilities = 0;
+    uint16_t capabilities = 0;
 
     if (vap->iv_ifidx == WIFI_IF_STA) {
         capabilities = IEEE80211_CAPINFO_ESS;
@@ -1255,6 +1285,11 @@ uint32_t ieee80211_getcapinfo(struct ieee80211_node *ni)
         capabilities |= IEEE80211_CAPINFO_SPECTRUM_MGMT;
     return capabilities;
 }
+
+
+
+
+
 
 bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb);
 void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf *eb);

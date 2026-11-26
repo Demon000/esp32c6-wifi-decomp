@@ -797,7 +797,7 @@ struct ieee80211vap {
         int8_t iv_noise;
     };
     /* WIFI_IF_STA or WIFI_IF_AP, as the index of the interface in g_ic.ic_vap. */
-    int iv_ifidx;
+    wifi_interface_t iv_ifidx;
     void *iv_hostap_private;
     uint8_t byte320;
     uint8_t byte321;
