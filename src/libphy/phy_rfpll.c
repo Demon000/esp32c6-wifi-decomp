@@ -1,3 +1,4 @@
+#include "rom/ets_sys.h"
 #include "phy_api.h"
 
 void set_chan_reg(uint8_t value);
@@ -150,3 +151,28 @@ int set_chanfreq(uint16_t frequency, uint8_t bandwidth)
     chip_v7_set_chan(mhz2ieee(frequency), bandwidth);
     return 0;
 }
+
+void rfpll_chgp_cal(void)
+{
+    uint8_t code;
+
+    g_phyFuns->i2c_write_reg_mask(98, 1, 15, 6, 6, 0);
+    g_phyFuns->i2c_write_reg_mask(98, 1, 15, 5, 5, 0);
+    g_phyFuns->i2c_write_reg_mask(98, 1, 15, 5, 5, 1);
+
+    for (uint8_t i = 0; i < 100; i++) {
+        ets_delay_us(20);
+        if (g_phyFuns->callback92(98, 1, 14, 7, 7))
+            break;
+        if (i == 99)
+            phy_printf("error: chgp_cal no done!!!\n");
+    }
+
+    code = g_phyFuns->callback92(98, 1, 14, 4, 0) * 7 / 6 + 9;
+    g_phyFuns->i2c_write_reg_mask(98, 1, 15, 6, 6, 1);
+    if (code > 31)
+        code = 31;
+    g_phyFuns->i2c_write_reg_mask(98, 1, 15, 4, 0, code);
+    phy_param.byte406 = g_phyFuns->i2c_read_reg(98, 1, 15);
+}
+
