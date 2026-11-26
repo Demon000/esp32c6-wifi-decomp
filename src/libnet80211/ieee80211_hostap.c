@@ -87,8 +87,8 @@ struct hostap_mac_info {
 };
 
 struct hostap_mac_queue {
-    struct hostap_mac_info *first;
-    struct hostap_mac_info **last;
+    struct hostap_mac_info *volatile first;
+    struct hostap_mac_info *volatile *last;
     int count;
 };
 
@@ -106,6 +106,8 @@ struct hostap_mac_queue g_deauth_mac_list;
 struct hostap_mac_queue g_sa_query_mac_list;
 static uint8_t tim_offset;
 uint8_t TmpSTAAPCloseAP = 1;
+
+extern void *mac_list_lock;
 
 bool is_non_esp_oui(const uint8_t *ie)
 {
@@ -169,6 +171,30 @@ void free_mac_info(void *mac)
 
     g_osi_funcs_p->_free(mac);
 }
+
+void clear_mac_queue(int type)
+{
+    struct hostap_mac_queue *queue;
+    struct hostap_mac_info *entry;
+
+    WIFI_LOGD(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "clear deauth mac list");
+    if (!mac_list_lock)
+        return;
+
+    if (type != 1)
+        queue = &g_deauth_mac_list;
+    else
+        queue = &g_sa_query_mac_list;
+    g_osi_funcs_p->_mutex_lock(mac_list_lock);
+    while ((entry = queue->first)) {
+        if (!(queue->first = queue->first->next))
+            queue->last = &queue->first;
+        free_mac_info(entry);
+    }
+    queue->count = 0;
+    g_osi_funcs_p->_mutex_unlock(mac_list_lock);
+}
+
 
 void ieee80211_hostapd_ps_txcb(struct esf_buf *eb)
 {
@@ -287,7 +313,6 @@ __attribute__((weak)) int add_mic_ie_bip(struct esf_buf *eb)
     return 0;
 }
 
-extern void *mac_list_lock;
 extern int g_mesh_init_ps_type;
 extern volatile uint8_t g_mesh_is_root;
 uint32_t ic_get_next_tbtt(void);
