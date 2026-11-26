@@ -199,7 +199,7 @@ struct phy_functions {
             void (*pbus_xpd_rx_on)(uint8_t value);
             void (*callback136)(void);
             void (*callback140)(uint8_t value, uint8_t mode);
-            uint8_t pad144[4];
+            void (*set_loopback_gain)(uint16_t tx_gain, uint16_t arg1, uint16_t rx_gain);
             void (*callback148)(void);
             void (*callback152)(uint32_t enable0, int32_t step0, int32_t phase0,
                                 uint32_t enable1, int32_t step1, int32_t phase1);

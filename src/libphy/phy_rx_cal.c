@@ -15,6 +15,9 @@ int8_t rxiq_set_reg(int8_t value, uint8_t gain);
 uint8_t get_data_sat(int16_t value, int8_t max, int8_t min);
 void rxiq_get_mis_new(uint8_t shift, int8_t *mismatch, uint8_t print);
 int abs_temp(int value);
+int phy_printf(const char *format, ...);
+void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
+uint16_t get_rfcal_rxiq_data_new(uint16_t gain, uint8_t attenuation, uint8_t print);
 
 void phy_force_rx_gain_trig(void)
 {
@@ -130,6 +133,68 @@ void set_lb_txiq_new(uint32_t word)
     txiq_set_reg(iq[0], 1);
     txiq_set_reg((int8_t)(iq[1] - 4), 0);
 }
+
+void set_rx_gain_cal_iq_new(uint8_t bt, uint16_t gain, uint16_t *output, uint8_t print)
+{
+    uint16_t dco[4] = { 256, 256, 256, 256 };
+    uint8_t debug = (phy_param.half16 >> 3) & 1;
+    uint8_t saved = 0;
+    int16_t attenuation = 48;
+    uint16_t bb_gain = 32;
+
+    if (bt) {
+        saved = g_phyFuns->callback92(103, 1, 3, 2, 2);
+        g_phyFuns->i2c_write_reg_mask(103, 1, 3, 2, 2, 0);
+    }
+
+    dco[0] = 256;
+    dco[1] = 256;
+    g_phyFuns->set_loopback_gain(0, 67, bb_gain);
+    set_lb_txiq_new(phy_param.half208);
+    pbus_rx_dco_cal(4000, dco, 10, 0, debug);
+
+    for (int i = 0; i < 2; i++) {
+        int32_t power;
+
+        g_phyFuns->callback116(1, 1, 0);
+        g_phyFuns->callback116(1, 1, 505);
+        g_phyFuns->callback152(1, gain, (uint8_t)attenuation, 0, 0, 0);
+        g_phyFuns->callback160(1, 1023);
+        power = (int32_t)WIFI_PHY_REG_0490 >> 7;
+        if (print)
+            phy_printf("total_pwr=%ld, min=%ld, max=%ld, rftx=0x%x, bb=0x%x, rfrx2=%x,att=%d, dc_i=%d, dc_q=%d\n",
+                       power, 0x1000, 0x20000, g_phyFuns->callback120(5, 1), g_phyFuns->callback120(1, 2),
+                       g_phyFuns->callback120(0, 2), attenuation, (int32_t)WIFI_PHY_REG_0488 >> 16,
+                       (int32_t)WIFI_PHY_REG_048C >> 16);
+        g_phyFuns->callback164();
+        g_phyFuns->callback156(1);
+
+        if (power > 0x20000) {
+            if (bb_gain)
+                bb_gain = 0;
+            else
+                attenuation += 24;
+        } else if (power < 0x1000) {
+            attenuation -= 24;
+        } else {
+            break;
+        }
+
+        g_phyFuns->set_loopback_gain(0, 67, bb_gain);
+        pbus_rx_dco_cal(4000, dco, 10, 0, debug);
+        if (attenuation < 0)
+            attenuation = 0;
+        if (attenuation > 120)
+            attenuation = 120;
+    }
+
+    if (print)
+        phy_printf("rxiq: rftx=0x%x, rfrx=x%x, att=%d, bb=0x%x\n", 0, 260, attenuation, bb_gain);
+    *output = get_rfcal_rxiq_data_new(gain, attenuation, print);
+    if (bt)
+        g_phyFuns->i2c_write_reg_mask(103, 1, 3, 2, 2, saved);
+}
+
 
 void rx_chan_dc_sort(struct phy_rx_dc *dc, const uint8_t *state)
 {
