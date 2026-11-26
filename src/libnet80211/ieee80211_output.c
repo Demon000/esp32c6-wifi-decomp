@@ -1263,7 +1263,7 @@ uint8_t *ieee80211_add_extcap(uint8_t *frm, struct ieee80211_node *ni)
         element[2] = 1;
         present = true;
     }
-    if (vap == g_ic.ic_vap[WIFI_IF_AP] && g_ic.byte674 == 2) {
+    if (vap == g_ic.ic_vap[WIFI_IF_AP] && g_ic.ap_bandwidth == 2) {
         element[2] = 1;
         present = true;
     }

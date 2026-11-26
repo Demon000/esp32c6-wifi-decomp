@@ -412,7 +412,7 @@ int wifi_create_softap(void)
         vap->iv_inactive_time = g_wifi_nvs->ap_inactive_time;
         vap->iv_aid_node[0] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct ieee80211_node));
         band = chm_get_current_band();
-        g_ic.byte674 = g_wifi_nvs->ap_bandwidth;
+        g_ic.ap_bandwidth = g_wifi_nvs->ap_bandwidth;
         phymode = band == WIFI_BAND_2G ? g_ic.byte682 : g_ic.ap_phymode_5g;
         if (vap->iv_aid_node[0]) {
             memcpy(vap->iv_aid_node[0]->ni_macaddr, "\xff\xff\xff\xff\xff\xff", IEEE80211_ADDR_LEN);

@@ -1064,11 +1064,11 @@ struct ieee80211com {
     /* Set while the dynamic carrier sense algorithm runs. */
     uint8_t dynamic_cs;
     uint8_t sta_owe_trans_disabled;
-    uint8_t byte674;
-    uint8_t pad675;
+    uint8_t ap_bandwidth;
+    uint8_t ap_bandwidth_5g;
     uint16_t ap_group_mgmt_cipher;
     uint8_t sta_bandwidth;
-    uint8_t pad679;
+    uint8_t sta_bandwidth_5g;
     uint8_t byte680;
     /* The band mode, as wifi_set_band_mode_process() and chm_init() set it. */
     uint8_t ic_band_mode;

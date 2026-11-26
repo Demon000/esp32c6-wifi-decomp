@@ -534,8 +534,8 @@ int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band)
             if (cur_band == band)
                 ieee80211_protocol_attach(sta, cur_band, g_ic.sta_phymode);
         }
-    } else if (ifx == WIFI_IF_AP && g_ic.byte674 != bw) {
-        g_ic.byte674 = bw;
+    } else if (ifx == WIFI_IF_AP && g_ic.ap_bandwidth != bw) {
+        g_ic.ap_bandwidth = bw;
         if (ap && cur_band == band) {
             if (bw == WIFI_BW40) {
                 ieee80211_protocol_attach(ap, cur_band, g_ic.byte682);
