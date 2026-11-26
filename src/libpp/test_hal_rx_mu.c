@@ -15,11 +15,13 @@
 extern esp_test_rx_mu_statistics_t *esp_test_rx_mu_statistics;
 extern esp_test_rx_statistics_t *esp_test_rx_statistics[2];
 extern bool esp_test_mu_print_ru_allocation;
+extern const uint8_t sigb_common_ru_allocation[][9];
+extern const uint8_t sigb_ru_allocation_user_num[];
 
 uint32_t hal_he_get_aid(void);
 uint8_t mumimo_spatial_cfg_get_nsts(uint8_t user_num, uint8_t spatial_config, uint8_t user_idx);
 void test_mimo_update_user_info(uint16_t aid, uint8_t mcs, uint8_t ss);
-int get_user_num(uint32_t ru_allocation, int8_t position, uint8_t *ru_type, uint8_t *multiplexed);
+int get_user_num(uint8_t ru_allocation, int8_t position, uint8_t *ru_type, uint8_t *multiplexed);
 const char *rutype2str(int type);
 int test_rx_parse_mumimo(const struct wdev_rx_ctrl *rx_ctrl);
 int test_rx_parse_nonmumimo(const struct wdev_rx_ctrl *rx_ctrl);
@@ -110,7 +112,7 @@ void test_parse_rx_mu_mimo(uint8_t user_num, uint8_t user_idx, const esp_wifi_mu
     test_mimo_update_user_info(user->sta_id, user->he_mcs, ss);
 }
 
-void test_nonmimo_update_user_info(uint32_t ru_allocation, uint32_t position, uint16_t aid, uint8_t nsts, uint8_t mcs,
+void test_nonmimo_update_user_info(uint8_t ru_allocation, uint32_t position, uint16_t aid, uint8_t nsts, uint8_t mcs,
                                    uint8_t txbf, uint8_t dcm)
 {
     esp_test_rx_mu_statistics_t *stats = esp_test_rx_mu_statistics;
@@ -178,7 +180,7 @@ void test_nonmimo_update_user_info(uint32_t ru_allocation, uint32_t position, ui
                   rutype2str(ru_type));
 }
 
-void test_parse_rx_mu_nonmimo(uint32_t ru_allocation, uint32_t position, esp_wifi_mu_sigb_user_non_mimo_t user)
+void test_parse_rx_mu_nonmimo(uint8_t ru_allocation, uint32_t position, esp_wifi_mu_sigb_user_non_mimo_t user)
 {
     test_nonmimo_update_user_info(ru_allocation, position, user.sta_id, user.nsts, user.he_mcs, user.beamformed,
                                   user.dcm);
