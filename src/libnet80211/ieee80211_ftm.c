@@ -79,7 +79,7 @@ struct ieee80211_ftm_params {
 /* The session of the FTM initiator, s_ftm_initiator. */
 struct ftm_initiator {
     bool asap;
-    uint8_t offchan;
+    bool offchan;
     uint8_t channel;
     uint8_t peer[6];
     uint8_t pad9[3];
@@ -244,7 +244,6 @@ struct chm_chan *chm_get_home_channel(void);
 struct chm_chan *chm_get_current_channel(void);
 uint8_t chm_get_band_from_chan(uint8_t chan);
 void chm_set_snd_chan(struct chm_chan *chan);
-static uint16_t ftm_get_phy_comp(uint8_t responder, struct chm_chan *chan, uint8_t bw40);
 static int public_send_action_ftm_req(struct ieee80211_node *ni, int category, int action, int arg);
 static int public_send_action_ftm_resp(struct ieee80211_node *ni, int category, int action,
                                        struct ftm_resp_action_arg *arg);
@@ -297,6 +296,45 @@ int ftm_request_timeout(void *arg)
 int ftm_send_request(void *arg)
 {
     return ieee80211_timer_process(7, 19, arg);
+}
+
+static uint16_t ftm_get_phy_comp(uint8_t responder, struct chm_chan *chan, uint8_t bw40)
+{
+    if (!responder) {
+        if (bw40) {
+            if (ieee80211_sta_is_connected())
+                return chan->chan <= 10 ? est_PHY_INIT_FTM_COMP_40_40U_MHZ : est_PHY_INIT_FTM_COMP_40_40D_MHZ;
+            return chan->chan <= 10 ? est_PHY_INIT_FTM_COMP_40_40U_MHZ_DIS : est_PHY_INIT_FTM_COMP_40_40D_MHZ_DIS;
+        }
+
+        if ((chan->second == WIFI_SECOND_CHAN_ABOVE && chan->chan >= 1 && chan->chan <= 9) ||
+            (chan->second == WIFI_SECOND_CHAN_BELOW && chan->chan >= 5 && chan->chan <= 13)) {
+            if (ieee80211_sta_is_connected())
+                return chan->chan <= 10 ? est_PHY_INIT_FTM_COMP_20_40U_MHZ : est_PHY_INIT_FTM_COMP_20_40D_MHZ;
+            return chan->chan <= 10 ? est_PHY_INIT_FTM_COMP_20_40U_MHZ_DIS : est_PHY_INIT_FTM_COMP_20_40D_MHZ_DIS;
+        }
+
+        if (ieee80211_sta_is_connected())
+            return chan->chan <= 10 ? est_PHY_INIT_FTM_COMP_20_20U_MHZ : est_PHY_INIT_FTM_COMP_20_20D_MHZ;
+        return chan->chan <= 10 ? est_PHY_INIT_FTM_COMP_20_20U_MHZ_DIS : est_PHY_INIT_FTM_COMP_20_20D_MHZ_DIS;
+    }
+
+    if (bw40) {
+        if (cnx_is_any_node_connected())
+            return chan->chan <= 10 ? est_PHY_RESP_FTM_COMP_40_40U_MHZ : est_PHY_RESP_FTM_COMP_40_40D_MHZ;
+        return chan->chan <= 10 ? est_PHY_RESP_FTM_COMP_40_40U_MHZ_DIS : est_PHY_RESP_FTM_COMP_40_40D_MHZ_DIS;
+    }
+
+    if ((chan->second == WIFI_SECOND_CHAN_ABOVE && chan->chan >= 1 && chan->chan <= 9) ||
+        (chan->second == WIFI_SECOND_CHAN_BELOW && chan->chan >= 5 && chan->chan <= 13)) {
+        if (cnx_is_any_node_connected())
+            return chan->chan <= 10 ? est_PHY_RESP_FTM_COMP_20_40U_MHZ : est_PHY_RESP_FTM_COMP_20_40D_MHZ;
+        return chan->chan <= 10 ? est_PHY_RESP_FTM_COMP_20_40U_MHZ_DIS : est_PHY_RESP_FTM_COMP_20_40D_MHZ_DIS;
+    }
+
+    if (cnx_is_any_node_connected())
+        return chan->chan <= 10 ? est_PHY_RESP_FTM_COMP_20_20U_MHZ : est_PHY_RESP_FTM_COMP_20_20D_MHZ;
+    return chan->chan <= 10 ? est_PHY_RESP_FTM_COMP_20_20U_MHZ_DIS : est_PHY_RESP_FTM_COMP_20_20D_MHZ_DIS;
 }
 
 void ftm_record_t2t3_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t2, uint64_t t3, int8_t rssi,
@@ -489,6 +527,38 @@ void ieee80211_tx_ftm_msmt_process(void *arg)
             sess->bursts_remaining--;
         }
     }
+}
+
+struct ftm_resp_session *ftm_create_responder_session(uint8_t *status, const uint8_t *peer,
+                                                      const struct ieee80211_ftm_params *req)
+{
+    struct ftm_resp_session *sess = g_osi_funcs_p->_wifi_zalloc(sizeof(*sess));
+
+    if (!sess) {
+        *status = 0;
+        return NULL;
+    }
+
+    memcpy(sess->peer, peer, sizeof(sess->peer));
+    if (ftm_resp_allocate_para(sess, req)) {
+        *status = FTM_STATUS_IND_INCAPABLE;
+        g_osi_funcs_p->_free(sess);
+        return NULL;
+    }
+
+    if (ftm_add_resp_session(sess)) {
+        *status = FTM_STATUS_IND_FAILED;
+        g_osi_funcs_p->_free(sess);
+        return NULL;
+    }
+
+    sess->phy_comp = ftm_get_phy_comp(1, chm_get_home_channel(), sess->bw40);
+    sess->dialog_token = 5;
+    sess->byte72 = 5;
+    sess->byte28 = sess->measurements_per_burst * sess->bursts_remaining;
+    *status = FTM_STATUS_IND_SUCCESSFUL;
+
+    return sess;
 }
 
 void ftm_send_initial_resp(struct ieee80211_node *ni, const uint8_t *peer, const struct ieee80211_ftm_params *req)
@@ -884,6 +954,39 @@ int ftm_initiator_offchan_negotiate_sess(void)
     }
 
     return ret;
+}
+
+int ftm_initiator_start_session(struct ftm_initiator *ini)
+{
+    struct chm_chan chan;
+    wifi_roc_req_t req;
+    uint8_t burst_duration;
+    uint32_t burst_ms;
+
+    ini->first_dialog_token = 0;
+    if (!ini->offchan) {
+        ini->phy_comp = ftm_get_phy_comp(0, chm_get_current_channel(), ini->bw40);
+        return ftm_initiator_negotiate_session(ini);
+    }
+
+    chan.chan = ini->channel;
+    chan.second = 0;
+    if ((chm_get_band_from_chan(chan.chan) == WIFI_BAND_2G ? g_ic.sta_bandwidth : g_ic.sta_bandwidth_5g) == WIFI_BW40) {
+        chm_set_snd_chan(&chan);
+        ini->bw40 = (chan.second == WIFI_SECOND_CHAN_ABOVE && chan.chan >= 1 && chan.chan <= 9) ||
+                    (chan.second == WIFI_SECOND_CHAN_BELOW && chan.chan >= 5 && chan.chan <= 13);
+    }
+
+    ini->phy_comp = ftm_get_phy_comp(0, &chan, ini->bw40);
+    burst_duration = ini->burst_duration;
+    burst_ms = (125u << (burst_duration - 1)) / 1000;
+    memset(&req, 0, sizeof(req));
+    req.type = WIFI_ROC_REQ;
+    req.channel = chan.chan;
+    req.sec_channel = chan.second;
+    req.wait_time_ms = burst_ms + 30;
+
+    return offchan_roc_req(&req, 2);
 }
 
 void ieee80211_ftm_req_timeout_process(void *arg)
