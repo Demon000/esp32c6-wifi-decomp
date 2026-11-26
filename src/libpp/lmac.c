@@ -44,7 +44,7 @@ void lmacDisableTransmit(uint8_t ac);
 void lmacStopTransmit(uint8_t ac);
 uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
 void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
-void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t arg3);
+void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t tx_eb);
 void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t tx_eb);
 void lmacProcessAckTimeout(uint8_t ac, uint32_t arg1);
 void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1);
@@ -978,6 +978,110 @@ WIFI_EXTRA_IRAM_SECTION(6) void lmacProcessTxSuccess(uint8_t ac, uint8_t ack_rss
     txq->state = LMAC_TXQ_DONE;
     txq->eb->txinfo->byte19 = 1;
     lmacEndFrameExchangeSequence(txq, true, false);
+}
+
+void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t tx_eb)
+{
+    struct esf_buf *eb;
+    struct esf_tx_info *txinfo;
+    int count;
+
+    if (!tx_eb || arg2 || arg1)
+        eb = txq->eb;
+    else
+        eb = our_tx_eb;
+
+    WIFI_ASSERT(eb != NULL, 1613);
+    if (txq->short_retry < lmacConfMib.short_retry_limit)
+        txq->short_retry++;
+
+    if (!txq->last_tb) {
+        if (txq->short_retry < lmacConfMib.short_retry_limit) {
+            int cw = txq->cw;
+            int cwmax;
+
+            if ((txq->eb->txinfo->flags & PP_TXINFO_FLAG_HE) && is_use_muedca(txq->queue))
+                cwmax = txq->mu_ecw_max;
+            else
+                cwmax = txq->cwmax;
+            if (cw < cwmax)
+                txq->cw++;
+        } else {
+            if ((txq->eb->txinfo->flags & PP_TXINFO_FLAG_HE) && is_use_muedca(txq->queue))
+                txq->cw = txq->mu_ecw_min;
+            else
+                txq->cw = txq->cwmin;
+        }
+    }
+
+    eb->txinfo->byte6++;
+    if (!arg1 && !arg2)
+        eb->txinfo->tries++;
+
+    WIFI_ASSERT(txq->state == 1 || txq->state == LMAC_TXQ_TXOP, 1650);
+    count = txq->tb_sent + (txq->last_tb ? txq->tb_sent_last : 0);
+    if (!arg1 && count) {
+        lmacProcessTBSuccess(txq->queue, 127);
+        return;
+    }
+
+    if (rcReachRetryLimit(eb->txinfo) || eb->txinfo->byte6 >= lmacConfMib.short_retry_limit || lmacMSDUAged(eb) ||
+        (eb->txinfo->flags & BIT(28))) {
+        txinfo = eb->txinfo;
+        if ((txinfo->flags & (PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT14 | PP_TXINFO_FLAG_PROTECTION)) ==
+            (PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_PROTECTION)) {
+            if (lmacIsLongFrame(eb))
+                txinfo->tries = lmacConfMib.long_ampdu;
+            else
+                txinfo->tries = lmacConfMib.short_ampdu;
+            txq->eb = NULL;
+            lmacEndRetryAMPDUFail(txq, eb);
+            return;
+        }
+
+        txq->state = 6;
+        if (!arg1) {
+            if (!tx_eb || arg2)
+                lmacEndFrameExchangeSequence(txq, true, false);
+        } else {
+            lmacDiscardFrameExchangeSequence(txq);
+        }
+        return;
+    }
+
+    if (!arg1) {
+        if (!arg2) {
+            if (!(eb->txinfo->flags & (PP_TXINFO_FLAG_AMPDU | BIT(21) | PP_TXINFO_FLAG_BIT1))) {
+                struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+
+                if (eb->bit13)
+                    wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+                wh->i_fc[1] |= IEEE80211_FC1_RETRY;
+                count = 1;
+            } else if (eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU) {
+                count = 0;
+                do {
+                    struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+
+                    if (eb->bit13)
+                        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+                    wh->i_fc[1] |= IEEE80211_FC1_RETRY;
+                    count++;
+                    eb = eb->next;
+                } while (eb);
+            } else {
+                count = 0;
+            }
+
+            esp_test_tx_count_retry(txq->queue, false, count);
+        }
+        if (!tx_eb || arg2)
+            lmacEndFrameExchangeSequence(txq, true, true);
+    } else {
+        WIFI_ASSERT(txq->state == 1, 1721);
+        txq->state = 4;
+        lmacRetryTxFrame(txq, false);
+    }
 }
 
 void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1)
