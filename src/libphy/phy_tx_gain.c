@@ -8,7 +8,7 @@ void set_tx_gain_mem(uint8_t bt, uint8_t count, const uint16_t *rf_gain,
                      const uint16_t *dc, const uint16_t *iq);
 void force_txrx_off(uint8_t enable);
 uint32_t txbbgain_to_index(uint32_t gain);
-uint8_t bt_bb_to_index(uint16_t gain);
+uint16_t bt_bb_to_index(uint16_t gain);
 void write_gain_mem_new(uint32_t data0, uint32_t data1, uint32_t data2, uint8_t index);
 int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
 uint8_t get_tx_gain_value_new(uint8_t index, int16_t power, uint16_t *gain0, uint16_t *gain1,
