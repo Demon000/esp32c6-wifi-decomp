@@ -78,6 +78,7 @@ int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
 void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt);
 void pm_wake_done(void);
+void sta_reset_beacon_timeout(void);
 int pm_get_sleep_type(void);
 void pm_set_sleep_type(uint8_t type);
 int get_suspend_sp_number(struct ieee80211_node *ni, uint8_t flow_id, uint64_t now);
@@ -453,6 +454,52 @@ int itwt_cal_conts_miss_beacon_sp_count(uint64_t target_wake_time, uint32_t wake
     return max_conts;
 }
 
+int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flow_id, uint64_t target_wake_time,
+                                  uint32_t wake_duration, uint64_t wake_interval)
+{
+    static int s_conts_miss_beacon_sp_count[FLOW_ID_ALL];
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    uint16_t inactive_time = vap->half576;
+    uint16_t sp_time;
+    int ratio = 0;
+    uint64_t sp_interval = wake_interval;
+    int count;
+
+    if (!inactive_time)
+        inactive_time = vap->iv_inactive_time;
+
+    if (enable) {
+        count = itwt_cal_conts_miss_beacon_sp_count(target_wake_time, wake_duration, sp_interval, &ratio);
+        s_conts_miss_beacon_sp_count[flow_id] = count;
+    } else if (flow_id == FLOW_ID_ALL || !ni) {
+        memset(s_conts_miss_beacon_sp_count, 0, sizeof(s_conts_miss_beacon_sp_count));
+        count = 0;
+    } else {
+        s_conts_miss_beacon_sp_count[flow_id] = 0;
+        count = get_max_conts_miss_beacon_sp_count(ni, s_conts_miss_beacon_sp_count, &sp_interval);
+    }
+
+    if (count > 0) {
+        sp_time = (sp_interval * (count * 60)) >> 20;
+        if (enable)
+            inactive_time = inactive_time > sp_time ? inactive_time : sp_time;
+        else
+            inactive_time = g_wifi_nvs->sta_inactive_time > sp_time ? g_wifi_nvs->sta_inactive_time : sp_time;
+    } else if (enable) {
+        inactive_time = (sp_interval * 60) >> 20;
+    } else {
+        inactive_time = g_wifi_nvs->sta_inactive_time;
+    }
+
+    vap->half576 = inactive_time;
+    sta_reset_beacon_timeout();
+    WIFI_LOGI(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "%s, set twt_inactive_time_secs:%d, sp_count:%d",
+              enable ? "setup" : "teardown", inactive_time, count);
+
+    return 0;
+}
+
+
 void ieee80211_twt_teardown_all(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
@@ -473,8 +520,7 @@ struct itwt_pm_flow {
 
 int pm_start_twt(int enable, const struct itwt_pm_flow *flow, uint64_t target_wake_time,
                  uint32_t wake_duration, int64_t wake_interval, int was_enabled, int action);
-int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flow_id,
-                                  uint64_t target_wake_time, uint32_t wake_duration, int64_t wake_interval);
+int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flow_id, uint64_t, uint32_t, uint64_t);
 extern uint32_t s_btwt_id_bitmap;
 
 _Static_assert(sizeof(struct itwt_pm_flow) == 8, "individual TWT power management flow");
