@@ -196,8 +196,9 @@ void pwr_hal_clear_mac_modem_rx_beacon_sleep_counter(void);
 void bss_color_check_collision_status(uint64_t elapsed_us);
 void hal_enable_sta_tbtt(void);
 void hal_set_sta_tbtt(uint64_t start, uint32_t interval, uint32_t ahead_time, uint32_t wake_ahead_time);
-uint32_t pm_handle_tbtt_interval(uint32_t n, const uint8_t *tim);
-void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const uint8_t *tim);
+uint32_t pm_handle_tbtt_interval(uint32_t n, const struct ieee80211_tim_ie *tim);
+void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const struct ieee80211_tim_ie *tim);
+uint8_t pm_parse_beacon(uint8_t *frm, uint8_t *efrm, struct ieee80211_tim_ie **tim, uint64_t **timestamp);
 void dbg_lmac_ps_statis_reset(void);
 void hal_set_rx_beacon_time(uint32_t timeout, uint32_t time);
 void wDev_BeaconMemory_Init(void);
@@ -2673,7 +2674,7 @@ WIFI_SLP_RX_IRAM_SECTION(39) void pm_process_tim(bool unicast, bool multicast)
         g_pm.byte20 = false;
 }
 
-WIFI_SLP_RX_IRAM_SECTION(59) void pm_rx_beacon_process(const struct ieee80211_tim_ie *tim, uint32_t arg1, bool arg2)
+WIFI_SLP_RX_IRAM_SECTION(59) void pm_rx_beacon_process(const struct ieee80211_tim_ie *tim, const uint64_t *timestamp, bool arg2)
 {
     bool multicast = false;
     bool unicast = g_pm.on_channel;
