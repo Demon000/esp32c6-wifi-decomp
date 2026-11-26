@@ -242,6 +242,27 @@ void pll_dac_mem_update_new(uint32_t value)
                                 (((delta << 3) & 0x3ff) << 4);
 }
 
+void pll_cap_mem_update_new(int16_t correction)
+{
+    uint32_t parameters = get_freq_mem_param(2);
+
+    for (uint16_t channel = 0; channel != 85; channel++) {
+        uint32_t address = get_freq_mem_addr(parameters >> 16, parameters >> 8, channel, 0);
+        uint32_t original = read_rf_freq_mem_new(address, 2);
+        uint8_t low = original;
+        int16_t value = ((original >> 4) & 0x100) | low;
+
+        value += correction;
+        low = value;
+        freq_i2c_mem_write_new(address, (original & 0xef00) | low | ((value >> 8) << 12), 3);
+    }
+
+    int16_t delta = chan_to_freq(phy_param.half284) - 2400;
+
+    WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~0x3ff0u) |
+                                (((delta << 3) & 0x3ff) << 4);
+}
+
 void set_chan_freq_hw_init(uint8_t arg0, uint8_t arg1)
 {
     freq_reg_init(arg0, arg1);
