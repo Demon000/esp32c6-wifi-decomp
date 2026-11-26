@@ -261,9 +261,9 @@ void ic_register_timer_cb(void *cb)
         pp_register_timer_cb(cb);
 }
 
-void ic_register_ftm_callbacks(wdev_ftm_t1t4_cb_t t1t4, wdev_ftm_t2t3_cb_t t2t3, wdev_ftm_set_t1t4_cb_t set_t1t4)
+int ic_register_ftm_callbacks(wdev_ftm_t1t4_cb_t t1t4, wdev_ftm_t2t3_cb_t t2t3, wdev_ftm_set_t1t4_cb_t set_t1t4)
 {
-    wdev_ftm_set_callbacks(t1t4, t2t3, set_t1t4);
+    return wdev_ftm_set_callbacks(t1t4, t2t3, set_t1t4);
 }
 
 int ic_pp_post(uint32_t sig, uint32_t par)
