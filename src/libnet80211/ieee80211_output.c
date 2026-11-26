@@ -134,6 +134,15 @@ struct llc {
     uint16_t llc_ether_type;
 } __attribute__((packed));
 
+struct ip6_hdr {
+    uint32_t ip6_flow;
+    uint16_t ip6_plen;
+    uint8_t ip6_nxt;
+    uint8_t ip6_hlim;
+    uint8_t ip6_src[16];
+    uint8_t ip6_dst[16];
+};
+
 /* The esf_buf type ieee80211_wapi_alloc_tx_buf() takes. */
 #define WIFI_EB_TYPE_TX 1
 #define WIFI_CIPHER_SMS4 4
@@ -484,6 +493,86 @@ WIFI_EXTRA_IRAM_SECTION(19) void ieee80211_set_tx_pti(struct esf_buf *eb, uint32
     eb->txinfo->pti = pti;
     eb->txinfo->half34 = 1;
 }
+
+uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    uint8_t *buf = (uint8_t *)eb->desc->buf;
+    const struct ether_header *eh;
+    const uint8_t *ip;
+    uint16_t type;
+    bool llc;
+    int tid;
+
+    if (eb->bit13)
+        eh = (const void *)(buf + 8);
+    else
+        eh = (const void *)buf;
+    llc = eb->txinfo->flags & BIT(15);
+    if (llc)
+        type = ((const struct llc *)(buf + sizeof(struct ether_header)))->llc_ether_type;
+    else
+        type = eh->ether_type;
+
+    if (type == __builtin_bswap16(ETHERTYPE_PAE) || type == __builtin_bswap16(ETHERTYPE_WAI)) {
+control:
+        ic_trc_set_per_pkt_rate(eb, 1);
+        tid = 7;
+    } else if (!ni->ni_rate_sig && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && type == __builtin_bswap16(ETHERTYPE_ARP)) {
+        goto control;
+    } else {
+        if (type == __builtin_bswap16(ETHERTYPE_IP)) {
+            if (llc) {
+                ip = buf + sizeof(struct ether_header) + sizeof(struct llc);
+            } else {
+                ip = buf + sizeof(struct ether_header);
+                if (ip[9] == IPPROTO_UDP && !ni->ni_rate_sig) {
+                    const uint16_t *udp = (const uint16_t *)(ip + 20);
+                    uint32_t sport = __builtin_bswap16(udp[0]);
+                    uint32_t dport = __builtin_bswap16(udp[1]);
+
+                    if (sport == 67 || sport == 68 || sport == 53 || dport == 53) {
+                        WIFI_LOGD(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                                  "eb is dhcp or dns sport = %lu, dport = %lu", sport, dport);
+                        ic_trc_set_per_pkt_rate(eb, 1);
+                        tid = 7;
+                        goto map;
+                    }
+                }
+            }
+            tid = ip[1] >> 5;
+        } else if (type == __builtin_bswap16(ETHERTYPE_IPV6)) {
+            const struct ip6_hdr *ip6;
+            uint8_t tos;
+
+            if (llc)
+                ip6 = (const void *)(buf + sizeof(struct ether_header) + sizeof(struct llc));
+            else
+                ip6 = (const void *)(buf + sizeof(struct ether_header));
+            tos = __builtin_bswap32(ip6->ip6_flow) >> 20;
+            tid = tos >> 5;
+        } else if (type == 0xeeee) {
+            tid = 5;
+        } else {
+            tid = 0;
+        }
+
+        if ((eh->ether_dhost[0] & 1) || !(ni->ni_flags & IEEE80211_NODE_QOS))
+            tid = 7;
+    }
+
+map:;
+    const uint8_t acmap[4][2] = { { 1, 5 }, { 2, 0 }, { 3, 1 }, { 3, 1 } };
+    int ac;
+
+    ac = (tid == 0 || tid == 3) ? 2 : tid < 3 ? 3 : tid < 6 ? 1 : 0;
+    while (ac != 3 && ni->ni_wme_ac[ac].acm) {
+        tid = acmap[ac][1];
+        ac = acmap[ac][0];
+    }
+
+    return tid;
+}
+
 
 uint8_t *ieee80211_add_rates(uint8_t *frm, const struct ieee80211_rateset *rs)
 {
