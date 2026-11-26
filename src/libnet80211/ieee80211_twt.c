@@ -103,7 +103,7 @@ int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
 int ieee80211_process_btwt_setup_action(struct ieee80211_node *ni, const uint8_t *frm);
 void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt);
-void he_twt_information_suspend(struct ieee80211_node *ni, int flow_id, int all);
+void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, int all);
 void pm_wake_done(void);
 void pm_twt_wake_done(void);
 void ieee80211_btwt_teardown_txcb(struct ieee80211_node *ni, struct esf_buf *eb);
