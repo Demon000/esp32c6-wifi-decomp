@@ -57,6 +57,10 @@
 #define IEEE80211_AGGR_BARPEND 0x0020
 #define IEEE80211_AGGR_WAITRX 0x0040
 
+/* The TID field of the Block Ack Parameter Set, as in BSD net80211. */
+#define IEEE80211_BAPS_TID 0x003c
+#define IEEE80211_BAPS_TID_S 2
+
 /* The initiator bit of the DELBA Parameter Set, BSD IEEE80211_DELBAPS_INIT. */
 #define IEEE80211_DELBAPS_INIT 0x0800
 
@@ -127,7 +131,7 @@ struct ieee80211_rx_ampdu {
         };
     };
     struct esf_buf **rxa_m;
-    uint8_t pad28[4];
+    struct esf_buf *rxa_addba_resp;
     uint8_t rxa_ba_index;
     uint8_t pad33[5];
     uint8_t rxa_token;
@@ -840,6 +844,47 @@ static int ht_send_action_ba_delba(struct ieee80211_node *ni, int category, int 
     return 1;
 }
 
+static int ht_send_action_ba_addba(struct ieee80211_node *ni, int category, int action, void *arg)
+{
+    uint16_t *args = arg;
+    struct ieee80211_rx_ampdu *rap;
+    struct esf_buf *eb;
+    uint8_t *frm;
+
+    NET80211_ASSERT(81, ni, "ieee80211_ht.c", 3092);
+
+    eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), 9, ni);
+    if (eb) {
+        if (ni->byte764)
+            eb->txinfo->flags |= 1;
+        *frm++ = category;
+        *frm++ = action;
+        *frm++ = args[0];
+        if (action == IEEE80211_ACTION_BA_ADDBA_RESPONSE)
+            ADDSHORT(frm, args[1]);
+        ADDSHORT(frm, args[2]);
+        ADDSHORT(frm, args[3]);
+        if (action == IEEE80211_ACTION_BA_ADDBA_REQUEST)
+            ADDSHORT(frm, args[4]);
+        eb->prefix_len = sizeof(struct ieee80211_frame);
+        eb->payload_len = 9;
+        if (action == IEEE80211_ACTION_BA_ADDBA_RESPONSE) {
+            rap = ni->ni_rx_ampdu[(args[2] & IEEE80211_BAPS_TID) >> IEEE80211_BAPS_TID_S];
+            if (rap)
+                rap->rxa_addba_resp = eb;
+            eb->txinfo->tx_cb_bitmap |= BIT(13);
+        }
+
+        return ht_action_output(ni, eb);
+    }
+
+    if (action == IEEE80211_ACTION_BA_ADDBA_RESPONSE)
+        ampdu_rx_stop(ni, (args[2] & IEEE80211_BAPS_TID) >> IEEE80211_BAPS_TID_S, 0);
+    WIFI_LOGW(82, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "mem fail");
+
+    return 1;
+}
+
 
 struct esf_buf *ieee80211_decap1(struct esf_buf *eb, uint32_t *length)
 {
@@ -1082,7 +1127,6 @@ static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const stru
                                            const uint8_t *frm, const uint8_t *efrm);
 static int ht_recv_action_ba_addba_response(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                             const uint8_t *frm, const uint8_t *efrm);
-static int ht_send_action_ba_addba(struct ieee80211_node *ni, int category, int action, void *arg);
 static int public_recv_action_ht2040_coex(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                           const uint8_t *frm, const uint8_t *efrm);
 
