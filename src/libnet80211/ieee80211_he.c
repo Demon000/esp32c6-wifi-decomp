@@ -158,11 +158,29 @@ struct htc_uph_om {
 #define IEEE80211_FC0_SUBTYPE_NDPA 0x50
 #define IEEE80211_FC0_SUBTYPE_BAR 0x80
 
-/* The Sounding Dialog Token of an NDP Announcement frame, and the bytes of
- * the frame around its STA Info fields, the FCS included. */
-#define NDPA_TOKEN_HE 0x02
+/* The bytes of an NDP Announcement frame around its STA Info fields, the FCS
+ * included. */
 #define NDPA_HE_OVERHEAD 21
 #define NDPA_AID_DISALLOWED_SUBCHANNELS 2047
+
+struct ndpa_sounding_token {
+    uint32_t : 1;
+    uint32_t he : 1;
+    uint32_t number : 6;
+};
+
+struct ndpa_he_sta_info {
+    uint32_t aid11 : 11;
+    uint32_t : 21;
+};
+
+struct ndpa_he_disallowed_info {
+    uint32_t : 11;
+    uint32_t bitmap : 8;
+    uint32_t : 8;
+    uint32_t disambiguation : 1;
+    uint32_t : 4;
+};
 
 #define IEEE80211_ACTION_CAT_WNM 10
 #define IEEE80211_ACTION_CAT_S1G 22
@@ -1443,6 +1461,74 @@ int ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int sub
                   len, subtype, sender[0], sender[1], sender[2], sender[3], sender[4], sender[5]);
 
     return 0;
+}
+
+void sta_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype)
+{
+    uint8_t *frm = (uint8_t *)eb->desc->buf;
+    struct wdev_rx_ctrl *rx_ctrl;
+    uint32_t info_len;
+
+    if (eb->bit13)
+        frm += 8;
+    rx_ctrl = eb->buf;
+
+    char name[5] = { 0 };
+
+    info_len = rx_ctrl->sig_len - NDPA_HE_OVERHEAD;
+
+    switch (subtype) {
+    case IEEE80211_FC0_SUBTYPE_TRIGGER:
+        strcpy(name, "TRIG");
+        break;
+    case IEEE80211_FC0_SUBTYPE_BFRP:
+        strcpy(name, "BFRP");
+        break;
+    case IEEE80211_FC0_SUBTYPE_NDPA: {
+        strcpy(name, "NDPA");
+
+        const struct ndpa_sounding_token *token = (const struct ndpa_sounding_token *)&frm[16];
+
+        if (token->he) {
+            uint8_t count = info_len >> 2;
+            const uint8_t *info = &frm[17];
+
+            WIFI_LOGD(63, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(NDPA)HE:%d, Dialog Token:%d, sig_len:%d, sta_list_count_he:%d", token->he, token->number,
+                      rx_ctrl->sig_len, count);
+            do {
+                const struct ndpa_he_sta_info *sta = (const struct ndpa_he_sta_info *)info;
+
+                if (sta->aid11 == NDPA_AID_DISALLOWED_SUBCHANNELS) {
+                    /* These reads start one byte into the STA Info field, eight bits off the standard layout. */
+                    const struct ndpa_he_disallowed_info *dis = (const struct ndpa_he_disallowed_info *)(info + 1);
+
+                    WIFI_LOGD(64, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                              "(NDPA)Disallowed Subchannel Bitmap:0x%x, Disambiguation:%d", dis->bitmap,
+                              dis->disambiguation);
+                }
+                info += 4;
+            } while (--count);
+        } else {
+            uint8_t count = info_len >> 1;
+
+            WIFI_LOGD(65, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(NDPA)VHT, Dialog Token:%d, sig_len:%d, sta_list_count_vht:%d", token->number,
+                      rx_ctrl->sig_len, count);
+        }
+        break;
+    }
+    case IEEE80211_FC0_SUBTYPE_BAR:
+        ieee80211_recv_bar(ni, eb);
+        break;
+    }
+
+    if (name[0])
+        WIFI_LOGD(66, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(%s)subtype:0x%x, fc:0x%x, dur:%d, RA:%02x:%02x:%02x:%02x:%02x:%02x, "
+                  "TA:%02x:%02x:%02x:%02x:%02x:%02x, sig_len:%d\n",
+                  name, subtype, frm[0] | (frm[1] << 8), frm[2] | (frm[3] << 8), frm[4], frm[5], frm[6], frm[7],
+                  frm[8], frm[9], frm[10], frm[11], frm[12], frm[13], frm[14], frm[15], rx_ctrl->sig_len);
 }
 
 esp_err_t esp_wifi_enable_htc_uph(bool enable)
