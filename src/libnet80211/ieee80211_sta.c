@@ -205,7 +205,7 @@ int sta_assoc_comeback(void *arg)
     return ieee80211_timer_process(7, 16, NULL);
 }
 
-int sta_try_sa_query(void *arg)
+static int sta_try_sa_query(void *arg)
 {
     return ieee80211_timer_process(7, 14, NULL);
 }
