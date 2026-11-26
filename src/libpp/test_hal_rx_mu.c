@@ -13,12 +13,14 @@
 #define RX_BB_FORMAT_HE_MU 5
 
 extern esp_test_rx_mu_statistics_t *esp_test_rx_mu_statistics;
+extern esp_test_rx_statistics_t *esp_test_rx_statistics[2];
+extern bool esp_test_mu_print_ru_allocation;
 
 uint32_t hal_he_get_aid(void);
 uint8_t mumimo_spatial_cfg_get_nsts(uint8_t user_num, uint8_t spatial_config, uint8_t user_idx);
 void test_mimo_update_user_info(uint16_t aid, uint8_t mcs, uint8_t ss);
-void test_nonmimo_update_user_info(uint32_t position, uint32_t multiplexed, uint16_t aid, uint8_t nsts, uint8_t mcs,
-                                  uint8_t txbf, uint8_t dcm);
+uint8_t get_user_num(uint32_t ru_allocation, int8_t position, uint8_t *ru_type, uint8_t *multiplexed);
+const char *rutype2str(int type);
 int test_rx_parse_mumimo(const struct wdev_rx_ctrl *rx_ctrl);
 int test_rx_parse_nonmumimo(const struct wdev_rx_ctrl *rx_ctrl);
 void esp_test_disable_rx_mu_statistics(void);
@@ -108,10 +110,78 @@ void test_parse_rx_mu_mimo(uint8_t user_num, uint8_t user_idx, const esp_wifi_mu
     test_mimo_update_user_info(user->sta_id, user->he_mcs, ss);
 }
 
-void test_parse_rx_mu_nonmimo(uint32_t position, uint32_t multiplexed, esp_wifi_mu_sigb_user_non_mimo_t user)
+void test_nonmimo_update_user_info(uint32_t ru_allocation, uint32_t position, uint16_t aid, uint8_t nsts, uint8_t mcs,
+                                   uint8_t txbf, uint8_t dcm)
 {
-    test_nonmimo_update_user_info(position, multiplexed, user.sta_id, user.nsts, user.he_mcs, user.beamformed,
-                                         user.dcm);
+    esp_test_rx_mu_statistics_t *stats = esp_test_rx_mu_statistics;
+    int8_t index = -1;
+
+    if (aid == hal_he_get_aid()) {
+        stats->nonmimo_rx++;
+        if (position < 9)
+            stats->nonmimo_ru_alloc[ru_allocation][position]++;
+        if (esp_test_rx_statistics[0])
+            esp_test_rx_statistics[0]->mu_txbf += txbf;
+    }
+
+    if (aid == 2046) {
+        if (ru_allocation == 96)
+            stats->ru_alloc_96_num_2046++;
+        else if (ru_allocation == 112)
+            stats->ru_alloc_112_num_2046++;
+
+        if (esp_test_mu_print_ru_allocation)
+            WIFI_LOGW(15, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(rx)non-mimo, position:%d, aid:%d",
+                      position + 1, aid);
+        return;
+    }
+
+    if (aid > 2007) {
+        WIFI_LOGW(16, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(rx)non-mimo, unexpected aid:%d, nsts:%d, mcs:%d, txbf:%d, dcm:%d", aid, nsts, mcs, txbf, dcm);
+        WIFI_IPENCIL(17, 629);
+    }
+
+    for (uint8_t i = 0; i < ESP_TEST_RX_MU_USER_NUM; i++) {
+        if (stats->nonmimo[i].aid == aid) {
+            index = i;
+            break;
+        }
+    }
+
+    if (index == -1) {
+        for (uint8_t i = 0; i < ESP_TEST_RX_MU_USER_NUM; i++) {
+            if (stats->nonmimo[i].aid == 0) {
+                index = i;
+                break;
+            }
+        }
+    }
+
+    if (index >= 0) {
+        stats->nonmimo[index].aid = aid;
+        stats->nonmimo[index].occu_nsts[nsts]++;
+        stats->nonmimo[index].txbf += txbf;
+        stats->nonmimo[index].occu_mcs[mcs]++;
+        stats->nonmimo[index].dcm += dcm;
+    }
+
+    uint8_t ru_type = 0;
+    uint8_t multiplexed = 0;
+
+    get_user_num(ru_allocation, position, &ru_type, &multiplexed);
+
+    if (multiplexed || esp_test_mu_print_ru_allocation)
+        WIFI_LOGW(18, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(rx)non-mimo, multiplexed:%d, position:%d, (%s)aid:%d, mcs:%d, user_idx:%d, ru_size:%d(%s)",
+                  multiplexed, position + 1, aid == hal_he_get_aid() ? "#" : " ", aid, mcs, index, ru_type,
+                  rutype2str(ru_type));
+}
+
+void test_parse_rx_mu_nonmimo(uint32_t ru_allocation, uint32_t position, esp_wifi_mu_sigb_user_non_mimo_t user)
+{
+    test_nonmimo_update_user_info(ru_allocation, position, user.sta_id, user.nsts, user.he_mcs, user.beamformed,
+                                  user.dcm);
 }
 
 int esp_test_rx_parse_mu(void *arg, const struct wdev_rx_ctrl *rx_ctrl)
