@@ -156,6 +156,8 @@ uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
 int chm_get_band_from_chan(uint8_t channel);
 struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 
+int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
+
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
 extern void *s_encap_amsdu_func;
