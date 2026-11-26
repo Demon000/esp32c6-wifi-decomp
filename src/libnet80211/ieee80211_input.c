@@ -267,7 +267,6 @@ int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const
     return 0;
 }
 
-
 bool ieee80211_is_lr_only(struct ieee80211_node *ni)
 {
     if (!ni)

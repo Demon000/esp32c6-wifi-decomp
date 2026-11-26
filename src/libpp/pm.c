@@ -2721,15 +2721,6 @@ WIFI_SLP_RX_IRAM_SECTION(59) void pm_rx_beacon_process(const struct ieee80211_ti
     pm_incr_twt_active_cnt();
 }
 
-
-
-
-
-
-
-
-
-
 void pm_keep_alive_timeout_process(void)
 {
     pm_enable_keep_alive_timer();

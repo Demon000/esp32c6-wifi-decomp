@@ -691,7 +691,6 @@ found:
     }
 }
 
-
 void scan_enter_oper_channel_handler(void *arg, uint8_t status)
 {
     if (status == 4)

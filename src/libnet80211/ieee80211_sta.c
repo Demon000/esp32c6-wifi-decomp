@@ -993,7 +993,6 @@ int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
     return 1;
 }
 
-
 void sta_auth_sae(struct ieee80211_node *ni, const uint8_t *frame, size_t length,
                   int sequence, int status)
 {
