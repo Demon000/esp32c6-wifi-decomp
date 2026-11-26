@@ -148,7 +148,7 @@ struct ieee80211_channel {
 struct esf_buf *ieee80211_getmgtframe(uint8_t **frm, int headroom, int pktlen);
 int chm_get_current_band(void);
 bool chm_is_at_home_channel(void);
-int ppTxPkt(void *pkt, int arg);
+int ppTxPkt(struct esf_buf *eb, int post);
 int ieee80211_get_cipher_mic_len(uint8_t cipher);
 struct esf_buf *ieee80211_alloc_proberesp(struct ieee80211_node *ni, int legacy);
 struct ieee80211_key *ieee80211_crypto_encap(struct ieee80211_node *ni, struct esf_buf *eb);

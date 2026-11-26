@@ -94,7 +94,8 @@ struct esf_tx_info {
     uint8_t pti;
     uint8_t pad33;
     uint16_t half34;
-    uint8_t pad36[4];
+    /* A void pointer: ppTxPkt() reloads the bitfield words after it stores an esf_buf pointer. */
+    void *ptr36;
     uint16_t half40;
     uint8_t byte42;
     uint8_t pad43;

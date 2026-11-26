@@ -85,7 +85,7 @@ int pp_register_config_cb(void *cb);
 int pm_register_pm_tx_null_cb(pm_tx_null_cb_t cb);
 int pp_register_net80211_tx_cb(void *cb);
 int pp_register_timer_cb(void *cb);
-int ppTxPkt(void *pkt, int arg);
+int ppTxPkt(struct esf_buf *eb, int post);
 int pp_post(uint32_t sig, uint32_t par);
 int ppTxqEmpty(void);
 void *ppGetTaskHdl(void);

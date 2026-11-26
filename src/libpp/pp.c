@@ -133,6 +133,10 @@ void esp_test_tx_count_retry(uint32_t aci, bool tb, uint32_t count);
 struct esf_buf *ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t *addr2, uint16_t seqno);
 void rcUpdateTxDoneAmpdu2(struct trc *trc, struct esf_tx_info *txinfo, uint16_t len);
 uint16_t ppTxFragmentProc(struct esf_buf *eb);
+int ppProcTxSecFrame(struct esf_buf *eb);
+int ppMapTxQueue(struct esf_buf *eb);
+uint8_t ppSearchTxQueue(uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_t bitmap);
+bool ic_interface_enabled(uint32_t ifidx);
 bool lmacRequestTxopQueue(uint8_t ac);
 void lmacReleaseTxopQueue(uint8_t ac);
 bool trc_isTxAmpduOperational(struct trc *trc);
@@ -1163,6 +1167,54 @@ void ppDiscardMPDU(struct esf_buf *eb)
     eb->txinfo->byte19 = 4;
     ppEnqueueTxDone(eb);
     pp_post(16, 0);
+}
+
+WIFI_IRAM_SECTION(10) int ppTxPkt(struct esf_buf *eb, int post)
+{
+    uint8_t type;
+    int ret;
+
+    if (!ic_interface_enabled(eb->txinfo->ifidx)) {
+        WIFI_LOGW(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "lmac if%d stop, discard packet",
+                  eb->txinfo->ifidx);
+        goto drop;
+    }
+
+    if (PP_TID_TO_AC(eb->txinfo->tid) != eb->txinfo->lmac_ac)
+        PP_ASSERT_FAIL(12, 917);
+
+    ppTxProtoProc(eb);
+    if (ppProcTxSecFrame(eb) == 1)
+        goto drop;
+
+    rcGetSched(eb->trc, eb->txinfo);
+    ret = ppMapTxQueue(eb);
+    if (ret == 0) {
+        eb->txinfo->timestamp = WIFI_PWR_NOW_REG;
+        eb->next = NULL;
+        *pTxRx->ac[eb->txinfo->ac].pending_tail = eb;
+        pTxRx->ac[eb->txinfo->ac].pending_tail = &eb->next;
+        if (post && lmacIsIdle(eb->txinfo->lmac_ac))
+            return pp_post(eb->txinfo->lmac_ac, 0);
+    } else if (ret == 1) {
+        eb->txinfo->timestamp = WIFI_PWR_NOW_REG;
+        eb->next = NULL;
+        *pTxRx->wait_txq[eb->txinfo->ifidx].tail = eb;
+        pTxRx->wait_txq[eb->txinfo->ifidx].tail = &eb->next;
+    } else if (ret == 2) {
+        WIFI_LOGW(13, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "map fail\n");
+        goto drop;
+    }
+
+    return 0;
+
+drop:
+    type = eb->type;
+    esf_buf_recycle(eb);
+    if (type == 1)
+        pp_process_hmac_waiting_txq();
+
+    return 1;
 }
 
 uint16_t ppCalTxopDur(struct esf_buf *eb, uint16_t txop_limit)

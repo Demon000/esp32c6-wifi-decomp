@@ -474,7 +474,6 @@ void ieee80211_update_bandwidth(struct ieee80211vap *vap)
 
 void wifi_htc_omc_txcb(struct esf_buf *eb);
 int pp_register_tx_cb(void *cb, uint32_t id, bool cb2);
-int ppTxPkt(void *pkt, int arg);
 struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
 void ieee80211_he_node_cleanup(struct ieee80211_node *ni);
 
