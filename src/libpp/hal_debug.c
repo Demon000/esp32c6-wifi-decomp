@@ -56,6 +56,8 @@ bool is_use_muedca(uint32_t ac);
 void esp_test_clr_hw_statistics(void);
 uint32_t hal_he_get_aid(void);
 
+extern struct tx_rx_cxt *pTxRx;
+
 void dbg_read_tx_sig(uint32_t queue)
 {
     uint32_t mode = (WIFI_TXQ_PLCP1_REG(queue) >> 25) & 3;

@@ -191,7 +191,7 @@ struct esf_tx_head {
     union esf_buf_head head;
     uint32_t delimiters : 8;
     uint32_t byte5 : 8;
-    uint32_t : 8;
+    uint32_t byte6 : 8;
     uint32_t omc : 1;
     uint32_t : 7;
 };
