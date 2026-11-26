@@ -54,8 +54,22 @@ void hal_tsf_timer_set_target(uint32_t timer, uint32_t lo, uint32_t hi);
 void hal_enable_tsf_timer(uint32_t timer);
 int pm_twt_set_target_tsf(int index);
 int pm_twt_set_target_wdev_time(int index);
+void hal_disable_tsf_timer_wakeup(uint32_t timer);
+void hal_disable_tsf_timer(uint32_t timer);
+void hal_clr_itwt_pti(uint32_t timer);
+void hal_enable_sta_btwt_tsf(bool enable);
+void pm_update_at_next_beacon(void);
+bool pm_is_waked(void);
+void pm_dream(void);
+void pm_twt_set_state(uint8_t state);
+void ppProcessWaitingQueue(void);
+int tsf_hal_set_tbtt_soc_wakeup_enable(uint32_t tsf);
+void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const uint8_t *tim);
+void pm_set_sleep_type(int type);
 
 bool g_is_pm_show;
+static bool s_legacy_ps_started;
+static bool s_pm_twt_already_stopped;
 uint32_t g_pm_on_tbtt_us = 300;
 struct pm_twt_timers g_pm_twt = {
     .byte16 = { 0, 1 },
@@ -234,6 +248,55 @@ WIFI_IRAM_SECTION(4) int pm_twt_set_target_tsf(int index)
     hal_enable_tsf_timer(g_pm_twt.timer[index]);
 
     return 0;
+}
+
+void pm_stop_twt(int index)
+{
+    uint64_t tsf;
+
+    hal_disable_tsf_timer_wakeup(g_pm_twt.timer[index]);
+    hal_disable_tsf_timer(g_pm_twt.timer[index]);
+    hal_clr_itwt_pti(g_pm_twt.timer[index]);
+    hal_wdev_timer_target_enable(g_pm_twt.byte16[index], false);
+    g_pm.twt[index].awake_bitmap = 0;
+    if (!index) {
+        g_pm.byte451 = 0;
+    } else {
+        g_pm.byte741 = false;
+        hal_enable_sta_btwt_tsf(false);
+    }
+
+    if (pm_is_twt_start())
+        return;
+
+    if (g_pm.byte1040) {
+        g_pm.byte1040 = 0;
+        return;
+    }
+
+    if (s_pm_twt_already_stopped)
+        return;
+
+    s_pm_twt_already_stopped = true;
+    g_pm.byte695 = 0;
+    g_pm.byte696 = 0;
+    if (s_legacy_ps_started) {
+        s_legacy_ps_started = false;
+        g_pm.sending_wake_null = false;
+        g_pm.sending_sleep_null = false;
+        pm_update_at_next_beacon();
+        tsf = hal_get_tsf_time(0);
+        if (!pm_is_waked()) {
+            pm_dream();
+            pm_twt_set_state(0);
+            ppProcessWaitingQueue();
+        }
+        g_pm.modem_state = 0;
+        tsf_hal_set_tbtt_soc_wakeup_enable(g_pm.tsf);
+        pm_update_next_tbtt(0, &tsf, NULL);
+    } else {
+        pm_set_sleep_type(WIFI_PS_NONE);
+    }
 }
 
 void pm_twt_wake_up(void)
