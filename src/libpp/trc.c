@@ -42,6 +42,10 @@ extern uint8_t s_running_phy_type;
 extern uint8_t g_mesh_is_started;
 extern uint16_t s_he_min_len_bytes[3][10];
 extern uint16_t s_he_dcm_min_len_bytes[3][5];
+extern const int he_max_apep_length[HE_GI_LTF_NUM * HE_MCS_NUM];
+extern const float he_preamble_ersu[];
+extern const float he_time_per_sym[HE_GI_LTF_NUM];
+extern const int he_data_bits_per_sym[][HE_MCS_NUM];
 
 int read_hw_noisefloor(void);
 uint32_t roundup2(uint32_t x, uint32_t y);
