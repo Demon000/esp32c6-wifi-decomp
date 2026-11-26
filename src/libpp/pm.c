@@ -1545,11 +1545,18 @@ void pm_update_params(void)
     uint32_t tbtt_ahead_time;
 
     if (!g_pm.tbtt_count) {
-        uint64_t tsf;
+        union {
+            uint64_t time;
+            struct {
+                uint32_t lo;
+                uint32_t hi;
+            };
+        } tsf;
+        uint64_t time;
 
-        hal_get_sta_tsf((uint32_t *)&tsf, (uint32_t *)&tsf + 1);
-        tsf += g_pm.word44;
-        g_pm.time280 = tsf + g_pm.beacon_offset - tsf % g_pm.beacon_interval;
+        hal_get_sta_tsf(&tsf.lo, &tsf.hi);
+        time = tsf.time + g_pm.word44;
+        g_pm.time280 = time + g_pm.beacon_offset - time % g_pm.beacon_interval;
     }
 
     if (!g_osi_funcs_p->_coex_status_get()) {
@@ -1588,6 +1595,7 @@ void pm_update_params(void)
         g_pm.byte13 = g_osi_funcs_p->_coex_status_get();
     }
 }
+
 
 void pm_send_sleep_null_cb(struct esf_buf *eb)
 {
