@@ -268,7 +268,7 @@ void ieee80211_ht_deattach(struct ieee80211vap *vap);
 void ieee80211_he_attach(struct ieee80211vap *vap);
 void ieee80211_he_deattach(struct ieee80211vap *vap);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
-void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint8_t phymode);
+void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint32_t phymode);
 int itwt_probe_timeout_fn(void *arg);
 int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source, const uint8_t *destination,
                             const uint8_t *bssid, const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id,
@@ -592,7 +592,7 @@ int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band)
     return 0;
 }
 
-void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint8_t phymode)
+void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint32_t phymode)
 {
     if (!vap)
         return;
