@@ -538,6 +538,34 @@ int pm_enable_twt_keep_alive(int index, uint8_t flow_id)
     return 0;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(17) void pm_twt_on_tsf_timer(uint32_t events)
+{
+    if (events & PM_TWT_TIMER_EVENTS) {
+        int index = !((events >> 7) & 1);
+
+        pm_tbtt_process(&index);
+        pm_on_isr_set_twt_target(index);
+        for (uint8_t i = 0; i < PM_TWT_FLOW_NUM; i++) {
+            if ((g_pm.twt[index].flow_bitmap >> i) & 1)
+                pm_enable_twt_keep_alive(index, i);
+        }
+    } else if (events & PM_TWT_SLEEP_EVENTS) {
+        int index = !((events >> 27) & 1);
+        int64_t tsf = hal_get_tsf_time(0);
+        struct pm_twt *twt = &g_pm.twt[index];
+        uint8_t flow_id = twt->byte144;
+
+        if ((twt->word12 >> flow_id) & 1) {
+            if (twt->flows[flow_id]->target_wake_time + 500 < tsf)
+                return;
+
+            pm_twt_process(index, false);
+        }
+    }
+
+    pm_show();
+}
+
 void pm_incr_twt_active_cnt(void)
 {
     g_pm.twt_active_cnt++;
