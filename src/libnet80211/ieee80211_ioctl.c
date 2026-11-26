@@ -1440,6 +1440,72 @@ void esp_sta_reset_rmac_process(struct ieee80211_ioctl_req *req)
     wifi_set_rmac_timer(g_wifi_menuconfig.rmac_auto_reset_int);
 }
 
+int wifi_init_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_init_config_t *config = req->arg.ptr;
+    int ret;
+    uint8_t hours;
+
+    if (!config) {
+        IOCTL_LOGW(92, LOG_INIT, "wifi init: invalid config");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    memset(&g_ic, 0, sizeof(g_ic));
+    g_ic.byte498 = 1;
+    g_ic.byte540 = 1;
+    g_ic.ic_hmac_stop = true;
+    g_ic.ic_storage = !config->nvs_enable;
+    g_ic.sta_reset_nvs_pmk = 1;
+    g_ic.spp_attr[0] = 1024;
+    g_osi_funcs_p->_read_mac(g_ic.sta_macaddr, WIFI_IF_STA);
+    g_osi_funcs_p->_read_mac(g_ic.ap_macaddr, WIFI_IF_AP);
+
+    ret = wifi_nvs_init();
+    if (ret)
+        goto fail;
+
+    ret = wifi_lmac_init(config);
+    if (ret)
+        goto fail;
+
+    ret = wifi_hmac_init();
+    if (ret)
+        goto fail;
+
+    ret = wifi_crypto_init(config);
+    if (ret)
+        goto fail;
+
+    if (config->privacy_enhancements) {
+        wifi_sta_set_random_macaddr();
+        hours = config->rmac_auto_reset_int;
+        if (hours < 1 || hours > 24) {
+            IOCTL_LOGW(91, LOG_INIT, "Invalid rmac_auto_reset_int=%d, using default 12 hours", hours);
+            hours = 12;
+        }
+        wifi_set_rmac_timer(hours);
+        g_wifi_menuconfig.privacy_enhancements = config->privacy_enhancements;
+        g_wifi_menuconfig.rmac_auto_reset_int = hours;
+        s_rmac_was_enabled = true;
+    } else {
+        if (s_rmac_was_enabled)
+            wifi_sta_restore_default_mac();
+        wifi_set_rmac_timer(0);
+        g_wifi_menuconfig.privacy_enhancements = config->privacy_enhancements;
+        g_wifi_menuconfig.rmac_auto_reset_int = 0;
+        s_rmac_was_enabled = false;
+        g_ic.rmac_timer_pending = false;
+    }
+
+    g_ic.ic_wifi_state = WIFI_STATE_INIT;
+    return ret;
+
+fail:
+    wifi_deinit();
+    return ret;
+}
+
 int wifi_deinit_process(struct ieee80211_ioctl_req *req)
 {
     return wifi_deinit();

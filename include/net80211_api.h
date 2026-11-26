@@ -92,6 +92,7 @@ int ht_action_output(struct ieee80211_node *ni, struct esf_buf *eb);
 bool ieee80211_sta_is_connected(void);
 bool ieee80211_regdomain_chan_in_range(uint8_t chan);
 extern wpa_crypto_funcs_t wpa_crypto_funcs;
+int wifi_nvs_init(void);
 void wifi_nvs_deinit(void);
 int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, int arg);
 int ieee80211_recv_action(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
