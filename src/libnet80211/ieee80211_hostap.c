@@ -625,6 +625,710 @@ void ap_try_sa_query_process(struct ieee80211_node *ni)
     ni->ni_sa_query_count++;
 }
 
+static __inline int isoweoui(const uint8_t *frm)
+{
+    return frm[1] > 3 && LE_READ_4(frm + 2) == 0x2c9a6f50;
+}
+
+static int is11bclient(const uint8_t *rates, const uint8_t *xrates)
+{
+    static const uint32_t brates = (1 << 2 * 1) | (1 << 2 * 2) | (1 << 11) | (1 << 2 * 11);
+    int i;
+
+    if (xrates != NULL || rates == NULL)
+        return 0;
+    for (i = 0; i < rates[1]; i++) {
+        int r = rates[2 + i] & IEEE80211_RATE_VAL;
+
+        if (r > 2 * 11 || ((1 << r) & brates) == 0)
+            return 0;
+    }
+
+    return 1;
+}
+
+static void hostap_auth_sae(struct ieee80211_node *ni, uint8_t *frame, uint8_t *efrm, int sequence, int status)
+{
+    struct ieee80211vap *vap;
+    struct ieee80211_node *station;
+    const uint8_t *mac;
+    uint8_t *body;
+    size_t len;
+    int ret;
+    struct {
+        uint8_t mac[6];
+        uint8_t aid;
+        uint8_t pad;
+        uint16_t reason;
+    } event;
+
+    NET80211_ASSERT(30, ni && ni->ni_vap, "ieee80211_hostap.c", 1760);
+    vap = ni->ni_vap;
+    if (vap->byte168 == 1 || vap->byte168 == 2) {
+        if (vap->iv_challenge) {
+            g_osi_funcs_p->_free(vap->iv_challenge);
+            vap->iv_challenge = NULL;
+        }
+        return;
+    }
+
+    if (g_wifi_nvs->ap_authmode != WIFI_AUTH_WPA3_PSK && g_wifi_nvs->ap_authmode != WIFI_AUTH_WPA2_WPA3_PSK &&
+        !g_wifi_nvs->ap_wpa3_com) {
+        WIFI_LOGD(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Wrong authmode and wpa3 compatible mode disabled");
+        return;
+    }
+
+    mac = frame + 10;
+    station = cnx_node_search(mac);
+    if (!station) {
+        if (sequence == 2)
+            return;
+        station = cnx_node_alloc(mac);
+        if (!station) {
+            WIFI_LOGI(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "max connection, deauth!");
+            ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], mac, 5);
+            return;
+        }
+        g_osi_funcs_p->_timer_disarm(station->timer316);
+        g_osi_funcs_p->_timer_done(station->timer316);
+        g_osi_funcs_p->_timer_setfn(station->timer316, (void (*)(void *))hostap_handle_timer, station);
+        g_osi_funcs_p->_timer_arm(station->timer316, 2000, true);
+    } else if (sequence == 1) {
+        if (station->ni_flags & 1) {
+            WIFI_LOGI(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "WPA3 SAE %02x:%02x:%02x:%02x:%02x:%02x start reauthentication", station->ni_macaddr[0],
+                      station->ni_macaddr[1], station->ni_macaddr[2], station->ni_macaddr[3], station->ni_macaddr[4],
+                      station->ni_macaddr[5]);
+            memcpy(event.mac, station->ni_macaddr, 6);
+            event.aid = station->ni_associd;
+            event.reason = 2;
+            wifi_event_post(15, &event, sizeof(event));
+            station->byte764 = false;
+        } else {
+            station->ni_flags &= 0xfdffffff;
+        }
+    }
+
+    station->ni_sae_sequence = sequence;
+    body = frame + 30;
+    len = efrm - body;
+    station->word336 = hal_now();
+    switch (sequence) {
+    case 1:
+        if (g_ic.wpa_cb->wpa3_hostap_handle_auth) {
+            ret = g_ic.wpa_cb->wpa3_hostap_handle_auth(body, len, 1, status, station->ni_macaddr);
+        } else {
+            WIFI_LOGE(34, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "null wpa3_hostap_handle_auth");
+            return;
+        }
+        break;
+    case 2:
+        if (g_ic.wpa_cb->wpa3_hostap_handle_auth) {
+            ret = g_ic.wpa_cb->wpa3_hostap_handle_auth(body, len, 2, status, station->ni_macaddr);
+        } else {
+            WIFI_LOGE(35, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "null wpa3_hostap_handle_auth");
+            return;
+        }
+        break;
+    default:
+        return;
+    }
+
+    if (ret) {
+        WIFI_LOGI(36, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Removing the station %02x:%02x:%02x:%02x:%02x:%02x",
+                  station->ni_macaddr[0], station->ni_macaddr[1], station->ni_macaddr[2], station->ni_macaddr[3],
+                  station->ni_macaddr[4], station->ni_macaddr[5]);
+        cnx_node_leave(station);
+    }
+}
+
+void hostap_recv_mgmt(struct ieee80211_node *ni, struct esf_buf *eb, int subtype, int rssi, int nf)
+{
+    struct ieee80211vap *vap;
+    struct ieee80211_frame *wh;
+    uint8_t mac[IEEE80211_ADDR_LEN];
+    uint8_t *frm;
+    uint8_t *efrm;
+    uint32_t event_mask;
+    wifi_event_ap_probe_req_rx_t event;
+    int isprobe = 0;
+
+    NET80211_ASSERT(37, ni && ni->ni_vap, "ieee80211_hostap.c", 2598);
+    vap = ni->ni_vap;
+    wifi_get_macaddr(vap != g_ic.ic_vap[WIFI_IF_STA], mac);
+    ni->ni_last_rx_time = eb->rxinfo->timestamp;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+    frm = (uint8_t *)&wh[1];
+    efrm = frm + eb->payload_len;
+
+    switch (subtype) {
+    case IEEE80211_FC0_SUBTYPE_PROBE_RESP:
+        isprobe = 1;
+        /* fall through */
+    case IEEE80211_FC0_SUBTYPE_BEACON: {
+        struct ieee80211_scanparams scan;
+
+        if (!(g_ic.ic_flags & BIT(7)) && subtype == IEEE80211_FC0_SUBTYPE_PROBE_RESP)
+            return;
+        ieee80211_parse_beacon(ni, eb, &scan, isprobe, rssi);
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_PROBE_REQ: {
+        uint8_t *ssid = NULL;
+        uint8_t *rates = NULL;
+        uint8_t *xrates = NULL;
+        uint8_t *mesh = NULL;
+        uint8_t chan = 0;
+        int vnd_ret = 0;
+
+        g_hmac_cnt.ap_rx.bcn_probe++;
+        if (vap->iv_state != IEEE80211_S_RUN)
+            return;
+
+        while (efrm - frm > 1) {
+            if (efrm - frm < frm[1] + 2)
+                return;
+            switch (*frm) {
+            case IEEE80211_ELEMID_SSID:
+                ssid = frm;
+                break;
+            case IEEE80211_ELEMID_RATES:
+                rates = frm;
+                break;
+            case IEEE80211_ELEMID_DSPARMS:
+                chan = frm[2];
+                break;
+            case IEEE80211_ELEMID_XRATES:
+                xrates = frm;
+                break;
+            case IEEE80211_ELEMID_VENDOR:
+                if (g_ic.ic_mesh && esp_mesh_quick_funcs.callback76(frm)) {
+                    if (!esp_mesh_quick_funcs.callback8(frm, wh->i_addr2))
+                        mesh = frm;
+                } else if (is_esp_manufacturer_oui(frm)) {
+                    if (g_ic.ic_user_ie_manufacturer_recv_cb)
+                        ((void (*)(int, const uint8_t *, const uint8_t *, const uint8_t *, uint8_t, int))
+                         g_ic.ic_user_ie_manufacturer_recv_cb)(WIFI_VND_IE_TYPE_PROBE_REQ, wh->i_addr2, frm + 7,
+                                                               frm + 10, frm[1] - 8, rssi);
+                } else if (is_non_esp_oui(frm)) {
+                    if (g_ic.vnd_ie_cb)
+                        ((void (*)(void *, int, const uint8_t *, const uint8_t *, int))g_ic.vnd_ie_cb)(
+                            g_ic.vnd_ie_cb_ctx, WIFI_VND_IE_TYPE_PROBE_REQ, wh->i_addr2, frm, rssi);
+                    if (g_ic.vnd_ie_cb_with_ret)
+                        vnd_ret = ((int (*)(void *, int, const uint8_t *, const uint8_t *, int))
+                                   g_ic.vnd_ie_cb_with_ret)(g_ic.vnd_ie_cb_with_ret_ctx, WIFI_VND_IE_TYPE_PROBE_REQ,
+                                                            wh->i_addr2, frm, rssi);
+                }
+                break;
+            }
+            frm += frm[1] + 2;
+        }
+
+        if (g_ic.vnd_ie_cb_with_ret && vnd_ret)
+            return;
+        if (!rates || rates[1] > IEEE80211_RATE_MAXSIZE)
+            return;
+        if (xrates && xrates[1] > IEEE80211_RATE_MAXSIZE - rates[1])
+            return;
+        if (!ssid || ssid[1] > IEEE80211_NWID_LEN)
+            return;
+        if (chan && vap->iv_channel.chan != chan)
+            return;
+        if ((!g_ic.ic_mesh || !mesh) && g_wifi_nvs->ap_hidden == 1 && ssid[1] == 0)
+            return;
+        if (ssid[1] && (ssid[1] != g_wifi_nvs->ap_ssid.len || memcmp(ssid + 2, g_wifi_nvs->ap_ssid.ssid, ssid[1])))
+            return;
+        if ((g_ic.ic_flags & BIT(27)) && ssid[1] == 0)
+            return;
+
+        event_mask = 0;
+        esp_wifi_get_event_mask(&event_mask);
+        if (!(event_mask & WIFI_EVENT_MASK_AP_PROBEREQRECVED)) {
+            event.rssi = rssi;
+            memcpy(event.mac, wh->i_addr2, 6);
+            WIFI_LOGD(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "ap send AP_PROBEREQRECVED event");
+            wifi_event_post(WIFI_EVENT_AP_PROBEREQRECVED, &event, sizeof(event));
+        }
+
+        if (g_ic.ic_mesh && mesh) {
+            if (esp_mesh_quick_funcs.callback36(mesh, wh->i_addr2))
+                return;
+            if (IEEE80211_ADDR_EQ(wh->i_addr3, ieee80211_ethbroadcast))
+                return;
+        }
+
+        ieee80211_send_proberesp(vap->iv_aid_node[0], wh->i_addr2, is11bclient(rates, xrates));
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_AUTH: {
+        struct ieee80211_auth_frame *auth = (struct ieee80211_auth_frame *)wh;
+        uint16_t algo;
+        uint16_t seq;
+        uint16_t status;
+        uint8_t *ies;
+        bool is_mesh;
+
+        g_hmac_cnt.ap_rx.auth++;
+        if (vap->iv_state != IEEE80211_S_RUN)
+            return;
+        if (!IEEE80211_ADDR_EQ(wh->i_addr3, mac))
+            return;
+        if (efrm - frm < 6)
+            return;
+
+        algo = auth->algorithm;
+        seq = auth->sequence;
+        status = auth->status;
+        if (g_ic.ic_flags & BIT(26))
+            return;
+
+        if (algo == IEEE80211_AUTH_ALG_OPEN) {
+            ies = auth->ies;
+            is_mesh = false;
+            if (efrm - frm > 7 && ies[0] == IEEE80211_ELEMID_VENDOR && is_esp_mesh_assoc(ies))
+                is_mesh = true;
+            vap->iv_aid_node[0]->byte762 = is_mesh;
+            if (g_ic.ic_mesh) {
+                if (!is_mesh) {
+                    if (vap->iv_aid_node[0]->ni_non_mesh_connections) {
+                        hostap_auth_open(vap->iv_aid_node[0], (uint8_t *)wh, rssi, nf, seq, status);
+                        return;
+                    }
+                    ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], wh->i_addr2, 5);
+                    return;
+                }
+                {
+                    uint8_t addr[IEEE80211_ADDR_LEN];
+                    int reason;
+
+                    memcpy(addr, wh->i_addr2, 6);
+                    addr[5]++;
+                    if (esp_mesh_quick_funcs.callback8(ies, addr))
+                        reason = 107;
+                    else
+                        reason = esp_mesh_quick_funcs.callback32(ies, wh->i_addr2);
+                    if (reason) {
+                        ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], wh->i_addr2, reason);
+                        return;
+                    }
+                }
+            } else if (is_mesh) {
+                ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], wh->i_addr2, 105);
+                return;
+            }
+            hostap_auth_open(vap->iv_aid_node[0], (uint8_t *)wh, rssi, nf, seq, status);
+            vap->iv_aid_node[0]->byte762 = false;
+        } else if (algo == IEEE80211_AUTH_ALG_SAE) {
+            if (wh->i_fc[1] & IEEE80211_FC1_RETRY) {
+                struct ieee80211_node *station = cnx_node_search(wh->i_addr2);
+
+                if (station && station->ni_sae_sequence == seq) {
+                    WIFI_LOGD(39, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Drop duplicate SAE auth: seq=%d bss%p",
+                              seq, station);
+                    return;
+                }
+            }
+            hostap_auth_sae(vap->iv_aid_node[0], (uint8_t *)wh, efrm, seq, status);
+        }
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_ASSOC_REQ:
+    case IEEE80211_FC0_SUBTYPE_REASSOC_REQ: {
+        const uint8_t *ssid;
+        uint8_t *rates = NULL;
+        uint8_t *xrates = NULL;
+        uint8_t *rsn = NULL;
+        uint8_t *wme = NULL;
+        uint8_t *htcap = NULL;
+        uint8_t *hecap = NULL;
+        uint8_t *heopr = NULL;
+        uint8_t *mu_edca = NULL;
+        uint8_t *mesh = NULL;
+        uint8_t *mesh_group = NULL;
+        int vnd_ret = 0;
+        uint8_t *ies;
+        int resp;
+        int reassoc;
+        int reason;
+        bool ht;
+        bool he;
+        uint8_t rate;
+
+        g_hmac_cnt.ap_rx.assoc++;
+        WIFI_LOGD(40, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "ap recv assoc/reassoc request");
+        if (vap->iv_state != IEEE80211_S_RUN)
+            return;
+        vnd_ret = memcmp(wh->i_addr3, mac, 6);
+        if (vnd_ret)
+            return;
+
+        if (subtype == IEEE80211_FC0_SUBTYPE_REASSOC_REQ) {
+            reassoc = 1;
+            resp = IEEE80211_FC0_SUBTYPE_REASSOC_RESP;
+        } else {
+            reassoc = 0;
+            resp = IEEE80211_FC0_SUBTYPE_ASSOC_RESP;
+        }
+        if (efrm - frm < (reassoc ? 10 : 4))
+            return;
+        ies = frm + (reassoc ? 10 : 4);
+        ssid = ieee80211_find_ie(IEEE80211_ELEMID_SSID, ies, efrm - ies);
+        if (!ssid || ssid[1] > IEEE80211_NWID_LEN)
+            return;
+        if (ssid[1] && (ssid[1] != g_wifi_nvs->ap_ssid.len || memcmp(ssid + 2, g_wifi_nvs->ap_ssid.ssid, ssid[1])))
+            return;
+        if (!cnx_node_search(wh->i_addr2) && !reassoc) {
+            ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], wh->i_addr2, 9);
+            return;
+        }
+
+        if (ni->ni_flags & BIT(25)) {
+            WIFI_LOGD(41, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "Ignore immediate assoc req as processing other assoc req for %02x:%02x:%02x:%02x:%02x:%02x",
+                      ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4],
+                      ni->ni_macaddr[5]);
+            return;
+        }
+        ni->ni_flags |= BIT(25);
+
+        if (ni != vap->iv_aid_node[0] && ni->byte764 && ni->ni_associd) {
+            if ((ni->ni_flags & (BIT(24) | BIT(0))) == BIT(0)) {
+                WIFI_LOGD(42, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "Assoc req from a client already connected with PMF. Check if it is an attack.");
+                if (!ni->ni_sa_query_pending) {
+                    ni->ni_sa_query_count = 0;
+                    ni->ni_sa_query_start = hal_now();
+                    hostap_add_in_mac_list(wh->i_addr2, 1);
+                    ieee80211_send_mgmt(ni, resp, 30);
+                    ap_try_sa_query_process(ni);
+                    return;
+                }
+                WIFI_LOGD(43, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "Assoc req received before comeback time interval is expired");
+                ieee80211_send_mgmt(ni, resp, 30);
+                return;
+            }
+            if ((ni->ni_flags & (BIT(24) | BIT(0))) == (BIT(24) | BIT(0))) {
+                g_osi_funcs_p->_timer_disarm(ni->timer776);
+                g_osi_funcs_p->_timer_done(ni->timer776);
+                g_osi_funcs_p->_timer_disarm(ni->timer796);
+                g_osi_funcs_p->_timer_done(ni->timer796);
+                g_osi_funcs_p->_timer_disarm(ni->timer316);
+                g_osi_funcs_p->_timer_done(ni->timer316);
+                g_osi_funcs_p->_timer_setfn(ni->timer316, (void (*)(void *))hostap_handle_timer, ni);
+                g_osi_funcs_p->_timer_arm(ni->timer316, 2000, true);
+                ic_del_key(ni->ni_ucastkey_idx);
+                g_osi_funcs_p->_free(g_ic.ic_keys[ni->ni_ucastkey_idx]);
+                g_ic.ic_keys[ni->ni_ucastkey_idx] = NULL;
+                ieee80211_pwrsave_node_cleanup(ni);
+                if (ni->ni_htcap & IEEE80211_HTCAP_40INTOLERANT) {
+                    if (--vap->byte578 == 0 && (vap->iv_flags_ht & BIT(24))) {
+                        ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW40, chm_get_current_band());
+                        ieee80211_update_channel(&vap->iv_channel);
+                    }
+                }
+                if (ni->ni_flags & IEEE80211_NODE_HT) {
+                    ieee80211_ht_node_cleanup(ni);
+                } else if (ni->ni_nonht) {
+                    ni->ni_nonht = 0;
+                    if (vap->byte573)
+                        vap->byte573--;
+                }
+                if (hostap_ht_operation_update(vap) > 0)
+                    g_ic.byte540 = 1;
+                g_ic.half436 &= ~(1 << ni->ni_associd);
+                ni->byte310 = 1;
+                ni->ni_associd = 0;
+                ni->word336 = hal_now();
+                ieee80211_psq_init(&ni->ni_psq, NULL);
+                ni->ni_flags = 0x3820020;
+            }
+        }
+
+        if (reassoc)
+            frm += 10;
+        else
+            frm += 4;
+        while (efrm - frm > 1) {
+            if (efrm - frm < frm[1] + 2)
+                return;
+            switch (*frm) {
+            case IEEE80211_ELEMID_RATES:
+                rates = frm;
+                break;
+            case IEEE80211_ELEMID_XRATES:
+                xrates = frm;
+                break;
+            case IEEE80211_ELEMID_HTCAP:
+                htcap = frm;
+                break;
+            case IEEE80211_ELEMID_EXTCAP:
+                ieee80211_parse_extcap(ni, frm, subtype, wh->i_addr2);
+                break;
+            case IEEE80211_ELEMID_RSN:
+                if (frm[1] + 2 <= sizeof(ni->ni_rsn_ie)) {
+                    ni->ni_rsn_ie_len = frm[1] + 2;
+                    memcpy(ni->ni_rsn_ie, frm, ni->ni_rsn_ie_len);
+                } else {
+                    ni->ni_rsn_ie_len = 0;
+                    WIFI_LOGW(44, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "IEEE80211 ELEMID RSN too big!");
+                }
+                rsn = frm;
+                break;
+            case IEEE80211_ELEMID_RSNXE:
+                ni->ni_rsnxe_len = frm[1] + 2;
+                ni->ni_rsnxe = frm;
+                break;
+            case IEEE80211_ELEMID_EXTENSION:
+                if (frm[1] == 0)
+                    break;
+                switch (frm[2]) {
+                case IEEE80211_ELEMID_EXT_OWE_DH:
+                    if (frm[1] > 34) {
+                        ni->ni_owe_dh_len = frm[1];
+                        ni->ni_owe_dh = frm;
+                    }
+                    break;
+                case IEEE80211_ELEMID_EXT_HECAP:
+                    hecap = frm;
+                    break;
+                case IEEE80211_ELEMID_EXT_HEOPR:
+                    heopr = frm;
+                    break;
+                case IEEE80211_ELEMID_EXT_MU_EDCA:
+                    mu_edca = frm;
+                    break;
+                default:
+                    WIFI_LOGD(45, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Unknown extension ID: %d", frm[2]);
+                    break;
+                }
+                break;
+            case IEEE80211_ELEMID_BSS_MAX_IDLE:
+                if (frm[1] > 2)
+                    ni->ni_bss_max_idle_period = LE_READ_2(frm + 2);
+                break;
+            case IEEE80211_ELEMID_VENDOR:
+                if (iswpaoui(frm)) {
+                    if (frm[1] + 2 <= sizeof(ni->ni_rsn_ie)) {
+                        ni->ni_rsn_ie_len = frm[1] + 2;
+                        memcpy(ni->ni_rsn_ie, frm, ni->ni_rsn_ie_len);
+                    } else {
+                        WIFI_LOGW(46, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "IEEE80211 ELEMID VENDOR too big!");
+                    }
+                } else if (isoweoui(frm)) {
+                    ni->ni_owe_transition = frm;
+                } else if (iswmeinfo(frm)) {
+                    wme = frm;
+                } else if (g_misc_nvs->wps_status == 2 && iswpsoui(frm)) {
+                    if (frm[1] + 2 <= sizeof(ni->ni_rsn_ie)) {
+                        ni->ni_rsn_ie_len = frm[1] + 2;
+                        memcpy(ni->ni_rsn_ie, frm, ni->ni_rsn_ie_len);
+                    } else {
+                        WIFI_LOGW(47, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "IEEE80211 ELEMID VENDOR too big!");
+                    }
+                } else if (g_ic.ic_lora_ie[1] && frm[1] > 3 && LE_READ_4(frm + 2) == 0x0734fe18) {
+                    ieee80211_setup_lr_rates(ni, frm + 7, 0);
+                    ni->ni_lr = true;
+                } else if (g_ic.ic_mesh) {
+                    uint8_t addr[IEEE80211_ADDR_LEN];
+
+                    memcpy(addr, wh->i_addr2, 6);
+                    addr[5]++;
+                    if (!esp_mesh_quick_funcs.callback8(frm, addr)) {
+                        if (esp_mesh_quick_funcs.callback76(frm)) {
+                            ni->byte762 = true;
+                            mesh = frm;
+                        } else if (esp_mesh_quick_funcs.callback104(frm)) {
+                            mesh_group = frm;
+                        }
+                    }
+                } else if (is_esp_manufacturer_oui(frm)) {
+                    if (g_ic.ic_user_ie_manufacturer_recv_cb)
+                        ((void (*)(int, const uint8_t *, const uint8_t *, const uint8_t *, uint8_t, int))
+                         g_ic.ic_user_ie_manufacturer_recv_cb)(WIFI_VND_IE_TYPE_ASSOC_REQ, wh->i_addr2, frm + 7,
+                                                               frm + 10, frm[1] - 8, rssi);
+                } else if (is_non_esp_oui(frm)) {
+                    if (g_ic.vnd_ie_cb)
+                        ((void (*)(void *, int, const uint8_t *, const uint8_t *, int))g_ic.vnd_ie_cb)(
+                            g_ic.vnd_ie_cb_ctx, WIFI_VND_IE_TYPE_ASSOC_REQ, wh->i_addr2, frm, rssi);
+                    if (g_ic.vnd_ie_cb_with_ret)
+                        vnd_ret = ((int (*)(void *, int, const uint8_t *, const uint8_t *, int))
+                                   g_ic.vnd_ie_cb_with_ret)(g_ic.vnd_ie_cb_with_ret_ctx, WIFI_VND_IE_TYPE_ASSOC_REQ,
+                                                            wh->i_addr2, frm, rssi);
+                }
+                break;
+            }
+            frm += frm[1] + 2;
+        }
+
+        if (g_ic.vnd_ie_cb_with_ret && vnd_ret)
+            return;
+
+        if (g_ic.ic_mesh) {
+            reason = esp_mesh_quick_funcs.callback32(mesh, wh->i_addr2);
+            if (reason) {
+                if (ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_DEAUTH, reason))
+                    cnx_node_leave(ni);
+                return;
+            }
+
+            struct esp_mesh_mgmt_flags flags;
+
+            flags.word = 0;
+            flags.byte757 = &ni->byte757;
+            flags.byte758 = &ni->byte758;
+            esp_mesh_quick_funcs.callback24(0, wh->i_addr2, mesh_group, &flags);
+        }
+
+        ni->ni_bss_max_idle_protected = g_wifi_nvs->ap_authmode ? vap->iv_bss_max_idle_protected : 0;
+        if (!rates || rates[1] > IEEE80211_RATE_MAXSIZE)
+            return;
+        if (xrates && xrates[1] > IEEE80211_RATE_MAXSIZE - rates[1])
+            return;
+
+        ni->ni_channel.chan = vap->iv_channel.chan;
+        ni->ni_channel.second = 0;
+        if (hecap) {
+            ieee80211_he_node_init(ni);
+            ieee80211_he_updatecaps(ni, hecap, heopr, mu_edca);
+            he = true;
+        } else {
+            ieee80211_he_node_cleanup(ni);
+            he = false;
+        }
+
+        if (htcap) {
+            if (htcap[1] < (htcap[0] == IEEE80211_ELEMID_VENDOR ? 30u : 26u))
+                return;
+            ni->ni_flags |= IEEE80211_NODE_HT;
+            ieee80211_ht_node_init(ni);
+            ieee80211_ht_updatehtcap(ni, htcap);
+            ht = true;
+        } else {
+            if (!ni->ni_nonht) {
+                ni->ni_nonht = 1;
+                vap->byte573++;
+            }
+            ieee80211_update_channel(&ni->ni_channel);
+            ht = false;
+        }
+        if (hostap_ht_operation_update(vap) > 0)
+            g_ic.byte540 = 1;
+
+        rate = ieee80211_setup_rates(ni, rates, xrates, 15);
+        if (rate & IEEE80211_RATE_BASIC)
+            return;
+        if (ieee80211_is_lr_only(ni))
+            ieee80211_setup_phy_mode(ni, false, 0, false);
+        else
+            ieee80211_setup_phy_mode(ni, ht, 0, he);
+        if ((g_ic.ic_flags & BIT(5)) && rate < 48)
+            return;
+
+        if (ni != vap->iv_aid_node[0]) {
+            if ((vap->iv_flags & BIT(13)) && wme)
+                ni->ni_flags |= IEEE80211_NODE_QOS;
+            else
+                ni->ni_flags &= ~IEEE80211_NODE_QOS;
+        }
+        cnx_rc_update_rssi(ni, rssi, 2);
+        if (g_wifi_nvs->ap_authmode == WIFI_AUTH_OWE && g_wifi_nvs->ap_owe) {
+            if (!rsn) {
+                WIFI_LOGE(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "No rsn ie in assoc request");
+                return;
+            }
+            if (ni->ni_owe_dh && ni->ni_owe_dh_len)
+                WIFI_LOGD(49, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Found DHIE of len %d", ni->ni_owe_dh_len);
+            else
+                WIFI_LOGE(50, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "No Diffie-Hellman param found in assoc request");
+        }
+        cnx_node_join(ni, resp);
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_DEAUTH:
+    case IEEE80211_FC0_SUBTYPE_DISASSOC: {
+        const struct ieee80211_reason_body *body;
+        bool pmf;
+        uint16_t reason;
+
+        g_hmac_cnt.ap_rx.deauth++;
+        if (vap->iv_state != IEEE80211_S_RUN)
+            return;
+        if (!IEEE80211_ADDR_EQ(wh->i_addr1, mac))
+            return;
+
+        pmf = false;
+        if (vap == g_ic.ic_vap[WIFI_IF_AP])
+            pmf = ni->byte764 && (ni->ni_flags & IEEE80211_NODE_AUTH);
+        if (pmf) {
+            if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+                if (ieee80211_ccmp_decrypt(eb, g_ic.ic_keys[ni->ni_ucastkey_idx]))
+                    return;
+                frm = (uint8_t *)eb->desc->buf;
+                efrm = frm + eb->payload_len;
+            } else {
+                WIFI_LOGD(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "ap recv unprotected deauth/disassoc from :%02x:%02x:%02x:%02x:%02x:%02x. dropping",
+                          ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3],
+                          ni->ni_macaddr[4], ni->ni_macaddr[5]);
+                return;
+            }
+        }
+
+        if (efrm - frm < 2)
+            return;
+        body = (const struct ieee80211_reason_body *)frm;
+        reason = body->reason;
+        WIFI_LOGD(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "ap recv deauth/disassoc from sta %02x:%02x:%02x:%02x:%02x:%02x, reason:%d", ni->ni_macaddr[0],
+                  ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5],
+                  reason);
+        ni->half1260 = reason;
+        cnx_node_leave(ni);
+        if (pmf && g_ic.byte680)
+            ieee80211_send_deauth_no_bss(cnx_node_search(ieee80211_ethbroadcast), wh->i_addr2, 6);
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_ACTION: {
+        struct ieee80211_key *key;
+
+        g_hmac_cnt.ap_rx.action++;
+        if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+            key = get_iav_key(wh->i_addr2);
+            if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_NODS && key &&
+                key->wk_keyid == frm[3] >> 6) {
+                if (ic_is_mgmt_hwdecr_enabled(vap != g_ic.ic_vap[WIFI_IF_STA])) {
+                    eb->desc->buf = (union esf_buf_head *)(frm + ccmp.ic_header);
+                    eb->payload_len -= ccmp.ic_header + ccmp.ic_trailer;
+                } else if (ieee80211_decrypt_espnow_pkt(eb)) {
+                    return;
+                }
+            } else {
+                if (!ni->byte764)
+                    return;
+                if (!(ni->ni_flags & 1))
+                    return;
+                if (ieee80211_ccmp_decrypt(eb, g_ic.ic_keys[ni->ni_ucastkey_idx]))
+                    return;
+            }
+            frm = (uint8_t *)eb->desc->buf;
+            efrm = frm + eb->payload_len;
+        } else if (ieee80211_is_action_category_robust(frm[0])) {
+            if (vap->iv_aid_node[0] == ni)
+                return;
+            if (ni->byte764)
+                return;
+        }
+        ieee80211_recv_action(ni, wh, frm, efrm);
+        return;
+    }
+    }
+}
+
 void ieee80211_hostapd_beacon_txcb(struct esf_buf *eb)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
