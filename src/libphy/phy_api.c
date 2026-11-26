@@ -7,6 +7,11 @@ void phy_close_rf_(void);
 void tx_pwctrl_background_(void);
 uint32_t phy_dig_reg_backup_new(uint32_t backup, uint32_t *registers);
 void set_rx_sense_rom(int8_t threshold);
+void wifi_rifs_mode_en(bool enable);
+void esp_tx_state_out_rom(uint8_t state);
+void phy_chan_filt_set_rom(uint8_t filter);
+void set_cca_rom(uint8_t arg0);
+void rx_gain_force_rom(uint8_t gain);
 bool phy_wait_freq_set_busy(void);
 void phy_chan_dump_cfg_rom(uint32_t arg0, uint32_t arg1, uint32_t arg2,
                            uint32_t arg3, uint32_t arg4);
@@ -20,6 +25,11 @@ int phy_change_channel(uint32_t frequency, uint32_t arg1, uint32_t arg2, uint32_
 {
     set_chanfreq(frequency, bandwidth);
     return 0;
+}
+
+void phy_rx_rifs_en(bool enable)
+{
+    wifi_rifs_mode_en(enable);
 }
 
 void phy_current_level_set(uint8_t level)
@@ -82,6 +92,11 @@ void tx_pwctrl_background(void)
     tx_pwctrl_background_();
 }
 
+void esp_tx_state_out(uint8_t state)
+{
+    esp_tx_state_out_rom(state);
+}
+
 void ant_dft_cfg(bool ant1)
 {
     ant_dft_cfg_rom(ant1);
@@ -129,9 +144,24 @@ uint32_t phy_dig_reg_backup(uint32_t backup, uint32_t *registers)
     return phy_dig_reg_backup_new(backup, registers);
 }
 
+void phy_chan_filt_set(uint8_t filter)
+{
+    phy_chan_filt_set_rom(filter);
+}
+
+void set_cca(uint8_t arg0)
+{
+    set_cca_rom(arg0);
+}
+
 void set_rx_sense(int8_t threshold)
 {
     set_rx_sense_rom(threshold);
+}
+
+void rx_gain_force(uint8_t gain)
+{
+    rx_gain_force_rom(gain);
 }
 
 __attribute__((weak)) void phy_i2c_enter_critical(void)
