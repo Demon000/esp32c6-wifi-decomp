@@ -260,7 +260,6 @@ int esp_wifi_get_mode(wifi_mode_t *mode);
 int wifi_copy_ap_record(wifi_ap_record_t *record, struct scan_bss *bss);
 uint16_t scan_get_apnum(void);
 void wifi_nvs_reset_current_ap_info(void);
-uint8_t chm_get_band_from_chan(uint8_t chan);
 bool ieee80211_regdomain_check_ap_channel(uint8_t chan);
 bool ieee80211_regdomain_check_channel(uint8_t chan);
 uint8_t ieee80211_regdomain_ap_min_chan(int arg);

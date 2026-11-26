@@ -177,7 +177,6 @@ struct esf_buf *ieee80211_assoc_req_construct(struct ieee80211_node *ni, int typ
 struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int arg);
 struct esf_buf *ieee80211_encap_esfbuf(struct ieee80211_node *ni, struct esf_buf *eb, int tid);
 uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
-int chm_get_band_from_chan(uint8_t channel);
 struct chm_chan *chm_get_current_channel(void);
 const struct ieee80211_channel *chm_get_chan_info(uint8_t channel);
 int ieee80211_vnd_ie_size(wifi_vendor_ie_type_t type);

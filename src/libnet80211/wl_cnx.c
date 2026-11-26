@@ -147,7 +147,6 @@ void wifi_set_rx_policy(uint8_t policy);
 void clear_ic_key(uint32_t idx);
 bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
 void cnx_node_remove(struct ieee80211_node *ni);
-uint8_t chm_get_band_from_chan(uint8_t chan);
 int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 void pm_send_probe_stop(void);
 extern struct scan_ctx gScanStruct;

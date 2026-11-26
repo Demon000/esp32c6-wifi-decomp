@@ -87,7 +87,6 @@ int wifi_roc_process(struct ieee80211_ioctl_req *req);
 int esp_wifi_ipc_internal(wifi_ipc_config_t *cfg, bool sync);
 bool wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 int esp_mesh_map_deauth(uint8_t *mac, uint32_t reason);
-uint8_t chm_get_band_from_chan(uint8_t chan);
 void wifi_sta_reg_eapol_txdone_cb(void *fn);
 int wifi_set_wps_start_flag(bool start);
 uint8_t cipher_type_map_public_to_internal(wifi_cipher_type_t cipher);

@@ -101,7 +101,6 @@ struct dynamic_cs {
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int noise);
 void sta_eapol_txdone_cb(struct esf_buf *eb);
-uint8_t chm_get_band_from_chan(uint8_t chan);
 bool cnx_csa_fn(void *arg);
 int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 struct ieee80211_key *ieee80211_get_key(uint32_t idx);

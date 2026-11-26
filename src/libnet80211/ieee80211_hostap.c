@@ -772,7 +772,6 @@ void hostap_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype)
 }
 
 struct chm_chan *chm_get_home_channel(void);
-uint8_t chm_get_band_from_chan(uint8_t chan);
 void wifi_gpio_debug(int gpio, int level);
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 struct bss_color_opr *wifi_get_bss_color(void);

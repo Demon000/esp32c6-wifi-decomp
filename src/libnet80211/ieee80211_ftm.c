@@ -242,7 +242,6 @@ struct ftm_resp_session *ftm_create_responder_session(uint8_t *status, const uin
 bool cnx_is_any_node_connecting(void);
 struct chm_chan *chm_get_home_channel(void);
 struct chm_chan *chm_get_current_channel(void);
-uint8_t chm_get_band_from_chan(uint8_t chan);
 void chm_set_snd_chan(struct chm_chan *chan);
 void chm_set_home_channel(const struct chm_chan *chan);
 void chm_set_current_channel(const struct chm_chan *chan);

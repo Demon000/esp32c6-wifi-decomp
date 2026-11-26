@@ -25,6 +25,7 @@ int8_t hal_get_tx_pwr(uint32_t rate, uint32_t arg1);
 void chm_cancel_op(void);
 void chm_return_home_channel(void);
 void chm_release_lock(void);
+uint8_t chm_get_band_from_chan(uint8_t chan);
 bool pm_offchan_is_waiting(void);
 void pm_offchan_execute_ready_cb(int status);
 void pm_on_channel(void);

@@ -44,7 +44,6 @@ extern const struct regdomain regulatory_data[];
 int8_t phy_get_most_tpw(void);
 void hal_init_tx_pwr(void);
 uint8_t chm_get_current_band(void);
-uint8_t chm_get_band_from_chan(uint8_t chan);
 uint8_t chm_check_channel_is_valid(uint8_t chan);
 
 struct tx_power_map s_map[12] = {
