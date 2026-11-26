@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include "rom/ets_sys.h"
 #include "phy_types.h"
 #include "wifi_phy_reg.h"
 
@@ -12,6 +13,10 @@ void wifi_get_tx_tab(uint16_t channel, int8_t *power, uint16_t *bb_gain, uint16_
 void chip_v7_set_chan(uint16_t channel, int8_t bandwidth);
 uint16_t read_pll_cap(void);
 void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t print);
+int read_hw_noisefloor(void);
+int16_t tsens_temp_read_new(void);
+void get_iq_value(int8_t *iq, uint32_t word);
+void wifi_set_tx_gain(uint16_t channel, uint8_t arg1);
 
 char phy_version_str[40] = {0};
 
