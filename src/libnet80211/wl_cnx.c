@@ -116,7 +116,7 @@ void ieee80211_wme_updateparams(void *arg, const void *wme);
 int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
 bool ieee80211_is_ht_cipher(void);
 bool ieee80211_is_he_cipher(void);
-void ieee80211_setup_phy_mode(struct ieee80211_node *ni, int mode, int arg2, int arg3);
+void ieee80211_setup_phy_mode(struct ieee80211_node *ni, bool ht, int arg2, bool he);
 void ieee80211_ht_updateparams(struct ieee80211_node *ni, const uint8_t *cap, const uint8_t *info);
 void ieee80211_he_updateparams(struct ieee80211_node *ni, const uint8_t *hecap, const uint8_t *heopr,
                                const uint8_t *muedca, const uint8_t *sr, const uint8_t *uora, const uint8_t *bcca);
@@ -570,6 +570,155 @@ uint64_t esp_mesh_get_tsf_time(void)
     return hal_get_tsf_time(0);
 }
 
+void cnx_update_bss_more(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp, int probe_resp)
+{
+    struct ieee80211_node *bss = g_cnxMgr.current_bss;
+    bool intval_changed;
+
+    if (!sp->hecap)
+        ni->ni_max_rate_he = 0;
+    if (sp->wps)
+        ni->ni_wps = true;
+    if (g_ic.ic_mesh && g_wifi_nvs->beacon_interval != sp->bintval && g_ic.ic_vap[NET80211_IF_STA] &&
+        g_ic.ic_vap[NET80211_IF_STA]->iv_state == IEEE80211_S_RUN && g_ic.ic_vap[NET80211_IF_STA]->iv_bss) {
+        int min_intval = 1000;
+
+        if (g_mesh_init_ps_type)
+            min_intval = 300;
+
+        if (sp->bintval >= min_intval)
+            esp_mesh_quick_funcs.callback12(ni->ni_intval);
+    }
+
+    intval_changed = false;
+    if (ni->ni_intval != sp->bintval) {
+        ni->ni_intval = sp->bintval;
+        intval_changed = true;
+    }
+
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 5) {
+        if (sp->rsnxe) {
+            if (ni->ni_sta_rsnxe) {
+                if (ni->ni_sta_rsnxe[1] < sp->rsnxe[1]) {
+                    g_osi_funcs_p->_free(ni->ni_sta_rsnxe);
+                    ni->ni_sta_rsnxe = g_osi_funcs_p->_wifi_malloc(sp->rsnxe[1] + 2);
+                }
+            } else {
+                ni->ni_sta_rsnxe = g_osi_funcs_p->_wifi_malloc(sp->rsnxe[1] + 2);
+            }
+            memcpy(ni->ni_sta_rsnxe, sp->rsnxe, sp->rsnxe[1] + 2);
+            ni->ni_protected_twt = (sp->rsnxe[2] >> 4) & 1;
+        } else {
+            if (ni->ni_sta_rsnxe)
+                g_osi_funcs_p->_free(ni->ni_sta_rsnxe);
+            ni->ni_sta_rsnxe = NULL;
+        }
+
+        if (sp->rsn && sp->rsn[1] <= sizeof(ni->ni_sta_rsn_ie) - 2) {
+            ni->ni_sta_rsn_ie_len = sp->rsn[1] + 2;
+            memcpy(ni->ni_sta_rsn_ie, sp->rsn, sp->rsn[1] + 2);
+        } else if (g_ic.sta_authmode != 15 || sp->rsn) {
+            memset(ni->ni_sta_rsn_ie, 0, sizeof(ni->ni_sta_rsn_ie));
+            ni->ni_sta_rsn_ie_len = 0;
+        }
+
+        if (sp->rsne_override) {
+            if (ni->ni_sta_rsne_override) {
+                if (ni->ni_sta_rsne_override[1] < sp->rsne_override[1]) {
+                    g_osi_funcs_p->_free(ni->ni_sta_rsne_override);
+                    ni->ni_sta_rsne_override = g_osi_funcs_p->_wifi_malloc(sp->rsne_override[1] + 2);
+                }
+            } else {
+                ni->ni_sta_rsne_override = g_osi_funcs_p->_wifi_malloc(sp->rsne_override[1] + 2);
+            }
+            memcpy(ni->ni_sta_rsne_override, sp->rsne_override, sp->rsne_override[1] + 2);
+        } else {
+            if (ni->ni_sta_rsne_override)
+                g_osi_funcs_p->_free(ni->ni_sta_rsne_override);
+            ni->ni_sta_rsne_override = NULL;
+        }
+
+        if (sp->rsnxe_override) {
+            if (ni->ni_sta_rsnxe_override) {
+                if (ni->ni_sta_rsnxe_override[1] < sp->rsnxe_override[1]) {
+                    g_osi_funcs_p->_free(ni->ni_sta_rsnxe_override);
+                    ni->ni_sta_rsnxe_override = g_osi_funcs_p->_wifi_malloc(sp->rsnxe_override[1] + 2);
+                }
+            } else {
+                ni->ni_sta_rsnxe_override = g_osi_funcs_p->_wifi_malloc(sp->rsnxe_override[1] + 2);
+            }
+            memcpy(ni->ni_sta_rsnxe_override, sp->rsnxe_override, sp->rsnxe_override[1] + 2);
+        } else {
+            if (ni->ni_sta_rsnxe_override)
+                g_osi_funcs_p->_free(ni->ni_sta_rsnxe_override);
+            ni->ni_sta_rsnxe_override = NULL;
+        }
+
+        if (sp->wpa && sp->wpa[1] <= sizeof(ni->ni_rsn_ie) - 2) {
+            ni->ni_rsn_ie_len = sp->wpa[1] + 2;
+            memcpy(ni->ni_rsn_ie, sp->wpa, sp->wpa[1] + 2);
+        } else {
+            memset(ni->ni_rsn_ie, 0, sizeof(ni->ni_rsn_ie));
+            ni->ni_rsn_ie_len = 0;
+        }
+
+        ni->ni_sta_pmf_enabled = g_ic.sta_pmf_enabled;
+        ni->byte764 = g_ic.sta_pmf_enabled != 0;
+        ni->ni_sta_pairwise_cipher = g_ic.sta_pairwise_cipher;
+        ni->ni_sta_sae_h2e = g_ic.byte664 != 0;
+        ni->ni_sta_sae_pk = g_ic.sta_sae_pk != 0;
+        ni->ni_sta_dot11_authmode = g_ic.byte516;
+        ni->ni_sta_authmode = g_ic.sta_authmode;
+        ni->ni_sta_group_cipher = g_ic.sta_group_cipher;
+        ni->ni_sta_mgmt_group_cipher = g_ic.sta_mgmt_group_cipher;
+    }
+
+    if (!probe_resp && sp->tim) {
+        ni->ni_dtim_count = sp->tim[2];
+        ni->ni_dtim_period = sp->tim[3];
+    }
+    ni->ni_erp = sp->erp;
+    memcpy(&ni->ni_tstamp, sp->tstamp, sizeof(ni->ni_tstamp));
+    if (g_ic.ic_mesh && ieee80211_sta_is_connected()) {
+        esp_mesh_quick_funcs.fn116(ni->ni_intval, is_connected_sync, intval_changed, 0);
+        is_connected_sync = 1;
+        if (g_mesh_init_ps_type && esp_mesh_quick_funcs.fn144())
+            cnx_sta_pm(1, ni);
+    }
+
+    if (((ni->ni_capinfo ^ sp->capinfo) & IEEE80211_CAPINFO_SHORT_SLOTTIME) && ni == bss)
+        ieee80211_set_shortslottime(&g_ic, sp->capinfo & IEEE80211_CAPINFO_SHORT_SLOTTIME);
+    ni->ni_capinfo = sp->capinfo;
+    if ((ni->ni_vap->iv_flags & IEEE80211_F_WME) && sp->wme) {
+        ni->ni_flags |= IEEE80211_NODE_QOS;
+        if (ieee80211_parse_wmeparams(ni, sp->wme) > 0 && ni == bss)
+            ieee80211_wme_updateparams(ni, ni->ni_wme_params);
+    } else if (ni->ni_wme_params[0]) {
+        memset(ni->ni_wme_params, 0, sizeof(ni->ni_wme_params));
+    }
+
+    ni->ni_last_rx_time = hal_now();
+    ieee80211_setup_rates(ni, sp->rates, sp->xrates, 0);
+    ieee80211_setup_phy_mode(ni, sp->htcap && ieee80211_is_ht_cipher(), 0,
+                             sp->hecap && ieee80211_is_he_cipher());
+    if (sp->htcap && sp->htinfo && (ni->ni_vap->iv_flags_ht & IEEE80211_FHT_HT)) {
+        ieee80211_ht_updateparams(ni, sp->htcap, sp->htinfo);
+    } else if (ni->ni_second_chan) {
+        ni->ni_second_chan = 0;
+        if (ni->ni_vap->iv_bss == ni) {
+            ni->ni_vap->iv_channel.second = 0;
+            ieee80211_update_channel(&ni->ni_channel);
+        }
+    }
+    if (sp->hecap && sp->heopr && (ni->ni_vap->word552 & 1))
+        ieee80211_he_updateparams(ni, sp->hecap, sp->heopr, sp->mu_edca, sp->spatial_reuse, sp->uora,
+                                  sp->color_change);
+    ieee80211_regdomain_update_in_connect(ni, (const struct ieee80211_country_ie *)sp->country);
+    ieee80211_set_max_rate(ni);
+    if ((g_ic.word580 & 1) && sp->obss_scan)
+        ieee80211_parse_obss_scan_param(ni, sp->obss_scan);
+}
+
 WIFI_IRAM_SECTION(89) bool cnx_node_is_existing(const struct ieee80211_node *node)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
@@ -657,6 +806,24 @@ bool wifi_softap_toomany_deny(void)
     }
 
     return false;
+}
+
+void cnx_sta_pm(int enable, struct ieee80211_node *ni)
+{
+    if (enable) {
+        uint16_t aid = IEEE80211_AID(ni->ni_associd);
+        bool twt = (ni->ni_flags & IEEE80211_NODE_HE) && (g_ic.ic_vap[NET80211_IF_STA]->word552 & 1);
+
+        pm_start(0, aid, ni->ni_macaddr, ni->ni_intval, ni->ni_tsf_rx_time, ni->ni_tstamp,
+                 ni->ni_mbssid_index ? ni->ni_mbssid_tx_bssid : ni->ni_macaddr, ni->ni_mbssid_max_indicator,
+                 ni->ni_mbssid_index, twt);
+        pm_set_bss_max_idle(ni->ni_bss_max_idle_period);
+        pm_enable_keep_alive_timer();
+    } else {
+        ieee80211_close_all_twt_sessions();
+        pm_stop(0);
+        pm_disable_keep_alive_timer();
+    }
 }
 
 void cnx_beacon_timeout_process(void)
