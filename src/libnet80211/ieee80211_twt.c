@@ -248,6 +248,28 @@ void itwt_information_timeout_fn_process(struct itwt_information *arg)
     g_osi_funcs_p->_free(arg);
 }
 
+void itwt_probe_timeout_fn_process(void *arg)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_node *ni = vap ? vap->iv_bss : NULL;
+
+    if (ni && !ni->ni_itwt_probe_pending)
+        return;
+
+    uint8_t probe_arg = *(uint8_t *)arg;
+    wifi_event_sta_itwt_probe_t evt = { 0 };
+
+    NET80211_ASSERT(53, probe_arg == ni->byte993, TWT_FILE, 1467);
+
+    ni->ni_itwt_probe_pending = 0;
+    evt.reason = 18 - ni->byte993;
+    evt.status = ITWT_PROBE_TIMEOUT;
+    wifi_event_post(WIFI_EVENT_ITWT_PROBE, &evt, sizeof(evt));
+    g_osi_funcs_p->_timer_disarm(&itwt_probe_timer);
+    g_osi_funcs_p->_timer_done(&itwt_probe_timer);
+    pm_wake_done();
+}
+
 void ieee80211_twt_teardown_all(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
