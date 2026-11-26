@@ -249,7 +249,7 @@ void pm_mac_sleep_deinit(void);
 
 int wifi_internal_ioctl_process(struct ieee80211_ioctl_req *req);
 int wifi_configure_wake_window_process(struct ieee80211_ioctl_req *req);
-int wifi_force_wakeup_process(struct ieee80211_ioctl_req *req);
+void wifi_force_wakeup_process(struct ieee80211_ioctl_req *req);
 int wifi_on_coex_start_process(void *arg);
 int wifi_on_coex_schm_phase_process(void *arg);
 int wifi_coex_pwr_process(struct ieee80211_ioctl_req *req);
@@ -3614,7 +3614,7 @@ esp_err_t esp_wifi_force_wakeup_acquire(void)
 
     req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
     if (req) {
-        req->process = wifi_force_wakeup_process;
+        req->process = (int (*)(struct ieee80211_ioctl_req *))wifi_force_wakeup_process;
         req->cmd = WIFI_IOCTL_FORCE_WAKEUP;
         req->byte8 = true;
         ieee80211_ioctl(req);
@@ -3635,7 +3635,7 @@ esp_err_t esp_wifi_force_wakeup_release(void)
 
     req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
     if (req) {
-        req->process = wifi_force_wakeup_process;
+        req->process = (int (*)(struct ieee80211_ioctl_req *))wifi_force_wakeup_process;
         req->cmd = WIFI_IOCTL_FORCE_WAKEUP;
         req->byte8 = false;
         ieee80211_ioctl(req);

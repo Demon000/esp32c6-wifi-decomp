@@ -168,8 +168,8 @@ int offchan_action_tx_req(void *req, uint8_t arg1);
 void pm_register_connectionless_wake_window(void *config);
 void pm_unregister_connectionless_wake_window(void *config);
 void pm_connectionless_module_set_wake_interval(uint16_t interval);
-int pm_wake_up(void);
-int pm_wake_done(void);
+void pm_wake_up(void);
+void pm_wake_done(void);
 int pm_coex_pwr_configure(bool enable);
 void pm_on_coex_start(void);
 void pm_coex_schm_process(void);
@@ -1117,6 +1117,49 @@ int wifi_sta_restore_default_mac(void)
     IOCTL_LOGI(19, LOG_SCAN, "Restored default MAC: %02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3],
                mac[4], mac[5]);
     return 0;
+}
+
+int ieee80211_sta_connect(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    struct wifi_nvs *nvs;
+    int ret;
+
+    if (!vap) {
+        IOCTL_LOGD(36, LOG_CONN, "sta is null");
+        return ESP_ERR_WIFI_CONN;
+    }
+
+    if (vap->byte320 == 1) {
+        IOCTL_LOGE(37, LOG_CONN, "sta is connecting, return error");
+        return ESP_ERR_WIFI_CONN;
+    }
+
+    if (vap->byte320 == 5) {
+        IOCTL_LOGW(38, LOG_CONN, "sta is connected, disconnect before connecting to new ap");
+        return 0;
+    }
+
+    pm_wake_up();
+    IOCTL_LOGD(39, LOG_CONN, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
+    g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
+
+    nvs = g_wifi_nvs;
+    if (nvs->sta_ssid.len != 0 && nvs->sta_ssid.len != 0xffffffff) {
+        if (!g_ic.ic_mesh || g_mesh_is_root || nvs->sta_channel > 14)
+            ret = cnx_sta_connect_cmd(0);
+        else
+            ret = cnx_sta_connect_cmd(nvs->sta_channel);
+
+        if (ret)
+            pm_wake_done();
+
+        return ret;
+    }
+
+    pm_wake_done();
+    IOCTL_LOGD(40, LOG_CONN, "sta_connect: invalid ssid");
+    return ESP_ERR_WIFI_SSID;
 }
 
 int ieee80211_sta_disconnect(void)
@@ -3989,12 +4032,12 @@ int wifi_ap_sta_sae_auth_done_process(struct ieee80211_ioctl_req *req)
     return ESP_ERR_NOT_FOUND;
 }
 
-int wifi_force_wakeup_process(struct ieee80211_ioctl_req *req)
+void wifi_force_wakeup_process(struct ieee80211_ioctl_req *req)
 {
     if (req->byte8)
-        return pm_wake_up();
-
-    return pm_wake_done();
+        pm_wake_up();
+    else
+        pm_wake_done();
 }
 
 int wifi_update_listen_interval_process(struct ieee80211_ioctl_req *req)
