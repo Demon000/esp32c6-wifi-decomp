@@ -27,11 +27,16 @@
     WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), format, ##__VA_ARGS__)
 
 #define IEEE80211_NODE_AUTH 0x0001
+#define IEEE80211_NODE_QOS 0x0002
 #define IEEE80211_NODE_PWR_MGT 0x0010
 #define IEEE80211_NODE_HT 0x0040
 #define IEEE80211_NODE_HE 0x00200000
 
+#define IEEE80211_F_WME 0x00002000
+
 #define IEEE80211_FHT_HT 0x00080000
+
+#define IEEE80211_CAPINFO_SHORT_SLOTTIME 0x0400
 
 #define CNX_TIMER_SIG 7
 #define CNX_TIMER_CSA 3
@@ -90,6 +95,31 @@ void scan_add_bssid(const uint8_t *bssid);
 int scan_bitmap_to_channel_list(uint32_t ghz_2_channels, uint32_t ghz_5_channels);
 bool chm_check_channel_is_valid(uint8_t chan);
 void scan_set_current_scan_times(const wifi_scan_time_t *time, uint8_t home_chan_dwell_time);
+int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie);
+void ieee80211_wme_updateparams(void *arg, const void *wme);
+int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
+bool ieee80211_is_ht_cipher(void);
+bool ieee80211_is_he_cipher(void);
+void ieee80211_setup_phy_mode(struct ieee80211_node *ni, int mode, int arg2, int arg3);
+void ieee80211_ht_updateparams(struct ieee80211_node *ni, const uint8_t *cap, const uint8_t *info);
+void ieee80211_he_updateparams(struct ieee80211_node *ni, const uint8_t *hecap, const uint8_t *heopr,
+                               const uint8_t *muedca, const uint8_t *sr, const uint8_t *uora, const uint8_t *bcca);
+int ieee80211_regdomain_update_in_connect(struct ieee80211_node *ni, const struct ieee80211_country_ie *ie);
+void ieee80211_set_max_rate(struct ieee80211_node *ni);
+void ieee80211_parse_obss_scan_param(struct ieee80211_node *ni, const uint8_t *param);
+void ieee80211_set_shortslottime(struct ieee80211com *ic, int onoff);
+bool ieee80211_sta_is_connected(void);
+void pm_start(uint8_t ifidx, uint16_t aid, const uint8_t *bssid, uint32_t beacon_interval, uint32_t tsf_rx_time,
+              uint64_t tsf, const uint8_t *trans_bssid, uint8_t max_indicator, uint8_t index, bool he);
+void pm_stop(int ifidx);
+void pm_enable_keep_alive_timer(void);
+void pm_disable_keep_alive_timer(void);
+void pm_set_bss_max_idle(uint32_t period);
+void ieee80211_phy_mode_show(struct ieee80211_node *ni, char *buf);
+int wifi_station_save_ap_channel(uint8_t channel);
+int ieee80211_ampdu_request(struct ieee80211_node *ni, uint8_t tid);
+void cnx_remove_rc_except(struct ieee80211_node *ni);
+int cnx_start_obss_scan(void);
 void cnx_remove_from_blacklist(const uint8_t *bssid);
 void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
 void wifi_set_rx_policy(uint8_t policy);
@@ -128,6 +158,8 @@ bool g_authmode_threshold_failure;
 bool g_authmode_incompatible;
 
 ETSTimer sta_con_timer;
+
+uint8_t esp_test_tx_addba_request = 1;
 
 static ETSTimer cnx_csa_timer;
 

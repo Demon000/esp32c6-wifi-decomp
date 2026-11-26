@@ -35,7 +35,8 @@ struct esp_mesh_quick_funcs {
                               const struct esp_mesh_ie_pair *pair, const struct esp_mesh_ies *ies);
             void (*callback4)(int subtype, const uint8_t *sender, const uint8_t *ie, int rssi);
             int (*callback8)(const uint8_t *ie, const uint8_t *sender);
-            uint8_t pad12[8];
+            void (*callback12)(uint16_t beacon_interval);
+            uint8_t pad16[4];
             void (*callback20)(const uint8_t *sender, const uint8_t *ie);
             void (*callback24)(int subtype, const uint8_t *sender, const uint8_t *ie,
                                struct esp_mesh_mgmt_flags *flags);
@@ -74,14 +75,14 @@ struct esp_mesh_quick_funcs {
         };
     };
     bool (*fn112)(void);
-    uint8_t pad116[4];
+    void (*fn116)(uint16_t beacon_interval, uint8_t connected, bool changed, int arg);
     void (*fn120)(uint32_t beacon_interval, uint8_t dtim_period, uint32_t *arg);
     uint8_t pad124[4];
     void (*fn128)(bool *allow);
     void (*fn132)(uint8_t sleep, uint8_t status, uint8_t retries);
     void (*fn136)(int arg, bool *sending_sleep_null, bool *sending_wake_null);
     void (*fn140)(int arg, bool *sending_sleep_null, bool *sending_wake_null);
-    uint8_t pad144[4];
+    bool (*fn144)(void);
     void (*fn148)(void);
     int (*ps_duty_cycle_get)(void *duty, void *type);
     int (*ps_duty_cycle_set)(bool enable, bool fwd, bool dev_duty, void *duty, void *type);
