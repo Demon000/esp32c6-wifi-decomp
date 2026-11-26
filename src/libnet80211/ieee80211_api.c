@@ -738,7 +738,10 @@ int esp_wifi_ap_get_sta_aid_local(struct wifi_sta_aid_query *query)
         return ESP_ERR_WIFI_CONN;
 
     for (aid = 1; aid <= nvs->ap_max_connection; aid++) {
-        ni = wifi_ap_node_by_aid(vap, aid);
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = vap->iv_aid_node[aid];
+        else
+            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
         if (ni && ni->ni_associd && !memcmp(query->mac, ni->ni_macaddr, IEEE80211_ADDR_LEN)) {
             *query->aid = aid;
             break;
