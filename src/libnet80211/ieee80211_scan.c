@@ -863,7 +863,7 @@ void scan_get_owe_channel_info(uint8_t *info, const uint8_t *bssid, const uint8_
     }
 }
 
-int scan_validate_owe_scenarios(const struct ieee80211_scanparams *params, int owe)
+bool scan_validate_owe_scenarios(const struct ieee80211_scanparams *params, bool owe)
 {
     if (params->owe_transition && *wifi_sta_get_prof_password()) {
         SCAN_LOGD(132, "Ignoring OWE beacon as config doesn't match");

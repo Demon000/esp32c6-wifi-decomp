@@ -1176,7 +1176,7 @@ struct wifi_nvs {
     uint8_t sta_pmk[32];
     uint8_t sta_channel;
     uint8_t auto_connect;
-    uint8_t sta_bssid_set;
+    bool sta_bssid_set;
     uint8_t sta_bssid[6];
     uint8_t pad153;
     uint16_t sta_listen_interval;
