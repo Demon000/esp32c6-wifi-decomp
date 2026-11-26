@@ -183,6 +183,7 @@ union esf_buf_head {
         uint32_t bits29 : 3;
     };
     uint32_t word;
+    void *ptr0;
 };
 
 /* The head of a frame to transmit. ppEmptyDelimiterLength() counts four

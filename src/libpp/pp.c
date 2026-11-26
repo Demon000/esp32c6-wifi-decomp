@@ -920,6 +920,52 @@ WIFI_IRAM_SECTION(33) void ppSubFromAMPDU(struct esf_buf *prev, struct esf_buf *
     eb->next = NULL;
 }
 
+WIFI_EXTRA_IRAM_SECTION(34) void ppAssembleAMPDU(struct esf_buf *eb, struct esf_buf *last, uint16_t len)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    union esf_buf_head *head = eb->desc->buf;
+    uint32_t flags = txinfo->flags;
+
+    head->single = 0;
+    txinfo->flags &= ~PP_TXINFO_FLAG_BIT30;
+    txinfo->flags |= PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19;
+    if (((txinfo->flags & PP_TXINFO_FLAG_HE) || (flags & PP_TXINFO_FLAG_BIT24)) && txinfo->he_smpdu) {
+        txinfo->flags &= ~PP_TXINFO_FLAG_BIT19;
+        txinfo->flags |= PP_TXINFO_FLAG_BIT30;
+        head->single = 1;
+        if (eb->next) {
+            struct esf_buf *more = eb->next;
+            struct esf_buf *tail;
+            struct esf_buf *e = more;
+            struct tx_rx_ac *pending;
+
+            eb->next = NULL;
+            eb->last_desc->next = NULL;
+            do {
+                e->last_desc->next = NULL;
+                tail = e;
+                e = e->next;
+            } while (e);
+
+            pending = &pTxRx->ac[txinfo->ac];
+            tail->next = pending->pending_head;
+            if (!tail->next)
+                pending->pending_tail = &tail->next;
+            pTxRx->ac[txinfo->ac].pending_head = more;
+        }
+    }
+
+    eb->payload_len = len - eb->prefix_len;
+    txinfo->tries = 0;
+    txinfo->byte6 = 0;
+    txinfo->byte7 = 0;
+    if (txinfo->rate < 16 || txinfo->rate >= 36)
+        PP_ASSERT_FAIL(35, 2935);
+
+    last->last_desc->eof = 1;
+    txinfo->timestamp = last->txinfo->timestamp;
+}
+
 WIFI_EXTRA_IRAM_SECTION(36) void ppAMPDU2Normal(struct esf_buf *eb)
 {
     ppHEAMPDU2Normal(eb);
