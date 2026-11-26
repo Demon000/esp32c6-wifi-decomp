@@ -69,6 +69,41 @@ void get_chan_target_power_new(uint16_t channel, int8_t power, int8_t *output, c
     }
 }
 
+void bt_get_tx_gain_new(const int8_t *offsets, int8_t arg1, int8_t arg2,
+                        const uint16_t *values0, const uint16_t *values1, const int16_t *powers,
+                        int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, int8_t arg9, int8_t arg10,
+                        uint8_t print)
+{
+    uint16_t step = arg10 * 4;
+    uint16_t temperature = arg9;
+    uint8_t index = 0;
+
+    for (int i = 0; i < 16; i++) {
+        int16_t saturated = get_data_sat(temperature, 80, -60);
+        uint16_t offset = offsets[1];
+        int16_t level = arg2 - arg1 + saturated;
+        int16_t residual;
+        uint16_t gain0;
+        uint16_t gain1;
+        int16_t value;
+
+        index = get_tx_gain_value_new(index, level, &gain0, &gain1, &residual, values0, values1, powers, 14,
+                                      -offset, 12);
+        value = residual - offset;
+        rf_gain[i] = gain0;
+        bb_gain[i] = gain1;
+        if (value < -60)
+            value = -60;
+        if (value > 24)
+            value = 24;
+        power[i] = value;
+        if (print)
+            phy_printf("%d,0x%x,0x%x,%d, %d, power=%d, %d\n", i, rf_gain[i], bb_gain[i], value, residual,
+                       saturated, level);
+        temperature += step;
+    }
+}
+
 void wifi_get_target_power_new(uint16_t channel, int8_t *output)
 {
     get_chan_target_power_new(channel, phy_param.byte6, output, phy_param.data82,
