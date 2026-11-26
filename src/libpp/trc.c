@@ -982,6 +982,34 @@ WIFI_IRAM_SECTION(16) void rcGetSched(struct trc *trc, struct esf_tx_info *txinf
         txinfo->byte47 = (txinfo->byte47 & 0x87) | 0x50;
 }
 
+bool rcReachRetryLimit(struct esf_tx_info *txinfo)
+{
+    struct rc_sched *sched;
+    uint8_t limit;
+
+    if (!txinfo) {
+        WIFI_LOGE(20, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9), "desc is null");
+        wifi_assert(false, "trc.c", __FUNCTION__, 2754);
+    } else {
+        if (txinfo->tries > 4 && (txinfo->flags & 0x08000000))
+            return true;
+
+        sched = txinfo->sched;
+    }
+    if (!sched) {
+        WIFI_LOGE(21, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9), "sched is null, if=%d tid=%d flags=%x", txinfo->ifidx,
+                  txinfo->tid, txinfo->flags);
+        wifi_assert(false, "trc.c", __FUNCTION__, 2765);
+    }
+
+    if (g_mesh_is_started) {
+        limit = sched->max_tries > 11 ? 11 : sched->max_tries;
+        return txinfo->tries >= limit;
+    }
+
+    return txinfo->tries >= sched->max_tries;
+}
+
 bool trc_NeedRTS(struct esf_buf *eb)
 {
     uint8_t rate = eb->txinfo->rate;
