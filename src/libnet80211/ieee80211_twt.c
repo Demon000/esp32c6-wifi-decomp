@@ -116,7 +116,7 @@ void sta_reset_beacon_timeout(void);
 int pm_get_sleep_type(void);
 void pm_set_sleep_type(uint8_t type);
 int get_suspend_sp_number(struct ieee80211_node *ni, uint8_t flow_id, uint64_t now);
-void _he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, uint64_t target_wake_time, int was_enabled);
+void _he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, uint64_t target_wake_time, bool was_enabled);
 void he_twt_setup_event_post(esp_err_t status, const struct itwt_element *elem, uint16_t twt_id, uint8_t reason);
 void pm_twt_wake_up(void);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
@@ -780,9 +780,23 @@ void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, int 
     pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 2);
 }
 
+void _he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, uint64_t target_wake_time, bool was_enabled)
+{
+    struct pm_twt_start_flow flow = {
+        .type = TWT_TYPE_INDIVIDUAL,
+        .flow_id = flow_id,
+        .trigger = ni->ni_itwt_trigger[flow_id],
+        .flow_type = ni->ni_itwt_flow_type[flow_id],
+    };
+
+    pm_start_twt(1, &flow, target_wake_time, ni->ni_itwt_wake_duration[flow_id], ni->dword928[flow_id], was_enabled, 3);
+    ni->byte908 = 1;
+    ni->dword912 = ni->dword912 > ni->dword928[flow_id] ? ni->dword912 : ni->dword928[flow_id];
+}
+
 void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt)
 {
-    int was_enabled = pm_get_sleep_type() != 0;
+    bool was_enabled = pm_get_sleep_type() != 0;
 
     if (!was_enabled)
         pm_set_sleep_type(1);

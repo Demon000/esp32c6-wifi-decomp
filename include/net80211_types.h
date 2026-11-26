@@ -476,7 +476,7 @@ struct ieee80211_node {
     /* The wake duration, trigger and flow type of each individual TWT
      * flow ID, as pm_start_twt() takes them. */
     uint32_t ni_itwt_wake_duration[8];
-    uint8_t ni_itwt_trigger[8];
+    bool ni_itwt_trigger[8];
     uint8_t ni_itwt_flow_type[8];
     /* Set when the AP does not accept TWT Information frames. */
     uint8_t byte1112;
