@@ -9,7 +9,7 @@ struct phy_params {
         struct {
             int16_t half0;
             uint8_t byte2;
-            uint8_t pad3;
+            uint8_t byte3;
             int16_t half4;
             int8_t byte6;
             uint8_t byte7;
@@ -20,7 +20,8 @@ struct phy_params {
             union {
                 uint8_t pad12[10];
                 struct {
-                    uint8_t pad12_16[4];
+                    uint8_t pad12_14[2];
+                    uint16_t half14;
                     uint16_t half16;
                     uint8_t byte18;
                     uint8_t pad19;
@@ -48,7 +49,8 @@ struct phy_params {
             uint8_t pad39;
             uint8_t byte40;
             uint8_t byte41;
-            uint8_t pad42[2];
+            uint8_t pad42;
+            uint8_t byte43;
             uint8_t current_level;
             uint8_t pad45[3];
             uint32_t pbus_regs[6];

@@ -17,6 +17,8 @@ void pwdet_ref_code(uint16_t value);
 void txdc_cal_new(uint16_t *data);
 void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
                      int16_t tone, int8_t attenuation, uint8_t mode);
+void rfcal_pwrctrl_new(uint8_t gain, int8_t *base, uint8_t arg2, int8_t offset, int8_t *output, uint16_t arg5,
+                       int8_t arg6, uint8_t print);
 void tx_pwctrl_init_cal_new(uint8_t bt, int8_t *attenuation, int8_t *power, int8_t *calibration);
 
 void bt_txdc_cal_new(void)
