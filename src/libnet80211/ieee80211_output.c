@@ -1765,6 +1765,122 @@ fail:
     return 1;
 }
 
+int ieee80211_send_mgmt_internal(wifi_interface_t ifx, const uint8_t *data, uint32_t len)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    struct ieee80211_node *ni;
+    struct ieee80211_frame *wh;
+    struct esf_buf *eb;
+    uint8_t *frm;
+    uint32_t body_len;
+    uint8_t subtype;
+    uint8_t category = 0;
+    int trailer = 0;
+    struct ieee80211_node *sta = NULL;
+    bool protect = false;
+    int robust;
+    int tid = 7;
+    int ret;
+
+    if (!vap || !data || len < sizeof(struct ieee80211_frame))
+        return -1;
+
+    if (vap->iv_ifidx != WIFI_IF_AP) {
+        WIFI_LOGI(42, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "%s: is only supported for softAP mode", __func__);
+        return -1;
+    }
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    ni = vap->iv_aid_node[0];
+    if (!ni) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return -1;
+    }
+
+    body_len = len - sizeof(struct ieee80211_frame);
+    subtype = data[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    if (subtype == IEEE80211_FC0_SUBTYPE_ACTION && body_len)
+        category = data[sizeof(struct ieee80211_frame)];
+    robust = ieee80211_is_robust_mgmt_frm(subtype, category);
+    if (robust) {
+        if (data[4] & 1) {
+            if (g_ic.ap_group_mgmt_cipher == MGMT_GROUP_CIPHER_BIP_CMAC_128)
+                trailer = 18;
+            else
+                trailer = 26;
+        } else {
+            robust = 0;
+            sta = cnx_node_search(data + 4);
+            if (sta) {
+                struct ieee80211_key *key;
+
+                protect = sta->byte764;
+                if (protect) {
+                    key = g_ic.ic_keys[sta->ni_ucastkey_idx];
+                    if ((sta->ni_flags & 1) && key) {
+                        uint8_t cipher = sta->ni_pairwise_cipher;
+
+                        if (!cipher && key->wk_cipher)
+                            cipher = key->wk_cipher->ic_cipher == WIFI_CIPHER_GCMP ? WIFI_CIPHER_TYPE_GCMP :
+                                                                                     WIFI_CIPHER_TYPE_CCMP;
+                        trailer = ieee80211_get_cipher_mic_len(cipher);
+                    } else {
+                        protect = false;
+                    }
+                }
+            }
+        }
+    }
+
+    eb = ieee80211_getmgtframe(&frm, protect ? sizeof(struct ieee80211_frame) + IEEE80211_CCMP_HDR_LEN :
+                                               sizeof(struct ieee80211_frame), trailer + body_len);
+    if (!eb) {
+        WIFI_LOGE(43, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f mgmt NULL\n");
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return -1;
+    }
+
+    memcpy(eb->desc->buf, data, sizeof(struct ieee80211_frame));
+    if (body_len)
+        memcpy(frm, data + sizeof(struct ieee80211_frame), body_len);
+    eb->payload_len = body_len;
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    eb->txinfo->ifidx = ifx;
+    ieee80211_set_tx_desc(ni, eb, tid, 0, 0);
+    if (eb->half36 & 0x2000)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+    if (wh->i_fc[0] == IEEE80211_FC0_SUBTYPE_BEACON || wh->i_fc[0] == IEEE80211_FC0_SUBTYPE_PROBE_RESP)
+        ieee80211_set_tx_pti(eb, 4);
+    else if (wh->i_fc[0] == IEEE80211_FC0_SUBTYPE_ASSOC_RESP || wh->i_fc[0] == IEEE80211_FC0_SUBTYPE_AUTH)
+        ieee80211_set_tx_pti(eb, 6);
+    else if (wh->i_fc[0] == IEEE80211_FC0_SUBTYPE_ACTION)
+        ieee80211_set_tx_pti(eb, 8);
+    else if (wh->i_fc[0] == IEEE80211_FC0_SUBTYPE_DEAUTH)
+        ieee80211_set_tx_pti(eb, 7);
+
+    wh->i_seq = ni->ni_txseqs[tid]++ << IEEE80211_SEQ_SEQ_SHIFT;
+    if (wh->i_addr1[0] & 1)
+        eb->txinfo->flags |= PP_TXINFO_FLAG_BIT1 | PP_TXINFO_FLAG_BIT10;
+
+    if (protect) {
+        wh->i_fc[1] |= IEEE80211_FC1_PROTECTED;
+        ieee80211_setup_robust_mgmtframe(sta, eb);
+    } else if (robust && add_mic_ie_bip(eb)) {
+        ic_ebuf_recycle_tx(eb);
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return -1;
+    }
+
+    eb->txinfo->flags |= PP_TXINFO_FLAG_BIT14;
+    eb->txinfo->tx_cb_bitmap = 4;
+    ret = ieee80211_output_raw_process(ifx, eb);
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ret;
+}
+
 int ieee80211_send_proberesp(struct ieee80211_node *ni, const uint8_t *destination, int legacy)
 {
     uint8_t source[6];
