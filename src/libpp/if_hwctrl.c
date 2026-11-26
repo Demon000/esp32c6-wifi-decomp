@@ -851,7 +851,6 @@ void ic_set_he_min_subframe_len_tab(void)
     }
 }
 
-
 WIFI_EXTRA_IRAM_SECTION(14) uint16_t ic_get_he_rts_threshold_bytes(bool su, uint8_t gi_ltf, uint8_t mcs, bool dcm)
 {
     if (!gi_ltf)
