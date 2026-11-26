@@ -18,13 +18,46 @@ void set_rxclk_en(uint32_t enable);
 void set_txclk_en(uint32_t enable);
 uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain);
 void set_rx_gain_cal_dc_new(uint8_t mode, uint8_t bt, int16_t *dc, int16_t *reference, int16_t *channel_dc);
-uint8_t gen_rx_gain_table_new(uint32_t *table, uint8_t max_gain, const uint16_t *rf_gains, const int8_t *steps,
-                              const int8_t *levels, uint8_t count, uint8_t print);
 void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
                     const int16_t *dc, const int16_t *iq, const int16_t *channel_dc,
                     uint16_t channel, uint8_t update);
 void bt_gain_offset(uint8_t offset);
 void iq_corr_enable(void);
+
+uint8_t gen_rx_gain_table_new(uint32_t *table, uint8_t max_gain, const uint16_t *rf_gains, const int8_t *steps,
+                              const int8_t *levels, uint8_t count, uint8_t print)
+{
+    uint8_t level = levels[0];
+    uint16_t bb_gains[7] = { 0, 0x20, 0x30, 0x38, 0x3c, 0x3e, 0x3f };
+    uint8_t j = 0;
+    int levels_per_bb = 6;
+
+    for (int8_t i = 0; i < 85; i++) {
+        if (level == steps[j] + levels[j] && j < count - 1) {
+            do {
+                j++;
+            } while (!steps[j] && j < count - 1);
+            level = levels[j];
+        }
+
+        uint16_t rf = rf_gains[j];
+        uint16_t bb = bb_gains[level / levels_per_bb] << 4;
+        int fine = level % levels_per_bb;
+        uint32_t value = (rf << 12) + bb + fine;
+
+        table[i] = value;
+        if (print)
+            phy_printf("index: %d value: 0x%x 0x%x 0x%x %d %d %d %d\n", i, value, rf, bb, fine, count, j, steps[j]);
+        if (level > max_gain) {
+            if (print)
+                phy_printf("max_gain: %d\n", i);
+            return i;
+        }
+        level++;
+    }
+
+    return 85;
+}
 
 uint16_t phy_get_interp_data(const uint16_t *values, const uint16_t *positions, uint16_t position)
 {
