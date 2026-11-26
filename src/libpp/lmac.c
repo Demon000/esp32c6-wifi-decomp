@@ -39,7 +39,6 @@ extern void hal_mac_txq_disable(uint8_t ac);
 extern void hal_mac_tx_clr_mplen(struct esf_buf *eb, uint8_t ac);
 extern void esp_test_tx_count_timeout(uint8_t ac);
 extern void esp_test_tx_count_collision(uint8_t ac);
-extern void ppDirectRecycleAmpdu(void);
 void lmacProcessCollision(uint8_t ac);
 void lmacDisableTransmit(uint8_t ac);
 void lmacStopTransmit(uint8_t ac);
@@ -572,6 +571,45 @@ void lmacProcessTxTimeout(void)
         hal_mac_clr_txq_state(HAL_TXQ_STATE_ERROR_HIGH, ac);
         state &= ~(1 << ac);
     } while (state);
+}
+
+void lmacStopTransmit(uint8_t ac)
+{
+    lmac_txqs_t *txqs = our_instances_ptr;
+    struct lmac_txq *txq = &(*txqs)[ac];
+    struct esf_buf *eb;
+    bool valid;
+
+    hal_mac_tx_set_cca(3);
+    ets_delay_us(16);
+    valid = hal_mac_is_txq_valid(ac);
+    hal_mac_set_txq_invalid(ac);
+    hal_mac_tx_set_cca(0);
+    eb = txq->eb;
+    if (valid) {
+        hal_mac_txq_disable(ac);
+        if (!eb)
+            return;
+
+        WIFI_LOGW(29, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "force sw txq[%d] state(%d) to idle, ebuf flag:0x%x, seqno:%d, ampdu_count:%d", ac, txq->state,
+                  eb->txinfo->flags, eb->seqno, eb->ampdu_count);
+        hal_mac_tx_clr_mplen(eb, ac);
+        if (eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU) {
+            ppDirectRecycleAmpdu(eb);
+        } else if (eb->type == 5) {
+            if (pTxRx->ac[eb->txinfo->ac].ampdu)
+                ppDirectRecycleAmpdu(pTxRx->ac[eb->txinfo->ac].ampdu);
+        } else {
+            esf_buf_recycle(eb);
+        }
+        txq->eb = NULL;
+        (*txqs)[ac].state = LMAC_TXQ_IDLE;
+    } else if (eb) {
+        eb->txinfo->flags |= PP_TXINFO_FLAG_DISCARD;
+        if (eb->type == 5 && pTxRx->ac[eb->txinfo->ac].ampdu)
+            ppDirectRecycleAmpdu(pTxRx->ac[eb->txinfo->ac].ampdu);
+    }
 }
 
 struct lmac_txq *dbg_lmac_get_acs(void)
