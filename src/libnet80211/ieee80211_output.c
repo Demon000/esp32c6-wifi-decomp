@@ -246,6 +246,40 @@ int get_wifi_internal_state(int ifidx)
     return state;
 }
 
+int ieee80211_output_pending_eb(void)
+{
+    struct esf_buf *eb;
+
+    if (!g_ic.ic_pending_ebq.stqh_first)
+        return 0;
+
+    while (1) {
+        if (!chm_is_at_home_channel())
+            break;
+
+        eb = g_ic.ic_pending_ebq.stqh_first;
+        if (!eb)
+            break;
+
+        g_ic.ic_pending_ebq.stqh_first = eb->next;
+        if (!g_ic.ic_pending_ebq.stqh_first)
+            g_ic.ic_pending_ebq.stqh_last = &g_ic.ic_pending_ebq.stqh_first;
+        eb->next = NULL;
+        ppTxPkt(eb, 1);
+    }
+
+    return 0;
+}
+
+
+
+
+
+
+
+
+
+
 uint16_t ieee80211_amsdu_adjust_last_length(struct esf_buf *eb, uint32_t len, uint16_t total)
 {
     uint8_t pad = roundup2(len, 4) - len;
