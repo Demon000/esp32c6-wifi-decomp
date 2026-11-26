@@ -349,7 +349,9 @@ struct tx_rx_ac {
     uint32_t ht20_len;
     uint8_t pad40[4];
     bool ampdu_limit_reached;
-    uint8_t pad45[7];
+    /* What hal_mac_tx_is_cbw40() returned for the last block ack. */
+    bool cbw40;
+    uint8_t pad46[6];
 };
 
 #define PP_TXQ_NUM 16

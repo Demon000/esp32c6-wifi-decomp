@@ -43,7 +43,7 @@ void lmacProcessCollision(uint8_t ac);
 void lmacDisableTransmit(uint8_t ac);
 void lmacStopTransmit(uint8_t ac);
 uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
-void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
+void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool next, bool retry);
 void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t tx_eb);
 void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t tx_eb);
 void lmacProcessAckTimeout(uint8_t ac, uint32_t arg1);
@@ -86,6 +86,8 @@ void lmacProcessTxError(uint8_t ac, uint32_t status, uint32_t arg);
 void lmacProcessTBSuccess(uint32_t ac, uint8_t ack_rssi);
 extern bool rcReachRetryLimit(struct esf_tx_info *txinfo);
 extern void esp_test_tx_count_retry(uint32_t aci, bool tb, uint32_t count);
+extern bool hal_mac_tx_is_cbw40(uint32_t queue);
+extern void ppTxqUpdateBitmap(uint8_t q, uint16_t ssn, uint32_t word28, uint32_t word24, uint8_t count);
 
 extern bool offchan_tx_progress_in;
 extern uint8_t g_mesh_is_started;
