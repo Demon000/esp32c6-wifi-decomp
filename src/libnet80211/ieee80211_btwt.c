@@ -90,6 +90,8 @@ struct btwt_setup_timer {
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 void pm_twt_wake_up(void);
+int pm_get_sleep_type(void);
+void pm_set_sleep_type(int type);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 
 struct btwt_setup_timer btwt_setup_timer;
@@ -174,6 +176,78 @@ void he_btwt_teardown_post_event(uint8_t btwt_id, wifi_btwt_teardown_status_t st
     evt.btwt_id = btwt_id;
     evt.status = status;
     wifi_event_post(WIFI_EVENT_BTWT_TEARDOWN, &evt, sizeof(evt));
+}
+
+void btwt_setup_dwell_timeout_fn_process(void *arg)
+{
+    const struct btwt_element *elem = arg;
+    wifi_event_sta_btwt_setup_t evt;
+    struct pm_twt_start_flow flow;
+    struct ieee80211_node *ni;
+    uint64_t target_wake_time;
+    uint32_t wake_duration;
+    int wake_interval;
+    uint8_t flow_type;
+    uint8_t trigger;
+    uint16_t mant;
+    uint8_t dura;
+    uint8_t expn;
+    uint8_t cmd;
+    uint8_t id;
+    int ps;
+
+    if (!elem)
+        return;
+
+    ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+    if (!ni)
+        return;
+
+    memset(&evt, 0, sizeof(evt));
+    id = elem->param.btwt_id;
+    ni->byte1112 = elem->info_frame_disabled;
+    mant = elem->param.wake_invl_mant;
+    dura = elem->param.min_wake_dura;
+    expn = elem->param.wake_invl_exp;
+    trigger = elem->param.trigger;
+    flow_type = elem->param.flow_type;
+    s_btwt_id_bitmap |= 1 << id;
+
+    ps = pm_get_sleep_type();
+    cmd = elem->param.setup_cmd;
+    WIFI_LOGW(3, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+              "(btwt)ps:%d, rx response, setup:%d(%s), btwt_id:%d/0x%x, trigger:%d, flow_type:%d, d:%d, e:%d, m:%d, "
+              "target_wake_time:%d, info_disable:%d",
+              ps != 0, cmd, twtsetupcmd_str(cmd), id, s_btwt_id_bitmap, trigger, flow_type, dura, expn, mant,
+              elem->param.target_wake_time, ni->byte1112);
+
+    evt.setup_cmd = elem->param.setup_cmd;
+    evt.btwt_id = id;
+    evt.min_wake_dura = dura;
+    evt.wake_invl_expn = expn;
+    evt.wake_invl_mant = mant;
+    evt.trigger = elem->param.trigger;
+    evt.flow_type = elem->param.flow_type;
+    evt.status = BTWT_SETUP_SUCCESS;
+    if (!ps)
+        pm_set_sleep_type(WIFI_PS_MIN_MODEM);
+
+    wake_duration = dura << 8;
+    wake_interval = mant << expn;
+    target_wake_time = (hal_get_tsf_time(0) & ~0x3ffffffULL) | ((uint32_t)elem->param.target_wake_time << 10);
+    evt.target_wake_time = target_wake_time;
+    wifi_event_post(WIFI_EVENT_BTWT_SETUP, &evt, sizeof(evt));
+
+    flow = (struct pm_twt_start_flow){
+        .type = TWT_TYPE_BROADCAST,
+        .flow_id = id,
+        .trigger = trigger,
+        .flow_type = flow_type,
+    };
+    pm_start_twt(1, &flow, target_wake_time, wake_duration, wake_interval, ps != 0, 0);
+    twt_update_inactive_time_secs(ni, 1, id, target_wake_time, wake_duration, wake_interval);
+    ni->ni_btwt_wake_interval[id] = wake_interval;
+    ni->byte1114 = 1;
 }
 
 void btwt_setup_timeout_fn_process(void *arg)
