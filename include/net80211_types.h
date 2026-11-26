@@ -916,7 +916,8 @@ struct ieee80211com {
     /* The TIM of the softAP: bit 0 of ic_tim_bitctl is the multicast bit,
      * ic_tim_bitmap has one bit per association ID. */
     uint8_t ic_tim_bitctl;
-    uint8_t ic_tim_bitmap[5];
+    uint8_t ic_tim_bitmap[3];
+    uint8_t pad442[2];
     struct wpa_funcs *wpa_cb;
     struct wpa2_funcs *wpa2_cb;
     struct wps_funcs *wps_cb;

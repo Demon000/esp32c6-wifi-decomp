@@ -12,6 +12,13 @@ struct ieee80211_frame {
     uint16_t i_seq;
 };
 
+/* The fixed fields at the start of a beacon body. */
+struct ieee80211_beacon_body {
+    uint64_t timestamp;
+    uint16_t beacon_int;
+    uint16_t capab_info;
+};
+
 #define IEEE80211_FC1_ORDER 0x80
 
 #define IEEE80211_FC0_TYPE_MASK 0x0c

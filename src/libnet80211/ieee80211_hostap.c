@@ -1004,6 +1004,156 @@ __attribute__((weak)) void ieee80211_free_beacon_eb(void)
     g_beacon_eb_allocated = 0;
 }
 
+void ieee80211_hostap_send_beacon_process(void)
+{
+    struct wifi_nvs *nvs;
+    struct ieee80211_node *ni;
+    struct ieee80211_frame *wh;
+    struct chm_chan *chan;
+    uint8_t *frame;
+    uint8_t *frm;
+    struct ieee80211_beacon_body *body;
+    uint8_t *tim;
+    uint16_t *seq;
+    uint8_t offset;
+    uint8_t period;
+    uint8_t dtim_count;
+    uint8_t bitctl;
+    bool updated = false;
+
+    if (!ic_interface_enabled(WIFI_IF_AP)) {
+        WIFI_LOGW(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(17), "softap interface disabled. stop beacon tx");
+        return;
+    }
+
+    nvs = g_wifi_nvs;
+    if (g_ic.ic_mesh) {
+        if (!g_mesh_init_ps_type) {
+            if (esp_mesh_quick_funcs.callback16() == 1)
+                return;
+        } else if (ieee80211_sta_is_connected()) {
+            struct {
+                uint8_t byte0;
+                uint8_t byte1;
+                uint8_t duty;
+                uint16_t beacon_interval;
+            } event = { .byte1 = 1 };
+
+            event.duty = esp_mesh_get_running_active_duty_cycle();
+            event.beacon_interval = g_wifi_nvs->beacon_interval;
+            wifi_mesh_event_post(65, &event, sizeof(event));
+        }
+    }
+
+    if (g_ic.byte540 == 1 || (g_ic.byte495 == 1 && g_ic.ic_csa_count) || wifi_get_bss_color()->countdown) {
+        struct ieee80211_beacon_offsets offsets;
+        struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+
+        if (!vap)
+            return;
+        ni = vap->iv_aid_node[0];
+        g_beacon_idx = (g_beacon_idx + 1) & 1;
+        g_ic.byte540 = 0;
+        g_beacon_eb[g_beacon_idx] = ieee80211_beacon_alloc(ni, &offsets);
+        if (!g_beacon_eb[g_beacon_idx]) {
+            WIFI_LOGW(3, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6) | WIFI_LOG_SUBMODULE(17), "bcn a f\n");
+            goto rearm;
+        }
+        tim = offsets.bo_tim;
+        if (g_beacon_eb[g_beacon_idx]->bit13)
+            frame = (uint8_t *)g_beacon_eb[g_beacon_idx]->desc->buf + 32;
+        else
+            frame = (uint8_t *)g_beacon_eb[g_beacon_idx]->desc->buf + 24;
+        tim_offset = tim - frame - nvs->ap_ssid.len;
+        updated = true;
+    }
+
+    if (!g_beacon_eb[g_beacon_idx]) {
+        WIFI_LOGW(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6) | WIFI_LOG_SUBMODULE(17), "bcn a f\n");
+        goto rearm;
+    }
+    if (g_beacon_eb[g_beacon_idx]->txinfo->flags & BIT(23)) {
+        WIFI_LOGW(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6) | WIFI_LOG_SUBMODULE(17),
+                  "The previous beacon was not Tx done");
+        goto rearm;
+    }
+
+    if (wifi_get_bss_color()->countdown) {
+        wifi_get_bss_color()->countdown--;
+        if (!wifi_get_bss_color()->countdown) {
+            wifi_get_bss_color()->enabled = true;
+            if (!wifi_get_bss_color()->color || wifi_get_bss_color()->color == hal_he_get_bss_color(1))
+                wifi_get_bss_color()->color = softap_choose_bss_color_without_conflict(hal_mac_color_get_bitmap());
+            g_ic.byte540 = 1;
+            hal_he_set_bss_color(1, true, wifi_get_bss_color()->color, false);
+        }
+    }
+
+    ni = g_ic.ic_vap[WIFI_IF_AP]->iv_aid_node[0];
+    frame = (uint8_t *)g_beacon_eb[g_beacon_idx]->desc->buf;
+    if (g_beacon_eb[g_beacon_idx]->bit13)
+        frame += 8;
+    wh = (struct ieee80211_frame *)frame;
+    frm = (uint8_t *)(wh + 1);
+    body = (struct ieee80211_beacon_body *)frm;
+    chan = chm_get_home_channel();
+    g_beacon_eb[g_beacon_idx]->seqno = ni->ni_txseqs[IEEE80211_NONQOS_TID];
+    offset = tim_offset;
+    tim = frm + nvs->ap_ssid.len + offset;
+    seq = &wh->i_seq;
+    *seq = ni->ni_txseqs[IEEE80211_NONQOS_TID] << IEEE80211_SEQ_SEQ_SHIFT;
+    if (!g_ic.ic_mesh || !updated)
+        ni->ni_txseqs[IEEE80211_NONQOS_TID]++;
+    if (g_ic.byte544 == 1)
+        g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
+
+    int64_t tsf = hal_get_tsf_time(1);
+
+    period = g_wifi_nvs->ap_dtim_period;
+    dtim_count = period - 1 - tsf / (g_wifi_nvs->beacon_interval / 100 * 102400) % period;
+    tim[2] = dtim_count;
+    bitctl = g_ic.ic_tim_bitctl;
+    tim[4] = bitctl;
+    memcpy(tim + 5, g_ic.ic_tim_bitmap, 3);
+    if (!dtim_count) {
+        g_beacon_dtim_send_mc = bitctl & 1;
+    } else {
+        tim[4] = bitctl & ~1;
+        g_beacon_dtim_send_mc = 0;
+    }
+
+    if (chm_get_band_from_chan(chan->chan) == WIFI_BAND_2G) {
+        uint8_t *ds = frm + nvs->ap_ssid.len + offset - 1;
+
+        if (ds - 2 >= frm && ds[-2] == IEEE80211_ELEMID_DSPARMS && ds[-1] == 1)
+            *ds = chan->chan;
+    }
+
+    uint32_t now = hal_now();
+
+    g_beacon_eb[g_beacon_idx]->txinfo->timestamp = now;
+    body->timestamp = now;
+    if (!chm_is_at_home_channel())
+        goto rearm;
+
+    beacon_send_start_flag |= 1;
+    g_beacon_eb[g_beacon_idx]->txinfo->flags |= BIT(23);
+    wifi_gpio_debug(13, 2);
+    if (ic_tx_pkt(g_beacon_eb[g_beacon_idx]) == 1) {
+        g_beacon_eb[g_beacon_idx]->txinfo->flags &= ~BIT(23);
+        WIFI_LOGW(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "(error)ic_tx_pkt beacon, failed");
+        goto rearm;
+    }
+    if (g_ic.byte495 == 1 && g_ic.ic_csa_count && !--g_ic.ic_csa_count)
+        g_ic.byte540 = 1;
+    return;
+
+rearm:
+    g_osi_funcs_p->_timer_disarm(&beacon_timer);
+    BcnIntvl = ic_get_next_tbtt();
+    g_osi_funcs_p->_timer_arm(&beacon_timer, BcnIntvl, false);
+}
+
 void ieee80211_gpsq_init(struct ieee80211_gpsq *queue);
 
 static const uint32_t hostap_private_token;
