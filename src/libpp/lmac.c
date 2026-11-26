@@ -531,6 +531,32 @@ void lmacRxDone(struct esf_buf *eb)
     pp_post(17, 0);
 }
 
+void lmacDisableTransmit(uint8_t ac)
+{
+    lmac_txqs_t *txqs = our_instances_ptr;
+    struct lmac_txq *txq;
+    bool valid;
+
+    hal_mac_tx_set_cca(3);
+    ets_delay_us(16);
+    valid = hal_mac_is_txq_valid(ac);
+    hal_mac_set_txq_invalid(ac);
+    hal_mac_tx_set_cca(0);
+    if (valid) {
+        hal_mac_txq_disable(ac);
+        txq = &(*txqs)[ac];
+        txq->state = 6;
+        if (txq->eb) {
+            hal_mac_tx_clr_mplen(txq->eb, ac);
+            lmacDiscardFrameExchangeSequence(txq);
+        }
+    } else {
+        txq = &(*txqs)[ac];
+        if (txq->eb)
+            txq->eb->txinfo->flags |= PP_TXINFO_FLAG_DISCARD;
+    }
+}
+
 void lmacProcessTxTimeout(void)
 {
     uint32_t state = hal_mac_get_txq_state(HAL_TXQ_STATE_ERROR_HIGH);
