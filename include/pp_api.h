@@ -186,6 +186,8 @@ void pm_sleep(void);
 int pm_on_data_tx(uint32_t ifidx, int data);
 void pm_on_data_tx_done(int acked, int multicast, int data, int twt_awake);
 void pm_enable_keep_alive_timer(void);
+void pm_disable_keep_alive_timer(void);
+void pm_set_bss_max_idle(uint32_t period);
 uint64_t hal_get_time_to_sta_next_tbtt(void);
 void sta_twt_null_data_max_retry_times_reached(void);
 bool pm_is_open(void);
