@@ -58,6 +58,12 @@ struct bss_color_opr {
 };
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
+void hal_he_bssid_deinit(uint32_t ifidx);
+int pp_unregister_tx_cb(uint32_t id);
+void hal_he_set_ul_mu(bool ul_mu_disable, bool ul_mu_data_disable);
+uint8_t chm_get_current_band(void);
+const char *phymode2str(int mode);
+void ieee80211_he_deattach(struct ieee80211vap *vap);
 void hal_he_reset_muedca_timer(uint8_t aci_bitmap);
 void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
 void hal_he_set_uora_parameter(const uint8_t *ocw_range);
@@ -150,6 +156,74 @@ WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
     return 0;
 }
 
+void ieee80211_update_bandwidth(struct ieee80211vap *vap)
+{
+    uint8_t band;
+
+    if (g_osi_funcs_p->_wifi_disable_ac_ax())
+        return;
+
+    band = chm_get_current_band();
+    if (vap == g_ic.ic_vap[WIFI_IF_AP]) {
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+        if (!(g_ic.ic_band_mode & WIFI_BAND_MODE_2G_ONLY))
+            return;
+
+        if (g_ic.byte674 == WIFI_BW40) {
+            if (g_ic.sta_phymode != IEEE80211_PHYMODE_11AX)
+                return;
+
+            vap->iv_phymode = IEEE80211_PHYMODE_11BGN;
+            g_ic.sta_phymode = IEEE80211_PHYMODE_11BGN;
+            if (band == WIFI_BAND_2G)
+                ieee80211_he_deattach(vap);
+            WIFI_LOGW(79, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the sta 2G phymode changed to 11N");
+        } else {
+            if (g_ic.sta_phymode != IEEE80211_PHYMODE_11BGN || g_ic.sta_bandwidth != WIFI_BW40 ||
+                g_ic.byte682 != IEEE80211_PHYMODE_11AX)
+                return;
+
+            if (band == WIFI_BAND_2G) {
+                vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+                vap->word324 &= ~(BIT(24) | BIT(27));
+            }
+            g_ic.sta_bandwidth = WIFI_BW20;
+            WIFI_LOGW(80, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the sta 2G bandwidth changed to 20M");
+        }
+    } else {
+        if (!(g_ic.ic_band_mode & WIFI_BAND_MODE_2G_ONLY))
+            return;
+
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+        if (g_ic.sta_bandwidth == WIFI_BW40 &&
+            (g_ic.byte682 == IEEE80211_PHYMODE_11AC || g_ic.byte682 == IEEE80211_PHYMODE_11AX)) {
+            g_ic.byte682 = IEEE80211_PHYMODE_11BGN;
+            vap->iv_phymode = IEEE80211_PHYMODE_11BGN;
+            if (band == WIFI_BAND_2G) {
+                ieee80211_he_deattach(vap);
+                g_ic.byte540 = 1;
+            }
+            WIFI_LOGW(81, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the softap 2G phymode changed to 11n");
+        } else {
+            if (g_ic.byte674 != WIFI_BW40 ||
+                (g_ic.sta_phymode != IEEE80211_PHYMODE_11AC && g_ic.sta_phymode != IEEE80211_PHYMODE_11AX))
+                return;
+
+            g_ic.byte674 = WIFI_BW20;
+            if (band == WIFI_BAND_2G) {
+                vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+                vap->word324 &= ~(BIT(24) | BIT(27));
+                g_ic.byte540 = 1;
+            }
+            WIFI_LOGW(82, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the softap 2G bandwidth changed to 20M");
+        }
+    }
+}
+
 void wifi_htc_omc_txcb(struct esf_buf *eb);
 int pp_register_tx_cb(void *cb, uint32_t id, bool cb2);
 int ppTxPkt(void *pkt, int arg);
@@ -192,11 +266,6 @@ int wifi_set_htc_omc(const esp_wifi_htc_omc_t *om)
 
 extern bool g_bss_color_collision_detection_enabled[2];
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
-void hal_he_bssid_deinit(uint32_t ifidx);
-int pp_unregister_tx_cb(uint32_t id);
-void hal_he_set_ul_mu(bool ul_mu_disable, bool ul_mu_data_disable);
-uint8_t chm_get_current_band(void);
-const char *phymode2str(int mode);
 esp_err_t esp_wifi_sta_report_bsscolor_collision(void);
 
 int wifi_process_bsscolor_collision(void)

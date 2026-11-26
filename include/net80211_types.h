@@ -721,13 +721,15 @@ struct ieee80211_scanparams {
     };
 };
 
-/* The PHY modes of iv_phymode and ni_phymode, named after phymode2str(). */
+/* The PHY modes of iv_phymode and ni_phymode, named after phymode2str(). The
+ * 11ac value comes from the logs of ieee80211_update_bandwidth(). */
 enum {
     IEEE80211_PHYMODE_AUTO = 0,
     IEEE80211_PHYMODE_11B = 1,
     IEEE80211_PHYMODE_11BG = 2,
     IEEE80211_PHYMODE_11BGN = 3,
     IEEE80211_PHYMODE_LR = 4,
+    IEEE80211_PHYMODE_11AC = 6,
     IEEE80211_PHYMODE_11AX = 7,
 };
 
