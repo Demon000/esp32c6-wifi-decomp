@@ -93,6 +93,7 @@ int chm_get_current_band(void);
 bool chm_is_at_home_channel(void);
 int ppTxPkt(void *pkt, int arg);
 int ieee80211_get_cipher_mic_len(uint8_t cipher);
+struct ieee80211_key *ieee80211_crypto_encap(struct ieee80211_node *ni, struct esf_buf *eb);
 int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf);
 void wifi_gpio_debug(int gpio, int level);
 bool pp_post(uint32_t sig, uint32_t par);
@@ -572,6 +573,34 @@ uint8_t *ieee80211_vnd_lora_ie_set(uint8_t *frm, wifi_vendor_ie_type_t type)
 
     return frm;
 }
+
+void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    struct esf_dma_desc *desc = eb->desc;
+    struct ieee80211_frame *wh;
+    struct ieee80211_key *key;
+
+    if (eb->half36 & (1u << 13))
+        wh = (void *)((uint8_t *)desc->buf + 8);
+    else
+        wh = (void *)desc->buf;
+    desc->buf = (void *)((uint8_t *)desc->buf + eb->prefix_len + IEEE80211_CCMP_HDR_LEN);
+    key = ieee80211_crypto_encap(ni, eb);
+    if (!key) {
+        eb->txinfo->flags &= ~1u;
+        wh->i_fc[1] &= ~IEEE80211_FC1_PROTECTED;
+        memmove((uint8_t *)eb->desc->buf - IEEE80211_CCMP_HDR_LEN, eb->desc->buf, eb->payload_len);
+        eb->desc->buf = (void *)((uint8_t *)eb->desc->buf - (eb->prefix_len + IEEE80211_CCMP_HDR_LEN));
+        return;
+    }
+
+    eb->desc->buf = (void *)((uint8_t *)eb->desc->buf - eb->prefix_len);
+    eb->txinfo->key_type = key->wk_cipher->ic_cipher;
+    eb->txinfo->flags &= ~1u;
+    eb->txinfo->keyslot = key->wk_keyix | (eb->txinfo->ifidx << 6);
+}
+
+
 
 struct esf_buf *ieee80211_deauth_construct(struct ieee80211_node *ni, uint16_t reason)
 {
