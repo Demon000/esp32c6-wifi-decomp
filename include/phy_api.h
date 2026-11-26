@@ -14,7 +14,7 @@ void cbw2040_cfg(uint8_t enable);
 void freq_module_resetn(void);
 int phy_printf(const char *format, ...);
 uint32_t get_freq_mem_param(uint8_t type);
-uint32_t get_freq_mem_addr(uint8_t arg0, uint8_t arg1, uint8_t channel, uint8_t word);
+uint16_t get_freq_mem_addr(uint8_t arg0, uint8_t arg1, uint8_t channel, uint8_t word);
 void freq_i2c_mem_write_new(uint32_t addr, uint32_t data, uint8_t mask);
 uint8_t get_rc_dout(void);
 uint8_t get_data_sat(int16_t value, uint8_t reference, uint8_t arg2);

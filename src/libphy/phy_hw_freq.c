@@ -4,6 +4,7 @@
 #include "wifi_pwr_reg.h"
 
 uint16_t chan_to_freq(uint16_t channel);
+int8_t bt_chan_pwr_interp(const uint8_t *power, uint8_t channel);
 void freq_get_i2c_data(uint8_t *blocks, uint8_t *registers, uint8_t *types,
                        uint32_t *data, uint8_t count);
 void freq_i2c_write_set_new(const uint8_t *blocks, const uint8_t *registers,
@@ -113,6 +114,19 @@ void freq_i2c_mem_write_new(uint32_t addr, uint32_t data, uint8_t mask)
     WIFI_PHY_FREQ_MEM_CTRL_REG |= WIFI_PHY_FREQ_MEM_WRITE_M;
     WIFI_PHY_FREQ_MEM_CTRL_REG &= ~WIFI_PHY_FREQ_MEM_WRITE_M;
 }
+
+void bt_txpwr_freq(const uint8_t *power)
+{
+    uint32_t parameters = get_freq_mem_param(2);
+
+    for (uint8_t channel = 0; channel < 85; channel++) {
+        int8_t value = power[1] - bt_chan_pwr_interp(power, channel);
+        uint32_t address = get_freq_mem_addr(parameters >> 16, parameters >> 8, channel, 6);
+
+        freq_i2c_mem_write_new(address, value, 1);
+    }
+}
+
 
 void wr_rf_freq_mem_new(uint8_t channel, const uint32_t *data)
 {
