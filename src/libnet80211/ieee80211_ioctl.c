@@ -764,7 +764,7 @@ int _do_wifi_stop(uint8_t mode)
     return ret;
 }
 
-void wifi_stop_old_mode(uint8_t old_mode, uint8_t new_mode)
+static void wifi_stop_old_mode(uint8_t old_mode, uint8_t new_mode)
 {
     s_wifi_stop_in_progress = true;
 
@@ -1183,7 +1183,7 @@ int wifi_set_promis_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
-void wifi_hw_mode_switch(uint8_t old_mode, uint8_t new_mode)
+static void wifi_hw_mode_switch(uint8_t old_mode, uint8_t new_mode)
 {
     switch (new_mode) {
     case WIFI_MODE_NULL:
@@ -1247,6 +1247,79 @@ void wifi_hw_mode_switch(uint8_t old_mode, uint8_t new_mode)
         }
         break;
     }
+}
+
+static int wifi_switch_started_mode(uint8_t old_mode, uint8_t mode)
+{
+    int ret;
+
+    if (g_ic.ic_wifi_state == WIFI_STATE_START)
+        wifi_stop_old_mode(old_mode, mode);
+
+    ret = wifi_mode_set(mode);
+    if (ret) {
+        wifi_mode_set(old_mode);
+        _do_wifi_start(old_mode);
+        IOCTL_LOGE(10, LOG_INIT | LOG_IOCTL, "Set mode failed with error %d. Restored old mode %d.", ret, old_mode);
+        return ret;
+    }
+
+    wifi_hw_mode_switch(old_mode, mode);
+    if ((mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) &&
+        !(old_mode == WIFI_MODE_STA || old_mode == WIFI_MODE_APSTA)) {
+        ret = _do_wifi_start(WIFI_MODE_STA);
+        if (ret)
+            goto fail;
+    }
+
+    if ((mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) &&
+        !(old_mode == WIFI_MODE_AP || old_mode == WIFI_MODE_APSTA)) {
+        ret = _do_wifi_start(WIFI_MODE_AP);
+        if (ret)
+            goto fail;
+    }
+
+    return 0;
+
+fail:
+    wifi_stop_old_mode(mode, old_mode);
+    wifi_mode_set(old_mode);
+    wifi_hw_mode_switch(mode, old_mode);
+    _do_wifi_start(old_mode);
+    IOCTL_LOGE(11, LOG_INIT | LOG_IOCTL, "Set mode failed with error %d. Restored old mode %d.", ret, old_mode);
+    return ret;
+}
+
+int wifi_set_mode_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t mode = req->byte8;
+    uint8_t value = mode;
+    uint8_t old_mode;
+    int ret;
+
+    if (mode >= WIFI_MODE_MAX)
+        return ESP_ERR_INVALID_ARG;
+
+    old_mode = g_wifi_nvs->mode;
+    if (mode != old_mode) {
+        if (g_ic.ic_wifi_state > WIFI_STATE_INIT) {
+            ret = wifi_switch_started_mode(old_mode, mode);
+            if (ret)
+                return ret;
+        }
+
+        g_wifi_nvs->mode = value;
+        ret = wifi_nvs_set(WIFI_NVS_MODE, value, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (wifi_nvs_compare_cfg_diff(WIFI_NVS_MODE, &value)) {
+        g_wifi_nvs->mode = value;
+        ret = wifi_nvs_set(WIFI_NVS_MODE, value, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    }
+
+    return wifi_nvs_commit();
 }
 
 int esp_wifi_internal_set_baw(int rx_ba_win, int tx_ba_win)
