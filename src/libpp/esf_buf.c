@@ -128,7 +128,6 @@ dynamic:
     }
 }
 
-
 int esf_buf_recycle_default_handler(uint8_t type)
 {
     ESF_BUF_LOGE(7, "ebuf_free: invalid type=%d", type);
