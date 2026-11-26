@@ -60,12 +60,12 @@ int wifi_nvs_compare_cfg_diff(unsigned index, const void *value);
 
 /* The carrier sense threshold state of the dynamic carrier sense algorithm. */
 struct dynamic_cs {
-    int8_t byte0;
-    int8_t byte1;
-    uint8_t byte2;
-    uint8_t byte3;
-    uint8_t pad4[4];
-    int8_t byte8;
+    int8_t min_thres;
+    int8_t max_thres;
+    int8_t rssi;
+    uint8_t margin;
+    uint32_t update_time;
+    int8_t thres;
     uint8_t pad9[3];
 };
 
@@ -90,10 +90,10 @@ static uint8_t s_pending_disconnect_evt[41];
 ETSTimer send_wake_null_timer;
 ETSTimer sta_csa_timer;
 struct dynamic_cs g_dynamic_cs = {
-    .byte0 = -99,
-    .byte1 = -65,
-    .byte3 = 15,
-    .byte8 = -99,
+    .min_thres = -99,
+    .max_thres = -65,
+    .margin = 15,
+    .thres = -99,
 };
 uint8_t send_deauth = 1;
 
@@ -203,11 +203,35 @@ uint8_t ieee80211_wme_standard_ac_to_esp_ac(uint8_t ac)
     return esp_ac[ac];
 }
 
+void update_cs_thres(int8_t rssi)
+{
+    if (g_dynamic_cs.rssi)
+        g_dynamic_cs.rssi = (rssi + g_dynamic_cs.rssi * 4) / 5;
+    else
+        g_dynamic_cs.rssi = rssi;
+
+    if (hal_now() >= g_dynamic_cs.update_time) {
+        if (hal_now() - g_dynamic_cs.update_time >= 1000000) {
+            g_dynamic_cs.update_time = hal_now();
+            g_dynamic_cs.thres = g_dynamic_cs.rssi - g_dynamic_cs.margin;
+            if (g_dynamic_cs.thres < g_dynamic_cs.min_thres)
+                g_dynamic_cs.thres = g_dynamic_cs.min_thres;
+            else if (g_dynamic_cs.thres > g_dynamic_cs.max_thres)
+                g_dynamic_cs.thres = g_dynamic_cs.max_thres;
+
+            set_rx_sense(g_dynamic_cs.thres);
+        }
+    } else {
+        g_dynamic_cs.update_time = hal_now();
+    }
+}
+
+
 void reset_cs_thres(void)
 {
     if (g_ic.dynamic_cs) {
-        g_dynamic_cs.byte2 = 0;
-        g_dynamic_cs.byte8 = -99;
+        g_dynamic_cs.rssi = 0;
+        g_dynamic_cs.thres = -99;
         set_rx_sense(-99);
     }
 }
