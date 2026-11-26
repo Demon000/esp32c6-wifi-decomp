@@ -9,6 +9,7 @@
 #include "pp_types.h"
 #include "scan_types.h"
 #include "chm_types.h"
+#include "misc_nvs.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
@@ -33,6 +34,17 @@
 #define SCAN_DEFAULT_HOME_CHAN_DWELL 30
 
 #define IC_FLAGS_BIT14 BIT(14)
+
+#define IEEE80211_CAPINFO_IBSS 0x0002
+#define IEEE80211_CAPINFO_PRIVACY 0x0010
+
+#define IEEE80211_CIPHER_TKIP 1
+#define IEEE80211_CIPHER_WEP40 7
+#define IEEE80211_CIPHER_WEP104 8
+
+#define BSS_MEMBERSHIP_SELECTOR_SAE_H2E_ONLY 123
+#define WLAN_RSNX_CAPAB_SAE_H2E BIT(5)
+#define WLAN_RSNX_CAPAB_SAE_PK BIT(6)
 
 extern struct scan_ctx *g_scan;
 extern void *g_wifi_global_lock;
@@ -641,8 +653,6 @@ void scan_get_owe_channel_info(uint8_t *info, const uint8_t *bssid, const uint8_
         }
     }
 }
-
-const char *wifi_sta_get_prof_password(void);
 
 int scan_validate_owe_scenarios(const struct ieee80211_scanparams *params, int owe)
 {

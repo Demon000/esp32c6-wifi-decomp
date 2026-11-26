@@ -779,7 +779,7 @@ struct ieee80211_scanparams {
             const uint8_t *rsnxe;
             const uint8_t *color_change;
             const uint8_t *twt;
-            uint8_t incompatible;
+            bool incompatible;
             uint8_t pad173[3];
             uint32_t akm;
             int32_t rssi;
@@ -789,6 +789,20 @@ struct ieee80211_scanparams {
         };
     };
 };
+
+/* The AKM bits of ieee80211_scanparams.akm. */
+#define RSN_AKM_8021X BIT(4)
+#define RSN_AKM_PSK BIT(5)
+#define RSN_AKM_PSK_SHA256 BIT(8)
+#define RSN_AKM_SAE BIT(9)
+#define RSN_AKM_8021X_SHA256 BIT(10)
+#define RSN_AKM_SUITE_B_192 BIT(13)
+#define RSN_AKM_FT_PSK BIT(14)
+#define RSN_AKM_OWE BIT(15)
+#define RSN_AKM_SAE_EXT_KEY BIT(16)
+#define RSN_AKM_DPP BIT(17)
+#define RSN_AKM_FT_SAE BIT(18)
+#define RSN_AKM_WPA3_PERSONAL (RSN_AKM_SAE | RSN_AKM_SAE_EXT_KEY | RSN_AKM_FT_SAE)
 
 /* The PHY modes of iv_phymode and ni_phymode, named after phymode2str(). The
  * 11ac value comes from the logs of ieee80211_update_bandwidth(). */
@@ -1019,7 +1033,8 @@ struct ieee80211com {
     uint8_t pad8[4];
     uint32_t ic_protmode;
     struct ieee80211vap *ic_vap[2];
-    uint8_t pad24[4];
+    uint8_t byte24;
+    uint8_t pad25[3];
     uint32_t ic_flags;
     uint16_t half32;
     uint8_t pad34[6];

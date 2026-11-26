@@ -80,20 +80,6 @@
 /* The WFA OUI with the DPP AKM suite type. */
 #define DPP_AKM_SEL 0x029a6f50
 
-/* The AKM bits of ieee80211_scanparams.akm. */
-#define RSN_AKM_8021X BIT(4)
-#define RSN_AKM_PSK BIT(5)
-#define RSN_AKM_PSK_SHA256 BIT(8)
-#define RSN_AKM_SAE BIT(9)
-#define RSN_AKM_8021X_SHA256 BIT(10)
-#define RSN_AKM_SUITE_B_192 BIT(13)
-#define RSN_AKM_FT_PSK BIT(14)
-#define RSN_AKM_OWE BIT(15)
-#define RSN_AKM_SAE_EXT_KEY BIT(16)
-#define RSN_AKM_DPP BIT(17)
-#define RSN_AKM_FT_SAE BIT(18)
-#define RSN_AKM_WPA3_PERSONAL (RSN_AKM_SAE | RSN_AKM_SAE_EXT_KEY | RSN_AKM_FT_SAE)
-
 /* The WFA OUI with the type of the RSNE Override element. */
 #define RSNE_OVERRIDE_OUI_TYPE 0x299a6f50
 
