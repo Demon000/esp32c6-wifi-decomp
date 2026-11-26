@@ -53,6 +53,7 @@ bool ppCheckTxIdle(int arg);
 void scan_reset_default_app_params(void);
 int scan_set_default_params(wifi_scan_default_params_t *params);
 static void scan_next_channel(void);
+void scan_enter_oper_channel_handler(void *arg, uint8_t status);
 void wifi_gpio_debug(int gpio, int level);
 void wifi_scan_restore_random_mac(void);
 
@@ -325,6 +326,15 @@ int scan_build_chan_list(uint32_t flags, uint8_t channel)
 
     return 0;
 }
+
+void scan_enter_oper_channel_process(void *arg)
+{
+    if (g_scan->byte70 & 1) {
+        SCAN_LOGV(51, "oper_channel: arg=%p time=%d", arg, hal_now());
+        scan_pm_offchan(scan_enter_oper_channel_handler);
+    }
+}
+
 
 void scan_set_desChan(uint8_t chan)
 {
