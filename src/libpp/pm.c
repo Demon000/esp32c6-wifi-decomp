@@ -482,6 +482,33 @@ void pm_enable_disconnected_sleep_delay_timer(void)
     g_pm.sleep_delay_timer_armed = true;
 }
 
+int pm_noise_check(void)
+{
+    int interval;
+    int ret = -2;
+
+    if (g_pm.noise_check_enable) {
+        if (g_pm.sleep_type == WIFI_PS_NONE)
+            interval = g_pm.beacon_interval;
+        else if (g_pm.sleep_type == WIFI_PS_MIN_MODEM)
+            interval = g_pm.dtim_period * g_pm.beacon_interval;
+        else if (g_pm.sleep_type == WIFI_PS_MAX_MODEM)
+            interval = g_pm.listen_interval * g_pm.beacon_interval;
+        else
+            interval = g_pm.beacon_interval;
+
+        ret = g_pm.noise_check_count % ((interval + 0x40000) / interval);
+        if (!ret) {
+            noise_check_loop(1, 1);
+            wDevCtrl.noise_floor = (read_hw_noisefloor() + 2) >> 2;
+        } else {
+            ret = 0;
+        }
+    }
+
+    return ret;
+}
+
 void pm_pend_noise_check(void)
 {
 }
