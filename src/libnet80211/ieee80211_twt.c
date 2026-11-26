@@ -16,6 +16,9 @@
 
 #define TWT_FILE "ieee80211_twt.c"
 
+#define IEEE80211_ACTION_CAT_S1G 22
+#define IEEE80211_ACTION_S1G_TWT_TEARDOWN 7
+
 struct itwt_element {
     uint8_t eid;
     uint8_t len;
@@ -39,6 +42,15 @@ struct itwt_information {
     uint64_t next_twt;
 } __attribute__((packed));
 
+struct twt_teardown_frame {
+    uint8_t category;
+    uint8_t action;
+    uint8_t flow_id : 3;
+    uint8_t : 2;
+    uint8_t negotiation_type : 2;
+    uint8_t teardown_all : 1;
+};
+
 struct itwt_setup_timer_param {
     struct itwt_element setup[8];
     uint8_t dialog_token[8];
@@ -56,6 +68,8 @@ int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
 void he_twt_information_resume(struct ieee80211_node *ni, uint32_t flow_id, int all, uint64_t next_twt);
 void pm_wake_done(void);
+void pm_twt_wake_up(void);
+int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 
 ETSTimer itwt_information_timer[FLOW_ID_ALL];
 uint32_t s_itwt_dialog_tokens;
@@ -357,6 +371,37 @@ void twt_dump_teardown(const uint8_t *frame, const char *label)
         WIFI_LOGW(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Flow ID          :%d", frame[2] & 31);
     }
 }
+
+int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id)
+{
+    uint32_t bitmap;
+
+    NET80211_ASSERT(12, ni, TWT_FILE, 215);
+
+    bitmap = s_itwt_flow_id_bitmap;
+    if (flow_id == FLOW_ID_ALL) {
+        if (!bitmap)
+            return ESP_OK;
+    } else if (!((bitmap >> flow_id) & 1)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    struct twt_teardown_frame frame = {
+        .category = IEEE80211_ACTION_CAT_S1G,
+        .action = IEEE80211_ACTION_S1G_TWT_TEARDOWN,
+    };
+
+    if (flow_id == FLOW_ID_ALL)
+        frame.teardown_all = 1;
+    else
+        frame.flow_id = flow_id;
+
+    pm_twt_wake_up();
+
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_TEARDOWN, &frame);
+}
+
+
 
 void twt_dump_information(const uint8_t *frame, const char *label)
 {
