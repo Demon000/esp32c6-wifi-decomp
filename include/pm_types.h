@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -62,14 +63,13 @@ struct pm_twt {
     uint32_t awake_bitmap;
     uint32_t word12;
     struct pm_twt_flow *flows[32];
-    union {
-        uint32_t word144;
-        struct {
-            uint8_t byte144;
-            uint8_t pad145[3];
-        };
-    };
+    uint8_t byte144;
+    uint8_t pad145[3];
 };
+
+_Static_assert(offsetof(struct pm_twt, flows) == 16, "pm_twt layout");
+_Static_assert(offsetof(struct pm_twt, byte144) == 144, "pm_twt layout");
+_Static_assert(sizeof(struct pm_twt) == 148, "pm_twt layout");
 
 /* The power management state in g_pm, 1168 bytes. byte448 is copied into
  * the AID field of BSSID 2 by hal_pwr and hal_mac. */
