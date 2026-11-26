@@ -726,6 +726,35 @@ static WIFI_SLP_RX_IRAM_SECTION(53) bool pm_mac_modem_tsf_tbtt_auto_period_enabl
     return enable ^ pm->tbtt_auto_period_enable;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(26) void pm_beacon_monitor_tbtt_start(struct pm *pm)
+{
+    static int64_t beacon_monitor_tbtt_time;
+    struct pm_beacon_monitor *monitor = &pm->beacon_monitor;
+    uint32_t early;
+    uint32_t interval;
+    uint64_t now;
+    uint64_t tbtt;
+    uint64_t delay;
+
+    early = 0;
+    if (!ptr_beacon_offset_funcs->is_enabled || !ptr_beacon_offset_funcs->is_enabled())
+        early = (monitor->delta_intr_early << 5) * monitor->loss_count;
+    early += pm->word44;
+
+    now = tsf_hal_get_time(0);
+    tbtt = now + pm->word44;
+    interval = pm->beacon_interval;
+    if (monitor->loss_count == monitor->loss_threshold - 1)
+        beacon_monitor_tbtt_time = tbtt - tbtt % interval;
+    else if (monitor->loss_count > 0)
+        beacon_monitor_tbtt_time += interval;
+    else
+        beacon_monitor_tbtt_time = tbtt + g_pm.beacon_offset - tbtt % interval;
+
+    delay = beacon_monitor_tbtt_time + interval - early - now;
+    g_osi_funcs_p->_timer_arm_us(monitor->tbtt_timer, delay, false);
+}
+
 WIFI_SLP_RX_IRAM_SECTION(27) void pm_beacon_monitor_tbtt_stop(struct pm *pm)
 {
     g_osi_funcs_p->_timer_disarm(pm->beacon_monitor.tbtt_timer);
