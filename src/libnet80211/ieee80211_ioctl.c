@@ -242,7 +242,7 @@ int wifi_get_init_state(void);
 bool wifi_is_stop_in_progress(void);
 void cnx_clear_blacklist(void);
 void cnx_remove_all_rc(void);
-int cnx_get_authtype_strength(uint32_t authmode);
+int cnx_get_authtype_strength(uint8_t authmode);
 bool sta_is_wpa3_enabled(void);
 int hexstr2bin(const char *hex, uint8_t *buf, size_t len);
 uint8_t ieee80211_regdomain_ap_max_chan(int arg);

@@ -181,7 +181,7 @@ int ppInstallKey(int alg, uint8_t *addr, int key_idx, int set_tx, uint8_t *seq, 
 bool wifi_wps_is_started(void);
 bool wifi_wpa2_is_started(void);
 bool cnx_validate_owe_bss(struct ieee80211_node *ni);
-int cnx_get_authtype_strength(uint32_t authmode);
+int cnx_get_authtype_strength(uint8_t authmode);
 static void cnx_traverse_rc_lis_done(void *arg, int status);
 
 static uint8_t join_deny_flag = JOIN_DENY_STACONNECTED_EVENT;

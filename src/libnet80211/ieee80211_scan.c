@@ -475,7 +475,7 @@ void scan_reset_cipher_and_akm(void)
     g_ic.sta_mgmt_group_cipher = 0;
 }
 
-int cnx_get_authtype_strength(uint32_t authmode)
+int cnx_get_authtype_strength(uint8_t authmode)
 {
     switch (authmode) {
     case WIFI_AUTH_OPEN:
