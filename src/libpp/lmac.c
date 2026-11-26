@@ -98,7 +98,7 @@ extern struct wifi_menuconfig g_wifi_menuconfig;
 
 void lmacTxDone(struct esf_buf *eb, bool next);
 
-uint8_t g_txop_queue_status[LMAC_TXOP_QUEUE_NUM] = {1, 1, 1};
+bool g_txop_queue_status[LMAC_TXOP_QUEUE_NUM] = {true, true, true};
 
 struct lmac_conf_mib lmacConfMib = {
     .half24 = 0x100,

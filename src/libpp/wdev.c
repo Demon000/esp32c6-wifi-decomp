@@ -183,7 +183,7 @@ extern uint8_t rc11NSchedTbl[];
 extern uint8_t rc11BSchedTbl[];
 extern uint8_t BasicOFDMSched[];
 extern uint8_t trc_ctl[];
-extern uint8_t g_txop_queue_status[];
+extern bool g_txop_queue_status[];
 extern uint8_t g_pm_cnt[];
 extern void *lmacConfMib_ptr;
 extern void *wDevCtrl_ptr;
