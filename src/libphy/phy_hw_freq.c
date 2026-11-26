@@ -5,6 +5,8 @@
 
 uint16_t chan_to_freq(uint16_t channel);
 int8_t bt_chan_pwr_interp(const uint8_t *power, uint8_t channel);
+int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
+void set_rfpll_freq(uint8_t xtal, uint16_t frequency, uint8_t offset, uint8_t *output);
 void freq_i2c_write_set_new(const uint8_t *blocks, const uint8_t *registers,
                             const uint8_t *types, const uint32_t *data, uint8_t count);
 

@@ -1,5 +1,7 @@
 #include "phy_api.h"
 
+uint8_t get_data_sat(int16_t value, uint8_t reference, uint8_t arg2);
+
 void rc_cal_new(const uint8_t *reference, const uint8_t *divisors, const uint8_t *filter_divisors)
 {
     if (phy_param.word164 & 0x800000)
