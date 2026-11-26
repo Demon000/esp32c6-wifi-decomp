@@ -573,6 +573,37 @@ void cnx_remove_from_blacklist(const uint8_t *bssid)
     }
 }
 
+void cnx_add_to_blacklist(const uint8_t *bssid)
+{
+    struct cnx_blacklist *entry;
+
+    CNX_LOGD(67, "add bssid %02x:%02x:%02x:%02x:%02x:%02x to blacklist, cnt=%d", bssid[0], bssid[1], bssid[2],
+             bssid[3], bssid[4], bssid[5], g_cnxMgr.blacklist_count);
+    entry = g_osi_funcs_p->_wifi_malloc(sizeof(*entry));
+    if (!entry) {
+        CNX_LOGW(68, "add to blacklist: out of memory!");
+        return;
+    }
+
+    memcpy(entry->bssid, bssid, sizeof(entry->bssid));
+    entry->next = NULL;
+    if (!g_cnxMgr.blacklist) {
+        g_cnxMgr.blacklist = entry;
+        g_cnxMgr.blacklist_count++;
+        return;
+    }
+
+    if (!cnx_check_bssid_in_blacklist(bssid)) {
+        entry->next = g_cnxMgr.blacklist;
+        g_cnxMgr.blacklist = entry;
+        g_cnxMgr.blacklist_count++;
+        return;
+    }
+
+    CNX_LOGD(69, "already in blacklist");
+    g_osi_funcs_p->_free(entry);
+}
+
 void cnx_clear_blacklist(void)
 {
     struct cnx_blacklist *entry;
