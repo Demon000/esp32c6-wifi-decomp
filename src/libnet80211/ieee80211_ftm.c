@@ -244,6 +244,8 @@ struct chm_chan *chm_get_home_channel(void);
 struct chm_chan *chm_get_current_channel(void);
 uint8_t chm_get_band_from_chan(uint8_t chan);
 void chm_set_snd_chan(struct chm_chan *chan);
+void chm_set_home_channel(const struct chm_chan *chan);
+void chm_set_current_channel(const struct chm_chan *chan);
 static int public_send_action_ftm_req(struct ieee80211_node *ni, int category, int action, int arg);
 static int public_send_action_ftm_resp(struct ieee80211_node *ni, int category, int action,
                                        struct ftm_resp_action_arg *arg);
