@@ -159,7 +159,7 @@ struct ieee80211_ftm_frame {
     uint8_t ftm_params_id;
     uint8_t ftm_params_len;
     struct ieee80211_ftm_params ftm_params;
-};
+} __attribute__((packed));
 
 /* The FTM frame body from the Category field to the TOA Error field. */
 struct ieee80211_ftm_action {
