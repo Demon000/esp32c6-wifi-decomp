@@ -72,6 +72,15 @@
 
 #define IEEE80211_MAX_AMSDU_LEN 1547
 
+#define ETHERTYPE_PAE 0x888e
+#define ETHERTYPE_WAI 0x88b4
+
+struct ether_header {
+    uint8_t ether_dhost[6];
+    uint8_t ether_shost[6];
+    uint16_t ether_type;
+} __attribute__((packed));
+
 /* The esf_buf type ieee80211_wapi_alloc_tx_buf() takes. */
 #define WIFI_EB_TYPE_TX 1
 #define WIFI_CIPHER_SMS4 4
@@ -648,6 +657,66 @@ WIFI_IRAM_SECTION(44) bool ieee80211_is_tx_allowed(struct ieee80211_node *ni, bo
 
     return false;
 }
+
+struct ieee80211_node *ieee80211_search_node(uint32_t ifx, const uint8_t *data, int *error)
+{
+    const struct ether_header *eh = (const void *)data;
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    int eapol = 0;
+
+    if (g_ic.ic_hmac_stop) {
+        *error = ESP_ERR_WIFI_NOT_STARTED;
+        return NULL;
+    }
+
+    if (ifx == WIFI_IF_STA) {
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+    } else if (ifx == WIFI_IF_AP) {
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+    } else {
+        *error = ESP_ERR_WIFI_IF;
+        return NULL;
+    }
+
+    if (!vap) {
+        *error = ESP_ERR_WIFI_CONN;
+        return NULL;
+    }
+
+    if (vap->iv_state != IEEE80211_S_RUN) {
+        *error = ESP_ERR_WIFI_STATE;
+        return NULL;
+    }
+
+    if (ifx == WIFI_IF_STA)
+        ni = vap->iv_bss;
+    else if (data)
+        ni = cnx_node_search(data);
+    else
+        ni = NULL;
+    if (!ni || (!ni->ni_associd && (ni->ni_flags & BIT(17)))) {
+        *error = ESP_ERR_WIFI_NOT_ASSOC;
+        return NULL;
+    }
+
+    if (eh) {
+        uint16_t type = __builtin_bswap16(eh->ether_type);
+
+        eapol = type == ETHERTYPE_PAE || type == ETHERTYPE_WAI;
+    }
+
+    if (!ieee80211_is_tx_allowed(ni, eapol)) {
+        *error = ESP_ERR_WIFI_TX_DISALLOW;
+        return NULL;
+    }
+
+    return ni;
+}
+
+
+
+
 
 esp_err_t esp_wifi_internal_tx_by_ref(wifi_interface_t ifx, void *buffer, size_t len, void *netstack_buf)
 {
