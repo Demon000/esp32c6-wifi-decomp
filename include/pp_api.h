@@ -202,6 +202,7 @@ void pm_light_sleep_configure(bool enable);
 
 void wifi_set_rx_policy(uint8_t policy);
 void wifi_nvs_set_sta_listen_interval(uint16_t interval);
+void he_get_min_subframe_len_dcm(uint8_t format, uint8_t gi_ltf, uint8_t rate);
 void he_get_min_subframe_len(uint8_t format, uint8_t gi_ltf, uint8_t rate, uint8_t dcm);
 int he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm);
 int ht_get_min_subframe_len(void);
