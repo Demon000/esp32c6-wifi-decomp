@@ -429,6 +429,53 @@ static int ht_recv_action_ba_delba(struct ieee80211_node *ni, const struct ieee8
     return 0;
 }
 
+static void addba_response_txcb(struct esf_buf *eb)
+{
+    struct ieee80211_frame *wh;
+    struct ieee80211_node *ni;
+    uint8_t tid;
+    int ifx;
+
+    if (!eb) {
+        WIFI_LOGE(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response invalid param");
+        return;
+    }
+
+    if (eb->txinfo->byte19 == 1)
+        return;
+
+    ifx = eb->txinfo->ifidx;
+    wh = (struct ieee80211_frame *)eb->desc->buf;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+    tid = (((uint8_t *)wh)[29] >> 2) & 0xf;
+    if (ifx == WIFI_IF_STA) {
+        if (!g_ic.ic_vap[WIFI_IF_STA]) {
+            WIFI_LOGE(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: sta conn deleted");
+            return;
+        }
+
+        ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+        if (!ni) {
+            WIFI_LOGE(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: sta bss deleted");
+            return;
+        }
+    } else {
+        if (!g_ic.ic_vap[WIFI_IF_AP]) {
+            WIFI_LOGE(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: ap conn deleted");
+            return;
+        }
+
+        ni = cnx_node_search(wh->i_addr1);
+        if (!ni) {
+            WIFI_LOGE(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: ap bss deleted");
+            return;
+        }
+    }
+
+    ampdu_rx_stop(ni, tid, 0);
+}
+
 int ampdu_alloc_rx_ba_index(struct ieee80211vap *vap)
 {
     int first;
@@ -966,7 +1013,7 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
 bool ieee80211_is_40mhz_valid_bw(uint8_t chan);
 int ieee80211_recv_action_register(int category, int action, void *func);
 int ieee80211_send_action_register(int category, int action, void *func);
-static void addba_response_txcb(struct ieee80211_node *ni, struct esf_buf *eb);
+static void addba_response_txcb(struct esf_buf *eb);
 static int ht_recv_action_ba_delba(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
                                    const uint8_t *efrm);
 static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
