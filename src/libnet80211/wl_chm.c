@@ -44,7 +44,7 @@ void pm_wake_done(void);
 int phy_change_channel(uint32_t frequency, uint32_t arg1, uint32_t arg2, uint32_t bandwidth);
 void hal_mac_set_csi_cbw(uint8_t cbw);
 
-void chm_end_op_timeout(void *arg)
+static void chm_end_op_timeout(void *arg)
 {
     ieee80211_timer_process(CHM_TIMER_SIG, CHM_TIMER_DWELL, arg);
 }
@@ -79,7 +79,7 @@ void chm_release_lock(void)
 
     chm->lock_arg = NULL;
     chm->lock_cb = NULL;
-    chm->locked = 0;
+    chm->locked = false;
     chm->lock_prio = 0;
 }
 
@@ -113,6 +113,26 @@ void chm_cancel_op(void)
 
     if (g_chm->lock_cb)
         g_chm->lock_cb(g_chm->lock_arg, 4);
+}
+
+int chm_acquire_lock(uint8_t prio, chm_op_cb_t cb, void *arg)
+{
+    struct chm_context *chm;
+
+    if (g_chm->locked) {
+        if (prio > g_chm->lock_prio)
+            return 3;
+
+        chm_cancel_op();
+    }
+
+    chm = g_chm;
+    chm->locked = true;
+    chm->lock_prio = prio;
+    chm->lock_cb = cb;
+    chm->lock_arg = arg;
+
+    return 0;
 }
 
 struct chm_chan *chm_get_current_channel(void)

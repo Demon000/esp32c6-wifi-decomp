@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "rom/ets_sys.h"
@@ -46,7 +47,7 @@ struct chm_context {
     void *lock_arg;
     ETSTimer min_timer;
     ETSTimer max_timer;
-    uint8_t locked;
+    bool locked;
     uint8_t lock_prio;
     uint8_t byte78;
     uint8_t chan_num;
