@@ -227,6 +227,13 @@ int phy_get_cca_cnt(uint32_t *counts)
     return (WIFI_PHY_CCA_COUNT0_REG >> WIFI_PHY_CCA_STATUS_S) & 1;
 }
 
+int16_t phy_get_noise_floor(void)
+{
+    int16_t noise_floor = WIFI_PHY_NOISE_FLOOR_REG & 0x3ff;
+
+    return noise_floor - 0x400;
+}
+
 int16_t phy_get_rssi(void)
 {
     int noise_floor = phy_get_noise_floor();

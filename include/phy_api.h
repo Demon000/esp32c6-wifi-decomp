@@ -6,7 +6,7 @@ struct phy_max_pwr;
 
 uint8_t wifi_11g_rate_chg_new(uint8_t rate);
 void get_target_pwr(uint8_t rate, struct phy_max_pwr *power);
-int phy_get_noise_floor(void);
+int16_t phy_get_noise_floor(void);
 void mac_tx_chan_offset_new(uint8_t offset);
 void bb_bss_cbw40_dig(uint8_t enable);
 void wifi_fbw_sel(uint8_t enable);
