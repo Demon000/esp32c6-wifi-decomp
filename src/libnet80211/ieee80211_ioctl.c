@@ -534,7 +534,7 @@ int wifi_sta_change_mac_internal(const uint8_t *mac, bool clear_pmk)
     return 0;
 }
 
-void wifi_scan_restore_random_mac(void *arg, int status)
+void wifi_scan_restore_random_mac(void)
 {
     struct ieee80211vap *vap;
 
@@ -555,6 +555,18 @@ void wifi_scan_restore_random_mac(void *arg, int status)
     if (g_wifi_menuconfig.privacy_enhancements && !g_ic.ic_mesh)
         wifi_check_and_handle_rmac_timer_pending();
     g_rmac_scan_saved = false;
+}
+
+void scan_done_restore_mac_wrapper(void *arg, int status)
+{
+    void (*cb)(void *arg, int status);
+
+    wifi_scan_restore_random_mac();
+    cb = g_rmac_original_scan_cb;
+    if (cb) {
+        g_rmac_original_scan_cb = NULL;
+        cb(arg, status);
+    }
 }
 
 int _do_wifi_stop(uint8_t mode)
