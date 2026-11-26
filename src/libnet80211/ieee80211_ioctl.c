@@ -60,6 +60,7 @@
 #define WIFI_NVS_STA_LOWRATE 71
 #define WIFI_NVS_AP_LOWRATE 72
 #define WIFI_NVS_COUNTRY 38
+#define WIFI_NVS_BAND_MODE 62
 
 /* Auth modes of scanned APs that also offer DPP; wifi_copy_ap_record() reports
  * them as the plain mode with akm_dpp set. */
@@ -239,6 +240,9 @@ int wifi_api_lock(void);
 int wifi_api_unlock(void);
 int wifi_get_init_state(void);
 bool wifi_is_stop_in_progress(void);
+bool is_off_channel(void);
+void ieee80211_scan_deattach(void);
+void ieee80211_scan_attach(struct ieee80211com *ic);
 int ieee80211_regdomain_get_country_info(const char *cc, wifi_country_t *country, uint8_t *max_chan);
 void pm_noise_check_enable(void);
 void pm_disconnected_start(void);
@@ -1983,8 +1987,6 @@ int wifi_set_country(struct ieee80211_ioctl_req *req)
 
     return 0;
 }
-
-
 
 int wifi_get_country(struct ieee80211_ioctl_req *req)
 {
