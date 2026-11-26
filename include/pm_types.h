@@ -93,8 +93,8 @@ struct pm {
     bool sending_probe;
     uint8_t byte17;
     bool update_at_next_beacon;
-    uint8_t byte19;
-    uint8_t byte20;
+    bool byte19;
+    bool byte20;
     bool sending_wake_null;
     bool sending_sleep_null;
     bool noise_check_enable;
@@ -263,7 +263,7 @@ struct pm {
     uint32_t beacon_total_count;
     uint32_t beacon_loss_count;
     bool byte1128;
-    uint8_t byte1129;
+    bool byte1129;
     uint8_t byte1130;
     uint8_t byte1131;
     uint8_t pad1132[20];
