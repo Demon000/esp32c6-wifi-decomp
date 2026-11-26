@@ -582,6 +582,42 @@ int he_get_min_subframe_len_dcm(uint8_t ru, uint8_t gi_ltf, uint8_t rate)
     return len;
 }
 
+int he_get_min_subframe_len(uint8_t ru, uint8_t gi_ltf, uint8_t rate, uint8_t dcm)
+{
+    uint8_t mcs;
+    int bits;
+    int len;
+
+    if (dcm)
+        return he_get_min_subframe_len_dcm(ru, gi_ltf, rate);
+
+    mcs = HE_MCS(rate);
+
+    switch (ru) {
+    case 0:
+        bits = he_rates_ru_26[gi_ltf][mcs];
+        break;
+    case 1:
+        bits = he_rates_ru_52[gi_ltf][mcs];
+        break;
+    case 2:
+        bits = he_rates_ru_106[gi_ltf][mcs];
+        break;
+    case 3:
+        bits = he_rates_ru_242[gi_ltf][mcs];
+        break;
+    default:
+        bits = 0;
+        break;
+    }
+
+    len = (s_ht_ampdu_density_us * bits >> 3) / 10;
+    len += (s_ht_ampdu_density_us * bits >> 3) % 10 != 0;
+    s_he_min_len_bytes[gi_ltf][mcs] = len;
+
+    return len;
+}
+
 int ht_get_min_subframe_len(void)
 {
     int bits;
