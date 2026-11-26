@@ -885,6 +885,56 @@ WIFI_EXTRA_IRAM_SECTION(7) int esp_wifi_internal_tx(wifi_interface_t ifx, void *
     return ieee80211_output_do(ifx, buffer, len, 0, NULL);
 }
 
+bool ieee80211_amsdu_send_check(struct esf_buf *eb)
+{
+    const uint8_t *data;
+    const struct ether_header *eh;
+    struct ieee80211_node *ni;
+    struct ieee80211_tx_ampdu *tap;
+    uint32_t tid;
+    int error;
+
+    if (!(eb->txinfo->flags & BIT(14))) {
+        if (eb->payload_len + sizeof(struct llc) >= IEEE80211_MAX_AMSDU_LEN)
+            return false;
+
+        data = (const uint8_t *)eb->desc->buf;
+        eh = (const void *)data;
+        if (eb->bit13)
+            eh = (const void *)(data + 8);
+        if (__builtin_bswap16(eh->ether_type) == ETHERTYPE_PAE)
+            return false;
+
+        ni = ieee80211_search_node(eb->txinfo->ifidx, data, &error);
+        if (!ni)
+            return false;
+
+        if ((ni->ni_flags & (IEEE80211_NODE_QOS | IEEE80211_NODE_AMSDU_TX)) !=
+            (IEEE80211_NODE_QOS | IEEE80211_NODE_AMSDU_TX))
+            return false;
+
+        if (ni->ni_vap->iv_ifidx == WIFI_IF_AP && (eh->ether_dhost[0] & 1))
+            return false;
+
+        if (eb->txinfo->tid == IEEE80211_NONQOS_TID) {
+            tid = ieee80211_classify(ni, eb);
+            eb->txinfo->tid = tid;
+        } else {
+            tid = eb->txinfo->tid;
+        }
+
+        if (ni->ni_flags & IEEE80211_NODE_AMPDU_TX) {
+            tap = ni->ni_tx_ampdu[tid];
+            if (!tap || !(tap->txa_flags & IEEE80211_AGGR_AMSDU))
+                return false;
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
 struct esf_buf *ieee80211_alloc_deauth(struct ieee80211_node *ni, void *arg1, int reason)
 {
     uint8_t *frm;
