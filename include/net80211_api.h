@@ -91,6 +91,9 @@ struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pk
 int ht_action_output(struct ieee80211_node *ni, struct esf_buf *eb);
 bool ieee80211_sta_is_connected(void);
 bool ieee80211_regdomain_chan_in_range(uint8_t chan);
+struct regdomain;
+const struct regdomain *ieee80211_get_regdomain(const char *cc);
+uint8_t get_channel_max_bandwidth(uint8_t chan, const struct regdomain *rd);
 extern wpa_crypto_funcs_t wpa_crypto_funcs;
 int wifi_nvs_init(void);
 void wifi_nvs_deinit(void);

@@ -28,6 +28,18 @@
 /* The hardware key slot that matches no default key. */
 #define STA_HW_KEY_IDX_NONE 4
 
+/* The channel spacing of an operating class, as in the bw field of the
+ * supplicant's global operating class table. */
+enum {
+    SUPP_OPER_BW20,
+    SUPP_OPER_BW40PLUS,
+    SUPP_OPER_BW40MINUS,
+    SUPP_OPER_BW40,
+};
+
+#define SUPP_BW40PLUS_CHANNELS 0x0aaaaaaau
+#define SUPP_BW40MINUS_CHANNELS 0x15555554u
+
 #define NI_FLAGS_BIT0 (1u << 0)
 #define NI_FLAGS_BIT25 (1u << 25)
 
@@ -75,6 +87,7 @@ int wifi_roc_process(struct ieee80211_ioctl_req *req);
 int esp_wifi_ipc_internal(wifi_ipc_config_t *cfg, bool sync);
 bool wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 int esp_mesh_map_deauth(uint8_t *mac, uint32_t reason);
+uint8_t chm_get_band_from_chan(uint8_t chan);
 void wifi_sta_reg_eapol_txdone_cb(void *fn);
 int wifi_set_wps_start_flag(bool start);
 uint8_t cipher_type_map_public_to_internal(wifi_cipher_type_t cipher);
