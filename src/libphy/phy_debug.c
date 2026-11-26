@@ -167,6 +167,115 @@ void rfpll_cap_check(uint32_t print)
     phy_printf("\n");
 }
 
+void phy_cal_print(void)
+{
+    int16_t noise_floor[3];
+    int8_t iq[2];
+    uint8_t i;
+
+    for (i = 0; i < 3; i++) {
+        ets_delay_us(1000);
+        noise_floor[i] = read_hw_noisefloor();
+    }
+    phy_version_print();
+
+    uint16_t vdd33 = phy_get_vdd33();
+
+    tsens_temp_read_new();
+    phy_printf("param_flag: 0x%x\n", phy_param.word164);
+    phy_printf("vdd33=%d, temp_code=%d, offset=%d, temp_code_init=%d\n", vdd33, phy_param.half0, 0,
+               phy_param.half302);
+    phy_printf("rc_dout, %d; wifi: %d, %d, %d, %d, bt: %d, %d, %d, %d\n", phy_param.byte232, phy_param.byte233,
+               phy_param.byte234, phy_param.byte235, phy_param.byte236, phy_param.data237[0], phy_param.data237[1],
+               phy_param.data237[2], phy_param.data237[3]);
+
+    phy_printf("RX_NOISEFLOOR, ");
+    for (i = 0; i < 3; i++)
+        phy_printf("%d,", noise_floor[i]);
+    phy_printf("\n");
+
+    phy_printf("DCAP_STG1, ");
+    for (i = 0; i < 3; i++)
+        phy_printf("%d, ", phy_param.data220[i * 2]);
+    phy_printf("\n");
+    phy_printf("DCAP_STG2, ");
+    for (i = 0; i < 3; i++)
+        phy_printf("%d, ", phy_param.data220[i * 2 + 1]);
+    phy_printf("\n");
+
+    phy_printf("wifi_cal_power, %d\n", phy_param.byte247);
+    phy_printf("wifi_cal_atten, ");
+    for (i = 0; i < 3; i++)
+        phy_printf("%d, ", phy_param.data244[i]);
+    phy_printf("\n");
+    phy_printf("wifi_pwctrl_atten, ");
+    for (i = 0; i < 3; i++)
+        phy_printf("%d, ", phy_param.data241[i]);
+    phy_printf("\n");
+
+    phy_printf("TXIQ, ");
+    get_iq_value(iq, phy_param.half208);
+    phy_printf("%d, %d; ", iq[0], iq[1]);
+    get_iq_value(iq, phy_param.half210);
+    phy_printf("%d, %d; ", iq[0], iq[1]);
+    phy_printf("\n");
+    phy_printf("LB_TXIQ, ");
+    get_iq_value(iq, phy_param.half230);
+    phy_printf("%d, %d; ", iq[0], iq[1]);
+    phy_printf("\n");
+    phy_printf("TXDC, ");
+    for (i = 0; i < 5; i++)
+        phy_printf("%d, %d, %d, %d; ", phy_param.data168[i * 4], phy_param.data168[i * 4 + 1],
+                   phy_param.data168[i * 4 + 2], phy_param.data168[i * 4 + 3]);
+    phy_printf("\n");
+
+    phy_printf("bt_cal_power, %d\n", phy_param.byte254);
+    phy_printf("bt_cal_atten, ");
+    for (i = 0; i < 3; i++)
+        phy_printf("%d, ", phy_param.data248[i]);
+    phy_printf("\n");
+    phy_printf("bt_pwctrl_atten, ");
+    for (i = 0; i < 3; i++)
+        phy_printf("%d, ", phy_param.data251[i]);
+    phy_printf("\n");
+    phy_printf("BT_TXIQ, ");
+    get_iq_value(iq, phy_param.half258);
+    phy_printf("%d, %d; ", iq[0], iq[1]);
+    phy_printf("\n");
+    phy_printf("BT_TXDC, ");
+    phy_printf("%d, %d, %d, %d; ", phy_param.data260[0], phy_param.data260[1], phy_param.data260[2],
+               phy_param.data260[3]);
+    phy_printf("\n");
+
+    phy_printf("RXIQ, ");
+    for (i = 0; i < 2; i++) {
+        get_iq_value(iq, phy_param.data212[i]);
+        phy_printf("%d, %d; ", iq[0], iq[1]);
+    }
+    phy_printf("\n");
+    phy_printf("RXDC_RFRX_BT, ");
+    for (i = 0; i < 14; i += 2)
+        phy_printf("%d, %d; ", phy_param.data306[i], phy_param.data306[i + 1]);
+    phy_printf("\n");
+    phy_printf("RXDC_RFRX_WIFI, ");
+    for (i = 0; i < 16; i += 2)
+        phy_printf("%d, %d; ", phy_param.data334[i], phy_param.data334[i + 1]);
+    phy_printf("\n");
+    phy_printf("RXDC_CHAN_WIFI, ");
+    for (i = 0; i < 14; i += 2)
+        phy_printf("%d, %d; ", phy_param.data370[i], phy_param.data370[i + 1]);
+    phy_printf("\n");
+
+    wifi_set_tx_gain(phy_param.half284, 0);
+    phy_printf("sar_dc_code=%d, sar_ref_code=%d\n", phy_param.half26, phy_param.half28);
+    phy_tx_gain_print();
+    phy_printf("txdc_cal_pwdet,");
+    for (i = 0; i < 4; i++)
+        phy_printf("%d,", phy_param.data398[i]);
+    phy_printf("\n");
+    phy_printf("rx_sat=%d\n", phy_param.byte420);
+}
+
 void pbus_print(void)
 {
     uint32_t a = g_phyFuns->callback120(0, 1);
