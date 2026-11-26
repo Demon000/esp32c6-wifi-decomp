@@ -1,5 +1,6 @@
 #include "phy_api.h"
 
+void wifi_get_tx_tab(uint16_t channel, int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, uint8_t print);
 void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t print);
 void set_tx_gain_mem(uint8_t bt, uint8_t count, const uint16_t *rf_gain,
                      const uint16_t *bb_gain, const int8_t *power,
@@ -27,6 +28,21 @@ void wifi_get_target_power_new(uint16_t channel, int8_t *output)
 {
     get_chan_target_power_new(channel, phy_param.byte6, output, phy_param.data82,
                              phy_param.byte102, phy_param.data112, phy_param.data103);
+}
+
+void wifi_set_tx_gain(uint16_t channel, uint8_t print)
+{
+    uint16_t dc[8] = {
+        phy_param.data398[0], phy_param.data398[1], 256, 256,
+        phy_param.data398[2], phy_param.data398[3], 256, 256,
+    };
+    int8_t power[32];
+    uint16_t bb_gain[32];
+    uint16_t rf_gain[32];
+
+    wifi_get_tx_tab(channel, power, bb_gain, rf_gain, print);
+    if (!phy_param.byte7)
+        set_tx_gain_mem(0, 32, rf_gain, bb_gain, power, dc, &phy_param.half208);
 }
 
 void bt_set_tx_gain(uint8_t print)
