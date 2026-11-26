@@ -36,6 +36,7 @@
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_api.h"
 #include "pp_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -54,6 +55,7 @@
 /* txa_flags bits, as in BSD net80211. */
 #define IEEE80211_AGGR_XCHGPEND 0x0002
 #define IEEE80211_AGGR_BARPEND 0x0020
+#define IEEE80211_AGGR_WAITRX 0x0040
 
 /* The initiator bit of the DELBA Parameter Set, BSD IEEE80211_DELBAPS_INIT. */
 #define IEEE80211_DELBAPS_INIT 0x0800
@@ -119,8 +121,8 @@ struct ieee80211_rx_ampdu {
     };
     struct esf_buf **rxa_m;
     uint8_t pad28[4];
-    uint32_t rxa_ba_index;
-    uint8_t pad36[2];
+    uint8_t rxa_ba_index;
+    uint8_t pad33[5];
     uint8_t rxa_token;
     uint8_t pad39;
 };
@@ -130,7 +132,8 @@ int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int sub
 static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni);
 uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
-void ampdu_tx_stop(struct ieee80211_node *ni, uint32_t tid);
+static void ampdu_tx_stop(struct ieee80211_node *ni, uint8_t tid);
+static void ampdu_rx_stop(struct ieee80211_node *ni, uint8_t tid, int reason);
 void ampdu_dispatch(struct ieee80211_node *ni, struct esf_buf *eb);
 void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
 
@@ -296,11 +299,53 @@ void ieee80211_recv_bar(struct ieee80211_node *ni, struct esf_buf *eb)
     ieee80211_process_bar_info(ni, frm[16] | (frm[17] << 8), frm[18] | (frm[19] << 8));
 }
 
+void ieee80211_ht_node_cleanup(struct ieee80211_node *ni)
+{
+    if (!ni)
+        return;
+
+    for (int tid = 0; tid < WME_NUM_TID; tid++) {
+        ampdu_tx_stop(ni, tid);
+        ampdu_rx_stop(ni, tid, 0);
+    }
+
+    ni->ni_htcap = 0;
+    ni->ni_flags &= ~IEEE80211_NODE_HT;
+}
+
 void addba_stop_timeout(struct ieee80211_tx_ampdu *tap)
 {
     g_osi_funcs_p->_timer_disarm(tap->txa_timer);
     g_osi_funcs_p->_timer_done(tap->txa_timer);
 }
+
+static void ampdu_tx_stop(struct ieee80211_node *ni, uint8_t tid)
+{
+    if (tid >= WME_NUM_TID) {
+        WIFI_LOGW(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "invalid tid=%d", tid);
+        return;
+    }
+
+    struct ieee80211_tx_ampdu *tap = ni->ni_tx_ampdu[tid];
+
+    if (tap) {
+        uint8_t aid;
+
+        if (ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA])
+            aid = 0;
+        else if (ni->ni_vap == g_ic.ic_vap[WIFI_IF_AP])
+            aid = ni->ni_associd;
+        else if (ni->ni_vap == g_ic.vap668)
+            aid = ni->ni_associd;
+        else
+            aid = 0;
+        ic_ampdu_op(ni->ni_vap != g_ic.ic_vap[WIFI_IF_STA], aid, tap->txa_tid, 0, ni->ni_macaddr);
+        addba_stop_timeout(tap);
+        g_osi_funcs_p->_free(tap);
+        ni->ni_tx_ampdu[tid] = NULL;
+    }
+}
+
 
 int ieee80211_ampdu_timeout(void *arg)
 {
@@ -320,6 +365,68 @@ void ampdu_free_rx_ba_index(uint32_t index)
     }
 
     g_ic.ic_rx_ba_index[index] = 0;
+}
+
+static void ampdu_rx_stop(struct ieee80211_node *ni, uint8_t tid, int reason)
+{
+    struct ieee80211_rx_ampdu *rap = ni->ni_rx_ampdu[tid];
+
+    if (tid >= WME_NUM_TID) {
+        WIFI_LOGW(39, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "invalid tid=%d", tid);
+        return;
+    }
+
+    if (!rap)
+        return;
+
+    for (int i = 0; i < rap->rxa_wnd; i++) {
+        struct esf_buf *eb = rap->rxa_m[i];
+
+        if (!eb)
+            continue;
+
+        rap->rxa_m[i] = NULL;
+        rap->rxa_qbytes -= eb->payload_len;
+        ic_ebuf_recycle_rx(eb);
+        if (--rap->rxa_qframes == 0)
+            break;
+    }
+
+    rap->rxa_flags &= ~(IEEE80211_AGGR_XCHGPEND | IEEE80211_AGGR_RUNNING | IEEE80211_AGGR_WAITRX);
+    ic_del_rx_ba(rap->rxa_ba_index);
+    ampdu_free_rx_ba_index(rap->rxa_ba_index);
+    if (rap->rxa_m)
+        g_osi_funcs_p->_free(rap->rxa_m);
+    g_osi_funcs_p->_free(rap);
+    ni->ni_rx_ampdu[tid] = NULL;
+    ni->ni_rx_ampdu_bitmap &= ~(1 << tid);
+}
+
+static int ht_recv_action_ba_delba(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                   const uint8_t *efrm)
+{
+    uint16_t baparamset;
+    uint16_t code;
+    int tid;
+
+    NET80211_ASSERT(85, ni, "ieee80211_ht.c", 3183);
+
+    baparamset = frm[2] | (frm[3] << 8);
+    code = frm[4] | (frm[5] << 8);
+    tid = baparamset >> 12;
+    WIFI_LOGI(86, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "[ADDBA]RX DELBA, reason:%d, delete tid:%d, initiator:%d(%s)",
+              code, tid, (baparamset >> 11) & 1, baparamset & IEEE80211_DELBAPS_INIT ? "originator" : "recipient");
+    if (!(baparamset & IEEE80211_DELBAPS_INIT)) {
+        ampdu_tx_stop(ni, tid);
+        uint32_t bitmap = wifi_he_get_hetb_tid_bitmap();
+
+        if ((bitmap >> tid) & 1)
+            hal_he_clr_tid_bitmap(tid);
+    } else {
+        ampdu_rx_stop(ni, tid, 0);
+    }
+
+    return 0;
 }
 
 int ampdu_alloc_rx_ba_index(struct ieee80211vap *vap)
