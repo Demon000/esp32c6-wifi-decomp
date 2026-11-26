@@ -354,9 +354,9 @@ void ic_del_rx_ba(uint8_t idx)
     hal_agreement_del_rx_ba(idx);
 }
 
-void ic_reset_rx_ba(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3)
+void ic_reset_rx_ba(uint8_t idx, uint32_t tid, uint32_t ssn, uint32_t win)
 {
-    hal_agreement_clr_rx_ba(arg0, arg1, arg2, arg3);
+    hal_agreement_clr_rx_ba(idx, tid, ssn, win);
 }
 
 void ic_add_rx_ba(uint8_t ifidx, uint8_t idx, const uint8_t *ta, uint32_t tid, uint32_t ssn, uint32_t win)

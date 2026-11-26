@@ -124,7 +124,7 @@ void wDev_ProcessFiq(void *arg);
 
 void hal_agreement_add_rx_ba(uint32_t idx, uint32_t ifidx, const uint8_t *ta, uint32_t tid, uint32_t ssn, uint32_t win);
 void hal_agreement_del_rx_ba(uint32_t idx);
-void hal_agreement_clr_rx_ba(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
+void hal_agreement_clr_rx_ba(uint32_t idx, uint32_t tid, uint32_t ssn, uint32_t win);
 void hal_crypto_get_key_entry(uint32_t slot, void *key, uint32_t keylen, struct hal_crypto_key_entry *entry);
 int hal_crypto_is_key_valid(uint32_t keyslot);
 uint64_t hal_get_tsf_time(uint32_t n);

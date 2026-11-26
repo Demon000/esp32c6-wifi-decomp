@@ -150,22 +150,14 @@
 
 /* The receive reordering state of one TID, as BSD's ieee80211_rx_ampdu. */
 struct ieee80211_rx_ampdu {
-    uint32_t rxa_flags;
+    int rxa_flags;
     uint32_t rxa_qbytes;
     int16_t rxa_qframes;
-    union {
-        uint8_t pad10[2];
-        uint16_t half10;
-    };
+    uint16_t rxa_seqstart;
     uint16_t rxa_start;
     uint16_t rxa_wnd;
-    union {
-        uint8_t pad16[8];
-        struct {
-            uint8_t pad16_0[4];
-            uint32_t rxa_nframes;
-        };
-    };
+    uint32_t word16;
+    uint32_t rxa_nframes;
     struct esf_buf **rxa_m;
     struct esf_buf *rxa_addba_resp;
     int rxa_ba_index;
@@ -332,6 +324,128 @@ void ampdu_process_multicast_address_qos_frame(struct ieee80211_rx_ampdu *rap, u
     }
 
     hal_ba_session_restore_by_hw_index(rap->rxa_ba_index, &ssn, &bitmap0, &bitmap1);
+}
+
+int WIFI_RX_IRAM_SECTION(53) ieee80211_ampdu_reorder(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    struct wdev_rx_ctrl *rx = eb->buf;
+    struct ieee80211_rx_ampdu *rap;
+    struct ieee80211_frame *wh;
+    uint16_t rxseq;
+    uint8_t qos;
+    int dir;
+    int tid;
+    bool reset;
+    int off;
+
+    NET80211_ASSERT(54, ni, "ieee80211_ht.c", 1686);
+
+    wh = (struct ieee80211_frame *)eb->desc->buf;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+    if (wh->i_fc[0] != (IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_QOS))
+        return 0;
+
+    dir = wh->i_fc[1] & IEEE80211_FC1_DIR_MASK;
+    if (dir == IEEE80211_FC1_DIR_DSTODS)
+        qos = ((struct ieee80211_qosframe_addr4 *)wh)->i_qos[0];
+    else
+        qos = ((struct ieee80211_qosframe *)wh)->i_qos[0];
+    tid = qos & IEEE80211_QOS_TID;
+    if (tid >= WME_NUM_TID) {
+        WIFI_LOGW(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "discard, invalid tid=%d", tid);
+        ic_ebuf_recycle_rx(eb);
+        return 1;
+    }
+
+    if (dir == IEEE80211_FC1_DIR_FROMDS && IEEE80211_IS_MULTICAST(wh->i_addr1) &&
+        (((struct ieee80211_qosframe *)wh)->i_qos[0] & IEEE80211_QOS_ACKPOLICY) == IEEE80211_QOS_ACKPOLICY_NOACK)
+        return 0;
+
+    rap = ni->ni_rx_ampdu[tid];
+    if (!rap || !(rap->rxa_flags & IEEE80211_AGGR_RUNNING))
+        return 0;
+
+    rxseq = wh->i_seq;
+    if ((rxseq & IEEE80211_SEQ_FRAG_MASK) || (wh->i_fc[1] & IEEE80211_FC1_MORE_FRAG)) {
+        WIFI_LOGW(56, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "discard: fragments not support%s, bb_format:%d, single:%d, rx_state:0x%x, sig_len:%d, seq:%d, "
+                  "frag:%d",
+                  (eb->rxinfo->flags & ESF_RX_INFO_AMPDU) ? " in ampdu" : "", rx->cur_bb_format, rx->cur_single_mpdu,
+                  rx->rx_state, rx->sig_len, rxseq >> IEEE80211_SEQ_SEQ_SHIFT, rxseq & IEEE80211_SEQ_FRAG_MASK);
+        ic_ebuf_recycle_rx(eb);
+        return 1;
+    }
+
+    rxseq >>= IEEE80211_SEQ_SEQ_SHIFT;
+    if (IEEE80211_IS_MULTICAST(wh->i_addr1)) {
+        ampdu_process_multicast_address_qos_frame(rap, rxseq);
+        return 0;
+    }
+
+    rap->rxa_nframes++;
+    reset = false;
+    if ((eb->rxinfo->flags & ESF_RX_INFO_AMPDU) && (rap->rxa_flags & IEEE80211_AGGR_WAITRX)) {
+        rap->rxa_flags &= ~IEEE80211_AGGR_WAITRX;
+        reset = true;
+    }
+
+again:
+    if (rxseq == rap->rxa_start) {
+        if (rap->rxa_qframes) {
+            ampdu_dispatch(ni, eb);
+            ampdu_dispatch_as_many_as_possible(rap, ni);
+            return 1;
+        }
+
+        rap->rxa_start = IEEE80211_SEQ_INC(rxseq);
+        return 0;
+    }
+
+    off = IEEE80211_SEQ_SUB(rxseq, rap->rxa_start);
+    if (off < rap->rxa_wnd) {
+        if (rap->rxa_m[off]) {
+            ic_ebuf_recycle_rx(eb);
+            return 1;
+        }
+
+        if (!rap->rxa_qframes)
+            ieee80211_ampdu_start_age_timer(300000);
+        rap->rxa_m[off] = eb;
+        rap->rxa_qframes++;
+        rap->rxa_qbytes += eb->payload_len;
+        return 1;
+    }
+
+    if (off < IEEE80211_SEQ_BA_RANGE) {
+        ampdu_dispatch_upto(ni, rap, IEEE80211_SEQ_INC(IEEE80211_SEQ_SUB(rxseq, rap->rxa_wnd)));
+        goto again;
+    }
+
+    if (reset) {
+        ampdu_dispatch_all(ni, rap);
+        if (rx->cur_bb_format > 3) {
+            rap->rxa_start = rxseq;
+        } else {
+            rap->rxa_start = rap->rxa_seqstart;
+            if (IEEE80211_SEQ_SUB(rxseq, rap->rxa_seqstart) >= IEEE80211_SEQ_BA_RANGE)
+                rap->rxa_start = IEEE80211_SEQ_INC(IEEE80211_SEQ_SUB(rxseq, rap->rxa_wnd));
+            ic_reset_rx_ba(rap->rxa_ba_index, tid, rap->rxa_start, 64);
+        }
+        reset = false;
+        goto again;
+    }
+
+    if (!(eb->rxinfo->flags & ESF_RX_INFO_AMPDU) && (rap->rxa_flags & IEEE80211_AGGR_WAITRX)) {
+        ampdu_dispatch_all(ni, rap);
+        rap->rxa_start = rxseq;
+        goto again;
+    }
+
+    g_hmac_cnt.oos++;
+    ic_ebuf_recycle_rx(eb);
+
+    return 1;
 }
 
 uint8_t chm_get_current_band(void);
