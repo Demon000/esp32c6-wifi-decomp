@@ -48,3 +48,21 @@ void ram_read_sar_dout(uint16_t *output)
         output[i * 2 + 1] = (value >> 17) & 0x1fff;
     }
 }
+
+uint16_t get_sar2_vol_new(uint8_t range)
+{
+    g_phyFuns->i2c_write_reg_mask(105, 0, 7, 6, 6, 1);
+    WIFI_PHY_REG_E000 |= 0x20000000;
+
+    uint8_t old_range = (WIFI_PHY_PWDET_STATUS_REG >> 12) & 3;
+
+    WIFI_PHY_PWDET_STATUS_REG = (WIFI_PHY_PWDET_STATUS_REG & ~0x3000) | ((range & 3) << 12);
+
+    uint16_t code = read_sar2_code();
+
+    WIFI_PHY_PWDET_STATUS_REG = (old_range << 12) | (WIFI_PHY_PWDET_STATUS_REG & ~0x3000);
+    WIFI_PHY_REG_E000 &= ~0x20000000;
+    g_phyFuns->i2c_write_reg_mask(105, 0, 7, 6, 6, 0);
+    return code;
+}
+
