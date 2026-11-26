@@ -60,6 +60,7 @@ bool wifi_nvs_compare_cfg_diff(unsigned index, const void *value);
 #define IEEE80211_ACTION_CAT_SELF_PROT 15
 #define IEEE80211_ACTION_CAT_VHT 21
 #define IEEE80211_ACTION_CAT_UNPROT_S1G 22
+#define IEEE80211_ACTION_CAT_VENDOR_PROTECTED 126
 #define IEEE80211_ACTION_CAT_VENDOR 127
 
 /* The carrier sense threshold state of the dynamic carrier sense algorithm. */
@@ -151,9 +152,13 @@ int scan_parse_beacon(struct esf_buf *eb, struct ieee80211_scanparams *sp, int i
 void cnx_beacon_timeout_process(void);
 void pm_on_probe_resp_rx(uint16_t interval, uint32_t arg, uint64_t timestamp);
 void pm_send_probe_stop(void);
+bool pm_is_twt_start(void);
+int sta_recv_assoc(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t *end, int subtype, int rssi);
+void sta_auth_sae(struct ieee80211_node *ni, const uint8_t *frame, size_t length, int sequence, int status);
 
 extern volatile bool g_mesh_is_root;
 extern struct chm_context *g_chm;
+extern struct scan_ctx *g_scan;
 extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 
 uint8_t esp_test_dump_htc;
