@@ -154,6 +154,7 @@ void wifi_htc_omc_txcb(struct esf_buf *eb);
 int pp_register_tx_cb(void *cb, uint32_t id, bool cb2);
 int ppTxPkt(void *pkt, int arg);
 struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
+void ieee80211_he_node_cleanup(struct ieee80211_node *ni);
 
 int wifi_set_htc_omc(const uint32_t *config)
 {
@@ -519,6 +520,17 @@ void ieee80211_he_updatecaps(struct ieee80211_node *ni, const uint8_t *ie)
 
 void ieee80211_setup_he_rates(void)
 {
+}
+
+void ieee80211_he_node_init(struct ieee80211_node *ni)
+{
+    NET80211_ASSERT(35, ni, HE_FILE, 1176);
+
+    if (ni->ni_flags & IEEE80211_NODE_HE)
+        ieee80211_he_node_cleanup(ni);
+    ni->ni_flags |= IEEE80211_NODE_HE;
+    ni->byte902 = 0;
+    ni->ni_htc_uph = ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA];
 }
 
 int ieee80211_event_report_bsscolor_collision(struct ieee80211_node *ni)
