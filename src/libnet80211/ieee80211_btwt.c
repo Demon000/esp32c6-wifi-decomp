@@ -228,3 +228,45 @@ uint8_t wifi_sta_get_btwt_num(void)
 {
     return g_btwt_num;
 }
+
+int ieee80211_get_btwt_info(uint8_t num, esp_wifi_btwt_info_t *info)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_node *ni;
+    uint8_t n = 0;
+    int i;
+
+    if (!vap)
+        return -1;
+
+    ni = vap->iv_bss;
+    if (!ni)
+        return -1;
+
+    if (!ni->ni_btwt_wake_interval || !ni->ni_btwt_id_present || !ni->ni_btwt_params) {
+        WIFI_LOGW(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "(btwt) AP did not support broadcast twt");
+        return -1;
+    }
+
+    for (i = 0; i < BTWT_ID_ALL; i++) {
+        const struct btwt_param *param = &ni->ni_btwt_params[i];
+
+        if (ni->ni_btwt_id_present[i] && n < num) {
+            esp_wifi_btwt_info_t *p = &info[n];
+
+            p->btwt_id_in_use = true;
+            p->btwt_trigger = param->trigger;
+            p->btwt_flow_type = param->flow_type;
+            p->btwt_recommendation = param->recommendation;
+            p->btwt_wake_interval_exponent = param->wake_invl_exp;
+            p->btwt_wake_duration = param->min_wake_dura;
+            p->btwt_wake_interval_mantissa = param->wake_invl_mant;
+            p->btwt_info_id = param->btwt_id;
+            p->btwt_info_persistence = param->persistence;
+            n++;
+        }
+    }
+
+    return 0;
+}
+
