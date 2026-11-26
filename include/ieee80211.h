@@ -152,6 +152,16 @@ enum ieee80211_state {
 #define IEEE80211_ELEMID_TWT 216
 #define IEEE80211_ELEMID_VENDOR 221
 
+/* The TIM element, as in BSD net80211. */
+struct ieee80211_tim_ie {
+    uint8_t ie;
+    uint8_t len;
+    uint8_t count;
+    uint8_t period;
+    uint8_t bitctl;
+    uint8_t bitmap[];
+};
+
 /* The Country element, as in BSD net80211. */
 struct ieee80211_country_ie {
     uint8_t ie;

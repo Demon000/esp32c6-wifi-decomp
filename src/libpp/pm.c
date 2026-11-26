@@ -4,6 +4,7 @@
 
 #include "esp_wifi.h"
 #include "esp_mesh_quick.h"
+#include "ieee80211.h"
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
 #include "pp_api.h"
@@ -2671,6 +2672,63 @@ WIFI_SLP_RX_IRAM_SECTION(39) void pm_process_tim(bool unicast, bool multicast)
     if (pm_is_twt_start())
         g_pm.byte20 = false;
 }
+
+WIFI_SLP_RX_IRAM_SECTION(59) void pm_rx_beacon_process(const struct ieee80211_tim_ie *tim, uint32_t arg1, bool arg2)
+{
+    bool multicast = false;
+    bool unicast = g_pm.on_channel;
+
+    g_pm.byte1129 = 0;
+    g_pm.byte19 = 0;
+    if (!unicast) {
+        g_osi_funcs_p->_coex_wifi_release(0);
+        hal_clear_rx_beacon_pti();
+        return;
+    }
+
+    wifi_gpio_debug(1, 2);
+    if (arg2) {
+        sta_reset_beacon_timeout();
+        unicast = false;
+    } else if (tim) {
+        uint16_t aid = g_pm.aid & 0x3fff;
+        uint8_t bitctl = tim->bitctl;
+        bool group = bitctl & 1;
+        uint8_t bit;
+
+        if (g_pm.byte448)
+            group = tim->bitmap[g_pm.byte448 >> 3] & BIT(g_pm.byte448 & 7);
+
+        bit = 1;
+        if (aid) {
+            uint16_t index = aid >> 3;
+            uint8_t offset = bitctl & 0xfe;
+            uint8_t last = tim->len - 4 + offset;
+
+            bit = 0;
+            if (index >= offset && index <= last)
+                bit = tim->bitmap[index - offset] >> (g_pm.aid & 7) & 1;
+        }
+
+        unicast = bit;
+        if (!g_pm_cfg.byte40)
+            multicast = group;
+    }
+
+    pm_process_tim(unicast, multicast);
+    g_osi_funcs_p->_coex_wifi_release(0);
+    hal_clear_rx_beacon_pti();
+    pm_incr_twt_active_cnt();
+}
+
+
+
+
+
+
+
+
+
 
 void pm_keep_alive_timeout_process(void)
 {
