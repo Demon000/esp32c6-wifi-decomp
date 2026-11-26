@@ -1969,7 +1969,6 @@ uint8_t rssi_margin(uint8_t snr, uint8_t rate)
     return margin;
 }
 
-
 void rcTxUpdatePer(struct trc *trc, uint8_t tries)
 {
     uint8_t weight = trc->sched->series[0].tries;
