@@ -84,6 +84,7 @@ struct offchan_ctx g_offchan_ctx;
 static uint8_t g_offchan_current_op_id;
 uint32_t g_offchan_packet_lifetime;
 bool offchan_tx_progress_in;
+static uint16_t s_global_offchan_seq = 1;
 
 extern struct chm_context *g_chm;
 
