@@ -540,7 +540,8 @@ struct ieee80211_node {
             uint8_t pad908_0[4];
             uint32_t word912;
             uint32_t word916;
-            uint8_t pad920_0[8];
+            /* Per individual TWT flow ID, cleared when the flow is torn down. */
+            uint8_t byte920[8];
         };
         struct {
             uint8_t pad900_0[12];
