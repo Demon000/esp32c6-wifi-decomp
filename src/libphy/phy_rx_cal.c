@@ -195,7 +195,6 @@ void set_rx_gain_cal_iq_new(uint8_t bt, uint16_t gain, uint16_t *output, uint8_t
         g_phyFuns->i2c_write_reg_mask(103, 1, 3, 2, 2, saved);
 }
 
-
 void rx_chan_dc_sort(struct phy_rx_dc *dc, const uint8_t *state)
 {
     uint8_t count = 0;

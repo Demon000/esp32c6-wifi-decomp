@@ -335,7 +335,6 @@ void scan_enter_oper_channel_process(void *arg)
     }
 }
 
-
 void scan_set_desChan(uint8_t chan)
 {
     g_scan->des_chan = chan;

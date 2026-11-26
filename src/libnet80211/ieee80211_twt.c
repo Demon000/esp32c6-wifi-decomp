@@ -347,7 +347,6 @@ int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8
     return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_INFORMATION, &frame);
 }
 
-
 void itwt_stop_process(void)
 {
     WIFI_LOGD(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)itwt_stop_process!");
@@ -549,7 +548,6 @@ int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flo
 
     return 0;
 }
-
 
 void ieee80211_twt_teardown_all(void)
 {

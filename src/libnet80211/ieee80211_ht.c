@@ -188,7 +188,6 @@ void ampdu_process_multicast_address_qos_frame(struct ieee80211_rx_ampdu *rap, u
     hal_ba_session_restore_by_hw_index(rap->rxa_ba_index, &ssn, &bitmap0, &bitmap1);
 }
 
-
 uint8_t chm_get_current_band(void);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie);
@@ -384,7 +383,6 @@ static void ampdu_tx_stop(struct ieee80211_node *ni, uint8_t tid)
         ni->ni_tx_ampdu[tid] = NULL;
     }
 }
-
 
 int ieee80211_ampdu_timeout(void *arg)
 {
@@ -884,7 +882,6 @@ static int ht_send_action_ba_addba(struct ieee80211_node *ni, int category, int 
 
     return 1;
 }
-
 
 struct esf_buf *ieee80211_decap1(struct esf_buf *eb, uint32_t *length)
 {
