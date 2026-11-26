@@ -4,6 +4,12 @@ void set_chan_reg(uint8_t value);
 void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
                     const uint16_t *dc, const uint16_t *iq, const uint16_t *channel_dc,
                     uint16_t channel, uint8_t update);
+void phy_rfpll_set_freq_offset(uint16_t frequency, uint8_t xtal, int16_t offset, uint8_t *sdm);
+void phy_dis_hw_set_freq_1(void);
+void phy_en_hw_set_freq(void);
+void write_rfpll_sdm(const uint8_t *sdm);
+void restart_cal(void);
+void wait_rfpll_cal_end(void);
 
 void ram_rfpll_set_freq(uint16_t frequency, uint8_t xtal, int32_t offset, uint8_t *output)
 {
@@ -24,6 +30,24 @@ void ram_rfpll_set_freq(uint16_t frequency, uint8_t xtal, int32_t offset, uint8_
     output[2] = data >> 11;
     output[1] = data >> 3;
     output[0] = data & 7;
+}
+
+void phy_force_freq_set(uint8_t enable, uint16_t frequency, int32_t offset)
+{
+    uint8_t sdm[5];
+
+    if (enable) {
+        phy_param.byte10 = 0;
+        phy_dis_hw_set_freq_1();
+        g_phyFuns->i2c_write_reg_mask(98, 1, 11, 6, 6, 0);
+        phy_rfpll_set_freq_offset(frequency, phy_param.byte81, offset, sdm);
+        write_rfpll_sdm(sdm);
+        restart_cal();
+        wait_rfpll_cal_end();
+    } else {
+        phy_en_hw_set_freq();
+        phy_param.byte10 = 1;
+    }
 }
 
 int16_t rfpll_cap_correct_new(bool print)

@@ -65,7 +65,8 @@ struct phy_params {
                 struct {
                     uint8_t pad112[49];
                     uint8_t byte161;
-                    uint8_t pad162[2];
+                    int8_t byte162;
+                    uint8_t pad163;
                 };
             };
             uint32_t word164;
