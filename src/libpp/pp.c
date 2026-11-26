@@ -126,7 +126,7 @@ uint8_t ic_get_ptk_alg(uint32_t ifidx);
 void ppCalTkipMic(const uint8_t *key, struct esf_buf *eb, uint16_t hdrlen, uint8_t *mic);
 int ic_get_key(uint8_t *ifidx, int *alg, int *keyidx, uint8_t *addr, uint8_t keyslot, uint8_t *key, uint8_t keylen);
 int ic_obtain_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr, uint8_t *key, uint32_t keylen);
-uint16_t ppCheckTxAMPDUlength(struct trc *trc, uint32_t length, uint8_t seqno, struct esf_buf *eb, bool ht40);
+uint16_t ppCheckTxAMPDUlength(struct trc *trc, uint32_t length, uint8_t seqno, struct esf_buf *eb, int ht40);
 void lmacRecycleMPDU(struct lmac_txq *txq, struct esf_buf *eb, bool next);
 bool lmacMSDUAged(struct esf_buf *eb);
 void esp_test_tx_count_retry(uint32_t aci, bool tb, uint32_t count);
@@ -1034,6 +1034,124 @@ WIFI_EXTRA_IRAM_SECTION(34) void ppAssembleAMPDU(struct esf_buf *eb, struct esf_
 WIFI_EXTRA_IRAM_SECTION(36) void ppAMPDU2Normal(struct esf_buf *eb)
 {
     ppHEAMPDU2Normal(eb);
+}
+
+WIFI_IRAM_SECTION(37) struct esf_buf *ppCalTxAMPDULength(struct esf_buf *eb)
+{
+    struct esf_buf head;
+    struct esf_buf *prev;
+    struct esf_buf *cur;
+    struct esf_buf *last;
+    struct trc *trc;
+    uint32_t q;
+    uint32_t len;
+    uint16_t sub;
+    uint8_t seqno;
+    int ht40;
+    int first;
+
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_HE)
+        return ppCalTxHEAMPDULength(eb);
+
+    if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT14))
+        rcGetAmpduSched(eb->trc, eb->txinfo);
+
+    trc = eb->trc;
+    q = eb->txinfo->ac;
+    ht40 = 0;
+    if (trc)
+        ht40 = trc->byte134 == 4 || trc->byte134 == 5;
+
+    first = 1;
+    len = 0;
+    pTxRx->ac[q].ampdu_limit_reached = false;
+    pTxRx->ac[q].ht20_eof_num = 1;
+    pTxRx->ac[q].ht40_eof_num = 1;
+    pTxRx->ac[q].ht20_len = 0;
+    pTxRx->ac[q].winsize = eb->winsize;
+    head.next = eb;
+    seqno = eb->desc->buf->seqno;
+    eb->ampdu_count = 0;
+    eb->txinfo->byte42 = 0;
+    eb->txinfo->byte46 = 0;
+
+    for (prev = &head; (cur = prev->next); prev = cur) {
+        cur->last_desc->eof = 0;
+        sub = ppCheckTxAMPDUlength(trc, len, seqno, cur, ht40);
+        if (sub) {
+            eb->ampdu_count++;
+            eb->txinfo->byte42 += !pTxRx->ac[q].ampdu_limit_reached;
+            eb->txinfo->byte46 = eb->ampdu_count;
+        }
+        if (pTxRx->ac[q].ampdu_limit_reached && first == 1 && ht40 == 1 && prev != &head) {
+            first = 0;
+            prev->last_desc->eof = 1;
+            pTxRx->ac[q].ht40_eof_num = 2;
+            pTxRx->ac[q].ht20_len = len;
+            pTxRx->ac[q].ht20_len -= ppEmptyDelimiterLength(prev);
+        }
+        if (!sub) {
+            prev->last_desc->next = NULL;
+            for (last = prev; last->next; last = last->next)
+                last->next->last_desc->next = NULL;
+            prev->next = NULL;
+            last->next = pTxRx->ac[q].pending_head;
+            if (!last->next)
+                pTxRx->ac[q].pending_tail = &last->next;
+            pTxRx->ac[q].pending_head = cur;
+            break;
+        }
+        len += sub;
+    }
+
+    if (!(eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU)) {
+        ppCalSubFrameLength(eb);
+        if (ppCalSubFrameLength(eb) != len)
+            PP_ASSERT_FAIL(38, 3123);
+    }
+
+    while ((cur = pTxRx->ac[q].pending_head)) {
+        if (!(cur->txinfo->flags & PP_TXINFO_FLAG_HE) && !(cur->txinfo->flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18)))
+            break;
+
+        lmacAdjustTimestamp(cur);
+        cur->last_desc->eof = 0;
+        sub = ppCheckTxAMPDUlength(trc, len, seqno, cur, ht40);
+        if (sub) {
+            eb->ampdu_count++;
+            eb->txinfo->byte42 += !pTxRx->ac[q].ampdu_limit_reached;
+            eb->txinfo->byte46 = eb->ampdu_count;
+        }
+        if (pTxRx->ac[q].ampdu_limit_reached && first == 1 && ht40 == 1) {
+            first = 0;
+            prev->last_desc->eof = 1;
+            pTxRx->ac[q].ht40_eof_num = 2;
+            pTxRx->ac[q].ht20_len = len;
+            pTxRx->ac[q].ht20_len -= ppEmptyDelimiterLength(prev);
+        }
+        if (!sub)
+            break;
+
+        pTxRx->ac[q].pending_head = pTxRx->ac[q].pending_head->next;
+        if (!pTxRx->ac[q].pending_head)
+            pTxRx->ac[q].pending_tail = &pTxRx->ac[q].pending_head;
+        prev->next = cur;
+        len += sub;
+        prev->last_desc->next = cur->desc;
+        cur->next = NULL;
+        prev = cur;
+    }
+
+    len -= ppEmptyDelimiterLength(prev);
+    if (first)
+        pTxRx->ac[q].ht20_len = len;
+    ppAssembleAMPDU(eb, prev, len);
+    if (pTxRx->ac[q].ht20_len == len)
+        pTxRx->ac[q].ht40_eof_num = 1;
+    pTxRx->ac[q].ampdu = eb;
+    ppPauseTxAMPDU(q);
+
+    return eb;
 }
 
 void ppReSendBar(uint8_t tid, uint8_t q)
@@ -2115,7 +2233,7 @@ failed:
     return 257;
 }
 
-uint16_t ppCheckTxAMPDUlength(struct trc *trc, uint32_t length, uint8_t seqno, struct esf_buf *eb, bool ht40)
+uint16_t ppCheckTxAMPDUlength(struct trc *trc, uint32_t length, uint8_t seqno, struct esf_buf *eb, int ht40)
 {
     struct esf_tx_head *head = (struct esf_tx_head *)eb->desc->buf;
     uint16_t len = roundup2(head->head.len, 4);
