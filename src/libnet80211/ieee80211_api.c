@@ -6,11 +6,13 @@
 #include "esp_private/wifi.h"
 #include "esp_wifi.h"
 #include "esp_mesh_quick.h"
+#include "esp_now.h"
 
 #include "chm_types.h"
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "pp_types.h"
+#include "scan_types.h"
 #include "net80211_types.h"
 #include "wdev_types.h"
 #include "wifi_mac_reg.h"
