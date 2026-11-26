@@ -141,7 +141,7 @@ void phy_set_most_tpw(int8_t power);
 void hal_init_tx_pwr(void);
 int esp_wifi_ipc_internal(wifi_ipc_config_t *cfg, bool sync);
 void hal_mac_get_csi_filter(void *config);
-void wifi_set_bss_color(int arg0, int arg1, uint8_t color);
+void wifi_set_bss_color(int ifidx, bool enable, uint8_t color);
 void hal_he_reset_muedca_timer(uint8_t ac);
 void bss_color_set_collision_detection(uint8_t arg0, uint8_t arg1);
 void bss_color_clear_collision_detection(void);

@@ -326,6 +326,20 @@ void wifi_init_bss_color(bool enabled, uint8_t color)
     esp_wifi_opr_bss_color.countdown = 0;
 }
 
+void wifi_set_bss_color(int ifidx, bool enable, uint8_t color)
+{
+    if (!ifidx) {
+        hal_he_set_bss_color(ifidx, enable, color, false);
+        return;
+    }
+
+    esp_wifi_opr_bss_color.enabled = false;
+    esp_wifi_opr_bss_color.color = color;
+    esp_wifi_opr_bss_color.countdown = 10;
+    g_ic.byte540 = 1;
+}
+
+
 uint8_t *ieee80211_add_he_mu_edca_parameter_set(uint8_t *frm)
 {
     frm[0] = IEEE80211_ELEMID_EXTN;
