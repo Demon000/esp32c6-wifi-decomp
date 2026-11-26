@@ -202,6 +202,7 @@ void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const uint8_t *tim);
 void dbg_lmac_ps_statis_reset(void);
 void hal_set_rx_beacon_time(uint32_t timeout, uint32_t time);
 void wDev_BeaconMemory_Init(void);
+uint16_t wifi_nvs_get_sta_listen_interval(void);
 
 struct pm g_pm;
 static pm_tx_null_cb_t g_pm_tx_null_func;
