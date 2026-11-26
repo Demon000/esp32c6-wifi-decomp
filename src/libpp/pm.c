@@ -2137,6 +2137,44 @@ void pm_on_sample_beacon(void)
         pm_update_at_next_beacon();
 }
 
+WIFI_SLP_RX_IRAM_SECTION(5) void pm_scale_listen_interval(void)
+{
+    uint32_t requested = wifi_nvs_get_sta_listen_interval() * 102400;
+    uint32_t beacon_interval = g_pm.beacon_interval;
+    uint16_t interval = requested / beacon_interval;
+    uint8_t dtim;
+    uint16_t lower, upper;
+
+    if (!interval)
+        interval = 1;
+    dtim = g_pm.dtim_period;
+    if (interval < dtim) {
+        upper = interval;
+        while (dtim % upper)
+            upper++;
+        lower = interval;
+        while (dtim % lower)
+            lower--;
+    } else {
+        lower = interval - interval % dtim;
+        upper = lower + dtim;
+    }
+    if (upper - interval <= interval - lower)
+        lower = upper;
+
+    if (g_pm.listen_interval != lower) {
+        WIFI_LOGI(6, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
+                  "dp: %u, bi: %u, li: %u, scale listen interval from %u us to %u us", dtim, beacon_interval,
+                  lower, wifi_nvs_get_sta_listen_interval() * 102400, lower * g_pm.beacon_interval);
+        g_pm.listen_interval = lower;
+        if (g_pm.sleep_type == 2)
+            g_pm.update_at_next_beacon = true;
+    }
+
+    pm_coex_pwr_update();
+    pm_on_sample_beacon();
+}
+
 WIFI_SLP_RX_IRAM_SECTION(12) uint8_t pm_parse_beacon(uint8_t *frm, uint8_t *efrm, struct ieee80211_tim_ie **tim, uint64_t **timestamp)
 {
     struct ieee80211_beacon_body *body;
