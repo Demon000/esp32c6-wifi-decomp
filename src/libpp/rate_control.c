@@ -51,7 +51,7 @@ uint8_t RC_GetAckRate(uint8_t rate)
     return our_controls_ptr[rate].ack_rate;
 }
 
-uint8_t RC_GetRtsRate(uint8_t rate)
+uint8_t RC_GetRtsRate(int rate)
 {
     return our_controls_ptr[rate].ack_rate;
 }
