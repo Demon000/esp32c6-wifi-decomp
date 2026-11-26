@@ -50,7 +50,7 @@ struct ieee80211_wapi_callbacks {
  * count. */
 struct ieee80211_rateset {
     uint8_t rs_nrates;
-    uint8_t rs_rates[];
+    uint8_t rs_rates[15];
 };
 
 /* Receive counters of one interface, named after the columns that
@@ -902,8 +902,13 @@ struct ieee80211vap {
     uint8_t iv_txstream;
     uint8_t iv_phymode;
     /* The supported rates that ieee80211_setup_ratetable() picks. */
-    uint8_t iv_nrates;
-    uint8_t iv_rates[15];
+    union {
+        struct {
+            uint8_t iv_nrates;
+            uint8_t iv_rates[15];
+        };
+        struct ieee80211_rateset iv_rateset;
+    };
     uint8_t pad357[48];
     union {
         struct {
@@ -1006,7 +1011,8 @@ struct ieee80211com {
     union {
         uint8_t pad84[32];
         struct {
-            uint8_t pad84_0[16];
+            uint8_t pad84_0[12];
+            struct wifi_appie *ic_appie96;
             struct wifi_appie *ic_appie100;
             struct wifi_appie *ic_appie104;
             uint8_t pad108[8];
