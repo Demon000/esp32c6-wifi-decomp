@@ -135,6 +135,48 @@ int ieee80211_ccmp_decrypt(struct esf_buf *eb, struct ieee80211_key *k)
     return ESP_OK;
 }
 
+int ieee80211_ccmp_encrypt(struct esf_buf *eb, struct ieee80211_key *k)
+{
+    uint64_t tsc = ++k->wk_keytsc;
+    uint8_t *wh;
+    uint8_t pn[6] = { 0 };
+    size_t enc_len;
+    uint8_t *enc;
+
+    if (eb->bit13)
+        wh = (uint8_t *)eb->desc->buf + 8;
+    else
+        wh = (uint8_t *)eb->desc->buf;
+
+    if (tsc) {
+        pn[5] = tsc;
+        pn[4] = tsc >> 8;
+        pn[3] = tsc >> 16;
+        pn[2] = tsc >> 24;
+        pn[1] = tsc >> 32;
+        pn[0] = tsc >> 40;
+    } else {
+        pn[5] = 1;
+    }
+
+    enc = wpa_crypto_funcs.ccmp_encrypt(k->wk_key, wh, eb->payload_len + eb->prefix_len, sizeof(struct ieee80211_frame),
+                                        pn, 0, &enc_len);
+    if (!enc) {
+        WIFI_LOGE(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "Failed to encrypt CCMP frame");
+        return 0;
+    }
+
+    memcpy(wh, enc, enc_len);
+    g_osi_funcs_p->_free(enc);
+    eb->payload_len += 16;
+    eb->txinfo->flags &= ~1u;
+    eb->txinfo->keyslot = 0xc0;
+    eb->txinfo->key_type = 0;
+
+    return 0;
+}
+
+
 struct ieee80211_cipher ccmp = {
     .ic_cipher = WIFI_CIPHER_CCMP,
     .ic_header = 8,
