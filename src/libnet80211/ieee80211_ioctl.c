@@ -1857,6 +1857,76 @@ int wifi_get_ap_record_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+int wifi_get_sta_list_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_sta_list_t *list = req->extra.ptr;
+    struct ieee80211vap *ap;
+    struct ieee80211_node *ni;
+    wifi_mode_t mode;
+    uint8_t i;
+    int n;
+
+    if (!list)
+        return ESP_ERR_INVALID_ARG;
+
+    mode = g_wifi_nvs->mode;
+    memset(list, 0, sizeof(*list));
+    ap = g_ic.ic_vap[NET80211_IF_AP];
+    if (mode != WIFI_MODE_AP && mode != WIFI_MODE_APSTA)
+        return ESP_ERR_WIFI_MODE;
+
+    if (!ap)
+        return ESP_ERR_WIFI_CONN;
+
+    for (i = 1; i <= g_wifi_nvs->ap_max_connection; i++) {
+        ni = i <= IEEE80211_AID_NODE_MAX ? ap->iv_aid_node[i] : ap->iv_aid_node_ext[i - IEEE80211_AID_NODE_MAX - 1];
+        if (ni && ni->ni_associd) {
+            memcpy(list->sta[list->num].mac, ni->ni_macaddr, sizeof(list->sta[0].mac));
+            n = list->num;
+            list->sta[n].rssi = ni->ni_rc_rssi;
+            list->sta[n].is_mesh_child = ni->byte762;
+            switch (ni->ni_phymode) {
+            case IEEE80211_PHYMODE_11B:
+                list->sta[n].phy_11b = 1;
+                if (ni->ni_lr)
+                    list->sta[n].phy_lr = 1;
+                break;
+            case IEEE80211_PHYMODE_11BG:
+                list->sta[n].phy_11b = 1;
+                list->sta[n].phy_11g = 1;
+                if (ni->ni_lr)
+                    list->sta[n].phy_lr = 1;
+                break;
+            case IEEE80211_PHYMODE_11BGN:
+                list->sta[n].phy_11b = 1;
+                list->sta[n].phy_11g = 1;
+                list->sta[n].phy_11n = 1;
+                if (ni->ni_lr)
+                    list->sta[n].phy_lr = 1;
+                break;
+            case IEEE80211_PHYMODE_11AX:
+                list->sta[n].phy_11b = 1;
+                list->sta[n].phy_11g = 1;
+                list->sta[n].phy_11n = 1;
+                list->sta[n].phy_11ax = 1;
+                if (ni->ni_lr)
+                    list->sta[n].phy_lr = 1;
+                break;
+            case IEEE80211_PHYMODE_LR:
+                list->sta[n].phy_lr = 1;
+                break;
+            default:
+                break;
+            }
+            list->num = n + 1;
+        }
+        if (g_wifi_nvs->ap_max_connection < list->num)
+            break;
+    }
+
+    return 0;
+}
+
 int wifi_get_protocol_process(struct ieee80211_ioctl_req *req)
 {
     uint8_t *protocol = req->arg.ptr;
