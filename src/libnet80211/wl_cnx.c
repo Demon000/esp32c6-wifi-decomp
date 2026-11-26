@@ -54,6 +54,19 @@ bool pm_is_open(void);
 extern int g_mesh_init_ps_type;
 extern volatile bool g_mesh_is_root;
 void send_ap_probe(void);
+extern ETSTimer sta_csa_timer;
+extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
+extern void *g_wifi_global_lock;
+void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
+void cnx_rc_update_state_metric(struct ieee80211_node *ni, int metric, int op);
+void cnx_remove_rc(struct ieee80211_node *ni);
+extern uint8_t g_mesh_self_organized;
+void ieee80211_update_phy_country(void);
+void ic_set_sta(unsigned int enable, struct ieee80211_node *ni);
+void cnx_remove_from_blacklist(const uint8_t *bssid);
+void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
+void wifi_set_rx_policy(uint8_t policy);
+void clear_ic_key(uint32_t idx);
 bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
 void cnx_node_remove(struct ieee80211_node *ni);
 uint8_t chm_get_band_from_chan(uint8_t chan);
@@ -82,6 +95,10 @@ bool ap_no_lr;
 static ETSTimer cnx_csa_timer;
 
 static struct ieee80211_node *s_csa_timer_bss;
+
+static uint8_t is_connected_sync;
+
+DRAM_SECTION(2) uint8_t g_sta_connected_flag = 0;
 
 void cnx_connect_next_ap_timeout(void *arg)
 {
@@ -443,6 +460,80 @@ void cnx_beacon_timeout_process(void)
     send_ap_probe();
 }
 
+void cnx_sta_leave(struct ieee80211vap *vap, struct ieee80211_node *ni)
+{
+    if (ni->ni_associd) {
+        ic_set_sta(0, ni);
+        cnx_sta_pm(0, ni);
+    }
+    hal_he_set_bss_color(0, false, 0, false);
+    CNX_LOGD(74, "stop CSA timer");
+    g_osi_funcs_p->_timer_disarm(&cnx_csa_timer);
+    g_osi_funcs_p->_timer_done(&cnx_csa_timer);
+    g_osi_funcs_p->_timer_disarm(&sta_csa_timer);
+    g_osi_funcs_p->_timer_done(&sta_csa_timer);
+    g_ic.byte495 = 0;
+    g_osi_funcs_p->_timer_disarm(ni->timer776);
+    g_osi_funcs_p->_timer_done(ni->timer776);
+    g_osi_funcs_p->_timer_disarm(ni->timer796);
+    g_osi_funcs_p->_timer_done(ni->timer796);
+    g_osi_funcs_p->_timer_disarm(ni->ni_obss_scan_timer);
+    g_osi_funcs_p->_timer_done(ni->ni_obss_scan_timer);
+    g_osi_funcs_p->_timer_disarm(vap->timer84);
+    g_osi_funcs_p->_timer_done(vap->timer84);
+    if (g_ic.sta_authmode == WPA2_AUTH_ENT || g_ic.sta_authmode == WPA2_AUTH_ENT_SHA256 ||
+        g_ic.sta_authmode == WPA2_AUTH_ENT_SHA384_SUITE_B) {
+        if (g_ic.wpa2_cb && g_ic.wpa2_cb->wpa2_deinit)
+            g_ic.wpa2_cb->wpa2_deinit();
+        g_ic.wpa2_ent_state = 0;
+    }
+    if (g_ic.wapi_ops && g_ic.wapi_ops->callback16)
+        g_ic.wapi_ops->callback16(ieee80211_ethbroadcast);
+    ieee80211_ht_node_cleanup(ni);
+    g_cnxMgr.flags = 2;
+    if (ni->byte10 & 2) {
+        ni->byte10 &= ~2;
+        cnx_rc_update_state_metric(ni, -7, 1);
+        g_cnxMgr.node5220 = ni;
+    }
+    is_connected_sync = 0;
+    if (!g_ic.ic_mesh || g_mesh_is_root || !g_mesh_self_organized || !g_wifi_nvs->sta_bssid_set ||
+        memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN)) {
+        WIFI_LOGV(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "bss connection retry cnt=%d",
+                  ni->ni_connect_retry_count);
+        if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 6 && ni->ni_connect_retry_count) {
+            ni->ni_connect_retry_count--;
+            g_ic.wpa_cb->wpa_sta_clear_curr_pmksa();
+            cnx_remove_from_blacklist(ni->ni_macaddr);
+            ni->ni_flags &= ~IEEE80211_NODE_AUTH;
+        } else {
+            cnx_remove_rc(ni);
+        }
+        g_cnxMgr.current_bss = NULL;
+    }
+
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 6 || !g_ic.sta_pmf_enabled) {
+        CNX_LOGD(76, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
+        ic_del_key_all(0, g_ic.ic_mt_key_mask[0]);
+        clear_ic_key(4);
+        clear_ic_key(0);
+        clear_ic_key(1);
+    }
+    g_sta_connected_flag = 0;
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    vap->iv_bss = NULL;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    ieee80211_update_phy_country();
+    ieee80211_update_channel(NULL);
+    ap_no_lr = false;
+    WIFI_LOGD(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 7);
+    wifi_set_rx_policy(7);
+    hal_he_set_bss_color(0, false, 0, false);
+}
+
+
+
 int cnx_stop_obss_scan(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
@@ -485,7 +576,6 @@ void sta_twt_null_data_max_retry_times_reached(void)
     }
 }
 
-void cnx_remove_rc(struct ieee80211_node *ni);
 int cnx_connect_to_bss(struct ieee80211_node *ni);
 
 struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
@@ -560,8 +650,6 @@ int cnx_do_handoff_internal(const uint8_t *bssid)
 
     return status;
 }
-
-extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 
 void pm_send_probe_start(void);
 
@@ -731,8 +819,6 @@ void cnx_start_handoff_cb(void *arg, int status)
         }
     }
 }
-
-void ic_set_sta(unsigned int enable, struct ieee80211_node *ni);
 
 void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, bool reassoc)
 {
