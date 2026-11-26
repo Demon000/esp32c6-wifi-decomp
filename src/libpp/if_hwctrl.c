@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "net80211_types.h"
 #include "pm_beacon_offset.h"
 #include "pm_types.h"
 #include "pp_api.h"
