@@ -215,6 +215,31 @@ bool ieee80211_is_lr_only(struct ieee80211_node *ni)
     return ni->ni_lr_only != 0;
 }
 
+int ieee80211_setup_lr_rates(struct ieee80211_node *ni, const uint8_t *lr_ie, int flags)
+{
+    struct ieee80211_lr_rateset *rs = &ni->ni_lr_rateset;
+    struct ieee80211vap *vap;
+    uint8_t rate;
+    int i;
+    int j;
+
+    if (!lr_ie)
+        return -1;
+
+    memset(rs, 0, sizeof(*rs));
+    vap = ni->ni_vap;
+    rs->lr_only = lr_ie[0];
+    for (i = 0; i < vap->iv_lr_rateset.lr_nrates; i++) {
+        for (j = 0; j < lr_ie[1]; j++) {
+            rate = vap->iv_lr_rateset.lr_rates[i];
+            if (lr_ie[j + 2] == rate)
+                rs->lr_rates[rs->lr_nrates++] = rate;
+        }
+    }
+
+    return 0;
+}
+
 int ieee80211_alloc_challenge(struct ieee80211_node *ni)
 {
     if (!ni->ni_challenge) {
