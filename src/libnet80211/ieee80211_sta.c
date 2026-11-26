@@ -946,7 +946,6 @@ int ieee80211_sta_new_state(struct ieee80211com *ic, enum ieee80211_state nstate
     return 0;
 }
 
-
 void sta_auth_ft(struct ieee80211_node *ni, const uint8_t *frame, int rssi,
                  int noise, int sequence, int status)
 {
