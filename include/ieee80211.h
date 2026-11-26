@@ -22,6 +22,14 @@ struct ieee80211_beacon_body {
     uint16_t capab_info;
 };
 
+/* The fixed fields at the start of an association response body. */
+struct ieee80211_assoc_resp_body {
+    uint16_t capinfo;
+    uint16_t status;
+    uint16_t associd;
+    uint8_t ies[];
+};
+
 #define IEEE80211_FC1_ORDER 0x80
 
 #define IEEE80211_FC0_TYPE_MASK 0x0c

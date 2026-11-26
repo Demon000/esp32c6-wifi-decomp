@@ -1613,6 +1613,25 @@ append:
     return frm + sizeof(element);
 }
 
+int ieee80211_vnd_ie_size(wifi_vendor_ie_type_t type)
+{
+    struct wifi_vendor_ie *ie;
+    int len = 0;
+
+    if (type > 5)
+        return 0;
+
+    ie = g_ic.ic_vendor_ie[type][0];
+    if (ie && ie->data)
+        len = ie->len;
+
+    ie = g_ic.ic_vendor_ie[type][1];
+    if (ie && ie->data)
+        len += ie->len;
+
+    return len;
+}
+
 void ieee80211_send_setup(struct ieee80211_node *ni, struct esf_buf *eb, int type, int tid,
                           const uint8_t *source, const uint8_t *destination, const uint8_t *bssid)
 {
@@ -1742,6 +1761,146 @@ uint16_t ieee80211_getcapinfo(struct ieee80211_node *ni)
     if (ni->ni_capinfo & IEEE80211_CAPINFO_SPECTRUM_MGMT)
         capabilities |= IEEE80211_CAPINFO_SPECTRUM_MGMT;
     return capabilities;
+}
+
+static uint8_t *add_appie(uint8_t *frm, const struct wifi_appie *ie)
+{
+    memcpy(frm, ie->ie_data, ie->ie_len);
+
+    return frm + ie->ie_len;
+}
+
+static uint8_t *ieee80211_add_erp(uint8_t *frm, struct ieee80211com *ic)
+{
+    uint8_t erp;
+
+    *frm++ = IEEE80211_ELEMID_ERP;
+    *frm++ = 1;
+    erp = (ic->ic_flags >> 19) & IEEE80211_ERP_USE_PROTECTION;
+    if (ic->ic_flags & IEEE80211_F_USEBARKER)
+        erp |= IEEE80211_ERP_LONG_PREAMBLE;
+    *frm++ = erp;
+
+    return frm;
+}
+
+struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int status)
+{
+    struct ieee80211vap *vap;
+    struct esf_buf *eb;
+    uint8_t *frm;
+    uint16_t pktlen;
+    uint32_t lora_len;
+    uint32_t vendor_len;
+    uint8_t nrates;
+    uint16_t xrates_len;
+    uint8_t rates_len;
+    int idle_len;
+    uint16_t auth_len;
+    uint16_t mesh_len;
+    int mesh_assoc_len;
+    int mesh_ps_len;
+    uint16_t app_len;
+    uint16_t user_len;
+    uint16_t tie_len;
+    struct wifi_user_ie *user_ie;
+    struct ieee80211_assoc_resp_body *body;
+    uint16_t capinfo;
+
+    NET80211_ASSERT(32, ni && ni->ni_vap, "ieee80211_output.c", 3999);
+    vap = ni->ni_vap;
+    lora_len = ieee80211_vnd_lora_ie_size(WIFI_VND_IE_TYPE_ASSOC_RESP);
+    vendor_len = ieee80211_vnd_ie_size(WIFI_VND_IE_TYPE_ASSOC_RESP);
+    nrates = vap->iv_rateset.rs_nrates;
+    if (nrates < IEEE80211_RATE_SIZE) {
+        rates_len = nrates + 8;
+        xrates_len = 0;
+    } else {
+        rates_len = IEEE80211_RATE_SIZE + 8;
+        xrates_len = nrates > IEEE80211_RATE_SIZE ? nrates - IEEE80211_RATE_SIZE + 2 : 0;
+    }
+    idle_len = vap->byte568 ? 5 : 0;
+    auth_len = g_ic.ic_appie104 ? g_ic.ic_appie104->ie_len : 0;
+    mesh_len = g_ic.ic_mesh ? 71 : 0;
+    mesh_assoc_len = g_ic.ic_mesh ? 23 : 0;
+    mesh_ps_len = 0;
+    if (g_ic.ic_mesh && g_mesh_init_ps_type)
+        mesh_ps_len = 39;
+    app_len = g_ic.ic_appie[WIFI_APPIE_ASSOC_RESP] ? g_ic.ic_appie[WIFI_APPIE_ASSOC_RESP]->ie_len : 0;
+    user_ie = g_ic.ic_user_ie[4];
+    user_len = user_ie && user_ie->data ? user_ie->len + 10 : 0;
+    tie_len = status == IEEE80211_STATUS_ASSOC_REJECTED_TEMPORARILY ? 7 : 0;
+    pktlen = vendor_len + lora_len + 152 + xrates_len + rates_len + idle_len + auth_len + mesh_len + mesh_assoc_len +
+             mesh_ps_len + app_len + user_len + tie_len;
+    eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), pktlen);
+    if (!eb) {
+        WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f assoc rsp l=%d\n", pktlen);
+        return NULL;
+    }
+
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    capinfo = ieee80211_getcapinfo(ni);
+    body = (struct ieee80211_assoc_resp_body *)frm;
+    body->capinfo = capinfo;
+    body->status = status;
+    body->associd = status == IEEE80211_STATUS_SUCCESS ? ni->ni_associd : 0;
+    frm = ieee80211_add_rates(body->ies, &ni->ni_rates);
+    frm = ieee80211_add_xrates(frm, &ni->ni_rates);
+    if ((vap->iv_phymode == IEEE80211_PHYMODE_11BG || vap->iv_phymode == IEEE80211_PHYMODE_11BGN) &&
+        (ni->byte49 == IEEE80211_PHYMODE_11BG || ni->byte49 == IEEE80211_PHYMODE_11BGN))
+        frm = ieee80211_add_erp(frm, &g_ic);
+
+    if ((vap->iv_flags_ht & IEEE80211_FHT_HT) && (ni->ni_flags & IEEE80211_NODE_HT)) {
+        frm = ieee80211_add_htcap(frm, ni);
+        frm = ieee80211_add_htinfo(frm, ni);
+    }
+
+    if (vap->byte568 && ni->ni_bss_max_idle_period) {
+        ni->ni_bss_max_idle_period = MIN(ni->ni_bss_max_idle_period, vap->iv_bss_max_idle_period);
+        frm = ieee80211_add_bss_max_idle(frm, ni);
+    }
+
+    frm = ieee80211_add_extcap(frm, ni);
+    if ((vap->word552 & 1) && (ni->ni_flags & IEEE80211_NODE_HE)) {
+        frm = ieee80211_add_hecap(frm, ni);
+        frm = ieee80211_add_heopr(frm, ni);
+        frm = ieee80211_add_he_mu_edca_parameter_set(frm, ni);
+        frm = ieee80211_softap_add_bss_color_change_announcement(frm, ni);
+    }
+
+    if ((vap->iv_flags & IEEE80211_F_WME) && (ni->ni_flags & IEEE80211_NODE_QOS))
+        frm = ieee80211_add_wme_param(frm, NULL);
+    if ((ni->ni_flags & (IEEE80211_NODE_HT | IEEE80211_NODE_HTCOMPAT)) ==
+        (IEEE80211_NODE_HT | IEEE80211_NODE_HTCOMPAT)) {
+        frm = ieee80211_add_htcap_vendor(frm, ni);
+        frm = ieee80211_add_htinfo_vendor(frm, ni);
+    }
+
+    if (g_ic.ic_appie104)
+        frm = add_appie(frm, g_ic.ic_appie104);
+
+    if (status == IEEE80211_STATUS_ASSOC_REJECTED_TEMPORARILY)
+        frm = ieee80211_add_tie_param(frm, ni);
+    if (g_ic.ic_mesh) {
+        uint8_t mac[6] = { 0 };
+
+        wifi_get_macaddr(WIFI_IF_AP, mac);
+        frm = esp_mesh_quick_funcs.callback60(frm, mac);
+        frm = esp_mesh_quick_funcs.callback64(frm, mac);
+        if (g_mesh_init_ps_type)
+            frm = esp_mesh_quick_funcs.callback72(16, frm, mac);
+    }
+
+    frm = ieee80211_add_assoc_resp_ies(frm, &g_ic);
+    user_ie = g_ic.ic_user_ie[4];
+    if (user_ie && user_ie->data)
+        frm = ieee80211_add_ie_vendor_esp_manufacturer(frm, user_ie->oui, user_ie->data, user_ie->len);
+    frm = ieee80211_vnd_lora_ie_set(frm, WIFI_VND_IE_TYPE_ASSOC_RESP);
+    frm = ieee80211_vnd_ie_set(frm, WIFI_VND_IE_TYPE_ASSOC_RESP);
+    eb->payload_len = frm - ((uint8_t *)eb->desc->buf + eb->prefix_len);
+    NET80211_ASSERT(34, eb->payload_len <= pktlen, "ieee80211_output.c", 4185);
+
+    return eb;
 }
 
 struct esf_buf *ieee80211_get_robustmgtframe(uint8_t **frm, int headroom, int pktlen, struct ieee80211_node *ni)
