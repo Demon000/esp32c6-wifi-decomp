@@ -117,7 +117,7 @@ void tsf_hal_clear_mac_modem_rf_power_state(void);
 uint32_t tsf_hal_get_mac_modem_rf_power_state(void);
 void pm_coex_go_to_sleep(bool arg);
 int ppCheckTxConnTrafficIdle(int arg);
-void pm_go_to_wake(int arg0, int arg1);
+int pm_go_to_wake(int arg0, int arg1);
 void pm_on_channel(void);
 void pm_tx_null_data_done_process(bool sleep, uint8_t arg1, uint32_t arg2);
 void pm_on_coex_schm_status_config(int arg);
@@ -1372,6 +1372,63 @@ uint8_t pm_tx_null_data_done_quick_wake_process(bool success)
     }
 
     return 1;
+}
+
+int pm_go_to_wake(int arg0, int arg1)
+{
+    bool sending_keep_alive;
+    int idle;
+
+    if (!g_pm.byte14 || !g_pm.on_channel)
+        return 0;
+
+    sending_keep_alive = g_pm.sending_keep_alive;
+    if (g_pm.sending_probe && !sending_keep_alive)
+        return 0;
+
+    if (!g_pm.in_wifi_slice) {
+        g_pm.byte27 = true;
+        return 1;
+    }
+
+    if (pm_is_twt_start())
+        return 2;
+
+    if (g_pm.state == PM_STATE_SLEEP)
+        pm_dream();
+
+    if (arg0 && g_mesh_is_started && !g_mesh_is_root && g_mesh_init_ps_type) {
+        esp_mesh_quick_funcs.fn140(0, &g_pm.sending_sleep_null, &g_pm.sending_wake_null);
+        return 2;
+    }
+
+    if (!g_pm.sending_wake_null && !arg1) {
+        idle = ppCheckTxConnTrafficIdle(1);
+        if (idle) {
+            g_pm.sending_wake_null = true;
+            pm_tx_null_data_done_process(false, 1, 0);
+        }
+
+        if (pm_is_in_wifi_slice_threshold(g_osi_funcs_p->_esp_timer_get_time(), 5000)) {
+            pm_send_nullfunc(false);
+            return 3;
+        }
+
+        if (idle)
+            return 2;
+
+        g_pm.byte27 = true;
+        return 1;
+    }
+
+    if (sending_keep_alive) {
+        pm_send_nullfunc(false);
+    } else {
+        g_pm.sending_wake_null = true;
+        pm_tx_null_data_done_process(false, 1, 0);
+    }
+
+    return 2;
 }
 
 void pm_send_probe_stop(void)
