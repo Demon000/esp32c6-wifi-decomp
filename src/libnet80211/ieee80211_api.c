@@ -889,6 +889,71 @@ void wifi_unregister_user_ie_manufacturer_recv_cb(void)
     g_ic.ic_user_ie_manufacturer_recv_cb = NULL;
 }
 
+int wifi_set_user_ie(bool enable, const uint8_t *oui, uint8_t type, const uint8_t *data, uint8_t len)
+{
+    struct wifi_user_ie **slot;
+    struct wifi_user_ie *ie;
+
+    if (enable && !oui)
+        return 0;
+
+    if (type > 4)
+        return 0;
+
+    if (enable && (!data || len < 1 || len > 247))
+        return 0;
+
+    switch (type) {
+    case 1:
+        slot = &g_ic.ic_user_ie[1];
+        break;
+    case 2:
+        slot = &g_ic.ic_user_ie[2];
+        break;
+    case 3:
+        slot = &g_ic.ic_user_ie[3];
+        break;
+    case 4:
+        slot = &g_ic.ic_user_ie[4];
+        break;
+    default:
+        slot = &g_ic.ic_user_ie[0];
+        break;
+    }
+
+    if (enable) {
+        if (*slot)
+            return 0;
+
+        ie = g_osi_funcs_p->_wifi_malloc(sizeof(*ie));
+        *slot = ie;
+        if (!ie)
+            return 0;
+
+        ie->type = type;
+        ie->data = g_osi_funcs_p->_wifi_malloc(len);
+        if (!(*slot)->data) {
+            g_osi_funcs_p->_free(*slot);
+            return 0;
+        }
+
+        memcpy((*slot)->oui, oui, 3);
+        memcpy((*slot)->data, data, len);
+        (*slot)->len = len;
+    } else if (*slot) {
+        if ((*slot)->data)
+            g_osi_funcs_p->_free((*slot)->data);
+        g_osi_funcs_p->_free(*slot);
+        *slot = NULL;
+    }
+
+    if (type == 0 && g_ic.ic_wifi_state > WIFI_STATE_INIT)
+        g_ic.byte540 = 1;
+
+    return 1;
+}
+
+
 struct wifi_user_ie *wifi_get_user_ie(int type)
 {
     switch (type) {
