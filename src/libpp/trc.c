@@ -37,11 +37,14 @@ struct trc_ctl {
 
 extern struct trc *g_per_conn_trc[TRC_CONN_NUM];
 extern uint8_t s_ht_ampdu_density_us;
+extern uint8_t s_ht_ampdu_density;
+extern uint8_t s_running_phy_type;
 extern uint8_t g_mesh_is_started;
 extern uint16_t s_he_min_len_bytes[3][10];
 extern uint16_t s_he_dcm_min_len_bytes[3][5];
 
 int read_hw_noisefloor(void);
+uint32_t roundup2(uint32_t x, uint32_t y);
 void hal_he_set_bf_report_rate(uint32_t he, uint32_t rate, uint32_t arg2, uint32_t arg3);
 void hal_he_set_ersu_ack_rate(uint32_t rate);
 uint8_t rssi_margin(uint8_t snr, uint8_t rate);
