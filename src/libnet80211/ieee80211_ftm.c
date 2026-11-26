@@ -1238,6 +1238,159 @@ void ieee80211_ftm_req_timeout_process(void *arg)
     }
 }
 
+esp_err_t ftm_start_initiator_local(const wifi_ftm_initiator_cfg_t *config)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ftm_initiator *ini;
+    esp_err_t ret;
+
+    if (!vap) {
+        WIFI_LOGE(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "STA is not created!");
+        ret = -1;
+        goto fail;
+    }
+
+    uint8_t zero_mac[6] = {0};
+    struct chm_chan chan = {0};
+    struct ieee80211_node *ni = vap->node232;
+
+    if (g_ftm_report_data) {
+        g_osi_funcs_p->_free(g_ftm_report_data);
+        g_ftm_report_data = NULL;
+    }
+
+    if (s_ftm_initiator)
+        ftm_initiator_session_abort(FTM_STATUS_USER_TERM);
+
+    s_ftm_initiator = g_osi_funcs_p->_wifi_zalloc(sizeof(*s_ftm_initiator));
+    ini = s_ftm_initiator;
+    if (!ini) {
+        WIFI_LOGE(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "Failed to allocate for FTM Initiator session");
+        ret = ESP_ERR_NO_MEM;
+        goto fail;
+    }
+
+    switch (config->frm_count) {
+    case 0:
+        ini->num_bursts_exp = 15;
+        ini->ftms_per_burst = 0;
+        break;
+    case 8:
+        ini->num_bursts_exp = 0;
+        ini->ftms_per_burst = 8;
+        ini->asap = true;
+        break;
+    case 16:
+        ini->num_bursts_exp = 1;
+        ini->ftms_per_burst = 8;
+        break;
+    case 24:
+        ini->num_bursts_exp = 2;
+        ini->ftms_per_burst = 6;
+        break;
+    case 32:
+        ini->num_bursts_exp = 3;
+        ini->ftms_per_burst = 4;
+        break;
+    case 64:
+        ini->num_bursts_exp = 3;
+        ini->ftms_per_burst = 8;
+        break;
+    default:
+        WIFI_LOGW(21, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(13),
+                  "Invalid value(%d) for Frm Count, Valid options - 0/8/16/24/32/64", config->frm_count);
+        ret = ESP_ERR_INVALID_ARG;
+        goto fail;
+    }
+
+    ini->burst_period = config->burst_period;
+    ini->second_chan = 0;
+    if (ieee80211_sta_is_connected()) {
+        struct ieee80211_node *bss = vap->iv_bss;
+
+        ic_rx_disable_bssid_check(vap != g_ic.ic_vap[WIFI_IF_STA]);
+        ini->channel = bss->ni_channel.chan;
+        if (!memcmp(config->resp_mac, zero_mac, sizeof(zero_mac)) ||
+            !memcmp(config->resp_mac, vap->iv_bssid, sizeof(vap->iv_bssid))) {
+            memcpy(ini->peer, vap->iv_bssid, sizeof(ini->peer));
+            if ((bss->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && bss->ni_channel.chan >= 1 &&
+                 bss->ni_channel.chan <= 9) ||
+                (bss->ni_channel.second == WIFI_SECOND_CHAN_BELOW && bss->ni_channel.chan >= 5 &&
+                 bss->ni_channel.chan <= 13)) {
+                ini->bw40 = 1;
+                ini->second_chan = bss->ni_channel.second;
+            }
+            goto start;
+        }
+
+        if (ini->channel != config->channel) {
+            ini->asap = true;
+            ini->offchan = 1;
+            ini->ftms_per_burst = 8;
+            ini->num_bursts_exp = 0;
+            ini->burst_period = 0;
+            ini->burst_duration = 10;
+            ini->channel = config->channel;
+        } else {
+            uint8_t second = bss->ni_channel.second;
+
+            if ((second == WIFI_SECOND_CHAN_ABOVE && ini->channel >= 1 && ini->channel <= 9) ||
+                (second == WIFI_SECOND_CHAN_BELOW && ini->channel >= 5 && ini->channel <= 13)) {
+                ini->bw40 = 1;
+                ini->second_chan = second;
+            }
+        }
+    } else {
+        struct chm_chan *home = chm_get_home_channel();
+
+        ini->channel = home->chan;
+        if (g_wifi_nvs->mode == WIFI_MODE_APSTA) {
+            if (home->chan != config->channel) {
+                ini->asap = true;
+                ini->offchan = 1;
+                ini->ftms_per_burst = 8;
+                ini->num_bursts_exp = 0;
+                ini->burst_period = 0;
+                ini->burst_duration = 10;
+                ini->channel = config->channel;
+            } else {
+                if ((home->second == WIFI_SECOND_CHAN_ABOVE && home->chan >= 1 && home->chan <= 9) ||
+                    (home->second == WIFI_SECOND_CHAN_BELOW && home->chan >= 5 && home->chan <= 13)) {
+                    ini->bw40 = 1;
+                    ini->second_chan = home->second;
+                }
+            }
+        } else {
+            chan.chan = config->channel;
+            chan.second = 0;
+            if ((chm_get_band_from_chan(config->channel) == WIFI_BAND_2G ? g_ic.sta_bandwidth
+                                                                          : g_ic.sta_bandwidth_5g) == WIFI_BW_HT40) {
+                chm_set_snd_chan(&chan);
+                ini->bw40 = (chan.second == WIFI_SECOND_CHAN_ABOVE && chan.chan >= 1 && chan.chan <= 9) ||
+                            (chan.second == WIFI_SECOND_CHAN_BELOW && chan.chan >= 5 && chan.chan <= 13);
+                ini->second_chan = chan.second;
+            }
+            chm_set_home_channel(&chan);
+            chm_set_current_channel(&chan);
+        }
+    }
+    memcpy(ini->peer, config->resp_mac, sizeof(ini->peer));
+
+start:
+    ini->ni = ni;
+    ret = ftm_initiator_start_session(ini);
+    if (!ret)
+        return ret;
+
+fail:
+    if (s_ftm_initiator) {
+        g_osi_funcs_p->_free(s_ftm_initiator);
+        s_ftm_initiator = NULL;
+    }
+
+    return ret;
+}
+
 int ftm_initiator_end_session_local(void)
 {
     if (!s_ftm_initiator || !s_ftm_initiator->state)
