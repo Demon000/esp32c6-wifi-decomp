@@ -8,15 +8,35 @@
 #include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
+#include "pp_types.h"
+#include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_osi.h"
 
 #define IEEE80211_ELEMID_MULTIPLE_BSSID 71
 #define IEEE80211_ELEMID_NONTX_BSSID_CAP 83
+#define IEEE80211_ELEMID_MULTIPLE_BSSID_INDEX 85
+#define IEEE80211_ELEMID_SSID 0
+#define IEEE80211_ELEMID_EXTENSION 255
+#define IEEE80211_ELEMID_EXT_NON_INHERITANCE 56
+
+/* Walk the elements of a buffer as for_each_element() of Linux. */
+#define for_each_elem(elem, start, len)                                                          \
+    for (elem = (const struct ieee80211_elem *)(start);                                          \
+         (const uint8_t *)(start) + (len) - (const uint8_t *)elem >= (int)sizeof(*elem) &&       \
+         (const uint8_t *)(start) + (len) - (const uint8_t *)elem >= (int)sizeof(*elem) + elem->datalen; \
+         elem = (const struct ieee80211_elem *)(elem->data + elem->datalen))
 
 const struct ieee80211_elem *ieee80211_find_elem(uint8_t eid, const uint8_t *ies, int len);
 void hal_he_set_multi_bssid(uint8_t max_indicator, uint8_t index, uint8_t bssid_lsb);
 void hal_he_clr_multi_bssid(void);
+
+extern struct tx_rx_cxt *pTxRx;
+
+uint8_t *ieee80211_find_ie(uint8_t eid, const uint8_t *ies, int len);
+uint8_t *ieee80211_find_ext_ie(uint8_t ext_eid, const uint8_t *ies, int len);
+const struct ieee80211_elem *ieee80211_find_ext_elem(uint8_t ext_eid, const uint8_t *ies, int len);
+int scan_parse_beacon(struct esf_buf *eb, struct ieee80211_scanparams *sp, int isprobe);
 
 int sta_update_mbssid(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp)
 {
@@ -95,3 +115,5 @@ uint8_t ieee80211_merge_mbssid_profile(const uint8_t *ie, int ielen, const struc
 
     return copied;
 }
+
+
