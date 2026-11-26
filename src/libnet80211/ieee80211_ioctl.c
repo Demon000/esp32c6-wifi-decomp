@@ -241,6 +241,9 @@ void ieee80211_he_deattach(struct ieee80211vap *vap);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint8_t phymode);
 int itwt_probe_timeout_fn(void *arg);
+int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source, const uint8_t *destination,
+                            const uint8_t *bssid, const uint8_t *ssid, uint32_t ssid_len, uint32_t tx_cb_id,
+                            uint32_t arg7);
 int wifi_station_start(const uint8_t *mac);
 int wifi_mode_set(uint8_t mode);
 void ieee80211_update_phy_country(void);
