@@ -400,6 +400,29 @@ int rf_cal_data_backup(struct phy_cal_data *data)
     return 0;
 }
 
+uint32_t phy_rfcal_data_check(uint32_t check, struct phy_cal_data *data, const uint8_t *init_data, uint32_t version)
+{
+    uint8_t *bytes = (uint8_t *)data;
+    uint32_t checksum = 0;
+
+    phy_set_mac_data(bytes, version);
+    for (int i = 0; i < offsetof(struct phy_cal_data, checksum) / 4; i++)
+        checksum += phy_byte_to_word(&bytes[i * 4]);
+    checksum = ~checksum;
+
+    uint32_t stored = phy_byte_to_word(&bytes[436]);
+
+    if (!check) {
+        bytes[436] = checksum;
+        bytes[437] = checksum >> 8;
+        bytes[438] = checksum >> 16;
+        bytes[439] = checksum >> 24;
+        return check;
+    }
+
+    return checksum != stored;
+}
+
 uint32_t register_chipv7_phy(const uint8_t *init_data, struct phy_cal_data *cal_data, uint32_t cal_mode)
 {
     struct phy_cal_check saved_data;
