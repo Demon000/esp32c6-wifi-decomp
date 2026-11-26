@@ -266,6 +266,66 @@ int he_send_action_twt_teardown(struct ieee80211_node *ni, int category, int act
     return ht_action_output(ni, eb);
 }
 
+int ieee80211_itwt_setup(struct ieee80211_node *ni, wifi_twt_setup_config_t *config)
+{
+    NET80211_ASSERT(16, ni, TWT_FILE, 456);
+
+    uint8_t flow_id = config->flow_id;
+    uint32_t bitmap = s_itwt_flow_id_bitmap;
+
+    if ((bitmap >> flow_id) & 1) {
+        flow_id = __builtin_ffs(~bitmap) - 1;
+        config->flow_id = flow_id;
+    }
+    s_tmp_itwt_id[flow_id] = config->twt_id;
+    setup_timer_param.timeout_ms[flow_id] = config->timeout_time_ms;
+
+    struct twt_setup_frame frame;
+
+    memset(&frame, 0, sizeof(frame));
+    frame.category = IEEE80211_ACTION_CAT_S1G;
+    frame.action = IEEE80211_ACTION_S1G_TWT_SETUP;
+    uint8_t wake_invl_expn = config->wake_invl_expn;
+    int token = (s_itwt_dialog_tokens + 1) % 63;
+
+    if (!token)
+        token = 1;
+    frame.dialog_token = token;
+    s_itwt_dialog_tokens = frame.dialog_token;
+
+    frame.elem.eid = IEEE80211_ELEMID_TWT;
+    frame.elem.len = sizeof(frame.elem) - 2;
+    frame.elem.wake_duration_unit = config->wake_duration_unit;
+    frame.elem.request = 1;
+    frame.elem.setup_cmd = config->setup_cmd;
+    frame.elem.trigger = config->trigger;
+    frame.elem.implicit = 1;
+    frame.elem.flow_type = config->flow_type;
+    frame.elem.flow_id = flow_id;
+    frame.elem.wake_invl_expn = wake_invl_expn;
+
+    uint64_t tsf = hal_get_tsf_time(0);
+
+    frame.elem.target_wake_time = tsf + ni->ni_itwt_target_wake_time_offset + 2048000 - tsf % 102400;
+    frame.elem.min_wake_dura = config->min_wake_dura;
+    frame.elem.wake_invl_mant = config->wake_invl_mant;
+    frame.elem.channel = 0;
+
+    hal_get_tsf_time(0);
+
+    uint8_t index = __builtin_ffs(~setup_timer_param.timer_index_bitmap) - 1;
+
+    setup_timer_param.timer_index_bitmap |= BIT(index);
+    setup_timer_param.twt_id[index] = s_tmp_itwt_id[frame.elem.flow_id];
+    memcpy(&setup_timer_param.setup[index], &frame.elem, sizeof(frame.elem));
+    setup_timer_param.dialog_token[index] = frame.dialog_token;
+    setup_timer_param.state[index] = 0;
+    g_osi_funcs_p->_timer_setfn(&setup_timer_param.timer[index], itwt_setup_timeout_fn,
+                                &setup_timer_param.dialog_token[index]);
+
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_SETUP, &frame);
+}
+
 int get_max_conts_miss_beacon_sp_count(struct ieee80211_node *ni, const int *count, uint64_t *value)
 {
     int max = 0;
