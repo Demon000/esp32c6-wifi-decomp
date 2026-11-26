@@ -44,6 +44,19 @@ void ram_rfpll_set_freq(uint16_t frequency, uint8_t xtal, int32_t offset, uint8_
     output[0] = data & 7;
 }
 
+void phy_rfpll_set_freq_offset(uint16_t frequency, uint8_t xtal, int16_t offset, uint8_t *sdm)
+{
+    uint32_t scaled = (uint32_t)frequency << 20;
+    uint8_t crystal = xtal == 1 ? 26 : xtal == 2 ? 32 : 40;
+    uint32_t value = scaled / (crystal * 3) + offset * 9 - 0x1000000;
+
+    sdm[4] = (value >> 27) & 1;
+    sdm[3] = value >> 19;
+    sdm[2] = value >> 11;
+    sdm[1] = value >> 3;
+    sdm[0] = value & 7;
+}
+
 void phy_force_freq_set(uint8_t enable, uint16_t frequency, int32_t offset)
 {
     uint8_t sdm[5];
