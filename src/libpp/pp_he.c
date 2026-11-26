@@ -193,6 +193,77 @@ WIFI_IRAM_SECTION(9) uint16_t ppCheckTxRTS(struct esf_buf *eb, uint32_t length)
     return total;
 }
 
+WIFI_IRAM_SECTION(10) uint16_t ppCheckTxHEAMPDUlength(struct esf_buf *eb, uint32_t length, struct esf_buf *next)
+{
+    uint32_t q = eb->txinfo->ac;
+    struct esf_tx_head *first = (struct esf_tx_head *)eb->desc->buf;
+    struct esf_tx_head *head = (struct esf_tx_head *)next->desc->buf;
+    struct trc *trc = eb->trc;
+    struct esf_tx_info *txinfo;
+    uint8_t gi_ltf = 0;
+    uint16_t len;
+    uint16_t sub_len;
+    uint16_t limit;
+
+    if (!pTxRx->ac[next->txinfo->ac].winsize)
+        return 0;
+
+    if (((head->head.seqno - first->head.seqno) & 0xff) >= pTxRx->ac[q].winsize)
+        return 0;
+
+    len = roundup2(head->head.len + 4, 4);
+    if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT24)) {
+        if (eb->txinfo->gi_ltf > 1)
+            gi_ltf = eb->txinfo->gi_ltf - 1;
+        ppCalDeliNum(eb, len, next);
+    }
+
+    sub_len = ppCalSubFrameLength(next);
+    if (q != next->txinfo->ac) {
+        WIFI_LOGW(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "qid:%d, TO_TX_DESC(curr_eb)->qid:%d", q,
+                  next->txinfo->ac);
+        PP_HE_ASSERT_FAIL(12, 593);
+    }
+
+    switch (trc->byte134) {
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+        length += sub_len;
+        limit = 0;
+        txinfo = eb->txinfo;
+        if (!(txinfo->flags & PP_TXINFO_FLAG_BIT24)) {
+            limit = rx11AXRate2AMPDULimit(0, txinfo->rate, gi_ltf, txinfo->lmac_ac);
+            txinfo = eb->txinfo;
+            if (txinfo->dcm)
+                limit >>= 1;
+            if (txinfo->flags & PP_TXINFO_FLAG_PROTECTION) {
+                uint8_t mcs = txinfo->rate > 25 ? txinfo->rate - 26 : txinfo->rate - 16;
+
+                length += estimated_rts_cts_len[mcs];
+            } else {
+                length = ppCheckTxRTS(eb, length);
+            }
+        }
+
+        if (!pTxRx->ac[q].ampdu_limit_reached && limit < length) {
+            if (trc->byte134 == 2 || trc->byte134 == 3)
+                return 0;
+            pTxRx->ac[q].ampdu_limit_reached = true;
+        }
+
+        if (!sub_len)
+            return 0;
+
+        return ppCalSubFrameLength(next);
+
+    default:
+        WIFI_LOGW(13, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(10), "unknown phy type:%d", trc->byte134);
+        PP_HE_ASSERT_FAIL(14, 630);
+    }
+}
+
 WIFI_IRAM_SECTION(15) void ppCertSetRate(struct esf_buf *eb)
 {
     if (esp_wifi_cert_tx_mcs != -1)
