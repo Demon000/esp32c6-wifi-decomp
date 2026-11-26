@@ -127,7 +127,8 @@ int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void 
 void wifi_gpio_debug(int gpio, int level);
 bool pp_post(uint32_t sig, uint32_t par);
 int ieee80211_output_process(void);
-int ieee80211_encap_amsdu(void);
+void ieee80211_encap_amsdu(struct esf_buf **ebp);
+bool ieee80211_amsdu_send_check(struct esf_buf *eb);
 struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep);
 struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
 bool ftm_is_initiator_supported(void);
