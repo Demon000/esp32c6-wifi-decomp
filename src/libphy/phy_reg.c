@@ -128,6 +128,25 @@ PHY_IRAM void phy_wifi_enable_set(uint32_t enable)
         WIFI_PHY_WIFI_ENABLE_REG &= ~WIFI_PHY_WIFI_ENABLE_M;
 }
 
+PHY_IRAM void rx_11b_opt(uint8_t enable)
+{
+    if (enable) {
+        WIFI_PHY_REG_7044 |= 0x3f0000;
+        WIFI_PHY_REG_7044 = (WIFI_PHY_REG_7044 & ~0x3f00) | 0x2100;
+        WIFI_PHY_REG_7124 = (WIFI_PHY_REG_7124 & ~0xfc00) | 0x8400;
+        WIFI_PHY_REG_7124 = (WIFI_PHY_REG_7124 & ~0xf) | 3;
+        WIFI_PHY_REG_8004 = (WIFI_PHY_REG_8004 & ~0xf000) | 0x9000;
+        WIFI_PHY_REG_7104 = (WIFI_PHY_REG_7104 & ~0x1ff) | 0x1c8;
+    } else {
+        WIFI_PHY_REG_7044 = (WIFI_PHY_REG_7044 & ~0x3f0000) | 0x3e0000;
+        WIFI_PHY_REG_7044 = (WIFI_PHY_REG_7044 & ~0x3f00) | 0x1800;
+        WIFI_PHY_REG_7124 = (WIFI_PHY_REG_7124 & ~0xfc00) | 0x6000;
+        WIFI_PHY_REG_7124 = (WIFI_PHY_REG_7124 & ~0xf) | 4;
+        WIFI_PHY_REG_8004 = (WIFI_PHY_REG_8004 & ~0xf000) | 0x6000;
+        WIFI_PHY_REG_7104 = (WIFI_PHY_REG_7104 & ~0x1ff) | 0x1c8;
+    }
+}
+
 void phy_disable_cca_new(void)
 {
     WIFI_MAC_TX_CCA_REG = (WIFI_MAC_TX_CCA_REG & ~WIFI_MAC_TX_CCA_M) | 0x80000000;
