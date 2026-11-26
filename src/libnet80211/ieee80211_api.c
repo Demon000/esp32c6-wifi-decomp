@@ -85,6 +85,7 @@ struct wifi_send_assoc_req {
     uint8_t *bssid;
     uint8_t type;
     uint8_t status;
+    uint32_t word12;
 };
 
 enum wifi_init_state {
@@ -2968,6 +2969,33 @@ esp_err_t esp_wifi_send_auth_internal(uint8_t ifx, uint8_t *bssid, uint8_t algo,
     req.ifx = ifx;
     req.algo = algo;
     req.seq = seq;
+    req.status = status;
+    cfg.arg = &req;
+    cfg.arg_size = 0;
+
+    return esp_wifi_ipc_internal(&cfg, true);
+}
+
+esp_err_t esp_wifi_send_assoc_internal(uint8_t ifx, uint8_t *bssid, uint8_t type, uint8_t status)
+{
+    wifi_ipc_config_t cfg;
+    struct wifi_send_assoc_req req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (ifx == WIFI_IF_AP)
+        return ESP_ERR_INVALID_ARG;
+
+    if (ifx != WIFI_IF_STA)
+        return ESP_FAIL;
+
+    cfg.fn = (wifi_ipc_fn_t)wifi_send_assoc_internal_process;
+    req.ifx = ifx;
+    req.type = type;
     req.status = status;
     cfg.arg = &req;
     cfg.arg_size = 0;
