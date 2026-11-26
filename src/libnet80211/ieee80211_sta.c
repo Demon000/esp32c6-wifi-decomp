@@ -1142,6 +1142,413 @@ void sta_try_sa_query_process(void)
     ni->ni_sa_query_count++;
 }
 
+void sta_recv_mgmt(struct ieee80211vap *vap, struct esf_buf *eb, int subtype, int rssi, int nf)
+{
+    struct ieee80211_node *ni = vap->iv_bss;
+    struct ieee80211_frame *wh;
+    uint8_t mac[IEEE80211_ADDR_LEN];
+    uint8_t *frm;
+    uint8_t *efrm;
+    int isprobe = 0;
+    int ret;
+
+    wifi_get_macaddr(WIFI_IF_STA, mac);
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+    frm = (uint8_t *)&wh[1];
+    efrm = frm + eb->payload_len;
+
+    switch (subtype) {
+    case IEEE80211_FC0_SUBTYPE_PROBE_RESP:
+        isprobe = 1;
+        /* fall through */
+    case IEEE80211_FC0_SUBTYPE_BEACON: {
+        struct ieee80211_scanparams scan;
+
+        memset(&scan, 0, sizeof(scan));
+        g_hmac_cnt.sta_rx.bcn_probe++;
+        if (vap->iv_bss && IEEE80211_ADDR_EQ(wh->i_addr2, vap->iv_bss->ni_macaddr)) {
+            if (!isprobe && !(gScanStruct.byte70 & 1) && g_ic.dynamic_cs)
+                update_cs_thres(rssi);
+            if (!isprobe) {
+                if (in_rssi_adjust) {
+                    if (MAX(MAX(rssi_saved[1], rssi_saved[0]), rssi) < -45)
+                        in_rssi_adjust = 0;
+                } else if (rssi > -25) {
+                    in_rssi_adjust = 1;
+                }
+                rssi_saved[rssi_index] = rssi;
+                rssi_index = (rssi_index + 1) & 1;
+            }
+            if (ni->ni_itwt_probe_pending) {
+                wifi_event_sta_itwt_probe_t event;
+
+                WIFI_LOGW(78, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(12), "(itwt)receive %s from the associated ap",
+                          isprobe ? "probe response" : "beacon");
+                ni->ni_itwt_probe_pending = 0;
+                event = (wifi_event_sta_itwt_probe_t){ .status = ITWT_PROBE_SUCCESS };
+                wifi_event_post(WIFI_EVENT_ITWT_PROBE, &event, sizeof(event));
+                g_osi_funcs_p->_timer_disarm(&itwt_probe_timer);
+                g_osi_funcs_p->_timer_done(&itwt_probe_timer);
+                pm_wake_done();
+            }
+        }
+        if (ni) {
+            if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_NODS &&
+                IEEE80211_ADDR_EQ(wh->i_addr3, ni->ni_macaddr) && !ni->byte759)
+                ni->byte759 = 1;
+        }
+
+        if (g_ic.ic_mesh) {
+            if (ieee80211_parse_beacon(vap->node232, eb, &scan, isprobe, rssi))
+                return;
+        } else {
+            if (ieee80211_parse_mbssid(vap, eb, &scan, isprobe, rssi))
+                return;
+            if (ieee80211_parse_beacon(vap->node232, eb, &scan, isprobe, rssi))
+                return;
+        }
+        if (g_ic.ic_mesh && !scan.mesh_association && ieee80211_sta_is_connected() &&
+            !IEEE80211_ADDR_EQ(scan.bssid, vap->iv_bss->ni_macaddr))
+            return;
+
+        if (ieee80211_sta_is_connected() && scan.chan >= 1 && scan.chan <= 13 && g_chm->home.chan != scan.chan &&
+            g_ic.byte495 != 1 && (!(gScanStruct.byte70 & 1) || (g_scan->type & BIT(15))) && g_ic.ic_mesh) {
+            struct {
+                uint8_t byte0;
+                uint8_t byte1;
+                uint8_t duty;
+                uint16_t beacon_interval;
+            } event;
+
+            if (g_mesh_is_root) {
+                wifi_disconnect_process(0);
+                return;
+            }
+            event.byte0 = 1;
+            wifi_mesh_event_post(65, &event, sizeof(event));
+        }
+
+        if (scan_parse_beacon(eb, &scan, isprobe) == -1) {
+            uint8_t chan = eb->rxinfo->channel;
+            uint16_t interval;
+            uint32_t now;
+
+            if (!ieee80211_sta_is_connected() || g_chm->home.chan != chan)
+                return;
+            if (!IEEE80211_ADDR_EQ(scan.bssid, ni->ni_macaddr) &&
+                !(ni->ni_mbssid_index && IEEE80211_ADDR_EQ(scan.bssid, ni->ni_mbssid_tx_bssid)))
+                return;
+
+            interval = vap->iv_inactive_time;
+            now = eb->rxinfo->timestamp;
+            if (pm_is_twt_start())
+                interval = vap->half576;
+            if (now - ni->ni_tsf_rx_time > interval * 1000000 && !g_ic.ic_vap[WIFI_IF_STA]->byte148) {
+                WIFI_LOGD(79, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                          "Sending beacon timeout, due to possible change in ap config %d", 0);
+                g_osi_funcs_p->_timer_disarm(vap->timer24);
+                g_osi_funcs_p->_timer_done(vap->timer24);
+                cnx_beacon_timeout_process();
+            }
+            return;
+        }
+
+        if (g_ic.ic_mesh) {
+            bool connected = ieee80211_sta_is_connected();
+            const uint8_t *parent = NULL;
+            struct esp_mesh_ie_pair pair;
+            struct esp_mesh_ies ies;
+
+            if (connected) {
+                struct ieee80211_node *bss = vap->iv_bss;
+
+                parent = bss->ni_macaddr;
+                if (IEEE80211_ADDR_EQ(scan.bssid, parent)) {
+                    rssi = bss->ni_rc_rssi;
+                    esp_mesh_quick_funcs.callback20(scan.bssid, scan.mesh_config);
+                }
+            }
+            pair.association = scan.mesh_association;
+            pair.config = scan.mesh_config;
+            ies.group = scan.mesh_group;
+            ies.network = scan.mesh_network;
+            ies.crypto = scan.mesh_crypto;
+            ies.id = scan.mesh_id;
+            esp_mesh_quick_funcs.callback0(connected, scan.bssid, parent, rssi, &pair, &ies);
+        }
+
+        if (!vap->iv_bss || vap->iv_state != IEEE80211_S_RUN)
+            return;
+        if (g_ic.ic_mesh &&
+            (!IEEE80211_ADDR_EQ(scan.bssid, ni->ni_macaddr) || (!g_mesh_is_root && !scan.mesh_association)))
+            return;
+
+        if (scan.csa && !isprobe && IEEE80211_ADDR_EQ(wh->i_addr3, ni->ni_macaddr)) {
+            if (g_ic.ic_mesh && g_mesh_is_root) {
+                struct ieee80211_csa_ie root_csa = {
+                    0, 0, 0, scan.csa->csa_newchan, scan.csa->csa_count < 15 ? 15 : scan.csa->csa_count,
+                };
+
+                sta_rx_csa(vap, &root_csa);
+            } else {
+                sta_rx_csa(vap, scan.csa);
+            }
+        }
+
+        if (!(vap->iv_bss->byte10 & 4))
+            return;
+        if (!IEEE80211_ADDR_EQ(scan.bssid, ni->ni_macaddr) &&
+            !(ni->ni_mbssid_index && IEEE80211_ADDR_EQ(scan.bssid, ni->ni_mbssid_tx_bssid)))
+            return;
+
+        if (g_ic.ic_vap[WIFI_IF_STA]->byte148) {
+            if (isprobe) {
+                ic_update_sta_tsf(ni->ni_tsf_rx_time, ni->ni_tstamp);
+                pm_on_probe_resp_rx(ni->ni_intval, ni->ni_tsf_rx_time, ni->ni_tstamp);
+            }
+            g_ic.ic_vap[WIFI_IF_STA]->byte148 = 0;
+            pm_send_probe_stop();
+        }
+        if (vap->iv_bss->ni_intval < 100 || vap->iv_bss->ni_intval > 60000)
+            vap->iv_bss->ni_intval = 100;
+
+        g_osi_funcs_p->_timer_disarm(vap->timer24);
+        if (g_ic.ic_mesh) {
+            int timeout;
+
+            if (g_mesh_is_root) {
+                timeout = vap->iv_bss->ni_intval * 150;
+                if (timeout < vap->iv_inactive_time * 1000)
+                    timeout = vap->iv_inactive_time * 1000;
+            } else {
+                timeout = esp_mesh_quick_funcs.callback40() * 1000;
+            }
+            g_osi_funcs_p->_timer_arm(vap->timer24, timeout, false);
+        } else if (pm_is_twt_start()) {
+            g_osi_funcs_p->_timer_arm(vap->timer24, vap->half576 * 1000, false);
+        } else {
+            g_osi_funcs_p->_timer_arm(vap->timer24, vap->iv_inactive_time * 1000, false);
+        }
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_AUTH: {
+        const struct ieee80211_auth_frame *auth = (const struct ieee80211_auth_frame *)wh;
+        uint16_t algo;
+        uint16_t seq;
+        uint16_t status;
+
+        g_hmac_cnt.sta_rx.auth++;
+        if (vap->iv_state != IEEE80211_S_AUTH) {
+            WIFI_LOGD(80, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "not auth state, ignore");
+            return;
+        }
+        if (efrm - frm < 6)
+            return;
+
+        algo = auth->algorithm;
+        seq = auth->sequence;
+        status = auth->status;
+        g_osi_funcs_p->_coex_wifi_release(46);
+        if (algo == IEEE80211_AUTH_ALG_SAE && (wh->i_fc[1] & IEEE80211_FC1_RETRY) && g_ic.byte527 == seq) {
+            WIFI_LOGD(81, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Drop duplicate SAE auth: seq=%d", seq);
+            return;
+        }
+
+        ret = 0;
+        if (g_ic.wpa_cb->wpa_sta_rx_mgmt && (g_ic.mgmt_frame_type & BIT(IEEE80211_FC0_SUBTYPE_AUTH >> 4)))
+            ret = g_ic.wpa_cb->wpa_sta_rx_mgmt(IEEE80211_FC0_SUBTYPE_AUTH >> 4, frm, efrm - frm, wh->i_addr2, rssi,
+                                               eb->rxinfo->channel, 0);
+        if (algo == IEEE80211_AUTH_ALG_SHARED) {
+            sta_auth_shared(ni, (uint8_t *)wh, auth->ies, efrm, rssi, nf, seq, status);
+        } else if (algo == IEEE80211_AUTH_ALG_OPEN) {
+            sta_auth_open(ni, (uint8_t *)wh, rssi, nf, seq, status);
+        } else if (algo == IEEE80211_AUTH_ALG_FT) {
+            if (ret) {
+                WIFI_LOGD(82, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "host rejected ft auth resp, ret=%d", ret);
+                ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, (WIFI_REASON_AUTH_FAIL << 8) | IEEE80211_FC0_SUBTYPE_AUTH);
+                return;
+            }
+            sta_auth_ft(ni, (uint8_t *)wh, rssi, nf, seq, status);
+        } else if (algo == IEEE80211_AUTH_ALG_SAE) {
+            if (ret == 0x301b)
+                return;
+            if (ret) {
+                WIFI_LOGD(83, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "host rejected sae auth, ret=%d", ret);
+                if (vap->iv_state == IEEE80211_S_AUTH)
+                    ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT,
+                                            (WIFI_REASON_AUTH_FAIL << 8) | IEEE80211_FC0_SUBTYPE_AUTH);
+                return;
+            }
+            sta_auth_sae(ni, auth->ies, efrm - auth->ies, seq, status);
+        }
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_ASSOC_RESP:
+    case IEEE80211_FC0_SUBTYPE_REASSOC_RESP:
+        g_hmac_cnt.sta_rx.assoc++;
+        if (vap->iv_state != IEEE80211_S_ASSOC)
+            return;
+
+        g_osi_funcs_p->_coex_wifi_release(46);
+        if (efrm - frm < 6)
+            return;
+
+        WIFI_LOGD(84, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv assoc: type=0x%x", subtype);
+        if (g_ic.wpa_cb->wpa_sta_rx_mgmt && (g_ic.mgmt_frame_type & BIT(subtype >> 4))) {
+            ret = g_ic.wpa_cb->wpa_sta_rx_mgmt(subtype >> 4, frm, efrm - frm, wh->i_addr2, rssi,
+                                               eb->rxinfo->channel, 0);
+            if (ret) {
+                WIFI_LOGD(85, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "host rejected assoc resp, ret=%d", ret);
+                ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, (WIFI_REASON_ASSOC_FAIL << 8) | subtype);
+                return;
+            }
+        }
+        sta_recv_assoc(ni, (uint8_t *)wh, efrm, subtype, rssi);
+        return;
+    case IEEE80211_FC0_SUBTYPE_DEAUTH: {
+        uint16_t reason;
+
+        g_hmac_cnt.sta_rx.deauth++;
+        if (vap->iv_state != IEEE80211_S_RUN && vap->iv_state != IEEE80211_S_AUTH &&
+            vap->iv_state != IEEE80211_S_ASSOC)
+            return;
+
+        if (g_ic.sta_pmf_enabled && (vap->iv_bss->ni_flags & 1)) {
+            if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+                if (ieee80211_ccmp_decrypt(eb, g_ic.ic_keys[ni->ni_ucastkey_idx]))
+                    return;
+                frm = (uint8_t *)eb->desc->buf;
+                efrm = frm + eb->payload_len;
+            } else if (!(wh->i_addr1[0] & 1)) {
+                if (efrm - frm < 2)
+                    return;
+                reason = ((const struct ieee80211_reason_body *)frm)->reason;
+                WIFI_LOGD(86, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv unprotected deauth, reason=0x%x",
+                          reason);
+                if ((reason == WIFI_REASON_CLASS2_FRAME_FROM_NONAUTH_STA ||
+                     reason == WIFI_REASON_CLASS3_FRAME_FROM_NONASSOC_STA) && !ni->ni_sa_query_pending)
+                    sta_try_sa_query_process();
+                return;
+            }
+        }
+
+        if (efrm - frm < 2)
+            return;
+        reason = ((const struct ieee80211_reason_body *)frm)->reason;
+        WIFI_LOGD(87, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv deauth, reason=0x%x", reason);
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, (reason << 8) | IEEE80211_FC0_SUBTYPE_DEAUTH);
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_DISASSOC: {
+        uint16_t reason;
+
+        g_hmac_cnt.sta_rx.deauth++;
+        if (vap->iv_state != IEEE80211_S_RUN && vap->iv_state != IEEE80211_S_AUTH &&
+            vap->iv_state != IEEE80211_S_ASSOC)
+            return;
+        if (!IEEE80211_ADDR_EQ(wh->i_addr1, mac) && !IEEE80211_ADDR_EQ(wh->i_addr1, ieee80211_ethbroadcast))
+            return;
+
+        if (g_ic.sta_pmf_enabled && (vap->iv_bss->ni_flags & 1)) {
+            if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+                if (ieee80211_ccmp_decrypt(eb, g_ic.ic_keys[ni->ni_ucastkey_idx]))
+                    return;
+                frm = (uint8_t *)eb->desc->buf;
+                efrm = frm + eb->payload_len;
+            } else if (!(wh->i_addr1[0] & 1)) {
+                if (efrm - frm < 2)
+                    return;
+                reason = ((const struct ieee80211_reason_body *)frm)->reason;
+                WIFI_LOGD(88, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv unprotected disassoc: reason=%d",
+                          reason);
+                if ((reason == WIFI_REASON_CLASS2_FRAME_FROM_NONAUTH_STA ||
+                     reason == WIFI_REASON_CLASS3_FRAME_FROM_NONASSOC_STA) && !ni->ni_sa_query_pending)
+                    sta_try_sa_query_process();
+                return;
+            }
+        } else if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+            WIFI_LOGD(89, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "Rxd protected Disassoc without PMF, drop it\n");
+            return;
+        }
+
+        if (efrm - frm < 2)
+            return;
+        reason = ((const struct ieee80211_reason_body *)frm)->reason;
+        WIFI_LOGD(90, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv disassoc: reason=%d", reason);
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, (reason << 8) | IEEE80211_FC0_SUBTYPE_DISASSOC);
+        return;
+    }
+    case IEEE80211_FC0_SUBTYPE_ACTION: {
+        struct ieee80211_key *key;
+
+        g_hmac_cnt.sta_rx.action++;
+        if (g_ic.sta_pmf_enabled && (wh->i_fc[1] & IEEE80211_FC1_PROTECTED)) {
+            key = get_iav_key(wh->i_addr2);
+            if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_NODS && key &&
+                key->wk_keyid == frm[3] >> 6) {
+                ret = ieee80211_decrypt_espnow_pkt(eb);
+            } else {
+                if (!ni)
+                    return;
+                ret = ieee80211_ccmp_decrypt(eb, g_ic.ic_keys[ni->ni_ucastkey_idx]);
+            }
+            if (ret)
+                return;
+            frm = (uint8_t *)eb->desc->buf;
+            efrm = frm + eb->payload_len;
+        } else {
+            if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+                frm += ccmp.ic_header;
+                eb->desc->buf = (union esf_buf_head *)frm;
+                eb->payload_len -= ccmp.ic_header + ccmp.ic_trailer;
+                efrm = frm + eb->payload_len;
+            } else {
+                key = get_iav_key(wh->i_addr2);
+                if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_NODS &&
+                    !IEEE80211_ADDR_EQ(wh->i_addr1, ieee80211_ethbroadcast) && key)
+                    return;
+            }
+            if (ieee80211_is_action_category_robust(frm[0]) && g_ic.sta_pmf_enabled)
+                return;
+        }
+
+        if (g_ic.wpa_cb->wpa_sta_rx_mgmt && (g_ic.mgmt_frame_type & BIT(IEEE80211_FC0_SUBTYPE_ACTION >> 4)) &&
+            (g_ic.mgmt_frame_subtype & BIT(frm[0]))) {
+            if (!g_ic.wpa_cb->wpa_sta_rx_mgmt(IEEE80211_FC0_SUBTYPE_ACTION >> 4, frm, efrm - frm, wh->i_addr2, rssi,
+                                              eb->rxinfo->channel, 0))
+                break;
+        }
+        if (offchan_in_progress() && !offchan_recv_action((uint8_t *)wh, frm, efrm - frm, eb->rxinfo->channel))
+            return;
+
+        {
+            bool allowed = frm[0] == IEEE80211_ACTION_CAT_VENDOR_PROTECTED || frm[0] == IEEE80211_ACTION_CAT_VENDOR ||
+                           (frm[0] == IEEE80211_ACTION_CAT_PUBLIC && frm[1] == 33);
+
+            if (!ni) {
+                if (!allowed)
+                    return;
+                ni = vap->node232;
+                if (!ni)
+                    return;
+            } else if (!allowed && vap->iv_state != IEEE80211_S_RUN) {
+                return;
+            }
+        }
+        if (ieee80211_parse_action(ni, wh, frm, efrm))
+            return;
+        ieee80211_recv_action(ni, wh, frm, efrm);
+        return;
+    }
+    default:
+        WIFI_LOGD(91, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv other mgmt packet type=0x%x, discard", subtype);
+        return;
+    }
+}
+
 int wifi_station_start(uint8_t *mac)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
