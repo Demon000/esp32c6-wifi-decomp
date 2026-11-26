@@ -190,6 +190,121 @@ static void roc_op_start(void *arg, int status)
     }
 }
 
+static void offchan_txop_start(void *arg, int status)
+{
+    wifi_action_tx_req_t *req = arg;
+    struct esf_buf *eb = NULL;
+    int ret = ESP_FAIL;
+
+    if (g_offchan_ctx.type == 1) {
+        struct mt_peer_info *peer = mt_get_peer_info(req->dest_mac);
+
+        if (peer) {
+            ret = ieee80211_construct_action_vendor_spec(peer->ifidx, peer->peer_addr, req->data, req->data_len,
+                                                         g_mt.send_cb != NULL, peer->rate_config, &eb);
+            if (eb)
+                eb->txinfo->flags |= PP_TXINFO_FLAG_BIT16;
+        } else {
+            OFFCHAN_LOGE(9, "ActTx: Could not find the espnow peer!");
+        }
+    } else {
+        uint8_t ifx = req->ifx;
+        struct esf_buf *frame;
+        uint8_t mac[6];
+        uint8_t zero_mac[6] = { 0 };
+        struct ieee80211_node *ni;
+        struct ieee80211_frame *wh;
+        struct esf_dma_desc *desc;
+        uint8_t *frm;
+        uint16_t length;
+        uint32_t type;
+        uint16_t seq;
+
+        wifi_get_macaddr(ifx, mac);
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        if (ifx == WIFI_IF_STA) {
+            struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+            if (vap) {
+                ni = vap->iv_bss;
+                if (!ni || !memcmp(ni->ni_macaddr, req->dest_mac, IEEE80211_ADDR_LEN))
+                    ni = vap->node232;
+            } else {
+                g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+                chm_cancel_op();
+                return;
+            }
+        } else if (ifx == WIFI_IF_AP && g_ic.ic_vap[NET80211_IF_AP]) {
+            ni = cnx_node_search(req->dest_mac);
+            if (!ni)
+                ni = g_ic.ic_vap[NET80211_IF_AP]->iv_aid_node[0];
+        } else {
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+            chm_cancel_op();
+            return;
+        }
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+        frame = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), req->data_len);
+        if (!frame) {
+            OFFCHAN_LOGE(8, "ActTx: Could not allocate tx frame to tx buffer!");
+            chm_cancel_op();
+            return;
+        }
+
+        frame->prefix_len = sizeof(struct ieee80211_frame);
+        if (req->data_len)
+            memcpy(frm, req->data, req->data_len);
+        frame->payload_len = req->data_len;
+
+        desc = frame->desc;
+        length = frame->payload_len + frame->prefix_len;
+        desc->owner = 1;
+        desc->eof = 1;
+        desc->sosf = 0;
+        desc->length = length;
+
+        wh = (struct ieee80211_frame *)desc->buf;
+        if (frame->bit13)
+            wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+        wh->i_fc[0] = IEEE80211_FC0_SUBTYPE_ACTION;
+        wh->i_fc[1] = 0;
+        wh->i_dur = 0;
+        memcpy(wh->i_addr1, req->dest_mac, IEEE80211_ADDR_LEN);
+        memcpy(wh->i_addr2, mac, IEEE80211_ADDR_LEN);
+        if (memcmp(req->bssid, zero_mac, sizeof(zero_mac)))
+            memcpy(wh->i_addr3, req->bssid, IEEE80211_ADDR_LEN);
+        else
+            memcpy(wh->i_addr3, ieee80211_ethbroadcast, IEEE80211_ADDR_LEN);
+
+        type = 0;
+        if (IEEE80211_IS_MULTICAST(req->dest_mac))
+            type = 2;
+        if (req->no_ack)
+            type |= 0x400;
+        ieee80211_set_tx_desc(ni, frame, 7, type | 0x14010, 0);
+        frame->txinfo->tx_cb_bitmap = 4;
+
+        if (ni)
+            seq = ni->ni_txseqs[16]++;
+        else
+            seq = s_global_offchan_seq++;
+        wh->i_seq = seq << 4;
+        eb = frame;
+        ret = ESP_OK;
+    }
+
+    if (ret != ESP_OK) {
+        chm_cancel_op();
+        return;
+    }
+
+    offchan_tx_progress_in = true;
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    ieee80211_post_hmac_tx(eb);
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+}
+
 bool offchan_in_progress(void)
 {
     return g_offchan_ctx.tx_in_progress || g_offchan_ctx.roc_in_progress;
