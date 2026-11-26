@@ -61,6 +61,23 @@ struct he_spr_ie {
 #define HE_CAP_MCS_LEN 4
 #define HE_PHY_PPE_THRESHOLDS_PRESENT 0x80
 
+/* The HE Capabilities element, IEEE 802.11ax 9.4.2.248, up to the first
+ * byte pair of the PPE Thresholds field. */
+struct he_cap_ie {
+    uint8_t eid;
+    uint8_t len;
+    uint8_t ext_id;
+    uint8_t mac_cap[6];
+    uint8_t phy_cap[11];
+    uint16_t rx_mcs_80;
+    uint16_t tx_mcs_80;
+    uint16_t ppe_nsts : 3;
+    uint16_t ppe_ru_index_bitmap : 4;
+    uint16_t ppe_ppet16_ru242 : 3;
+    uint16_t ppe_ppet8_ru242 : 3;
+    uint16_t : 3;
+} __attribute__((packed));
+
 /* The ni_max_rate_he of a peer that supports HE-MCS 0 to 7, or 0 to 9. */
 #define HE_MAX_RATE_MCS7 0xac
 #define HE_MAX_RATE_MCS9 0xe5
