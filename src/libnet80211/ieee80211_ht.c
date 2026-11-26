@@ -503,13 +503,12 @@ uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni)
     frm[1] = ni->ni_vap->iv_ht_op_mode;
     frm += 5;
 
-    const uint8_t *basic_rate_count = ni->ni_vap->pad421;
-    const uint8_t *basic_rates = basic_rate_count + 1;
+    const struct ieee80211_rateset *basic = &ni->ni_vap->iv_basic_rateset;
 
-    for (int i = 0; i < *basic_rate_count; i++) {
-        int rate = basic_rates[i] & 0x7f;
+    for (int i = 0; i < basic->rs_nrates; i++) {
+        int rate = basic->rs_rates[i] & 0x7f;
 
-        if ((basic_rates[i] & 0x80) && rate < 127)
+        if ((basic->rs_rates[i] & 0x80) && rate < 127)
             frm[rate >> 3] |= 1 << (rate & 7);
     }
     return frm + 16;

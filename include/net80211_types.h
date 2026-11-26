@@ -756,19 +756,11 @@ struct ieee80211vap {
     uint8_t iv_bssid[6];
     uint8_t pad162[2];
     uint32_t iv_flags;
-    union {
-        uint8_t pad168[60];
-        struct {
-            uint8_t byte168;
-            uint8_t pad169[7];
-            uint8_t *iv_challenge;
-            uint8_t pad180[48];
-        };
-        struct {
-            uint8_t pad168_0[4];
-            uint32_t iv_jointime;
-        };
-    };
+    uint8_t byte168;
+    uint8_t pad169[3];
+    uint32_t iv_jointime;
+    uint8_t *iv_challenge;
+    uint8_t pad180[48];
     struct ieee80211_node *iv_bss;
     /* The station's own node, which wifi_create_sta() allocates. */
     struct ieee80211_node *node232;
@@ -778,10 +770,8 @@ struct ieee80211vap {
     /* The AIDs in use, bit n for AID n. */
     uint32_t iv_aid_bitmap;
     struct ieee80211_gpsq iv_gpsq;
-    union {
-        uint8_t pad304[8];
-        int8_t iv_noise;
-    };
+    int8_t iv_noise;
+    uint8_t pad305[7];
     /* WIFI_IF_STA or WIFI_IF_AP, as the index of the interface in g_ic.ic_vap. */
     wifi_interface_t iv_ifidx;
     void *iv_hostap_private;
@@ -837,7 +827,10 @@ struct ieee80211vap {
     uint32_t iv_user_rates;
     /* The HT operation mode of the softAP, as hostapd's hostap_ht_operation_update(). */
     uint8_t iv_ht_op_mode;
-    uint8_t pad421[63];
+    /* The basic rates of the BSS, as the HT Operation element's Basic
+     * HT-MCS Set takes them. */
+    struct ieee80211_rateset iv_basic_rateset;
+    uint8_t pad437[47];
     /* Transmit packet rates that ieee80211_cal_tx_pps() measures. */
     struct ieee80211_tx_pps {
         uint32_t start;
@@ -852,15 +845,10 @@ struct ieee80211vap {
     uint32_t iv_itwt_probe_timeout;
     /* hal_now() when esp_wifi_sta_itwt_send_probe_req() was called. */
     uint32_t iv_itwt_probe_time;
-    union {
-        uint8_t pad568[4];
-        uint8_t byte568;
-        struct {
-            uint8_t pad568_0;
-            uint8_t iv_bss_max_idle_protected;
-            uint16_t iv_bss_max_idle_period;
-        };
-    };
+    uint8_t byte568;
+    uint8_t iv_bss_max_idle_protected;
+    uint16_t iv_bss_max_idle_period;
+    /* hostap_ht_operation_update() tests byte573 and byte574 together. */
     union {
         uint32_t word572;
         struct {
@@ -872,12 +860,24 @@ struct ieee80211vap {
     };
     /* The beacon timeout that sta_get_beacon_timeout() uses while TWT runs. */
     uint16_t half576;
-    union {
-        uint8_t pad578[2];
-        uint8_t byte578;
-    };
+    uint8_t byte578;
+    uint8_t pad579;
     struct ieee80211_node *iv_aid_node_ext[5];
 };
+
+_Static_assert(offsetof(struct ieee80211vap, iv_flags) == 164, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_jointime) == 172, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_challenge) == 176, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_bss) == 228, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_noise) == 304, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_ifidx) == 312, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_basic_rateset) == 421, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_tx_pps) == 484, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, byte568) == 568, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_bss_max_idle_period) == 570, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, byte578) == 578, "ieee80211vap layout");
+_Static_assert(offsetof(struct ieee80211vap, iv_aid_node_ext) == 580, "ieee80211vap layout");
+_Static_assert(sizeof(struct ieee80211vap) == 600, "ieee80211vap layout");
 
 #define IEEE80211_AID_NODE_MAX 10
 
