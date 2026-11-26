@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/param.h>
 
 #include "net80211_types.h"
 #include "pm_beacon_offset.h"
@@ -828,6 +829,28 @@ void *ic_get_G6M_sched(void)
 {
     return rc_get_G6M_sched();
 }
+
+void ic_set_he_min_subframe_len_tab(void)
+{
+    uint8_t gi_ltf_types[3] = { 1, 2, 3 };
+
+    for (int i = 0; i < 3; i++) {
+        uint8_t gi_ltf = MAX(gi_ltf_types[i], 1) - 1;
+
+        for (uint8_t rate = 16; rate != 26; rate++)
+            he_get_min_subframe_len(3, gi_ltf, rate, 0);
+    }
+
+    for (int i = 0; i < 3; i++) {
+        uint8_t gi_ltf = MAX(gi_ltf_types[i], 1) - 1;
+
+        for (uint8_t rate = 16; rate != 21; rate++) {
+            if (rate != 18)
+                he_get_min_subframe_len(3, gi_ltf, rate, 1);
+        }
+    }
+}
+
 
 WIFI_EXTRA_IRAM_SECTION(14) uint16_t ic_get_he_rts_threshold_bytes(bool su, uint8_t gi_ltf, uint8_t mcs, bool dcm)
 {
