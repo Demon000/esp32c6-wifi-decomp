@@ -74,7 +74,8 @@ const char *ampduTidState2str(int state);
 struct esf_buf *esf_buf_alloc(void *data, uint32_t type, uint32_t len);
 void esf_buf_recycle(struct esf_buf *eb);
 void wifi_gpio_debug(int event, int level);
-int esp_test_rx_process_complete(struct esf_dma_desc *desc, uint32_t tid, uint32_t arg2, int nblks, bool noeb);
+int esp_test_rx_process_complete(struct esf_dma_desc *desc, uint32_t tid, struct esf_dma_desc *last, int nblks,
+                                 bool noeb);
 void ppRecycleRxPkt(void *pkt);
 void ppClearAlldataTxq_ifx(uint8_t ifidx);
 uint32_t ppRegisterTxCallback(void *cb, uint32_t id, bool cb2);

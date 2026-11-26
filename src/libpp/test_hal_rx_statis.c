@@ -109,7 +109,8 @@ int test_rx_process_complete_retry(const struct wdev_rx_ctrl *rx_ctrl, uint32_t 
     return 0;
 }
 
-int esp_test_rx_process_complete(struct esf_dma_desc *desc, uint32_t tid, uint32_t arg2, int nblks, bool noeb)
+int esp_test_rx_process_complete(struct esf_dma_desc *desc, uint32_t tid, struct esf_dma_desc *last, int nblks,
+                                 bool noeb)
 {
     const struct wdev_rx_ctrl *rx_ctrl;
     const struct ieee80211_frame *wh;
