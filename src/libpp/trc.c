@@ -359,6 +359,31 @@ uint16_t rx11NRate2AMPDULimit(uint8_t rate)
     }
 }
 
+void rx11AXRate2AMPDULimit_update(uint32_t ac, uint32_t txop)
+{
+    int limits[HE_GI_LTF_NUM * HE_MCS_NUM];
+
+    if (ac > 3 || txop_max_list[ac] == txop)
+        return;
+
+    if (txop == 0) {
+        memcpy(&g_he_max_apep_length_tab[ac * HE_GI_LTF_NUM * HE_MCS_NUM], he_max_apep_length, sizeof(limits));
+    } else {
+        memset(limits, 0, sizeof(limits));
+        for (int gi = 0; gi < HE_GI_LTF_NUM; gi++) {
+            for (int mcs = 0; mcs < HE_MCS_NUM; mcs++) {
+                int time = txop * 32 - 36 - get_estimated_batime(mcs);
+                float symbols = (time - he_preamble_ersu[gi + 1]) / he_time_per_sym[gi];
+
+                limits[gi * HE_MCS_NUM + mcs] = (int)(symbols * he_data_bits_per_sym[3][mcs] - 22) / 8;
+            }
+        }
+        memcpy(&g_he_max_apep_length_tab[ac * HE_GI_LTF_NUM * HE_MCS_NUM], limits, sizeof(limits));
+    }
+
+    txop_max_list[ac] = txop;
+}
+
 WIFI_EXTRA_IRAM_SECTION(3) uint32_t rx11AXRate2AMPDULimit(uint8_t format, uint8_t rate, uint8_t gi_ltf, uint8_t ru)
 {
     int index = gi_ltf * HE_MCS_NUM + HE_MCS(rate);
