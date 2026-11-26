@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "esp_wifi.h"
+#include "esp_mesh_decls.h"
 #include "rom/ets_sys.h"
 
 #include "ieee80211.h"
@@ -800,7 +801,6 @@ void wifi_gpio_debug(int gpio, int level);
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 struct bss_color_opr *wifi_get_bss_color(void);
 int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size);
-int esp_mesh_get_running_active_duty_cycle(void);
 
 __attribute__((weak)) void ieee80211_free_beacon_eb(void)
 {

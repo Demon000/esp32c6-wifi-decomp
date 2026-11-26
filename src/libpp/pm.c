@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "esp_wifi.h"
+#include "esp_mesh_decls.h"
 #include "esp_mesh_quick.h"
 #include "ieee80211.h"
 #include "pm_beacon_offset.h"
@@ -183,7 +184,6 @@ void pm_coex_separate_connectionless_window(void);
 void pm_coex_schm_process_restart(void);
 void pm_beacon_add_loss_counter(void);
 void hal_disable_sta_tbtt(void);
-int esp_mesh_get_running_active_duty_cycle(void);
 void ieee80211_hostapd_beacon_txcb(struct esf_buf *eb);
 void pm_coex_tbtt_process(uint64_t tbtt);
 void pm_beacon_monitor_tbtt_start(struct pm *pm);

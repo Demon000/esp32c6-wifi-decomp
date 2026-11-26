@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "chm_types.h"
+#include "esp_mesh_decls.h"
 #include "ieee80211.h"
 #include "misc_nvs.h"
 #include "net80211_api.h"
@@ -586,7 +587,7 @@ void cnx_update_bss(struct ieee80211_node *ni, const struct ieee80211_scanparams
     ieee80211_setup_rateset(ni->ni_rates, sp->rates, sp->xrates, 15);
 }
 
-uint64_t esp_mesh_get_tsf_time(void)
+int64_t esp_mesh_get_tsf_time(void)
 {
     return hal_get_tsf_time(0);
 }

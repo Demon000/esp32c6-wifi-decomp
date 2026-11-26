@@ -419,7 +419,6 @@ void wifi_softap_set_config(void);
 esp_err_t esp_wifi_set_protocol(wifi_interface_t ifx, uint8_t protocol_bitmap);
 esp_err_t esp_wifi_vnd_lora_enable(wifi_interface_t ifx);
 int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
-esp_err_t esp_mesh_set_active_duty_cycle(int dev_duty, int dev_duty_type);
 int64_t esp_wifi_get_tsf_time(wifi_interface_t interface);
 esp_err_t esp_wifi_send_assoc_internal(uint8_t ifx, uint8_t *bssid, uint8_t type, uint8_t status);
 int esp_wifi_band_get_config_channel_local(struct wifi_band_chan_query *query);
