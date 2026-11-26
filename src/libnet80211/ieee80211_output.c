@@ -1102,6 +1102,33 @@ WIFI_EXTRA_IRAM_SECTION(7) int esp_wifi_internal_tx(wifi_interface_t ifx, void *
     return ieee80211_output_do(ifx, buffer, len, 0, NULL);
 }
 
+int esp_wifi_mesh_tx(int ifidx, void *buffer, uint32_t len)
+{
+    int ret = ieee80211_output_do(ifidx, buffer, len, 1, NULL);
+
+    switch (ret) {
+    case ESP_ERR_NO_MEM:
+        return 84;
+    case ESP_ERR_WIFI_IF:
+        return 85;
+    case ESP_ERR_WIFI_NOT_STARTED:
+    case ESP_ERR_WIFI_CONN:
+        return 86;
+    case ESP_ERR_WIFI_STATE:
+        return get_wifi_internal_state(ifidx);
+    case ESP_ERR_WIFI_NOT_ASSOC:
+        return 80;
+    case ESP_ERR_WIFI_TX_DISALLOW:
+        return 81;
+    case ESP_ERR_WIFI_POST:
+        return 82;
+    case 83:
+        return 83;
+    default:
+        return ret;
+    }
+}
+
 bool ieee80211_amsdu_send_check(struct esf_buf *eb)
 {
     const uint8_t *data;
