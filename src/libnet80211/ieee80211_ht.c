@@ -1250,9 +1250,9 @@ ap:
             ni = ap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
         if (ni && ni->ni_associd) {
             if ((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE &&
-                 (uint8_t)(ni->ni_channel.chan - 1) < 9) ||
+                 ni->ni_channel.chan >= 1 && ni->ni_channel.chan <= 9) ||
                 (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW &&
-                 (uint8_t)(ni->ni_channel.chan - 5) < 9))
+                 ni->ni_channel.chan >= 5 && ni->ni_channel.chan <= 13))
                 return 1;
         }
     }
