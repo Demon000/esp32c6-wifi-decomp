@@ -75,6 +75,12 @@
 #define ETHERTYPE_PAE 0x888e
 #define ETHERTYPE_WAI 0x88b4
 
+#define IEEE80211_NODE_QOS 0x000002
+#define IEEE80211_NODE_AMPDU_TX 0x000800
+#define IEEE80211_NODE_AMSDU_TX 0x080000
+#define IEEE80211_AGGR_AMSDU 0x0080
+#define IEEE80211_NONQOS_TID 15
+
 struct ether_header {
     uint8_t ether_dhost[6];
     uint8_t ether_shost[6];
@@ -125,6 +131,9 @@ struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, i
 bool ftm_is_initiator_supported(void);
 bool ftm_is_responder_supported(void);
 bool ieee80211_is_he_cipher(void);
+uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
+int chm_get_band_from_chan(uint8_t channel);
+struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
@@ -885,8 +894,6 @@ uint8_t *ieee80211_vnd_ie_set(uint8_t *frm, wifi_vendor_ie_type_t type)
 }
 
 struct ieee80211_node *ieee80211_search_node(uint32_t ifx, const uint8_t *data, int *error);
-uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
-
 bool ieee80211_amsdu_encap_check(struct esf_buf *head, struct esf_buf *next)
 {
     const uint8_t *destination = (const uint8_t *)head->desc->buf;
