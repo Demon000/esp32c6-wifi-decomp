@@ -45,7 +45,7 @@ void lmacStopTransmit(uint8_t ac);
 uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue);
 void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool arg1, bool arg2);
 void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t arg3);
-void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t arg2);
+void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t tx_eb);
 void lmacProcessAckTimeout(uint8_t ac, uint32_t arg1);
 void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1);
 extern void lmacReleaseTxopQueue(uint8_t ac);
@@ -83,6 +83,9 @@ extern void esp_test_tx_tb_complete(uint32_t aci, const struct hal_txq_complete 
 void lmacProcessTxSuccess(uint8_t ac, uint8_t ack_rssi);
 void lmacProcessTxRtsError(uint8_t ac, uint32_t match, uint8_t error, uint32_t arg);
 void lmacProcessTxError(uint8_t ac, uint32_t status, uint32_t arg);
+void lmacProcessTBSuccess(uint32_t ac, uint8_t ack_rssi);
+extern bool rcReachRetryLimit(struct esf_tx_info *txinfo);
+extern void esp_test_tx_count_retry(uint32_t aci, bool tb, uint32_t count);
 
 extern bool offchan_tx_progress_in;
 extern uint8_t g_mesh_is_started;
@@ -934,7 +937,7 @@ uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue)
     return count;
 }
 
-WIFI_IRAM_SECTION(5) void lmacProcessTBSuccess(uint32_t ac)
+WIFI_IRAM_SECTION(5) void lmacProcessTBSuccess(uint32_t ac, uint8_t ack_rssi)
 {
     struct lmac_txq *txq;
 
@@ -988,6 +991,86 @@ void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1)
     txq += ac;
     WIFI_ASSERT(txq->state == 1 || txq->state == LMAC_TXQ_TXOP, 1929);
     lmacProcessShortRetryFail(txq, false, true, arg1);
+}
+
+void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t tx_eb)
+{
+    struct esf_buf *eb = tx_eb ? our_tx_eb : txq->eb;
+    int count;
+
+    if (txq->long_retry < lmacConfMib.long_retry_limit)
+        txq->long_retry++;
+
+    if (!txq->last_tb) {
+        if (txq->long_retry < lmacConfMib.long_retry_limit) {
+            int cw = txq->cw;
+            int cwmax;
+
+            if ((txq->eb->txinfo->flags & PP_TXINFO_FLAG_HE) && is_use_muedca(txq->queue))
+                cwmax = txq->mu_ecw_max;
+            else
+                cwmax = txq->cwmax;
+            if (cw < cwmax)
+                txq->cw++;
+        } else {
+            if ((txq->eb->txinfo->flags & PP_TXINFO_FLAG_HE) && is_use_muedca(txq->queue))
+                txq->cw = txq->mu_ecw_min;
+            else
+                txq->cw = txq->cwmin;
+        }
+    }
+
+    eb->txinfo->byte7++;
+    if (!arg1)
+        eb->txinfo->tries++;
+
+    WIFI_ASSERT(txq->state == 1 || txq->state == LMAC_TXQ_TXOP, 1863);
+    count = txq->tb_sent + (txq->last_tb ? txq->tb_sent_last : 0);
+    if (!arg1 && count) {
+        lmacProcessTBSuccess(txq->queue, 127);
+        return;
+    }
+
+    if (rcReachRetryLimit(eb->txinfo) || eb->txinfo->byte7 >= lmacConfMib.long_retry_limit || lmacMSDUAged(eb)) {
+        txq->state = 6;
+        if (arg1)
+            lmacDiscardFrameExchangeSequence(txq);
+        else if (!tx_eb)
+            lmacEndFrameExchangeSequence(txq, true, false);
+        return;
+    }
+
+    if (!arg1) {
+        if (!(eb->txinfo->flags & (PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT1))) {
+            struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+
+            if (eb->bit13)
+                wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+            wh->i_fc[1] |= IEEE80211_FC1_RETRY;
+            count = 1;
+        } else if (eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU) {
+            count = 0;
+            do {
+                struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+
+                if (eb->bit13)
+                    wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+                wh->i_fc[1] |= IEEE80211_FC1_RETRY;
+                count++;
+                eb = eb->next;
+            } while (eb);
+        } else {
+            count = 0;
+        }
+
+        esp_test_tx_count_retry(txq->queue, false, count);
+        if (!tx_eb)
+            lmacEndFrameExchangeSequence(txq, true, true);
+    } else {
+        WIFI_ASSERT(txq->state == 1, 1910);
+        txq->state = 4;
+        lmacRetryTxFrame(txq, false);
+    }
 }
 
 void lmacProcessCollisions_task(void)
