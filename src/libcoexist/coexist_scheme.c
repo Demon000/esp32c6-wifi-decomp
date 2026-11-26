@@ -973,6 +973,21 @@ uint16_t coex_schm_status_get(uint32_t type)
     return status;
 }
 
+COEX_IRAM_SECTION(3) uint32_t coex_schm_status_bitmap_get(void)
+{
+    uint32_t bitmap = (coex_schm_env.ble_st != 0) << COEX_SCHM_ST_TYPE_BLE;
+    uint32_t status;
+
+    bitmap |= (coex_schm_env.bt_st != 0) << COEX_SCHM_ST_TYPE_BT;
+    bitmap |= (coex_schm_env.wifi_st != 0) << COEX_SCHM_ST_TYPE_WIFI;
+
+    status = bitmap | (coex_schm_env.external_coex_st != 0) << COEX_SCHM_ST_TYPE_EXTERNAL_COEX;
+    status |= (coex_schm_env.i154_st != 0) << COEX_SCHM_ST_TYPE_I154;
+
+    return status;
+}
+
+
 int coex_schm_curr_phase_idx_set(int idx)
 {
     int ret;
