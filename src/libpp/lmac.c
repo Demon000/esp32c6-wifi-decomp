@@ -47,7 +47,7 @@ void lmacEndFrameExchangeSequence(struct lmac_txq *txq, bool next, bool retry);
 void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint32_t tx_eb);
 void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t tx_eb);
 void lmacProcessAckTimeout(uint8_t ac, uint32_t arg1);
-void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1);
+void lmacProcessCtsTimeout(uint8_t ac, uint32_t arg1);
 extern void lmacReleaseTxopQueue(uint8_t ac);
 extern void ppProcTxCallback(struct esf_buf *eb, uint32_t arg1);
 extern void ppEnqueueTxDone(struct esf_buf *eb);
@@ -78,7 +78,7 @@ extern void wifi_gpio_debug(int event, int level);
 extern void wDev_ftm_set_t1t4(struct esf_buf *eb);
 extern int hal_mac_get_txq_complete(struct lmac_txq *txq, uint8_t queue, struct hal_txq_complete *complete,
                                     struct hal_txq_end *end);
-extern void esp_test_tx_tb_complete(uint32_t aci, const struct hal_txq_complete *complete,
+extern void esp_test_tx_tb_complete(uint8_t aci, const struct hal_txq_complete *complete,
                                     const struct hal_txq_end *end);
 void lmacProcessTxSuccess(uint8_t ac, uint8_t ack_rssi);
 void lmacProcessTxRtsError(uint8_t ac, uint32_t match, uint8_t error, uint32_t arg);
@@ -769,6 +769,65 @@ void lmacProcessTxError(uint8_t ac, uint32_t status, uint32_t arg)
     }
 }
 
+WIFI_EXTRA_IRAM_SECTION(17) void lmacProcessTxComplete(void)
+{
+    uint32_t state = hal_mac_get_txq_state(HAL_TXQ_STATE_COMPLETE);
+    struct hal_txq_complete complete = { 0 };
+    struct hal_txq_end end = { 0 };
+
+    while (state) {
+        int i = __builtin_ctz(state);
+        uint8_t ac = i;
+
+        state &= ~(1 << i);
+        if (i >= LMAC_TXQ_NUM || our_instances[i].state != 1) {
+            hal_mac_clr_txq_state(HAL_TXQ_STATE_COMPLETE, ac);
+            WIFI_LOGI(18, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "int: state=%d i=%d", our_instances[i].state, i);
+            continue;
+        }
+
+        hal_mac_get_txq_complete(&our_instances[i], ac, &complete, &end);
+        our_instances[i].byte45 = !complete.state;
+        our_instances[i].last_tb = end.last_tb;
+        our_instances[i].tb_sent_last = end.tb_sent_last;
+        our_instances[i].tb_sent = end.tb_sent;
+        our_instances[i].tb_times = end.tb_times;
+        esp_test_tx_tb_complete(ac, &complete, &end);
+        hal_mac_clr_txq_state(HAL_TXQ_STATE_COMPLETE, ac);
+        wifi_gpio_debug(10, complete.state ? 3 : 2);
+
+        switch (complete.state) {
+        case 0:
+            lmacProcessTxSuccess(ac, complete.byte2);
+            break;
+
+        case 1:
+            lmacProcessTxRtsError(ac, complete.match, complete.error, 0);
+            break;
+
+        case 2:
+            lmacProcessCtsTimeout(ac, 0);
+            break;
+
+        case 5:
+            lmacProcessAckTimeout(ac, 0);
+            break;
+
+        case 4:
+            lmacProcessTxError(ac, complete.error, 0);
+            break;
+
+        default:
+            WIFI_LOGW(19, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "txq:%d, complete.state:%d%s, match:%d, CONF2:0x%08x, Thres:0x%08x, last_tx_is_tb:%d", i,
+                      complete.state, complete.state == 3 ? "(AUTOTX_CTS_ERR)" : "", complete.match,
+                      WIFI_TXQ_CONF0_REG(i), WIFI_MAC_TXQ_REG_5330(i), end.last_tb);
+            WIFI_ASSERT(false, 1575);
+            break;
+        }
+    }
+}
+
 void lmacRxDone(struct esf_buf *eb)
 {
     ppEnqueueRxq(eb);
@@ -1215,7 +1274,7 @@ void lmacProcessShortRetryFail(struct lmac_txq *txq, bool arg1, bool arg2, uint3
     }
 }
 
-void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1)
+void lmacProcessCtsTimeout(uint8_t ac, uint32_t arg1)
 {
     struct lmac_txq *txq;
 
