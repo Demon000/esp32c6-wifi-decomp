@@ -489,7 +489,7 @@ struct ieee80211_node {
     };
     uint8_t byte759;
     uint8_t byte760;
-    uint8_t byte761;
+    bool ni_ftm_responder;
     union {
         bool byte762;
         uint8_t byte762_value;
@@ -650,7 +650,7 @@ struct ieee80211_node {
         uint8_t pad1264;
         uint8_t ni_assoc_comeback_count;
     };
-    uint8_t byte1265;
+    bool ni_wps;
     union {
         uint8_t pad1266[30];
         struct {
