@@ -863,7 +863,7 @@ struct ieee80211vap {
     uint8_t pad532[18];
     uint16_t iv_inactive_time;
     uint32_t word552;
-    uint8_t pad556[4];
+    uint32_t word556;
     /* The probe timeout in milliseconds of esp_wifi_sta_itwt_send_probe_req(). */
     uint32_t iv_itwt_probe_timeout;
     /* hal_now() when esp_wifi_sta_itwt_send_probe_req() was called. */

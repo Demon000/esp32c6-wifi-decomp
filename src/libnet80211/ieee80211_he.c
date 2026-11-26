@@ -192,6 +192,9 @@ int wifi_set_htc_omc(const uint32_t *config)
 
 extern bool g_bss_color_collision_detection_enabled[2];
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
+void hal_he_bssid_deinit(uint32_t ifidx);
+uint8_t chm_get_current_band(void);
+const char *phymode2str(int mode);
 esp_err_t esp_wifi_sta_report_bsscolor_collision(void);
 
 int wifi_process_bsscolor_collision(void)
