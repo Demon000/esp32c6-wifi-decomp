@@ -412,6 +412,31 @@ int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8
     return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_INFORMATION, &frame);
 }
 
+void itwt_setup_timeout_fn_process(void *arg)
+{
+    const uint8_t *token = arg;
+    uint8_t bitmap = setup_timer_param.timer_index_bitmap;
+    uint32_t pending = bitmap;
+
+    while (pending) {
+        int i = __builtin_ctz(pending);
+
+        if (*token == setup_timer_param.dialog_token[i]) {
+            setup_timer_param.state[i] = 0;
+            setup_timer_param.timer_index_bitmap = bitmap & ~(1 << i);
+            g_osi_funcs_p->_timer_done(&setup_timer_param.timer[i]);
+            he_twt_setup_event_post(ESP_ERR_WIFI_TWT_SETUP_TIMEOUT, &setup_timer_param.setup[i],
+                                    setup_timer_param.twt_id[i], 0);
+            return;
+        }
+
+        pending &= ~(1U << i);
+    }
+
+    WIFI_LOGE(43, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
+              "(twt) internal error, can not find twt setup timer index, should nerver reach here");
+}
+
 void itwt_stop_process(void)
 {
     WIFI_LOGD(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)itwt_stop_process!");
