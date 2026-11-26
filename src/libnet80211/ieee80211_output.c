@@ -902,6 +902,56 @@ struct esf_buf *ieee80211_alloc_deauth(struct ieee80211_node *ni, void *arg1, in
     return eb;
 }
 
+esp_err_t esp_wifi_80211_tx(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq)
+{
+    wifi_tx_rate_config_t config;
+    struct esf_tx_info *txinfo;
+    struct esf_buf *eb;
+    esp_err_t ret;
+
+    ret = ieee80211_raw_frame_sanity_check(ifx, buffer, len, en_sys_seq);
+    if (ret)
+        return ret;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    eb = ic_ebuf_alloc((void *)buffer, 1, len);
+    if (!eb) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_ERR_NO_MEM;
+    }
+
+    chm_get_band_from_chan(chm_get_current_channel()->chan);
+    eb->payload_len = len - sizeof(struct ieee80211_frame);
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    txinfo = eb->txinfo;
+    txinfo->flags |= PP_TXINFO_FLAG_BIT14;
+    txinfo->sched = ic_get_default_sched();
+    eb->txinfo->rate = ic_get_80211_tx_rate(ifx);
+    memset(&config, 0, sizeof(config));
+    ic_get_80211_tx_rate_config(ifx, &config);
+
+    if (config.rate)
+        eb->txinfo->rate = config.rate;
+    else
+        eb->txinfo->rate = 0;
+    txinfo = eb->txinfo;
+    if (config.phymode == WIFI_PHY_MODE_HE20) {
+        txinfo->flags |= PP_TXINFO_FLAG_HE;
+        txinfo->tx_format = config.ersu + 6;
+        if (config.dcm)
+            txinfo->he_dcm.dcm = 1;
+    }
+    txinfo->bit18 = (ifx == WIFI_IF_STA ? g_ic.sta_bandwidth : g_ic.ap_bandwidth) == WIFI_BW40;
+    if (en_sys_seq)
+        txinfo->flags |= PP_TXINFO_FLAG_BIT0;
+    txinfo->ifidx = ifx;
+    txinfo->tx_cb_bitmap = 0x100;
+    ieee80211_post_hmac_tx(eb);
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ret;
+}
+
 uint8_t ieee80211_get_nvs_he_dcm_max_constellation_tx(void)
 {
     return g_wifi_nvs->byte1098;
