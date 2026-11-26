@@ -30,6 +30,14 @@
     ((eb)->bit13 ? (struct ieee80211_frame *)((uint8_t *)(eb)->desc->buf + 8)                     \
                  : (struct ieee80211_frame *)(eb)->desc->buf)
 
+/* The Block Ack Request that ppPrepareBarFrame() sets up for each AC:
+ * the descriptor, the transmit head it points to and the frame. */
+struct pp_bar_buffer {
+    struct esf_dma_desc desc;
+    struct esf_tx_head head;
+    struct ieee80211_frame_bar frame;
+};
+
 /* The access category queue of a TID; 4 is the queue of frames without one. */
 #define PP_TID_TO_AC(tid) \
     ((tid) > 7 ? 4 : ((tid) == 0 || (tid) == 3) ? 2 : (tid) <= 2 ? 3 : (tid) <= 5 ? 1 : 0)
@@ -112,7 +120,7 @@ const char *libpp_reversion_git = "0c344e0";
 DRAM_SECTION(2) volatile uint8_t pp_sig_cnt[36];
 
 static bool is_easy_fragment;
-static void *s_bars[4];
+static struct pp_bar_buffer *s_bars[4];
 
 static int pp_delete_task_manually(void)
 {
@@ -864,7 +872,6 @@ unlock:
 
     return 0;
 }
-
 
 int pp_delete_task(void)
 {

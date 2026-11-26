@@ -165,7 +165,7 @@ union esf_buf_head {
         uint32_t single : 1;
         uint32_t pre_fec_padding : 3;
         uint32_t pe_disambiguity : 1;
-        uint32_t : 3;
+        uint32_t bits29 : 3;
     };
     uint32_t word;
 };

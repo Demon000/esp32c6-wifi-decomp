@@ -43,6 +43,23 @@ struct ieee80211_frame {
 #define IEEE80211_FC1_RETRY 0x08
 #define IEEE80211_FC1_PROTECTED 0x40
 
+#define IEEE80211_FC0_SUBTYPE_BAR 0x80
+
+/* A Block Ack Request frame. The vendor stores its control and sequence
+ * fields byte by byte, as for the packed BSD structure. */
+struct ieee80211_frame_bar {
+    uint8_t i_fc[2];
+    uint16_t i_dur;
+    uint8_t i_ra[6];
+    uint8_t i_ta[6];
+    uint16_t i_ctl;
+    uint16_t i_seq;
+} __attribute__((packed));
+
+#define IEEE80211_BAR_COMP 0x0004
+#define IEEE80211_BAR_TID_S 12
+#define IEEE80211_BAR_SEQ_START_S 4
+
 struct ieee80211_frame_addr4 {
     uint8_t i_fc[2];
     uint16_t i_dur;
