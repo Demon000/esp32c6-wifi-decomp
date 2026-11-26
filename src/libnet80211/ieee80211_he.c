@@ -193,6 +193,8 @@ int wifi_set_htc_omc(const uint32_t *config)
 extern bool g_bss_color_collision_detection_enabled[2];
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 void hal_he_bssid_deinit(uint32_t ifidx);
+int pp_unregister_tx_cb(uint32_t id);
+void hal_he_set_ul_mu(bool ul_mu_disable, bool ul_mu_data_disable);
 uint8_t chm_get_current_band(void);
 const char *phymode2str(int mode);
 esp_err_t esp_wifi_sta_report_bsscolor_collision(void);
@@ -326,6 +328,43 @@ int he_recv_action_muedca_reset(struct ieee80211_node *ni, const struct ieee8021
     hal_he_reset_muedca_timer(frm[2] & 0xf);
 
     return 0;
+}
+
+void wifi_htc_omc_txcb(struct esf_buf *eb)
+{
+    struct ieee80211_node *ni;
+    const esp_wifi_htc_omc_t *om;
+    uint8_t *frame;
+
+    if (!g_ic.ic_vap[WIFI_IF_STA])
+        return;
+
+    ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+    if (!ni)
+        return;
+
+    if (eb->txinfo->byte19 != 1) {
+        ni->pad903[0] = 0;
+        pp_unregister_tx_cb(17);
+        return;
+    }
+
+    frame = (uint8_t *)eb->desc->buf;
+    if (eb->half36 & 0x2000)
+        frame += 8;
+    om = (const void *)(frame + sizeof(struct ieee80211_qosframe));
+    hal_he_set_ul_mu(om->ul_mu_disable, om->ul_mu_data_disable);
+    if (om->ul_mu_disable || om->ul_mu_data_disable)
+        hal_he_reset_muedca_timer(0xf);
+
+    ni->byte902 = 0;
+    ni->pad903[0] = 0;
+    pp_unregister_tx_cb(17);
+    WIFI_LOGI(67, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(txcb)tx om control successfully, tid:%d(%s), seqno:%d, ampdu_count:%d, disable(ul_mu:%d, ul_mu_data:%d, "
+              "er-su:%d)",
+              eb->txinfo->tid, eb->txinfo->is_qosnull ? "qos null" : "qos data", eb->seqno, eb->ampdu_count,
+              om->ul_mu_disable, om->ul_mu_data_disable, om->er_su_disable);
 }
 
 const char *bandmode2str(int mode)
