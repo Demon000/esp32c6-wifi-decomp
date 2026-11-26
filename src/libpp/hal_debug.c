@@ -48,6 +48,7 @@ struct he_trig_nfrp_user {
 
 int ets_printf(const char *format, ...);
 const char *txformat2str(int format);
+bool is_use_muedca(uint32_t ac);
 void esp_test_clr_hw_statistics(void);
 
 void dbg_read_tx_sig(uint32_t queue)
@@ -929,6 +930,58 @@ void dbg_read_ax_diag(bool print)
     ets_printf("WDEV_TRS_DEFAULT_PE:%d (unit:4us), %d us\n", pe, pe << 2);
     ets_printf("esp_test_rx_trs_count:%d\n", esp_test_rx_trs_count);
     ets_printf("\n");
+}
+
+void dbg_check_mutimer(const struct lmac_txq *txq, const struct test_txq_result *res, const struct hal_txq_end *end)
+{
+    static uint32_t last_tb_succ_time;
+    static struct test_txq_result last_tb_succ_complete;
+    static struct hal_txq_end last_tb_succ_end;
+    static uint32_t last_tb_succ_start_seqno;
+    static uint32_t last_tb_succ_final_seqno;
+    static uint32_t last_tb_succ_ampdu_count;
+    struct esf_buf *eb;
+    uint32_t delta;
+
+    if (!txq->bit2)
+        return;
+
+    if (txq->queue != 1)
+        return;
+
+    eb = txq->eb;
+    if (last_tb_succ_time) {
+        delta = hal_now() - last_tb_succ_time + 100;
+        if (delta <= txq->mu_timer << 13) {
+            WIFI_LOGW(124, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(lasttx)state:0x%x, tb(times:%d, last:%d, succ_sent:%d, last_sent:%d), seqno:%d-%d, "
+                      "ampdu_count:%d",
+                      last_tb_succ_complete.state, last_tb_succ_end.tb_times, last_tb_succ_end.last_tb,
+                      last_tb_succ_end.tb_sent, last_tb_succ_end.tb_sent_last, last_tb_succ_start_seqno,
+                      last_tb_succ_final_seqno, last_tb_succ_ampdu_count);
+            WIFI_LOGW(125, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(muedca)state:0x%x, tb(times:%d, last:%d, succ_sent:%d, last_sent:%d), is_use_muedca:%d, "
+                      "aifs:%d, backoff:%d, ecw:%d[%d, %d], (muedca)aifs:%d, ecw[%d, %d]timer:%d, seqno:%d-%d, "
+                      "ampdu_count:%d, delta_us:%d",
+                      res->state, end->tb_times, end->last_tb, end->tb_sent, end->tb_sent_last,
+                      is_use_muedca(txq->queue), txq->aifs, txq->backoff, txq->cw, txq->cwmin, txq->cwmax,
+                      txq->mu_aifsn, txq->mu_ecw_min, txq->mu_ecw_max, txq->mu_timer, eb->seqno, txq->tb_final,
+                      eb->ampdu_count, delta);
+            WIFI_IPENCIL(126, 1913);
+        }
+    }
+
+    if (end->last_tb && !res->state) {
+        last_tb_succ_time = hal_now();
+        last_tb_succ_complete = *res;
+        last_tb_succ_end = *end;
+        last_tb_succ_start_seqno = eb->seqno;
+        last_tb_succ_final_seqno = txq->tb_final;
+        last_tb_succ_ampdu_count = eb->ampdu_count;
+    } else {
+        last_tb_succ_time = 0;
+        last_tb_succ_ampdu_count = 0;
+    }
 }
 
 esp_err_t esp_test_get_hw_tb_statistics(esp_test_hw_tb_statistics_t *hw_tb_stats)

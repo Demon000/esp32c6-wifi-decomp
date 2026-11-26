@@ -302,6 +302,10 @@ struct test_txq_result {
     uint8_t error;
     uint8_t match : 4;
     uint8_t state : 4;
+    uint8_t byte2;
+    uint8_t byte3;
+    uint8_t byte4;
+    uint8_t byte5;
 };
 
 struct lmac_txq {
