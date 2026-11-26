@@ -8,6 +8,7 @@ void set_tx_gain_mem(uint8_t bt, uint8_t count, const uint16_t *rf_gain,
 void set_channel_rfpll_freq(uint16_t frequency, uint8_t xtal, int16_t offset);
 void bt_txdc_cal_new(void);
 void bt_tx_pwctrl_init_new(void);
+void get_rate_fcc_index(uint16_t channel, uint8_t *limits, const int8_t *arg2, const int8_t *arg3);
 
 uint8_t wifi_11g_rate_chg_new(uint8_t rate)
 {
@@ -23,6 +24,37 @@ uint8_t wifi_11g_rate_chg_new(uint8_t rate)
     default: return 0;
     }
 }
+
+void get_chan_target_power_new(uint16_t channel, int8_t power, int8_t *output, const int8_t *targets,
+                              uint8_t fcc, const int8_t *arg5, const int8_t *arg6)
+{
+    uint8_t limits[4] = {84, 84, 84, 84};
+
+    if (fcc == 1)
+        get_rate_fcc_index(channel, limits, arg5, arg6);
+    for (uint8_t i = 0; i < 18; i++) {
+        int8_t target = targets[i];
+        uint8_t limit;
+
+        if (i < 2)
+            limit = limits[0];
+        else if (i < 6)
+            limit = limits[1];
+        else if (i < 14)
+            limit = limits[2];
+        else
+            limit = limits[3];
+        if (target <= (int8_t)limit)
+            output[i] = target;
+        else
+            output[i] = limit;
+        if (output[i] > power)
+            output[i] = power;
+    }
+}
+
+
+
 
 void wifi_get_target_power_new(uint16_t channel, int8_t *output)
 {
