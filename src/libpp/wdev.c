@@ -719,7 +719,7 @@ WIFI_SLP_RX_IRAM_SECTION(20) void wDev_record_ftm_data(const struct wdev_rx_ctrl
         wDev_record_ftm_data_local(rx_ctrl, frame);
 }
 
-WIFI_SLP_RX_IRAM_SECTION(21) uint32_t get_sublen_offset(const struct wdev_rx_ctrl *rx_ctrl)
+WIFI_SLP_RX_IRAM_SECTION(21) uint32_t get_sublen_offset(const struct wdev_rx_ctrl *rx_ctrl, uint16_t *sublen)
 {
     uint32_t len = rx_ctrl->rx_channel_estimate_len;
 
