@@ -585,7 +585,7 @@ void ieee80211_he_node_init(struct ieee80211_node *ni);
 void ieee80211_he_updateparams(struct ieee80211_node *ni, const uint8_t *cap, const uint8_t *op,
                               const uint8_t *mu_edca, const uint8_t *spatial_reuse,
                               const uint8_t *uora, const uint8_t *bss_color_change);
-void ieee80211_update_twt(struct ieee80211_node *ni, const uint8_t *ie);
+int ieee80211_update_twt(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_set_bss_max_idle_period(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_parse_obss_scan_param(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_set_shortslottime(struct ieee80211com *ic, int enabled);

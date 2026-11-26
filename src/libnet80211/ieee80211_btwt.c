@@ -24,6 +24,34 @@
 #define TWT_TEARDOWN_NEGOTIATION_BROADCAST 0x60
 #define TWT_TEARDOWN_ALL 0x80
 
+#define TWT_CONTROL_BROADCAST 0x08
+
+/* A broadcast TWT parameter set, IEEE 802.11ax 9.4.2.199. */
+struct btwt_param {
+    uint16_t request : 1;
+    uint16_t setup_cmd : 3;
+    uint16_t trigger : 1;
+    uint16_t last : 1;
+    uint16_t flow_type : 1;
+    uint16_t recommendation : 3;
+    uint16_t wake_invl_exp : 5;
+    uint16_t : 1;
+    uint16_t target_wake_time;
+    uint8_t min_wake_dura;
+    uint16_t wake_invl_mant;
+    uint16_t : 3;
+    uint16_t btwt_id : 5;
+    uint16_t persistence : 8;
+} __attribute__((packed));
+
+/* The TWT element with broadcast TWT parameter sets. */
+struct twt_ie {
+    uint8_t eid;
+    uint8_t len;
+    uint8_t control;
+    struct btwt_param btwt[];
+} __attribute__((packed));
+
 /* The broadcast TWT element of a setup response, as the station keeps it
  * for each broadcast TWT ID. */
 struct btwt_element {
@@ -123,6 +151,42 @@ void btwt_setup_timeout_fn_process(void *arg)
     evt.btwt_id = id;
     g_osi_funcs_p->_timer_done(&btwt_setup_timer.timer[id]);
     wifi_event_post(WIFI_EVENT_BTWT_SETUP, &evt, sizeof(evt));
+}
+
+int ieee80211_update_twt(struct ieee80211_node *ni, const struct twt_ie *ie)
+{
+    int i;
+
+    g_btwt_num = 0;
+    if (!ni)
+        return -1;
+
+    if (!ie || !(ie->control & TWT_CONTROL_BROADCAST))
+        return -1;
+
+    if (!ni->ni_btwt_wake_interval)
+        ni->ni_btwt_wake_interval = g_osi_funcs_p->_wifi_malloc(BTWT_ID_ALL * sizeof(uint64_t));
+    memset(ni->ni_btwt_wake_interval, 0, BTWT_ID_ALL * sizeof(uint64_t));
+
+    if (!ni->ni_btwt_id_present)
+        ni->ni_btwt_id_present = g_osi_funcs_p->_wifi_malloc(BTWT_ID_ALL);
+    memset(ni->ni_btwt_id_present, 0, BTWT_ID_ALL);
+
+    if (!ni->ni_btwt_params)
+        ni->ni_btwt_params = g_osi_funcs_p->_wifi_malloc(BTWT_ID_ALL * sizeof(struct btwt_param));
+    memset(ni->ni_btwt_params, 0, BTWT_ID_ALL * sizeof(struct btwt_param));
+
+    g_btwt_num = (ie->len - 1) / sizeof(struct btwt_param);
+    for (i = 0; i < BTWT_ID_ALL; i++) {
+        uint8_t id = ie->btwt[i].btwt_id;
+
+        memcpy(&ni->ni_btwt_params[id], &ie->btwt[i], sizeof(struct btwt_param));
+        ni->ni_btwt_id_present[id] = 1;
+        if (ie->btwt[i].last || ie->len < (i + 2) * sizeof(struct btwt_param) + 1)
+            break;
+    }
+
+    return 0;
 }
 
 uint8_t wifi_sta_get_btwt_num(void)

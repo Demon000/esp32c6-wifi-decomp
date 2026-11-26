@@ -560,6 +560,17 @@ struct ieee80211_node {
         uint8_t pad1113[23];
         /* Protected TWT Operations Support, bit 4 of the RSN Extension element. */
         uint8_t ni_protected_twt;
+        /* The broadcast TWT parameter sets of the AP's TWT element and the
+         * wake interval of each broadcast TWT ID the station is set up for. */
+        struct {
+            uint8_t pad1113_0;
+            uint8_t byte1114;
+            uint8_t pad1115;
+            uint64_t *ni_btwt_wake_interval;
+            uint8_t *ni_btwt_id_present;
+            struct btwt_param *ni_btwt_params;
+            uint64_t dword1128;
+        } __attribute__((packed));
     };
     /* From the BSS Max Idle Period element, in units of 1000 TU. */
     uint16_t ni_bss_max_idle_period;
