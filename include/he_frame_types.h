@@ -14,6 +14,18 @@ struct he_trs_control {
     uint32_t reserved : 1;
 };
 
+/* The BSR Control subfield of an HE variant HT Control field. */
+struct he_bsr_control {
+    uint32_t vht_he : 2;
+    uint32_t control_id : 4;
+    uint32_t aci_bitmap : 4;
+    uint32_t delta_tid : 2;
+    uint32_t aci_high : 2;
+    uint32_t scaling_factor : 2;
+    uint32_t queue_size_high : 8;
+    uint32_t queue_size_all : 8;
+};
+
 struct he_trig_user {
     union {
         struct {

@@ -55,6 +55,7 @@ const char *txformat2str(int format);
 bool is_use_muedca(uint32_t ac);
 void esp_test_clr_hw_statistics(void);
 uint32_t hal_he_get_aid(void);
+void dbg_dump_rx_ba(const struct esf_dma_desc *desc, const struct wdev_rx_ctrl *rx_ctrl);
 
 extern struct tx_rx_cxt *pTxRx;
 

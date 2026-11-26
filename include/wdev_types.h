@@ -36,9 +36,9 @@ extern struct wdev_ctrl wDevCtrl;
 struct wdev_rx_ctrl {
     signed rssi : 8;
     unsigned rate : 5;
-    unsigned : 1;
+    unsigned cur_service : 1;
     unsigned sig_mode : 2;
-    unsigned bits16 : 12;
+    unsigned legacy_length : 12;
     unsigned rxmatch0 : 1;
     unsigned rxmatch1 : 1;
     unsigned rxmatch2 : 1;
@@ -79,7 +79,7 @@ struct wdev_rx_ctrl {
     unsigned he_sigb5 : 32;
     unsigned he_sigb6 : 32;
     unsigned he_sigb7 : 32;
-    unsigned : 8;
+    unsigned byte72 : 8;
     unsigned he_sigb_len : 6;
     unsigned : 2;
     unsigned : 8;

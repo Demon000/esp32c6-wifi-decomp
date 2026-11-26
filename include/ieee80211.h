@@ -33,6 +33,11 @@ struct ieee80211_frame {
 #define IEEE80211_FC0_SUBTYPE_ACTION 0xd0
 #define IEEE80211_FC0_SUBTYPE_NODATA 0x40
 #define IEEE80211_FC0_SUBTYPE_QOS 0x80
+#define IEEE80211_FC0_SUBTYPE_QOS_NULL 0xc0
+#define IEEE80211_FC0_SUBTYPE_BA 0x90
+#define IEEE80211_FC0_SUBTYPE_RTS 0xb0
+#define IEEE80211_FC0_SUBTYPE_CTS 0xc0
+#define IEEE80211_FC0_SUBTYPE_ACK 0xd0
 
 #define IEEE80211_FC1_DIR_MASK 0x03
 #define IEEE80211_FC1_DIR_NODS 0x00
@@ -163,6 +168,27 @@ struct ieee80211_qosframe_addr4 {
     uint16_t i_seq;
     uint8_t i_addr4[6];
     uint8_t i_qos[2];
+};
+
+struct ieee80211_qosframe_htc {
+    uint8_t i_fc[2];
+    uint8_t i_dur[2];
+    uint8_t i_addr1[6];
+    uint8_t i_addr2[6];
+    uint8_t i_addr3[6];
+    uint8_t i_seq[2];
+    uint8_t i_qos[2];
+    uint8_t i_htc[4];
+};
+
+/* The QoS Control field, with the queue size of a QoS Data frame from a STA. */
+struct ieee80211_qos_control {
+    uint8_t tid : 4;
+    uint8_t bit4 : 1;
+    uint8_t ack_policy : 2;
+    uint8_t amsdu_present : 1;
+    uint8_t queue_size : 6;
+    uint8_t scaling_factor : 2;
 };
 
 #define IEEE80211_QOS_TID 0x0f

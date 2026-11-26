@@ -43,6 +43,8 @@ int pm_start_twt(int enable, const struct pm_twt_start_flow *flow, uint64_t targ
 
 bool wl_is_ap_no_lr(void);
 const char *phytype2str(int type);
+const char *rxformat2str(int format);
+const char *lratecoding2str(uint8_t rate);
 const char *rate2str(int rate);
 const char *trig2str(int type);
 const char *giltf2str(int giltf);
