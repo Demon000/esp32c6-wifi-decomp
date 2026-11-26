@@ -6229,6 +6229,16 @@ esp_err_t esp_wifi_internal_get_partial_ru_max_tx_pwr(uint8_t type, int8_t *powe
     return ESP_OK;
 }
 
+void wifi_assert(bool expr, const char *file, const char *func, int line)
+{
+    if (expr)
+        return;
+
+    WIFI_LOGE(88, 4, WIFI_LOG_SUBMODULE(0), "%s %s %u\n", file, func, line);
+    while (1)
+        __asm__ __volatile__("nop");
+}
+
 void wifi_set_default_ssid(void);
 int ieee80211_regdomain_check_ap_channel(uint8_t chan);
 uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band);
