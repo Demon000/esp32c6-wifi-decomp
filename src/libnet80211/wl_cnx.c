@@ -27,6 +27,7 @@
     WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11), format, ##__VA_ARGS__)
 
 #define IEEE80211_NODE_AUTH 0x0001
+#define IEEE80211_NODE_PWR_MGT 0x0010
 
 #define CNX_TIMER_SIG 7
 #define CNX_TIMER_CSA 3
@@ -53,6 +54,8 @@ bool pm_is_open(void);
 extern int g_mesh_init_ps_type;
 extern volatile bool g_mesh_is_root;
 void send_ap_probe(void);
+bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
+void cnx_node_remove(struct ieee80211_node *ni);
 uint8_t chm_get_band_from_chan(uint8_t chan);
 int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 void pm_send_probe_stop(void);
@@ -765,6 +768,78 @@ void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, boo
         g_osi_funcs_p->_timer_arm(vap->iv_mgt_timer, 10000, false);
     }
 }
+
+__attribute__((weak)) void cnx_node_leave(struct ieee80211_node *ni)
+{
+    struct ieee80211vap *vap;
+    wifi_event_ap_stadisconnected_t event;
+    uint16_t aid;
+
+    NET80211_ASSERT(91, ni && (vap = ni->ni_vap), "wl_cnx.c", 2878);
+
+    g_osi_funcs_p->_timer_disarm(ni->timer316);
+    g_osi_funcs_p->_timer_done(ni->timer316);
+    if (vap->iv_aid_node[0] == ni)
+        return;
+
+    if (ni->byte764) {
+        g_osi_funcs_p->_timer_disarm(ni->timer776);
+        g_osi_funcs_p->_timer_done(ni->timer776);
+        g_osi_funcs_p->_timer_disarm(ni->timer796);
+        g_osi_funcs_p->_timer_done(ni->timer796);
+    }
+
+    aid = IEEE80211_AID(ni->ni_associd);
+    if (aid)
+        WIFI_LOGI(92, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "station: %02x:%02x:%02x:%02x:%02x:%02x leave, AID = %d, reason = %d, bss_flags is %d, bss:%p",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4],
+                  ni->ni_macaddr[5], aid, ni->half1260, ni->ni_flags, ni);
+    else
+        WIFI_LOGI(93, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "removing station <%02x:%02x:%02x:%02x:%02x:%02x> after unsuccessful auth/assoc, AID = %d",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4],
+                  ni->ni_macaddr[5], aid);
+
+    if (g_ic.ic_mesh) {
+        if (ni->byte762) {
+            memcpy(event.mac, ni->ni_macaddr, sizeof(event.mac));
+            event.aid = ni->ni_associd;
+            event.is_mesh_child = true;
+            event.reason = ni->half1260 ? ni->half1260 : 1;
+            wifi_event_post(WIFI_EVENT_AP_STADISCONNECTED, &event, sizeof(event));
+        } else {
+            vap->iv_aid_node[0]->ni_non_mesh_connections++;
+        }
+    }
+
+    if (ni->ni_flags & IEEE80211_NODE_AUTH) {
+        if (!ni->ni_associd)
+            goto remove;
+
+        if (!g_ic.ic_mesh || !ni->byte762) {
+            memcpy(event.mac, ni->ni_macaddr, sizeof(event.mac));
+            event.aid = ni->ni_associd;
+            event.is_mesh_child = false;
+            event.reason = ni->half1260 ? ni->half1260 : 1;
+            wifi_event_post(WIFI_EVENT_AP_STADISCONNECTED, &event, sizeof(event));
+        }
+    }
+
+    if (ni->ni_flags & IEEE80211_NODE_PWR_MGT)
+        ieee80211_set_tim(ni, 0);
+    ic_set_sta(0, ni);
+    g_ic.half436 &= ~(1 << ni->ni_associd);
+    ni->ni_associd = 0;
+    if (vap->iv_aid_node[0] != ni)
+        ni->ni_flags &= ~IEEE80211_NODE_AUTH;
+    ieee80211_update_channel(NULL);
+
+remove:
+    cnx_node_remove(ni);
+}
+
+
 
 int cnx_start_obss_scan(void)
 {
