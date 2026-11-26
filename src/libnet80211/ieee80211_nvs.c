@@ -40,7 +40,7 @@ struct wifi_nvs *g_wifi_nvs = &s_wifi_nvs;
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_regdomain_check_ap_channel(uint8_t chan);
 uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band);
-int wifi_nvs_load(int restore);
+static int wifi_nvs_load(int restore);
 int wifi_nvs_validate_ap_ssid(void);
 
 int wifi_nvs_cfg_item_init(const char *key, unsigned index, unsigned type, unsigned len,
@@ -754,6 +754,37 @@ void wifi_nvs_deinit(void)
     }
 
     g_wifi_nvs_cfg = NULL;
+}
+
+int wifi_nvs_init(void)
+{
+    int ret;
+
+    ret = wifi_nvs_cfg_init();
+    if (ret)
+        goto fail;
+
+    if (g_wifi_menuconfig.nvs_enable) {
+        ret = g_osi_funcs_p->_nvs_open("nvs.net80211", 1, &g_wifi_nvs->nvs_handle);
+        if (ret == ESP_OK)
+            ret = wifi_nvs_load(0);
+        else
+            WIFI_LOGW(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(8),
+                      "wifi osi_nvs_open fail ret=%d", ret);
+    } else {
+        ret = wifi_nvs_load(0);
+    }
+
+    if (ret)
+        goto fail;
+
+    return ret;
+
+fail:
+    WIFI_LOGE(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "init nvs: failed, ret=%x", ret);
+    wifi_nvs_deinit();
+
+    return ret;
 }
 
 bool wifi_nvs_compare_cfg_diff(unsigned index, const void *value)
