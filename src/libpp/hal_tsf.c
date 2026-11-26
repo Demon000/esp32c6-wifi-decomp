@@ -392,11 +392,14 @@ WIFI_SLP_IRAM_SECTION(18) int tsf_hal_set_counter_value(uint32_t tsf, uint32_t l
 
 WIFI_SLP_IRAM_SECTION(19) uint64_t tsf_hal_get_time(uint32_t tsf)
 {
-    uint64_t time = 0;
+    union {
+        uint64_t time;
+        uint32_t word[2];
+    } counter = {0};
 
-    tsf_hal_get_counter_value(tsf, (uint32_t *)&time, (uint32_t *)&time + 1);
+    tsf_hal_get_counter_value(tsf, &counter.word[0], &counter.word[1]);
 
-    return time;
+    return counter.time;
 }
 
 WIFI_SLP_IRAM_SECTION(20) int tsf_hal_set_time(uint32_t tsf, uint64_t time)
