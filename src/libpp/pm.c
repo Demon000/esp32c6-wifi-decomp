@@ -198,6 +198,7 @@ void hal_set_sta_tbtt(uint64_t start, uint32_t interval, uint32_t ahead_time, ui
 uint32_t pm_handle_tbtt_interval(uint32_t n, const struct ieee80211_tim_ie *tim);
 void pm_update_next_tbtt(uint32_t arg, uint64_t *tsf, const struct ieee80211_tim_ie *tim);
 uint8_t pm_parse_beacon(uint8_t *frm, uint8_t *efrm, struct ieee80211_tim_ie **tim, uint64_t **timestamp);
+void pm_rx_beacon_process(const struct ieee80211_tim_ie *tim, const uint64_t *timestamp, bool arg2);
 void dbg_lmac_ps_statis_reset(void);
 void hal_set_rx_beacon_time(uint32_t timeout, uint32_t time);
 void wDev_BeaconMemory_Init(void);
