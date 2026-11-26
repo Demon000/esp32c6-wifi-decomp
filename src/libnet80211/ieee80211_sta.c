@@ -120,7 +120,7 @@ void pm_hmac_rx_data_process(void *data, uint16_t len);
 int ieee80211_parse_htc(struct ieee80211_node *ni, struct esf_buf *eb);
 void hal_he_set_ersu(bool disable);
 int ieee80211_gettid(const void *wh);
-bool check_bss_queue(const uint8_t *bssid);
+int check_bss_queue(const uint8_t *bssid);
 int ieee80211_ampdu_reorder(struct ieee80211_node *ni, struct esf_buf *eb);
 struct ieee80211_key *ieee80211_crypto_decap(struct ieee80211_node *ni, struct esf_buf *eb, int hdrlen);
 struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame *frame, unsigned int len,

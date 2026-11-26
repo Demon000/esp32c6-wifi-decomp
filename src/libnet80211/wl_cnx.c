@@ -162,7 +162,7 @@ int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
 struct ieee80211_node *cnx_get_next_rc(void);
 int cnx_cal_rc_util(struct ieee80211_node *ni);
 void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap);
-bool check_bss_queue(const uint8_t *bssid);
+int check_bss_queue(const uint8_t *bssid);
 void clear_bss_queue(void);
 void scan_get_owe_channel_info(uint8_t *info, const uint8_t *bssid, const uint8_t *transition_bssid);
 uint32_t scan_get_type(void);

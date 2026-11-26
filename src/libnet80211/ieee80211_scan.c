@@ -857,7 +857,7 @@ static void scan_op_end(void *arg, int status)
     }
 }
 
-bool check_bss_queue(const uint8_t *bssid)
+int check_bss_queue(const uint8_t *bssid)
 {
     struct scan_bss *bss;
 
