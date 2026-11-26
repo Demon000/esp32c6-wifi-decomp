@@ -131,6 +131,7 @@ struct llc {
 #define IEEE80211_FHT_HT 0x00080000
 #define IEEE80211_FHT_HTCOMPAT 0x10000000
 #define IEEE80211_ELEMID_SSID 0
+#define IEEE80211_NWID_LEN 32
 #define IEEE80211_BSS_MEMBERSHIP_SELECTOR_SAE_H2E 0xfb
 
 /* The signal pp_post() takes to send the cached frames. */
@@ -179,6 +180,8 @@ struct esf_buf *ieee80211_encap_esfbuf(struct ieee80211_node *ni, struct esf_buf
 uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
 int chm_get_band_from_chan(uint8_t channel);
 struct chm_chan *chm_get_current_channel(void);
+const struct ieee80211_channel *chm_get_chan_info(uint8_t channel);
+int ieee80211_vnd_ie_size(wifi_vendor_ie_type_t type);
 esp_err_t ieee80211_raw_frame_sanity_check(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq);
 struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 
@@ -1115,7 +1118,6 @@ int ieee80211_send_proberesp(struct ieee80211_node *ni, const uint8_t *destinati
 }
 
 uint8_t *chm_get_home_channel(void);
-const struct ieee80211_channel *chm_get_chan_info(uint8_t channel);
 
 __attribute__((weak)) void ieee80211_beacon_construct(struct esf_buf *eb, uint8_t *frm,
                                                       struct ieee80211_beacon_offsets *bo,
