@@ -13,6 +13,9 @@
 #define SA_QUERY_LOGE(n, format, ...) \
     WIFI_LOGE(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), format, ##__VA_ARGS__)
 
+#define SA_QUERY_LOGW(n, format, ...) \
+    WIFI_LOGW(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), format, ##__VA_ARGS__)
+
 #define SA_QUERY_LOGI(n, format, ...) \
     WIFI_LOGI(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), format, ##__VA_ARGS__)
 
