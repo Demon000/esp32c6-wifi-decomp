@@ -7,6 +7,7 @@
 #include "esp_wifi_he_types.h"
 #include "rom/ets_sys.h"
 
+#include "ieee80211.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_api.h"
@@ -18,6 +19,7 @@
 #define BTWT_FILE "ieee80211_btwt.c"
 
 #define IEEE80211_ACTION_CAT_S1G 22
+#define IEEE80211_ACTION_S1G_TWT_SETUP 6
 #define IEEE80211_ACTION_S1G_TWT_TEARDOWN 7
 
 /* The TWT Flow field of a TWT Teardown frame for a broadcast TWT, IEEE
@@ -26,6 +28,7 @@
 #define TWT_TEARDOWN_ALL 0x80
 
 #define TWT_CONTROL_BROADCAST 0x08
+#define TWT_NEGOTIATION_BROADCAST_SCHEDULE 3
 
 /* A broadcast TWT parameter set, IEEE 802.11ax 9.4.2.199. */
 struct btwt_param {
@@ -58,15 +61,22 @@ struct twt_ie {
 struct btwt_element {
     uint8_t eid;
     uint8_t len;
-    uint8_t control;
-    uint8_t req_type[2];
-    uint8_t target_wake_time[2];
-    uint8_t min_wake_dura;
-    uint8_t wake_invl_mant[2];
-    uint8_t : 3;
-    uint8_t btwt_id : 5;
-    uint8_t persistence;
+    uint8_t ndp_paging : 1;
+    uint8_t responder_pm_mode : 1;
+    uint8_t negotiation_type : 2;
+    uint8_t info_frame_disabled : 1;
+    uint8_t wake_duration_unit : 1;
+    uint8_t : 2;
+    struct btwt_param param;
     uint8_t pad12[5];
+};
+
+/* The TWT Setup frame of a broadcast TWT request. */
+struct btwt_setup_frame {
+    uint8_t category;
+    uint8_t action;
+    uint8_t dialog_token;
+    struct btwt_element elem;
 };
 
 /* The setup timers of the broadcast TWT IDs, with their timeouts and the
@@ -84,7 +94,7 @@ int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, v
 
 struct btwt_setup_timer btwt_setup_timer;
 int g_btwt_num;
-static uint32_t s_btwt_dialog_tokens;
+static int s_btwt_dialog_tokens;
 uint32_t s_btwt_id_bitmap;
 
 int btwt_setup_timeout_fn(void *arg)
@@ -101,17 +111,17 @@ int ieee80211_process_btwt_setup_action(struct ieee80211_node *ni, const uint8_t
 {
     wifi_event_sta_btwt_setup_t evt = { 0 };
     const struct btwt_element *elem = (const struct btwt_element *)(frm + 3);
-    uint8_t id = elem->btwt_id;
+    uint8_t id = elem->param.btwt_id;
     ETSTimer *timer = &btwt_setup_timer.timer[id];
 
     g_osi_funcs_p->_timer_disarm(timer);
     g_osi_funcs_p->_timer_done(timer);
-    if ((elem->req_type[0] & 0x0e) != (TWT_ACCEPT << 1)) {
-        evt.setup_cmd = (elem->req_type[0] >> 1) & 7;
+    if (elem->param.setup_cmd != TWT_ACCEPT) {
+        evt.setup_cmd = elem->param.setup_cmd;
         evt.status = BTWT_SETUP_INTERNAL_ERR;
         evt.btwt_id = id;
         wifi_event_post(WIFI_EVENT_BTWT_SETUP, &evt, sizeof(evt));
-        uint8_t cmd = (elem->req_type[0] >> 1) & 7;
+        uint8_t cmd = elem->param.setup_cmd;
 
         WIFI_LOGW(2, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
                   "(btwt)rx response, unexpected setup command:%d(%s)", cmd, twtsetupcmd_str(cmd));
@@ -119,7 +129,7 @@ int ieee80211_process_btwt_setup_action(struct ieee80211_node *ni, const uint8_t
     }
 
     uint32_t now = hal_get_tsf_time(0);
-    uint16_t target = elem->target_wake_time[0] | (elem->target_wake_time[1] << 8);
+    uint16_t target = elem->param.target_wake_time;
     uint32_t target_time = ((uint32_t)target << 10) | (now & 0xfc000000);
     uint32_t delay = ((uint64_t)target_time - now) >> 1;
     struct btwt_element *setup = &btwt_setup_timer.setup[id];
@@ -146,7 +156,7 @@ void btwt_setup_timeout_fn_process(void *arg)
 {
     const struct btwt_element *elem = arg;
     wifi_event_sta_btwt_setup_t evt = { .status = BTWT_SETUP_TIMEOUT };
-    uint8_t id = elem->btwt_id;
+    uint8_t id = elem->param.btwt_id;
 
     s_btwt_id_bitmap &= ~(1 << id);
     evt.btwt_id = id;
@@ -181,7 +191,7 @@ int ieee80211_update_twt(struct ieee80211_node *ni, const struct twt_ie *ie)
     for (i = 0; i < BTWT_ID_ALL; i++) {
         uint8_t id = ie->btwt[i].btwt_id;
 
-        memcpy(&ni->ni_btwt_params[id], &ie->btwt[i], sizeof(struct btwt_param));
+        memcpy(&ni->ni_btwt_params[id * sizeof(struct btwt_param)], &ie->btwt[i], sizeof(struct btwt_param));
         ni->ni_btwt_id_present[id] = 1;
         if (ie->btwt[i].last || ie->len < (i + 2) * sizeof(struct btwt_param) + 1)
             break;

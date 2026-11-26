@@ -97,6 +97,7 @@ enum ieee80211_state {
 };
 
 #define IEEE80211_ELEMID_COUNTRY 7
+#define IEEE80211_ELEMID_TWT 216
 #define IEEE80211_ELEMID_VENDOR 221
 
 /* The Country element, as in BSD net80211. */
