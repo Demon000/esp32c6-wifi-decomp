@@ -142,6 +142,7 @@ void ieee80211_setup_phy_mode(struct ieee80211_node *ni, int mode, int arg2, int
 void ic_set_sta(unsigned int enable, struct ieee80211_node *ni);
 int hostap_handle_timer(void *arg);
 struct esf_buf *ieee80211_auth_construct(struct ieee80211_node *ni, int arg);
+int ieee80211_mgmt_output(struct ieee80211_node *ni, struct esf_buf *eb, int type);
 struct esf_buf *ieee80211_assoc_req_construct(struct ieee80211_node *ni, int type);
 struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int arg);
 struct esf_buf *ieee80211_encap_esfbuf(struct ieee80211_node *ni, struct esf_buf *eb, int tid);
