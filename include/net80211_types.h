@@ -1015,7 +1015,7 @@ struct ieee80211com {
         struct cnx_mgr *cnx_mgr;
     };
     /* gScanStruct, as ieee80211_scan_attach() sets it. */
-    void *ic_scan;
+    struct scan_ctx *ic_scan;
     uint8_t pad8[4];
     uint32_t ic_protmode;
     struct ieee80211vap *ic_vap[2];
