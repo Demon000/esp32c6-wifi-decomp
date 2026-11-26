@@ -59,6 +59,21 @@ uint8_t gen_rx_gain_table_new(uint32_t *table, uint8_t max_gain, const uint16_t 
     return 85;
 }
 
+uint32_t get_rxbb_dc(const uint16_t (*values)[4], uint8_t index, int32_t fraction)
+{
+    if (index > 2)
+        index = 2;
+
+    const uint16_t *entry = values[index];
+    int16_t delta0 = entry[2] - entry[0];
+    int16_t delta1 = entry[3] - entry[1];
+    uint16_t low = entry[0] + (delta0 * fraction + 2) / 4;
+    uint16_t high = entry[1] + (delta1 * fraction + 2) / 4;
+
+    return (high << 16) | low;
+}
+
+
 uint16_t phy_get_interp_data(const uint16_t *values, const uint16_t *positions, uint16_t position)
 {
     if (position <= positions[0])
