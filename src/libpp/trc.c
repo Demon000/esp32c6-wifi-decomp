@@ -429,6 +429,43 @@ int he_get_min_subframe_len_static(uint8_t gi_ltf, uint8_t mcs, bool dcm)
     return s_he_min_len_bytes[gi_ltf][mcs];
 }
 
+int ht_get_min_subframe_len(void)
+{
+    int bits;
+
+    switch (s_running_phy_type) {
+    case 2:
+    case 3:
+        bits = 73;
+        break;
+    case 4:
+    case 5:
+        bits = 150;
+        break;
+    default:
+        bits = 0;
+        break;
+    }
+
+    switch (s_ht_ampdu_density) {
+    case 0:
+        return 0;
+    case 1:
+    case 2:
+        return 20;
+    case 3:
+        return roundup2((bits >> 3) + 1, 4);
+    case 4:
+        return roundup2((bits >> 2) + 1, 4);
+    case 5:
+        return roundup2((bits >> 1) + 1, 4);
+    case 6:
+        return roundup2(bits, 4);
+    default:
+        return roundup2(bits << 1, 4);
+    }
+}
+
 void rcUpdateAMPDUParam(struct trc *trc, uint8_t phy_type, uint8_t factor, uint8_t density)
 {
     uint8_t density_us[8] = { 0, 1, 1, 1, 2, 4, 8, 16 };
