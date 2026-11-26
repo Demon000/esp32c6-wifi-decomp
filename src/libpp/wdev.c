@@ -2,10 +2,13 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "esp_private/esp_wifi_he_types_private.h"
 #include "esp_private/sleep_retention.h"
 #include "soc/regdma.h"
 
 #include "ieee80211.h"
+#include "lmac_types.h"
+#include "net80211_api.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wdev_types.h"
@@ -171,8 +174,6 @@ extern uint32_t g_dbg_interp_tsf_end;
 
 /* Data that the ROM code reaches through the _ptr pointers. */
 extern struct tx_rx_cxt TxRxCxt;
-extern uint8_t lmacConfMib[];
-extern uint8_t g_lmac_cnt[];
 extern volatile uint8_t pp_sig_cnt[];
 extern uint8_t g_eb_list_desc[];
 extern uint8_t s_fragment[];
@@ -212,6 +213,12 @@ void wDev_SnifferRxData(struct esf_dma_desc *last, uint8_t nblocks, uint8_t rx_s
 void lmacRxDone(struct esf_buf *eb);
 uint32_t roundup2(uint32_t x, uint32_t y);
 void wDev_ProcessRxSucData(struct esf_dma_desc *last, uint16_t nblocks);
+void wDev_IndicateFrame(bool mgmt, bool ampdu, struct esf_dma_desc *last, uint32_t nblocks, uint32_t timestamp);
+void dbg_dump_rx_ppdu(const struct esf_dma_desc *desc, const struct wdev_rx_ctrl *rx_ctrl);
+uint8_t hal_ifc_get_bb_err_bitmap(void);
+uint32_t hal_get_dump_ctrl_frame_cfg(uint32_t ifidx);
+int esp_test_rx_parse_mu(void *arg, const struct wdev_rx_ctrl *rx_ctrl);
+extern void (*wifi_sta_rx_probe_req)(const uint8_t *frame, uint32_t len, int rssi);
 
 static uint32_t s_promis_ctrl_filter WIFI_DRAM_SECTION(2);
 
