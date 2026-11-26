@@ -65,7 +65,14 @@ struct esf_tx_info {
         uint32_t word4;
         uint8_t byte4;
     };
-    uint32_t word8;
+    union {
+        uint32_t word8;
+        struct {
+            uint16_t half8;
+            /* lmacRetryTxFrame() copies it into the Duration field of the frame. */
+            uint16_t duration;
+        };
+    };
     uint8_t rate;
     uint8_t ack_rssi;
     uint8_t pad14[2];
@@ -285,7 +292,10 @@ struct lmac_txq {
     uint8_t cwmax;
     uint8_t short_retry;
     uint8_t long_retry;
-    uint8_t pad13[5];
+    uint8_t byte13;
+    uint8_t pad14;
+    uint8_t byte15;
+    uint8_t pad16[2];
     uint8_t state;
     uint8_t byte19;
     uint8_t pad20[4];

@@ -62,6 +62,9 @@ extern void ppResortTxAMPDU(uint8_t ac);
 extern void ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t *addr2, uint16_t seqno);
 extern void ppReSendBar(uint8_t tid, uint8_t ac);
 extern void lmac_record_txtime(struct esf_buf *eb);
+extern void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo);
+extern int ppRemoveHTC(struct esf_buf *eb);
+void lmacTxFrame(struct esf_buf *eb, uint8_t ac);
 
 extern uint8_t offchan_tx_progress_in;
 extern uint8_t g_mesh_is_started;
@@ -446,6 +449,51 @@ WIFI_IRAM_SECTION(8) void lmacDiscardAgedMSDU(struct lmac_txq *txq, struct esf_b
 {
     lmacDiscardMSDU(txq, eb, 4, next);
 }
+
+void lmacRetryTxFrame(struct lmac_txq *txq, bool keep)
+{
+    struct esf_buf *eb = txq->eb;
+    struct esf_tx_info *txinfo = eb->txinfo;
+    struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+
+    if (!(txinfo->flags & PP_TXINFO_FLAG_DISCARD)) {
+        if (keep || txq->byte13)
+            return;
+
+        if (txq->byte15) {
+            txq->byte15 = 0;
+            txq->byte13 = 0;
+        }
+
+        if (eb->bit13)
+            wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+
+        if (txq->state != 4) {
+            rcGetRate(eb->trc, txinfo);
+            if ((eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU) && txq->eb->txinfo->rate < 16)
+                ppRemoveHTC(txq->eb);
+        }
+
+        if (txq->eb->txinfo->flags & BIT(6)) {
+            ppCalFrameTimes(txq->eb);
+            wh->i_dur = txq->eb->txinfo->duration;
+        }
+
+        lmacTxFrame(txq->eb, txq->queue);
+    } else {
+        txq->eb = NULL;
+        txq->state = LMAC_TXQ_IDLE;
+        WIFI_LOGI(21, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "discard flag");
+        if (!(eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU))
+            lmacDiscardAgedMSDU(txq, eb, true);
+        else
+            ppRecycleAmpdu(eb, 1);
+    }
+}
+
+
+
+
 
 WIFI_EXTRA_IRAM_SECTION(10) void lmacDiscardFrameExchangeSequence(struct lmac_txq *txq)
 {
