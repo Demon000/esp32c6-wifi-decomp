@@ -6,6 +6,12 @@
 
 #include "net80211_types.h"
 
+/* Auth modes of scanned APs that also offer DPP; wifi_copy_ap_record() reports them
+ * as the plain mode with akm_dpp set. */
+#define SCAN_AUTH_WPA2_PSK_DPP 19
+#define SCAN_AUTH_WPA3_PSK_DPP 20
+#define SCAN_AUTH_WPA2_WPA3_PSK_DPP 21
+
 /* An SSID that scan_update_scan_history() remembers, with the number of
  * updates since it was last seen. */
 struct scan_history {

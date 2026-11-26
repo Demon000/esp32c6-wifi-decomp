@@ -188,6 +188,18 @@ struct ieee80211_obss_scan_ie {
     uint16_t activity_threshold;
 } __attribute__((packed));
 
+/* The start of the HE Operation element of IEEE 802.11ax, 9.4.2.249, up to
+ * its BSS Color Information field. */
+struct ieee80211_he_operation_ie {
+    uint8_t id;
+    uint8_t len;
+    uint8_t ext_id;
+    uint8_t params[3];
+    uint8_t bss_color : 6;
+    uint8_t partial_bss_color : 1;
+    uint8_t bss_color_disabled : 1;
+};
+
 /* The HT Operation element, as BSD's ieee80211_ie_htinfo. */
 struct ieee80211_ie_htinfo {
     uint8_t hi_id;

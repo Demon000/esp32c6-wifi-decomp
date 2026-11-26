@@ -63,12 +63,6 @@
 
 #define IEEE80211_NODE_AUTH 0x0001
 
-/* Auth modes of scanned APs that also offer DPP; wifi_copy_ap_record() reports
- * them as the plain mode with akm_dpp set. */
-#define SCAN_AUTH_WPA2_PSK_DPP 19
-#define SCAN_AUTH_WPA3_PSK_DPP 20
-#define SCAN_AUTH_WPA2_WPA3_PSK_DPP 21
-
 /* Each of the stored APs in wifi_nvs.sta_apinfo takes this many bytes. */
 #define WIFI_NVS_AP_INFO_LEN 140
 #define WIFI_NVS_AP_INFO_PMK 107
