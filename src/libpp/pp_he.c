@@ -50,6 +50,44 @@ uint32_t get_estimated_rts_cts(int index)
     return estimated_rts_cts_len[index];
 }
 
+WIFI_IRAM_SECTION(3) int ppCalDeliNum(struct esf_buf *eb, int length, struct esf_buf *next)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t rate = txinfo->rate;
+    uint8_t mcs = rate - 16;
+
+    if (mcs >= 20)
+        return 0;
+
+    if (txinfo->flags & PP_TXINFO_FLAG_HE) {
+        uint8_t gi_ltf = 0;
+        uint16_t min_len;
+        struct esf_tx_head *head;
+
+        if (txinfo->gi_ltf > 1)
+            gi_ltf = txinfo->gi_ltf - 1;
+        if (rate > 25)
+            mcs = rate - 26;
+        min_len = he_get_min_subframe_len_static(gi_ltf, mcs, txinfo->dcm);
+        next->txinfo->half40 = min_len;
+        head = (struct esf_tx_head *)next->desc->buf;
+        if (length < min_len) {
+            int difference = min_len - length;
+            int delimiters = (uint8_t)(difference >> 2);
+
+            if (difference & 3)
+                delimiters++;
+            head->delimiters = delimiters;
+        } else {
+            head->delimiters = 0;
+        }
+    } else {
+        next->txinfo->half40 = ht_get_min_subframe_len();
+        next->txinfo->half44 = ht_get_min_subframe_len();
+    }
+    return 0;
+}
+
 WIFI_IRAM_SECTION(4) uint16_t ppCalSubFrameLength(struct esf_buf *eb)
 {
     struct esf_tx_head *head = (struct esf_tx_head *)eb->desc->buf;

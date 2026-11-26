@@ -76,9 +76,9 @@ struct esf_tx_info {
             uint16_t duration;
         };
     };
-    uint8_t rate;
-    uint8_t ack_rssi;
-    uint8_t pad14[2];
+    uint32_t rate : 8;
+    uint32_t ack_rssi : 8;
+    uint32_t : 16;
     uint32_t keyslot : 8;
     uint32_t key_type : 4;
     uint32_t bits12 : 4;
