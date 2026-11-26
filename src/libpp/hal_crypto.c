@@ -52,7 +52,7 @@ uint32_t hal_crypto_get_using_key_idx(void)
     return WIFI_CRYPTO_KEY_CONF_REG(1) >> WIFI_CRYPTO_KEY_IDX_S;
 }
 
-bool hal_crypto_is_key_valid(uint32_t slot)
+int hal_crypto_is_key_valid(uint32_t slot)
 {
     return (WIFI_CRYPTO_KEY_VALID_REG & BIT(slot)) != 0;
 }

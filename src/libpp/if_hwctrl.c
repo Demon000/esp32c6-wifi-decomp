@@ -103,6 +103,27 @@ int ic_get_key(uint8_t *ifidx, int *alg, int *keyidx, uint8_t *addr, uint8_t key
     return 0;
 }
 
+int ic_obtain_key(uint8_t ifidx, uint8_t alg, uint8_t keyidx, const uint8_t *addr, uint8_t *key, uint32_t keylen)
+{
+    uint8_t key_ifidx = 2;
+    int key_alg = 0;
+    int key_keyidx = 3;
+    uint8_t key_addr[6] = { 0 };
+
+    for (uint32_t keyslot = 4; keyslot < 25; keyslot++) {
+        int valid = hal_crypto_is_key_valid(keyslot);
+
+        if (!valid)
+            continue;
+
+        ic_get_key(&key_ifidx, &key_alg, &key_keyidx, key_addr, keyslot, key, keylen);
+        if (key_ifidx == ifidx && alg == key_alg && keyidx == key_keyidx && !memcmp(key_addr, addr, 6))
+            return valid;
+    }
+
+    return 0;
+}
+
 int8_t ic_get_rssi(uint8_t ifidx, const uint8_t *addr)
 {
     struct trc *trc = rc_get_trc(ifidx, addr);

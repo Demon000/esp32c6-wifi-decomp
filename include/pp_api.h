@@ -113,7 +113,7 @@ void hal_agreement_add_rx_ba(uint32_t idx, uint32_t ifidx, const uint8_t *ta, ui
 void hal_agreement_del_rx_ba(uint32_t idx);
 void hal_agreement_clr_rx_ba(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
 void hal_crypto_get_key_entry(uint32_t slot, void *key, uint32_t keylen, struct hal_crypto_key_entry *entry);
-bool hal_crypto_is_key_valid(uint32_t keyslot);
+int hal_crypto_is_key_valid(uint32_t keyslot);
 void hal_mac_set_addr(uint32_t ifidx, const uint8_t *addr);
 void hal_mac_set_bssid(uint32_t n, const uint8_t *bssid);
 int hal_mac_rx_set_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int bit16);
