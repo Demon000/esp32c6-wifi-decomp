@@ -128,7 +128,6 @@ int ieee80211_public_action_recv_mesh_awake(struct ieee80211_node *ni, const str
     return 0;
 }
 
-
 esp_err_t ieee80211_mesh_quick_init(void (*cb)(void), void *tx_cb, const void *config)
 {
     struct mesh_appie *appie;

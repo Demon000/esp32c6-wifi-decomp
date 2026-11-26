@@ -125,4 +125,3 @@ uint16_t RC_GetBlockAckTime(uint8_t rate)
 
     return preamble + sifs + RC_GetDuration(ack_rate, 32);
 }
-

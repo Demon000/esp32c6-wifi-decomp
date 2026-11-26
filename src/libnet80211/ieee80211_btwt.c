@@ -343,4 +343,3 @@ int ieee80211_get_btwt_info(uint8_t num, esp_wifi_btwt_info_t *info)
 
     return 0;
 }
-

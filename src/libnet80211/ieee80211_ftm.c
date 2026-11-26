@@ -496,7 +496,6 @@ void ftm_record_t1t4_cb(const uint8_t *addr, uint8_t dialog_token, uint64_t t1, 
     sess->follow_up_token = dialog_token;
 }
 
-
 void ftm_responder_cleanup(void)
 {
     for (int i = 0; i < FTM_RESP_SESSION_MAX; i++) {
@@ -740,7 +739,6 @@ void ftm_initiator_post_event(wifi_ftm_status_t status)
     }
     wifi_event_post(WIFI_EVENT_FTM_REPORT, &event, sizeof(event));
 }
-
 
 wifi_ftm_status_t ftm_parse_data(void)
 {
