@@ -39,7 +39,7 @@ struct phy_params {
             int16_t half32;
             uint8_t pad34[2];
             int8_t byte36;
-            uint8_t pad37;
+            uint8_t byte37;
             uint8_t byte38;
             uint8_t pad39;
             uint8_t byte40;
@@ -59,7 +59,14 @@ struct phy_params {
             int8_t data82[20];
             uint8_t byte102;
             int8_t data103[9];
-            int8_t data112[52];
+            union {
+                int8_t data112[52];
+                struct {
+                    uint8_t pad112[49];
+                    uint8_t byte161;
+                    uint8_t pad162[2];
+                };
+            };
             uint32_t word164;
             union {
                 uint8_t pad168[40];
@@ -195,7 +202,8 @@ struct phy_cal_data {
     uint16_t half40;
     uint8_t pad42[134];
     uint8_t data176[244];
-    uint8_t pad420[20];
+    uint8_t pad420[16];
+    uint8_t checksum[4];
 };
 
 extern struct phy_params phy_param;

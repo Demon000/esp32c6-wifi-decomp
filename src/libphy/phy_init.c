@@ -2,6 +2,7 @@
 #include <string.h>
 #include "phy_types.h"
 #include "wifi_phy_reg.h"
+#include "wifi_pwr_reg.h"
 
 void ets_delay_us(uint32_t delay);
 void phy_get_mac_addr(uint8_t *output);
@@ -93,6 +94,18 @@ void phy_i2c_enter_critical(void);
 void phy_i2c_exit_critical(void);
 void ram_pbus_force_mode(void);
 void ram_rfpll_set_freq(void);
+void phy_dis_hw_set_freq_1(void);
+void bias_reg_reset(void);
+void phy_xpd_rf(void);
+uint32_t phy_byte_to_word(const uint8_t *data);
+uint32_t phy_rfcal_data_check(uint32_t check, struct phy_cal_data *data, const uint8_t *init_data, uint32_t version);
+uint32_t phy_rfcal_data_check_value(struct phy_cal_data *data, uint8_t *saved, uint32_t compare);
+void phy_set_23dbm(uint8_t *power);
+uint32_t phy_get_rf_cal_version(void);
+void freq_module_resetn(void);
+void phy_dis_hw_set_freq_reg(void);
+void get_temp_init_new(bool track, bool init);
+void chip_v7_set_chan_offset(uint8_t offset);
 
 void esp_phy_efuse_get_mac(uint32_t *output) __attribute__((weak));
 
@@ -119,6 +132,16 @@ PHY_IRAM void reg_set_new(void)
     WIFI_PHY_REG_046C &= ~0x20000000;
     WIFI_PHY_REG_0450 |= 0x80008000;
     WIFI_PHY_REG_7428 = (WIFI_PHY_REG_7428 & ~0x3f00) | 0x1500;
+}
+
+PHY_IRAM void wait_i2c_sdm_stable(void)
+{
+    uint32_t start = WIFI_PWR_NOW_REG;
+
+    while (WIFI_PWR_NOW_REG - start < 10000) {
+        if (g_phyFuns->i2c_read_reg(99, 1, 0) == 91)
+            break;
+    }
 }
 
 PHY_IRAM void phy_get_xtal_freq(void)
@@ -354,6 +377,74 @@ int rf_cal_data_backup(struct phy_cal_data *data)
     phy_rfcal_data_sub(data, 1);
     return 0;
 }
+
+uint32_t register_chipv7_phy(const uint8_t *init_data, struct phy_cal_data *cal_data, uint32_t cal_mode)
+{
+    uint8_t saved_data[104];
+    uint8_t default_data[128] = {
+        10, 0, 0x54, 0x54, 0x50, 0x50, 0x50, 0x4c, 0x4c, 0x4c, 0x4c, 0x48, 0x44, 0x3c, 0x3c, 0x3c,
+        0x4c, 0x4c, 0x4c, 0x48,
+    };
+    uint32_t result = 0;
+
+    phy_get_romfunc_addr();
+
+    uint32_t clock = WIFI_PHY_REG_9814;
+
+    WIFI_PHY_REG_9814 |= 0x404;
+    WIFI_PHY_WIFI_ENABLE_REG &= ~2;
+    force_txrx_off(1);
+    freq_module_resetn();
+    phy_dis_hw_set_freq_reg();
+    i2c_master_reset();
+    if (phy_param.byte78)
+        phy_set_23dbm(default_data);
+    if (!phy_param.byte37) {
+        if (init_data)
+            register_chipv7_phy_init_param(init_data);
+        else
+            register_chipv7_phy_init_param(default_data);
+    }
+    phy_get_xtal_freq();
+
+    uint32_t version = phy_get_rf_cal_version();
+
+    if (!phy_param.byte37) {
+        result = phy_rfcal_data_check(1, cal_data, init_data, version);
+        if (cal_mode == 1 && result)
+            cal_mode = 2;
+        if (cal_mode == 1) {
+            rf_cal_data_recovery(cal_data);
+            phy_param.word164 &= ~0x102a0;
+        } else {
+            if (!result)
+                phy_rfcal_data_check_value(cal_data, saved_data, 0);
+            phy_param.word164 = 0;
+        }
+    }
+
+    uint32_t flags = phy_param.word164;
+
+    rf_init();
+    bb_init();
+    get_temp_init_new(!(flags & BIT(5)), !(flags & BIT(20)));
+    if (!phy_param.byte37 && cal_mode != 1) {
+        if (!result)
+            result = phy_rfcal_data_check_value(cal_data, saved_data, 1) != 0;
+        rf_cal_data_backup(cal_data);
+        phy_rfcal_data_check(0, cal_data, init_data, phy_get_rf_cal_version());
+    }
+    if (!phy_param.byte37 && phy_param.byte161)
+        chip_v7_set_chan_offset(0);
+    phy_bbpll_cal(0);
+    g_phyFuns->i2c_read_reg(99, 1, 0);
+    phy_param.byte37 = 1;
+    phy_en_hw_set_freq();
+    force_txrx_off(0);
+    WIFI_PHY_REG_9814 = clock;
+    return result;
+}
+
 
 void phy_get_mac_addr(uint8_t *output)
 {

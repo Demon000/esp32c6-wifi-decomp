@@ -18,8 +18,6 @@ static const struct tsens_attribute phy_tsens_attribute[] = {
 
 int16_t ram_tsens_temp_read_new(void);
 
-int16_t phy_get_tsens_value(void);
-
 void phy_set_tsens_power(uint8_t power)
 {
     WIFI_PHY_TSENS_POWER_REG = (WIFI_PHY_TSENS_POWER_REG & ~WIFI_PHY_TSENS_POWER_M) |
@@ -90,6 +88,11 @@ int16_t ram_tsens_temp_read_new(void)
 
     tsens_dac_cal_new(temperature, phy_param.byte22);
     return temperature;
+}
+
+__attribute__((weak)) int16_t phy_get_tsens_value(void)
+{
+    return ram_tsens_temp_read_new();
 }
 
 void tsens_temp_read_new(void)
