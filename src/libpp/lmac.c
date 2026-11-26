@@ -1216,6 +1216,20 @@ void lmacProcessLongRetryFail(struct lmac_txq *txq, bool arg1, uint32_t tx_eb)
     }
 }
 
+void lmacProcessCollision(uint8_t ac)
+{
+    struct lmac_txq *txq;
+
+    WIFI_ASSERT(ac < LMAC_TXQ_NUM, 1327);
+    txq = &our_instances[ac];
+    WIFI_ASSERT(txq->eb != NULL, 1329);
+    WIFI_ASSERT(txq->state == 1, 1330);
+    if ((txq->eb->txinfo->flags & (PP_TXINFO_FLAG_PROTECTION | BIT(9))) || !lmacIsLongFrame(txq->eb))
+        lmacProcessShortRetryFail(txq, true, true, 0);
+    else
+        lmacProcessLongRetryFail(txq, true, false);
+}
+
 void lmacProcessCollisions_task(void)
 {
     uint32_t state = hal_mac_get_txq_state(HAL_TXQ_STATE_ERROR);
