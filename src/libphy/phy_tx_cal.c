@@ -12,6 +12,8 @@ void set_channel_rfpll_freq(uint8_t channel, uint8_t xtal, uint8_t arg2);
 void txcal_work_mode(void);
 void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result);
 void dc_iq_est(uint32_t mode, int32_t samples, int32_t *result);
+void pbus_set_dco(const uint16_t *dc);
+uint32_t bt_bb_to_index(uint16_t gain);
 void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
 void pwdet_ref_code(uint16_t value);
 void txdc_cal_new(uint16_t *data);
@@ -132,3 +134,41 @@ void tx_pwctrl_init_new(uint8_t arg0)
     phy_param.word164 |= 0x100000;
     phy_param.half284 = 11;
 }
+
+void bt_tx_pwctrl_init_new(void)
+{
+    uint8_t gain;
+    uint8_t saved_gain;
+    uint8_t saved_bias;
+    uint8_t index;
+
+    if (phy_param.word164 & 0x8000)
+        return;
+
+    gain = phy_param.byte19;
+    saved_gain = g_phyFuns->i2c_read_reg(103, 1, 28);
+    saved_bias = g_phyFuns->callback92(103, 1, 30, 5, 0);
+    g_phyFuns->callback88(103, 1, 28, 2);
+    g_phyFuns->callback88(103, 1, 29, 2);
+    g_phyFuns->i2c_write_reg_mask(103, 1, 30, 5, 0, 2);
+    g_phyFuns->i2c_write_reg_mask(103, 1, 31, 5, 0, 2);
+    g_phyFuns->callback148();
+    g_phyFuns->callback116(5, 1, gain + 448);
+    g_phyFuns->callback116(1, 2, 0);
+    void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
+    uint16_t value = g_phyFuns->callback120_word(1, 1);
+    write(1, 1, value | 2);
+    g_phyFuns->callback116(4, 2, phy_param.byte20 << 3);
+    index = bt_bb_to_index(0);
+    pbus_set_dco(&phy_param.data260[index * 4]);
+    tx_pwctrl_init_cal_new(1, phy_param.data251, &phy_param.byte254, phy_param.data248);
+    phy_param.half256 = 0;
+    g_phyFuns->callback88(103, 1, 28, saved_gain);
+    g_phyFuns->callback88(103, 1, 29, saved_gain);
+    g_phyFuns->i2c_write_reg_mask(103, 1, 30, 5, 0, saved_bias);
+    g_phyFuns->i2c_write_reg_mask(103, 1, 31, 5, 0, saved_bias);
+    txcal_work_mode();
+    phy_param.word164 |= 0x8000;
+}
+
+

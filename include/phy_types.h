@@ -24,7 +24,7 @@ struct phy_params {
                     uint16_t half14;
                     uint16_t half16;
                     uint8_t byte18;
-                    uint8_t pad19;
+                    uint8_t byte19;
                     uint8_t byte20;
                     uint8_t pad21;
                 };
@@ -97,7 +97,8 @@ struct phy_params {
             int8_t data248[3];
             int8_t data251[3];
             int8_t byte254;
-            uint8_t pad255[3];
+            uint8_t pad255;
+            uint16_t half256;
             uint16_t half258;
             uint16_t data260[12];
             union {
