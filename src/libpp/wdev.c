@@ -1204,6 +1204,102 @@ WIFI_SLP_IRAM_SECTION(18) void wDev_DiscardFrame(struct esf_dma_desc *last, uint
     wDev_AppendRxBlocks(first, last, nblocks);
 }
 
+WIFI_SLP_RX_IRAM_SECTION(15) void wDev_IndicateFrame(bool mgmt, bool ampdu, struct esf_dma_desc *last,
+                                                    uint32_t nblocks, uint32_t timestamp)
+{
+    struct esf_buf *eb;
+    struct wdev_rx_ctrl *rx_ctrl;
+    struct esf_dma_desc *desc;
+    uint8_t *dst;
+    uint32_t csi_len;
+    uint16_t flags;
+    uint16_t sublen = 0;
+
+    if (mgmt) {
+        if (wDevCtrl.rx_base->length > 500) {
+            eb = esf_buf_alloc(NULL, 7, nblocks * pTxRx->word1024);
+        } else {
+            eb = esf_buf_alloc(NULL, 8, wDevCtrl.rx_base->length);
+            if (!eb)
+                eb = esf_buf_alloc(NULL, 7, nblocks * pTxRx->word1024);
+        }
+    } else {
+        eb = esf_buf_alloc(NULL, 7, nblocks * pTxRx->word1024);
+    }
+
+    wifi_gpio_debug(11, mgmt + 2);
+    if (!eb) {
+        wifi_gpio_debug(12, mgmt + 2);
+        esp_test_rx_process_complete(wDevCtrl.rx_base, mgmt, last, nblocks, 1);
+        wDev_DiscardFrame(last, nblocks);
+        return;
+    }
+
+    rx_ctrl = wDevCtrl.rx_base->rx_ctrl;
+    csi_len = rx_ctrl->rx_channel_estimate_len;
+    dst = (uint8_t *)eb->desc->buf;
+    desc = wDevCtrl.rx_base;
+    if (desc == last) {
+        uint16_t offset;
+
+        memcpy(dst, rx_ctrl, WDEV_RX_CTRL_HEAD_LEN);
+        offset = get_sublen_offset(rx_ctrl, &sublen);
+        memcpy(dst + WDEV_RX_CTRL_HEAD_LEN, (uint8_t *)last->buf + offset, last->length - offset);
+        eb->desc->length = MIN(last->length, 0x4000) - csi_len;
+    } else {
+        bool first = true;
+
+        do {
+            uint32_t len;
+
+            if (first) {
+                uint16_t offset;
+
+                memcpy(dst, desc->buf, WDEV_RX_CTRL_HEAD_LEN);
+                rx_ctrl = desc->rx_ctrl;
+                dst += WDEV_RX_CTRL_HEAD_LEN;
+                offset = get_sublen_offset(rx_ctrl, &sublen);
+                memcpy(dst, (uint8_t *)rx_ctrl + offset, pTxRx->word1024 - offset);
+                len = pTxRx->word1024 - offset;
+            } else {
+                memcpy(dst, desc->buf, pTxRx->word1024);
+                len = pTxRx->word1024;
+            }
+            dst += len;
+            first = false;
+            desc = desc->next;
+        } while (desc != last);
+
+        memcpy(dst, last->buf, last->length);
+        eb->desc->length = last->length + pTxRx->word1024 * (nblocks - 1);
+    }
+
+    if (rx_ctrl->cur_bb_format && (wDevCtrl.sniffer_mode != 1 || !rx_ctrl->rxmatch3) && csi_len) {
+        struct wdev_rx_ctrl *copied = eb->buf;
+
+        wdev_csi_rx_process((int8_t *)wDevCtrl.rx_base->buf + WDEV_RX_CTRL_HEAD_LEN, csi_len, copied,
+                           (uint8_t *)copied + WDEV_RX_CTRL_LEN, copied->sig_len, 0);
+    }
+
+    wDev_DiscardFrame(last, nblocks);
+    eb->rxinfo->timestamp = timestamp;
+    eb->rxinfo->channel = wDevCtrl.channel;
+    eb->rxinfo->second_channel = wDevCtrl.second_channel;
+
+    if (nblocks == 1)
+        flags = eb->rxinfo->flags | ESF_RX_INFO_SINGLE_BLOCK;
+    else
+        flags = eb->rxinfo->flags | ESF_RX_INFO_MULTI_BLOCK;
+
+    if (!ampdu) {
+        eb->rxinfo->flags = flags;
+        lmacRxDone(eb);
+    } else {
+        eb->rxinfo->flags = flags | ESF_RX_INFO_AMPDU;
+        lmacRxDone(eb);
+    }
+}
+
 static void wDevProcessDirtyBuf(struct esf_dma_desc *desc)
 {
     uint32_t *buf = (uint32_t *)desc->buf;
