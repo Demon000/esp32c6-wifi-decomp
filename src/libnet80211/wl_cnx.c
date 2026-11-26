@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "chm_types.h"
 #include "ieee80211.h"
 #include "misc_nvs.h"
 #include "net80211_api.h"
@@ -41,6 +42,7 @@
 #define JOIN_DENY_STACONNECTED_EVENT 0x4
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
+struct chm_chan_info *chm_get_chan_info(uint8_t chan);
 int cnx_do_handoff(void);
 bool pm_is_twt_start(void);
 int ieee80211_setup_rateset(uint8_t *rs, const uint8_t *rates, const uint8_t *xrates, int flags);
@@ -464,6 +466,20 @@ void send_ap_probe(void)
 void cnx_sta_connect_led_timer_cb(void *arg)
 {
     g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
+}
+
+struct ieee80211_node *cnx_get_next_rc(void)
+{
+    struct ieee80211_node *ni;
+
+    while (g_cnxMgr.next_candidate < g_cnxMgr.candidate_count) {
+        ni = g_cnxMgr.candidates[g_cnxMgr.next_candidate];
+        g_cnxMgr.next_candidate++;
+        if (!(chm_get_chan_info(ni->ni_chan)->flags & BIT(9)))
+            return ni;
+    }
+
+    return NULL;
 }
 
 struct esf_buf;
