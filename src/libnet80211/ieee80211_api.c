@@ -408,7 +408,7 @@ void ieee80211_encap_esfbuf_htc(void);
 void hal_he_set_ersu(bool disable);
 void sta_reset_beacon_timeout(void);
 void wifi_process_bsscolor_collision(void);
-void wifi_create_softap(void);
+int wifi_create_softap(void);
 void wifi_destroy_softap(void);
 void wifi_softap_start(void);
 void wifi_softap_stop(void);

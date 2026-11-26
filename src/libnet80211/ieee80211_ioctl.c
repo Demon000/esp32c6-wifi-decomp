@@ -1562,7 +1562,7 @@ int wifi_stop_process(struct ieee80211_ioctl_req *req)
         ret = _do_wifi_stop(WIFI_MODE_APSTA);
         wifi_destroy_sta();
         if (net80211_funcs->_wifi_destroy_softap)
-            ((void (*)(void))net80211_funcs->_wifi_destroy_softap)();
+            net80211_funcs->_wifi_destroy_softap();
         pm_wake_up();
         g_ic.ic_wifi_state = WIFI_STATE_INIT;
         if (g_ic.ic_promis == 1)

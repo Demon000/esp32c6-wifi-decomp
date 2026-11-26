@@ -1482,8 +1482,8 @@ struct net80211_funcs {
     void *_esp_wifi_get_mac;
     void *_sta_reset_beacon_timeout;
     void *_wifi_process_bsscolor_collision;
-    void *_wifi_create_softap;
-    void *_wifi_destroy_softap;
+    int (*_wifi_create_softap)(void);
+    void (*_wifi_destroy_softap)(void);
     void *_wifi_softap_start;
     void *_wifi_softap_stop;
     void *_wifi_softap_set_config;
