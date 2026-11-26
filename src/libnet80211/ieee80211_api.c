@@ -689,6 +689,42 @@ int esp_wifi_ap_get_sta_aid_local(struct wifi_sta_aid_query *query)
     return ESP_OK;
 }
 
+int esp_wifi_set_inactive_time_local(struct wifi_inactive_time *arg)
+{
+    wifi_interface_t ifx = arg->ifx;
+    wifi_mode_t mode;
+    uint16_t sec;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_INVALID_ARG;
+
+    sec = *arg->sec;
+    if (ifx == WIFI_IF_STA && sec < WIFI_STA_MIN_INACTIVE_TIME)
+        return ESP_ERR_INVALID_ARG;
+
+    if (ifx == WIFI_IF_AP && sec < WIFI_AP_MIN_INACTIVE_TIME)
+        return ESP_ERR_INVALID_ARG;
+
+    mode = g_wifi_nvs->mode;
+    if (ifx == WIFI_IF_STA) {
+        if (!WIFI_MODE_HAS_STA(mode))
+            return ESP_ERR_INVALID_ARG;
+
+        g_ic.ic_vap[WIFI_IF_STA]->iv_inactive_time = sec;
+        g_wifi_nvs->sta_inactive_time = sec;
+
+        return wifi_nvs_set(WIFI_NVS_STA_INACTIVE_TIME, sec, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    }
+
+    if (ifx != WIFI_IF_AP || !WIFI_MODE_HAS_AP(mode))
+        return ESP_ERR_INVALID_ARG;
+
+    g_ic.ic_vap[WIFI_IF_AP]->iv_inactive_time = sec;
+    g_wifi_nvs->ap_inactive_time = sec;
+
+    return wifi_nvs_set(WIFI_NVS_AP_INACTIVE_TIME, sec, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+}
+
 int wifi_get_init_state(void)
 {
     return s_wifi_init_state;
