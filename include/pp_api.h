@@ -20,6 +20,7 @@ struct esf_buf;
 int ppCheckTxQIdle(int arg);
 void rcUpdateTxDone(struct trc *trc, struct esf_tx_info *txinfo);
 void pm_active_timeout_process(void *data);
+void pm_twt_process(wifi_twt_type_t type, bool awake);
 
 extern bool g_bss_color_collision_detection_enabled[2];
 

@@ -65,6 +65,8 @@ enum pm_disconnected_state {
 /* The TSF timer events of the TWT timers. */
 #define PM_TWT_TIMER_EVENTS 0x180000f0
 
+#define IEEE80211_ELEMID_TIM 5
+
 /* Offsets in the TIM element, from its element ID. */
 #define IEEE80211_TIM_DTIM_COUNT 2
 #define IEEE80211_TIM_DTIM_PERIOD 3
@@ -131,7 +133,7 @@ int pm_tx_data_process(uint32_t ifidx, int data);
 void pm_tx_data_done_process(int acked, int multicast, int data);
 void hal_tsf_clear_soc_wakeup_request(void);
 void pwr_hal_clear_mac_modem_state_wakeup_protect_signal(void);
-void pm_tbtt_process(int arg);
+void pm_tbtt_process(int *twt_index);
 void pm_twt_on_tsf_timer(uint32_t events);
 int tsf_hal_set_tbtt_intr_disable(uint32_t tsf);
 int tsf_hal_set_tbtt_intr_enable(uint32_t tsf);
@@ -1975,13 +1977,13 @@ void pm_beacon_add_total_counter(void)
 WIFI_SLP_RX_IRAM_SECTION(41) void pm_beacon_monitor_tbtt_timeout_process(struct pm *pm)
 {
     g_osi_funcs_p->_timer_disarm(pm->beacon_monitor.tbtt_timer);
-    pm_tbtt_process(0);
+    pm_tbtt_process(NULL);
 }
 
 WIFI_SLP_RX_IRAM_SECTION(65) void pm_on_tbtt(uint32_t events)
 {
     if (!pm_is_twt_start() && (events & WIFI_PWR_TBTT_INT_M(0)))
-        pm_tbtt_process(0);
+        pm_tbtt_process(NULL);
 }
 
 WIFI_SLP_RX_IRAM_SECTION(66) void pm_on_tsf_timer(uint32_t events)
@@ -1993,7 +1995,7 @@ WIFI_SLP_RX_IRAM_SECTION(66) void pm_on_tsf_timer(uint32_t events)
     }
 
     if (events & WIFI_PWR_TIMER_INT_M(0))
-        pm_tbtt_process(0);
+        pm_tbtt_process(NULL);
 }
 
 void pm_beacon_add_loss_counter(void)
