@@ -752,6 +752,31 @@ void twt_dump_information(const uint8_t *frame, const char *label)
     WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(TWT)Next TWT               :%llu", information->next_twt);
 }
 
+void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, int all)
+{
+    if (all) {
+        ni->byte908 = 0;
+        ni->dword912 = 0;
+        flow_id = FLOW_ID_ALL;
+    } else if (s_itwt_flow_id_bitmap) {
+        if (ni->dword912 == ni->dword928[flow_id]) {
+            for (uint8_t i = 0; i < FLOW_ID_ALL; i++) {
+                if (i == flow_id)
+                    continue;
+
+                ni->dword912 = ni->dword912 > ni->dword928[i] ? ni->dword912 : ni->dword928[i];
+            }
+        }
+    } else {
+        NET80211_ASSERT(34, 0, TWT_FILE, 871);
+    }
+
+    struct pm_twt_start_flow flow = { .type = TWT_TYPE_INDIVIDUAL, .flow_id = flow_id };
+
+    pm_start_twt(0, &flow, 0, UINT32_MAX, -1, 0, 2);
+}
+
+
 void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt)
 {
     int was_enabled = pm_get_sleep_type() != 0;
