@@ -65,6 +65,8 @@ extern void lmac_record_txtime(struct esf_buf *eb);
 extern void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo);
 extern int ppRemoveHTC(struct esf_buf *eb);
 void lmacTxFrame(struct esf_buf *eb, uint8_t ac);
+extern bool is_off_channel(void);
+extern bool ic_interface_enabled(uint32_t ifidx);
 
 extern uint8_t offchan_tx_progress_in;
 extern uint8_t g_mesh_is_started;
@@ -885,3 +887,43 @@ void lmacProcessAckTimeout(uint8_t ac, uint32_t arg)
         lmacProcessShortRetryFail(txq, false, false, arg);
     }
 }
+
+void lmacProcessTxRtsError(uint8_t ac, uint32_t match, uint8_t error, uint32_t arg)
+{
+    struct lmac_txq *txq;
+    uint8_t queue = ac;
+
+    if (ac == 10)
+        queue = our_tx_eb->txinfo->lmac_ac;
+
+    WIFI_ASSERT(queue < LMAC_TXQ_NUM, 1995);
+    switch (error) {
+    case 192:
+        txq = &our_instances[queue];
+        txq->state = 6;
+        if (!arg)
+            lmacEndFrameExchangeSequence(txq, true, false);
+        break;
+
+    case 1:
+    case 160 ... 173:
+        is_off_channel();
+        WIFI_LOGW(22, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(tx)rts error, aci:%d, state:1, match:%d, error:0x%x\n",
+                  ac, match, error);
+        /* fall through */
+    case 3:
+    case 4:
+    case 5:
+        lmacProcessCollision(queue);
+        break;
+
+    default:
+        txq = &our_instances[queue];
+        if (!txq || ic_interface_enabled(txq->eb->txinfo->ifidx))
+            WIFI_LOGW(23, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(tx)rts error, aci:%d, state:1, match:%d, error:0x%x\n", ac, match, error);
+        break;
+    }
+}
+
+
