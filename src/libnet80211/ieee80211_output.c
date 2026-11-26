@@ -182,6 +182,8 @@ int chm_get_band_from_chan(uint8_t channel);
 struct chm_chan *chm_get_current_channel(void);
 const struct ieee80211_channel *chm_get_chan_info(uint8_t channel);
 int ieee80211_vnd_ie_size(wifi_vendor_ie_type_t type);
+uint8_t wifi_he_get_hetb_tid_bitmap(void);
+static void ieee80211_check_beacon_probe_head(struct ieee80211com *ic);
 esp_err_t ieee80211_raw_frame_sanity_check(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq);
 struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 
