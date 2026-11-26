@@ -78,8 +78,8 @@ struct wifi_inactive_time {
 struct wifi_send_auth_req {
     uint8_t ifx;
     uint8_t *bssid;
-    uint8_t algo;
-    uint8_t seq;
+    unsigned int algo : 8;
+    unsigned int seq : 8;
     uint32_t status;
 };
 
@@ -346,7 +346,7 @@ int wifi_sta_itwt_send_probe_req_process(struct ieee80211_ioctl_req *req);
 int wifi_sta_itwt_set_target_wake_time_offset_process(struct ieee80211_ioctl_req *req);
 int wifi_set_protocol_process(struct ieee80211_ioctl_req *req);
 uint8_t *ieee80211_add_ie_vendor_esp_head(uint8_t *frm, uint32_t type, uint32_t version, uint32_t len);
-void sta_sae_send_auth(struct ieee80211_node *ni, uint8_t seq);
+void sta_sae_send_auth(struct ieee80211_node *ni, int sequence, int status);
 int esp_wifi_sta_get_negotiated_phymode_local(wifi_phy_mode_t *phymode);
 int wifi_sta_btwt_setup_process(struct ieee80211_ioctl_req *req);
 int wifi_sta_btwt_teardown_process(struct ieee80211_ioctl_req *req);
@@ -706,6 +706,49 @@ int esp_wifi_ftm_get_report_local(struct wifi_ftm_report_query *query)
 int esp_wifi_ftm_resp_set_offset_local(int16_t *offset_cm)
 {
     return ftm_responder_set_offset(*offset_cm);
+}
+
+int wifi_send_auth_internal_process(struct wifi_send_auth_req *req)
+{
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    uint8_t algo;
+    uint8_t seq;
+    uint32_t status;
+
+    if (req->ifx != WIFI_IF_STA)
+        return ESP_OK;
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap || !vap->iv_bss)
+        return ESP_FAIL;
+
+    if (vap->iv_state != IEEE80211_S_AUTH)
+        return ESP_ERR_INVALID_STATE;
+
+    ni = vap->iv_bss;
+    algo = req->algo;
+    seq = req->seq;
+    status = req->status;
+    if (algo == WLAN_AUTH_SAE) {
+        if (!g_ic.ic_appie_auth && !status) {
+            WIFI_LOGE(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "send_auth SAE seq=%d: no SAE payload set (appie RAM_STA_AUTH is NULL), refusing to send open auth",
+                      seq);
+            return ESP_ERR_INVALID_STATE;
+        }
+
+        ni->ni_auth_alg = WLAN_AUTH_SAE;
+        sta_sae_send_auth(ni, seq, status);
+    } else if (algo == WLAN_AUTH_FT) {
+        ni->ni_auth_alg = WLAN_AUTH_FT;
+        ieee80211_send_mgmt(ni, IEEE80211_FC0_SUBTYPE_AUTH, status << 16 | seq);
+    } else {
+        WIFI_LOGD(18, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "unsupported hosted auth algo=%d", algo);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    return ESP_OK;
 }
 
 int esp_wifi_internal_reg_netstack_buf_cb_local(struct wifi_netstack_buf_cb *cb)
