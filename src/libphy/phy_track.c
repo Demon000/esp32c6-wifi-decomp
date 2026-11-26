@@ -1,4 +1,5 @@
 #include "phy_api.h"
+#include "wifi_phy_reg.h"
 
 void txpwr_cal_track(bool bt, uint8_t update, uint8_t print);
 void rfpll_cap_track(uint8_t print);
@@ -8,6 +9,11 @@ int abs_temp(int value);
 void phy_dis_hw_set_freq_new(void);
 void phy_en_hw_set_freq_new(void);
 int16_t phy_rfpll_cap_correct_new(uint8_t print);
+void force_txrx_off(uint8_t enable);
+void pbus_clear_reg(void);
+void set_rx_gain_table(uint16_t value, uint8_t mode);
+void txiq_cal_init_new(void);
+void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain);
 
 void txpwr_correct(bool bt, int8_t *power, const int16_t *limits, int16_t temperature, int16_t reference)
 {

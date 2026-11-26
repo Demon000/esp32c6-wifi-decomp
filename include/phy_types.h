@@ -166,7 +166,8 @@ struct phy_functions {
             void (*callback4)(uint32_t value);
             uint8_t pad8[4];
             void (*callback12)(uint8_t value);
-            uint8_t pad16[12];
+            void (*bb_bss_cbw40)(uint32_t offset);
+            uint8_t pad20[8];
             void (*callback28)(void);
             uint8_t pad32[16];
             void (*rfpll_set_freq)(uint32_t frequency, uint8_t xtal, int32_t offset, uint8_t *output);
