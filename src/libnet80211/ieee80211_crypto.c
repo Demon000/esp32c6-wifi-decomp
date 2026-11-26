@@ -132,6 +132,81 @@ struct ieee80211_key *ieee80211_crypto_decap(struct ieee80211_node *ni, struct e
     return NULL;
 }
 
+int ieee80211_crypto_bip_encrypt_with_key(struct esf_buf *eb, wifi_wpa_igtk_t *igtk, uint16_t keyid, int cipher)
+{
+    if (!igtk)
+        return ESP_ERR_INVALID_ARG;
+
+    int mic_len = cipher == MGMT_GROUP_CIPHER_BIP_CMAC_128 ? BIP_MIC_LEN : BIP_GMAC_MIC_LEN;
+    uint8_t *wh = (uint8_t *)eb->desc->buf;
+    uint8_t nonce[BIP_GMAC_NONCE_LEN];
+    uint8_t mic[BIP_GMAC_MIC_LEN];
+    uint8_t *frm;
+    uint8_t *mmie;
+    uint8_t *aad;
+    uint8_t *pos;
+    size_t len;
+    uint32_t ret;
+
+    if (eb->bit13)
+        wh += 8;
+
+    frm = wh + sizeof(struct ieee80211_frame);
+    mmie = frm + eb->payload_len;
+    eb->payload_len += BIP_MMIE_HDR_LEN + mic_len;
+    mmie[0] = WLAN_EID_MMIE;
+    mmie[1] = mic_len + 8;
+    mmie[2] = keyid;
+    mmie[3] = keyid >> 8;
+
+    uint8_t *pn = igtk->pn;
+    for (int i = 0; i < BIP_IPN_LEN; i++) {
+        if (++pn[i])
+            break;
+    }
+
+    memcpy(&mmie[4], igtk->pn, BIP_IPN_LEN);
+    ret = ESP_ERR_NO_MEM;
+    aad = g_osi_funcs_p->_wifi_zalloc(eb->payload_len + BIP_AAD_LEN);
+    if (!aad)
+        goto out;
+
+    aad[0] = wh[0];
+    aad[1] = wh[1] & ~IEEE80211_FC1_BIP_MASK;
+    memcpy(&aad[2], &wh[4], 3 * IEEE80211_ADDR_LEN);
+    pos = &aad[BIP_AAD_LEN];
+    memcpy(pos, frm, eb->payload_len - mic_len);
+    if ((wh[0] & IEEE80211_FC0_SUBTYPE_MASK) == IEEE80211_FC0_SUBTYPE_BEACON)
+        memset(pos, 0, 8);
+
+    pos += eb->payload_len;
+    len = pos - aad;
+    if (cipher == MGMT_GROUP_CIPHER_BIP_CMAC_128) {
+        ret = wpa_crypto_funcs.omac1_aes_128(igtk->igtk, aad, len, mic);
+    } else {
+        memcpy(nonce, &wh[10], IEEE80211_ADDR_LEN);
+        nonce[6] = igtk->pn[5];
+        nonce[7] = igtk->pn[4];
+        nonce[8] = igtk->pn[3];
+        nonce[9] = igtk->pn[2];
+        nonce[10] = igtk->pn[1];
+        nonce[11] = igtk->pn[0];
+        ret = wpa_crypto_funcs.aes_gmac(igtk->igtk, cipher == MGMT_GROUP_CIPHER_BIP_GMAC_256 ? 32 : 16,
+                                        nonce, sizeof(nonce), aad, len, mic);
+    }
+
+    if (ret)
+        WIFI_LOGE(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "BIP MIC computation failed (key_id=%d res=%d)", keyid, ret);
+    else
+        memcpy(&mmie[BIP_MMIE_HDR_LEN], mic, mic_len);
+
+    g_osi_funcs_p->_free(aad);
+
+out:
+    return ret;
+}
+
 int ieee80211_crypto_aes_128_cmac_decrypt(uint8_t ifx, struct esf_buf *eb)
 {
     uint8_t *wh = (uint8_t *)eb->desc->buf;
