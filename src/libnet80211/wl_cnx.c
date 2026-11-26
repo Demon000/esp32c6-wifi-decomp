@@ -758,6 +758,37 @@ void cnx_remove_all_rc(void)
     g_cnxMgr.candidate_count = 0;
 }
 
+void cnx_remove_rc_except(struct ieee80211_node *ni)
+{
+    CNX_LOGD(73, "remove all except %02x:%02x:%02x:%02x:%02x:%02x from rc list",
+             ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+             ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+    for (uint8_t i = 0; i < g_cnxMgr.candidate_count; i++) {
+        if (g_cnxMgr.candidates[i] == ni)
+            continue;
+
+        if (g_cnxMgr.candidates[i]->ni_sta_rsnxe)
+            g_osi_funcs_p->_free(g_cnxMgr.candidates[i]->ni_sta_rsnxe);
+        if (g_cnxMgr.candidates[i]->ni_btwt_wake_interval) {
+            g_osi_funcs_p->_free(g_cnxMgr.candidates[i]->ni_btwt_wake_interval);
+            g_cnxMgr.candidates[i]->ni_btwt_wake_interval = NULL;
+        }
+        if (g_cnxMgr.candidates[i]->ni_btwt_id_present) {
+            g_osi_funcs_p->_free(g_cnxMgr.candidates[i]->ni_btwt_id_present);
+            g_cnxMgr.candidates[i]->ni_btwt_id_present = NULL;
+        }
+        if (g_cnxMgr.candidates[i]->ni_btwt_params) {
+            g_osi_funcs_p->_free(g_cnxMgr.candidates[i]->ni_btwt_params);
+            g_cnxMgr.candidates[i]->ni_btwt_params = NULL;
+        }
+        memset(g_cnxMgr.candidates[i], 0, sizeof(struct ieee80211_node));
+        g_cnxMgr.candidates[i] = NULL;
+    }
+
+    g_cnxMgr.candidate_count = 1;
+    g_cnxMgr.candidates[0] = ni;
+}
+
 void pm_send_probe_start(void);
 
 void send_ap_probe(void)
