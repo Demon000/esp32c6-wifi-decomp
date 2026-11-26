@@ -107,6 +107,19 @@ struct llc {
 #define WIFI_CIPHER_GCMP 9
 #define MGMT_GROUP_CIPHER_BIP_CMAC_128 9
 #define IEEE80211_SEQ_SEQ_SHIFT 4
+
+#define IEEE80211_AUTH_ALG_OPEN 0
+#define IEEE80211_AUTH_ALG_SHARED 1
+#define IEEE80211_AUTH_ALG_FT 2
+#define IEEE80211_AUTH_ALG_SAE 3
+#define IEEE80211_AUTH_SHARED_REQUEST 1
+#define IEEE80211_AUTH_SHARED_CHALLENGE 2
+#define IEEE80211_AUTH_SHARED_RESPONSE 3
+#define IEEE80211_STATUS_SUCCESS 0
+#define IEEE80211_STATUS_SAE_HASH_TO_ELEMENT 126
+#define IEEE80211_STATUS_SAE_PK 127
+#define IEEE80211_ELEMID_CHALLENGE 16
+#define IEEE80211_CHALLENGE_LEN 128
 #define IEEE80211_BSS_MEMBERSHIP_SELECTOR_SAE_H2E 0xfb
 
 /* The signal pp_post() takes to send the cached frames. */
@@ -159,11 +172,14 @@ esp_err_t ieee80211_raw_frame_sanity_check(wifi_interface_t ifx, const void *buf
 struct esf_buf *ieee80211_getbcnframe(uint8_t **frm, int headroom, int pktlen);
 
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
+bool sta_is_wpa3_enabled(void);
+uint8_t ieee80211_set_appie(uint8_t type, void *ie, uint16_t len, uint8_t flag);
 
 extern void *g_wifi_global_lock;
 extern void (*s_netstack_free)(void *netstack_buf);
 extern void (*s_encap_amsdu_func)(struct esf_buf **ebp);
 extern uint8_t g_itwt_fid;
+extern volatile uint8_t g_mesh_is_root;
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 void ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni, struct esf_buf *eb, uint8_t *qos);
 
