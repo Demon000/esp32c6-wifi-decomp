@@ -8,6 +8,7 @@
 #include "pp_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
+#include "wifi_osi.h"
 
 extern struct tx_rx_cxt *pTxRx;
 extern int esp_wifi_cert_tx_mcs;
@@ -28,6 +29,14 @@ void ppResumeTxAMPDU(uint8_t q);
 int ppCalDeliNum(struct esf_buf *eb, int len, struct esf_buf *eb2);
 void rcGetSMPDURate(struct esf_tx_info *txinfo);
 int ppRemoveHTC(struct esf_buf *eb);
+void lmacAdjustTimestamp(struct esf_buf *eb);
+void ppPauseTxAMPDU(uint8_t q);
+void ppAdd2AMPDUTail(struct esf_buf *head, struct esf_buf *eb);
+void ppAssembleAMPDU(struct esf_buf *eb, struct esf_buf *last, uint16_t len);
+void ppSelectTxFormat(struct esf_buf *eb, bool single);
+uint16_t ic_get_he_rts_threshold_bytes(bool su, uint8_t gi_ltf, uint8_t mcs, bool dcm);
+
+extern void *g_wifi_global_lock;
 
 uint32_t estimated_rts_cts_len[10] = { 130, 234, 336, 379, 568, 758, 852, 947, 1136, 1262 };
 
