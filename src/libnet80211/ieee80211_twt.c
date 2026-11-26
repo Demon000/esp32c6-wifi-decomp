@@ -326,7 +326,10 @@ bool is_fid_setup(int flow_id)
 {
     uint32_t bitmap = s_itwt_flow_id_bitmap;
 
-    return (bitmap >> flow_id) & 1;
+    if ((bitmap >> flow_id) & 1)
+        return true;
+
+    return false;
 }
 
 bool is_twt_fid_setup_full(void)
