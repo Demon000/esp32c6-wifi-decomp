@@ -574,7 +574,6 @@ map:;
     return tid;
 }
 
-
 uint8_t *ieee80211_add_rates(uint8_t *frm, const struct ieee80211_rateset *rs)
 {
     uint8_t nrates = rs->rs_nrates;
