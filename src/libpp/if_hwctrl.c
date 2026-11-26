@@ -408,6 +408,41 @@ int esp_mesh_set_6m_rate(bool is_6m)
     return 0;
 }
 
+void ic_set_trc(struct ic_trc_config *config)
+{
+    if (config->enable) {
+        const struct ieee80211_lr_rateset *lr_rateset = config->lr_rateset;
+        struct trc *trc = rc_enable_trc(config->ifidx, config->addr, config->index, config->aid);
+
+        if (!trc)
+            return;
+
+        uint8_t phymode = if_ctrl[config->ifidx].byte7;
+
+        if (g_mesh_is_started) {
+            if (config->ifidx != WIFI_IF_STA)
+                phymode = s_is_6m;
+            else if (!g_mesh_is_root)
+                phymode = s_is_6m;
+        }
+
+        int ampdu_param = config->ampdu_param;
+
+        rcUpdateAMPDUParam(trc, config->phy_type, ampdu_param & 3, (ampdu_param >> 2) & 7);
+        trc->byte134 = config->phy_type;
+        if (lr_rateset) {
+            trc->byte139 = lr_rateset->lr_nrates;
+            if (lr_rateset->lr_only)
+                trc->byte134 = 6;
+        }
+        trc->byte141 = config->he_packet_padding;
+        trc->byte142 = config->phymode;
+        rcUpdatePhyMode(trc, config->rssi - config->noise, phymode, config->max_rate, config->rate_sig);
+    } else {
+        rc_disable_trc(config->ifidx, config->addr, config->index);
+    }
+}
+
 void ic_bb_check_noise_init(void)
 {
     WIFI_LOGI(8, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(11), "bb noise check init");
