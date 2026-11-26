@@ -103,6 +103,7 @@ int ieee80211_recv_action(struct ieee80211_node *ni, const struct ieee80211_fram
                           const uint8_t *frm, const uint8_t *efrm);
 int ieee80211_parse_action(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                           const uint8_t *frm, const uint8_t *efrm);
+void ieee80211_setup_phy_mode(struct ieee80211_node *ni, bool ht, int vht, bool he);
 int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *mac, int reason);
 bool is_fid_setup(int flow_id);
 bool is_fid_suspended(int flow_id);

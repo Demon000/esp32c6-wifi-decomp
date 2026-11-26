@@ -121,7 +121,6 @@ void ieee80211_wme_updateparams(void *arg, const void *wme);
 int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
 bool ieee80211_is_ht_cipher(void);
 bool ieee80211_is_he_cipher(void);
-void ieee80211_setup_phy_mode(struct ieee80211_node *ni, bool ht, int arg2, bool he);
 void ieee80211_ht_updateparams(struct ieee80211_node *ni, const uint8_t *cap, const uint8_t *info);
 void ieee80211_he_updateparams(struct ieee80211_node *ni, const uint8_t *hecap, const uint8_t *heopr,
                                const uint8_t *muedca, const uint8_t *sr, const uint8_t *uora, const uint8_t *bcca);

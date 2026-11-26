@@ -759,7 +759,6 @@ void ieee80211_parse_obss_scan_param(struct ieee80211_node *ni, const uint8_t *i
 void ieee80211_set_shortslottime(struct ieee80211com *ic, int enabled);
 void ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender);
 int ieee80211_is_lr_only(struct ieee80211_node *ni);
-void ieee80211_setup_phy_mode(struct ieee80211_node *ni, bool ht, int arg2, bool he);
 void wifi_set_rx_policy(int policy);
 
 int sta_recv_assoc(struct ieee80211_node *ni, const uint8_t *frame, const uint8_t *end, int subtype, int rssi)

@@ -275,6 +275,43 @@ bool ieee80211_is_lr_only(struct ieee80211_node *ni)
     return ni->ni_lr_only != 0;
 }
 
+void ieee80211_setup_phy_mode(struct ieee80211_node *ni, bool ht, int vht, bool he)
+{
+    struct ieee80211vap *vap;
+    uint8_t mode;
+
+    NET80211_ASSERT(3, ni && ni->ni_vap, "ieee80211_input.c", 307);
+
+    vap = ni->ni_vap;
+    if (ieee80211_is_lr_only(ni)) {
+        ni->ni_phymode = IEEE80211_PHYMODE_LR;
+        return;
+    }
+
+    mode = vap->iv_phymode;
+    if (mode <= IEEE80211_PHYMODE_11BGN) {
+        if (ht)
+            ni->byte49 = IEEE80211_PHYMODE_11BGN;
+        else
+            ni->byte49 = ieee80211_is_11b_bss(ni) ? IEEE80211_PHYMODE_11B : IEEE80211_PHYMODE_11BG;
+    } else if (he) {
+        ni->byte49 = IEEE80211_PHYMODE_11AX;
+    } else if (ht) {
+        ni->byte49 = IEEE80211_PHYMODE_11BGN;
+    } else if (ieee80211_is_11b_bss(ni)) {
+        ni->byte49 = IEEE80211_PHYMODE_11B;
+    } else {
+        ni->byte49 = IEEE80211_PHYMODE_11BG;
+    }
+
+    if (he && !(ni->ni_flags & 0x200000) && (vap->word552 & 1))
+        return;
+
+    ni->ni_phymode = ni->byte49 > mode ? mode : ni->byte49;
+    if (mode == IEEE80211_PHYMODE_LR)
+        ni->ni_phymode = IEEE80211_PHYMODE_LR;
+}
+
 int ieee80211_setup_lr_rates(struct ieee80211_node *ni, const uint8_t *lr_ie, int flags)
 {
     struct ieee80211_lr_rateset *rs = &ni->ni_lr_rateset;

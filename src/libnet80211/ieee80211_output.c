@@ -169,7 +169,6 @@ struct ieee80211_node *cnx_node_alloc(const uint8_t *mac);
 void ieee80211_ht_node_init(struct ieee80211_node *ni);
 void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie);
 int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
-void ieee80211_setup_phy_mode(struct ieee80211_node *ni, bool ht, int arg2, bool he);
 void ic_set_sta(unsigned int enable, struct ieee80211_node *ni);
 int hostap_handle_timer(void *arg);
 struct esf_buf *ieee80211_auth_construct(struct ieee80211_node *ni, int arg);
