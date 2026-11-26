@@ -349,6 +349,25 @@ void phy_xpd_rf(void)
     WIFI_PHY_REG_B0154 &= 0x0fffffff;
 }
 
+void phy_close_rf_(void)
+{
+    if (!phy_param.byte413)
+        tsens_temp_read_new();
+
+    if (!phy_param.byte37)
+        return;
+
+    uint32_t state = g_phyFuns->callback0();
+
+    phy_dis_hw_set_freq_1();
+    force_txrx_off(1);
+    phy_xpd_rf();
+    phy_bbpll_cal(1);
+    bias_reg_reset();
+    phy_param.byte23 = 1;
+    g_phyFuns->callback4(state);
+}
+
 void esp_phy_efuse_get_mac(uint32_t *output)
 {
     output[0] = WIFI_PHY_REG_B0844;
