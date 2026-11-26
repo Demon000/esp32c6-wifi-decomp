@@ -519,7 +519,16 @@ struct ieee80211_node {
     /* The QoS Info and per AC records of the last MU EDCA Parameter Set. */
     uint8_t ni_muedca_qosinfo;
     uint8_t ni_muedca_ac[4][3];
-    uint8_t pad875[22];
+    /* The fields of the last Spatial Reuse Parameter Set element, with the
+     * OBSS PD offsets turned into levels in dBm. */
+    uint8_t ni_spr_control;
+    int8_t ni_spr_non_srg_obss_pd_max;
+    int8_t ni_spr_srg_obss_pd_min;
+    int8_t ni_spr_srg_obss_pd_max;
+    uint8_t pad879;
+    uint64_t ni_spr_srg_bss_color_bitmap;
+    uint64_t ni_spr_srg_partial_bssid_bitmap;
+    uint8_t ni_spr_value15_allowed;
     uint8_t ni_uora_ocw_range;
     uint8_t ni_mbssid_max_indicator;
     uint8_t ni_mbssid_index;

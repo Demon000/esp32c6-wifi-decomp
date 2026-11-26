@@ -28,6 +28,12 @@
 #define IEEE80211_ELEMID_EXT_BSS_COLOR_CHANGE 42
 #define IEEE80211_ELEMID_EXT_UL_MU_POWER_CAP 60
 
+/* SR Control bits of the Spatial Reuse Parameter Set element. The OBSS PD
+ * offsets of the element count from -82 dBm. */
+#define SR_CTRL_NON_SRG_OFFSET_PRESENT 0x04
+#define SR_CTRL_SRG_INFO_PRESENT 0x08
+#define OBSS_PD_MIN 82
+
 #define IEEE80211_ACTION_CAT_WNM 10
 #define IEEE80211_ACTION_CAT_S1G 22
 #define IEEE80211_ACTION_CAT_PROTECTED_S1G 23
