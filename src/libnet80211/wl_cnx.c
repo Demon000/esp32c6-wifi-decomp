@@ -53,6 +53,8 @@ bool pm_is_open(void);
 extern int g_mesh_init_ps_type;
 extern volatile bool g_mesh_is_root;
 void send_ap_probe(void);
+void pm_send_probe_stop(void);
+extern struct scan_ctx gScanStruct;
 struct chm_chan *chm_get_current_channel(void);
 int chm_start_op(const struct chm_chan *chan, uint32_t min_dur, uint32_t max_dur, chm_op_cb_t start_cb,
                  chm_op_cb_t end_cb, void *arg);
@@ -508,7 +510,6 @@ int cnx_do_handoff_internal(const uint8_t *bssid)
 extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 
 void pm_send_probe_start(void);
-void pm_send_probe_stop(void);
 
 void send_ap_probe(void)
 {
@@ -536,6 +537,39 @@ void send_ap_probe(void)
     g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
     g_osi_funcs_p->_timer_arm(g_ic.ic_vap[NET80211_IF_STA]->timer24, 500, false);
 }
+
+void mgd_probe_send_timeout_process(void)
+{
+    if (!g_ic.ic_vap[NET80211_IF_STA]->byte148) {
+        g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+        g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+        g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, cnx_beacon_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(g_ic.ic_vap[NET80211_IF_STA]->timer24,
+                                  g_ic.ic_vap[NET80211_IF_STA]->iv_inactive_time * 1000 >> 1, false);
+        return;
+    }
+
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte148 <= 4) {
+        g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+        g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, mgd_probe_send_timeout, NULL);
+        send_ap_probe();
+        return;
+    }
+
+    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, cnx_beacon_timeout, NULL);
+    pm_send_probe_stop();
+    CNX_LOGI(80, "ap_probe_send over, reset wifi status to disassoc");
+    ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 0xc800);
+    if (gScanStruct.byte70 & 1) {
+        CNX_LOGD(81, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 3);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 3;
+    } else {
+        CNX_LOGD(82, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
+    }
+}
+
 
 void cnx_sta_connect_led_timer_cb(void *arg)
 {
@@ -600,8 +634,6 @@ void ieee80211_cnx_attach(void)
     g_cnxMgr.utility_flags = 15;
     ic_register_tx_cb(cnx_probe_rc_tx_cb, 0, true);
 }
-
-extern struct scan_ctx gScanStruct;
 
 void _cnx_start_connect_without_scan(void)
 {
