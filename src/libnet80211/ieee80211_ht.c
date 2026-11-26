@@ -125,7 +125,10 @@
 #define IEEE80211_FHT_SHORTGI40 0x08000000
 #define IEEE80211_FHT_STBC_RX 0x80000000
 #define IEEE80211_HTCAP_CHWIDTH40 0x0002
+#define IEEE80211_HTCAP_SMPS 0x000c
 #define IEEE80211_HTCAP_SMPS_OFF 0x000c
+#define IEEE80211_HTCAP_SMPS_DYNAMIC 0x0004
+#define IEEE80211_HTCAP_SMPS_ENA 0x0000
 #define IEEE80211_HTCAP_SHORTGI20 0x0020
 #define IEEE80211_HTCAP_SHORTGI40 0x0040
 #define IEEE80211_HTCAP_RXSTBC_1STREAM 0x0100
@@ -147,6 +150,19 @@
 #define IEEE80211_NODE_SGI20 0x008000
 #define IEEE80211_NODE_SGI40 0x010000
 #define IEEE80211_NODE_AMSDU_TX 0x00080000
+#define IEEE80211_NODE_MIMO_PS 0x001000
+#define IEEE80211_NODE_MIMO_RTS 0x002000
+#define IEEE80211_NODE_RIFS 0x004000
+#define IEEE80211_FHT_RIFS 0x20000000
+
+/* HT Operation element fields, as in BSD net80211. */
+#define IEEE80211_HTINFO_2NDCHAN 0x03
+#define IEEE80211_HTINFO_2NDCHAN_ABOVE 0x01
+#define IEEE80211_HTINFO_2NDCHAN_BELOW 0x03
+#define IEEE80211_HTINFO_TXWIDTH_2040 0x04
+#define IEEE80211_HTINFO_RIFSMODE_PERM 0x08
+#define IEEE80211_HTINFO_OPMODE 0x03
+#define IEEE80211_HTINFO_BASIC_STBCMCS 0x7f
 
 /* The receive reordering state of one TID, as BSD's ieee80211_rx_ampdu. */
 struct ieee80211_rx_ampdu {
@@ -451,6 +467,7 @@ again:
 uint8_t chm_get_current_band(void);
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_parse_htcap(struct ieee80211_node *ni, const uint8_t *ie);
+void ic_set_sta(unsigned int ifidx, struct ieee80211_node *ni);
 
 struct chm_chan *chm_get_home_channel(void);
 

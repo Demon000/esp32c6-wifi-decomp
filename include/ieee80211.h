@@ -170,6 +170,18 @@ struct ieee80211_obss_scan_ie {
     uint16_t activity_threshold;
 } __attribute__((packed));
 
+/* The HT Operation element, as BSD's ieee80211_ie_htinfo. */
+struct ieee80211_ie_htinfo {
+    uint8_t hi_id;
+    uint8_t hi_len;
+    uint8_t hi_ctrlchannel;
+    uint8_t hi_byte1;
+    uint8_t hi_byte2;
+    uint8_t hi_byte3;
+    uint16_t hi_byte45;
+    uint8_t hi_basicmcsset[16];
+} __attribute__((packed));
+
 /* An element as the Linux cfg80211 struct element. */
 struct ieee80211_elem {
     uint8_t id;
