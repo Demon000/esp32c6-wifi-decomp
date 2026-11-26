@@ -1182,6 +1182,32 @@ void ppDisableQueue(uint8_t q, uint8_t bitmap)
     ppProcessWaitingQueue();
 }
 
+bool ppCheckTxIdle(int arg)
+{
+    struct tx_rx_cxt *cxt;
+    int q;
+
+    for (uint8_t ac = 0; ac < 5; ac++) {
+        if (!lmacIsIdle(ac))
+            return true;
+    }
+
+    while (pTxRx->enabled_queues) {
+        cxt = pTxRx;
+        q = __builtin_ctz(cxt->enabled_queues);
+        if (cxt->ac[q].pending_head || cxt->ac[q].ampdu)
+            return true;
+
+        ppDisableQueue(q, PP_TID_TO_AC(cxt->ac[q].tid));
+    }
+
+    cxt = pTxRx;
+    if (cxt->ac[0].pending_head || cxt->ac[1].pending_head || cxt->ac[2].pending_head || cxt->wait_txq[0].head)
+        return true;
+
+    return cxt->wait_txq[1].head != NULL;
+}
+
 void ppDiscardMPDU(struct esf_buf *eb)
 {
     eb->txinfo->tx_cb_bitmap = 0;
