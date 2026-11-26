@@ -81,6 +81,17 @@ struct ether_header {
     uint16_t ether_type;
 } __attribute__((packed));
 
+#define LLC_SNAP_LSAP 0xaa
+#define LLC_UI 0x03
+
+struct llc {
+    uint8_t llc_dsap;
+    uint8_t llc_ssap;
+    uint8_t llc_control;
+    uint8_t llc_org_code[3];
+    uint16_t llc_ether_type;
+} __attribute__((packed));
+
 /* The esf_buf type ieee80211_wapi_alloc_tx_buf() takes. */
 #define WIFI_EB_TYPE_TX 1
 #define WIFI_CIPHER_SMS4 4
@@ -295,7 +306,36 @@ void ieee80211_copy_eb_header(struct esf_buf *dst, struct esf_buf *src)
     }
 }
 
+void ieee80211_amsdu_adjust_head(uint8_t *frm, struct esf_buf *eb)
+{
+    struct ether_header *eh = (struct ether_header *)frm;
+    struct llc *llc = (struct llc *)(eh + 1);
+    const uint8_t *data = (const uint8_t *)eb->desc->buf;
+    uint16_t len = eb->payload_len;
+    struct ether_header src;
+    uint16_t type;
 
+    memcpy(&src, data, sizeof(src));
+    type = ((const struct ether_header *)data)->ether_type;
+    llc->llc_dsap = llc->llc_ssap = LLC_SNAP_LSAP;
+    llc->llc_control = LLC_UI;
+    if (g_ic.ic_mesh && eb->word28_bit16) {
+        llc->llc_org_code[0] = 0x18;
+        llc->llc_org_code[1] = 0xfe;
+        llc->llc_org_code[2] = 0x34;
+    } else {
+        llc->llc_org_code[0] = 0;
+        llc->llc_org_code[1] = 0;
+        llc->llc_org_code[2] = 0;
+    }
+    llc->llc_ether_type = type;
+    memcpy(eh->ether_dhost, src.ether_dhost, sizeof(eh->ether_dhost));
+    memcpy(eh->ether_shost, src.ether_shost, sizeof(eh->ether_shost));
+    eh->ether_type = __builtin_bswap16(len - 6);
+    eb->desc->buf = (void *)((uint8_t *)eb->desc->buf - sizeof(struct llc));
+    eb->payload_len += sizeof(struct llc);
+    eb->payload_len = roundup2(eb->payload_len, 4);
+}
 
 uint16_t ieee80211_amsdu_adjust_last_length(struct esf_buf *eb, uint32_t len, uint16_t total)
 {
