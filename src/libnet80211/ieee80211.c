@@ -80,6 +80,8 @@ int sta_rx_cb(struct esf_buf *eb, int rssi, int noise);
 void sta_michael_mic_failure(void);
 void cnx_clear_blacklist(void);
 void cnx_remove_all_rc(void);
+__attribute__((weak)) bool hostap_query_mac_in_list(const uint8_t *mac, int type);
+__attribute__((weak)) int hostap_del_mac_info_from_list(const uint8_t *mac, int type);
 static int ieee80211_recv_sa_query_resp(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm);
 void ieee80211_ftm_detach(void);
 void ieee80211_scan_deattach(void);
