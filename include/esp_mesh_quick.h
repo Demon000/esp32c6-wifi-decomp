@@ -79,7 +79,8 @@ struct esp_mesh_quick_funcs {
     uint8_t pad124[12];
     void (*fn136)(int arg, bool *sending_sleep_null, bool *sending_wake_null);
     void (*fn140)(int arg, bool *sending_sleep_null, bool *sending_wake_null);
-    uint8_t pad144[8];
+    uint8_t pad144[4];
+    void (*fn148)(void);
     int (*ps_duty_cycle_get)(void *duty, void *type);
     int (*ps_duty_cycle_set)(bool enable, bool fwd, bool dev_duty, void *duty, void *type);
     uint8_t pad160[4];
