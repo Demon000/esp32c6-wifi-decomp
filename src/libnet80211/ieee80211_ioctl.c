@@ -984,7 +984,7 @@ int wifi_set_promis_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
-static void wifi_hw_mode_switch(uint8_t old_mode, uint8_t new_mode)
+void wifi_hw_mode_switch(uint8_t old_mode, uint8_t new_mode)
 {
     switch (new_mode) {
     case WIFI_MODE_NULL:
