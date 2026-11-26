@@ -20,7 +20,7 @@ void chip_v7_set_chan_ana(uint16_t channel);
 void set_rxclk_en(uint32_t enable);
 void set_txclk_en(uint32_t enable);
 void rx_pbus_reset(uint32_t enable);
-void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, uint16_t *dco, uint8_t *state);
+void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, int16_t *dco, uint8_t *state);
 void dc_iq_est(uint32_t mode, int32_t samples, int32_t *result);
 int16_t get_dco_comp(uint8_t first, uint8_t mode, int16_t estimate, int16_t previous, uint8_t ones, uint8_t high);
 void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
@@ -130,6 +130,124 @@ void rxdc_est_min_new(int32_t samples, uint8_t arg1, int32_t *output, uint8_t hi
             return;
     }
     output[2] = 56;
+}
+
+void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, int16_t *dco, uint8_t *state)
+{
+    uint8_t print = (phy_param.half16 >> 3) & 1;
+    uint8_t stage = step == 1;
+    int32_t est[3];
+    int32_t low[3] = { 0 };
+    int32_t high[3] = { 0 };
+    uint8_t iterations = step == 1 ? 8 : 12;
+    int16_t start_i = dco[0];
+    int16_t start_q = dco[1];
+    uint8_t gain = g_phyFuns->callback120(1, 2);
+    uint8_t ones = 0;
+    int32_t peak;
+    int16_t dc_i;
+    int16_t dc_q;
+    int16_t corr_i;
+    int16_t corr_q;
+    uint8_t threshold;
+    uint8_t shift;
+
+    for (int i = 0; i < 6; i++)
+        ones += (gain >> i) & 1;
+    if (step != 1)
+        threshold = bt ? 24 : 4;
+    else
+        threshold = (ones < 2 ? 2 : ones) - 1;
+
+    *state = 0;
+    dc_i = start_i;
+    dc_q = start_q;
+    for (uint8_t n = 0; n < iterations; n++) {
+        dco[0] = dc_i;
+        dco[1] = dc_q;
+        g_phyFuns->callback116(2, stage + 1, dco[0]);
+        g_phyFuns->callback116(3, stage + 1, dco[1]);
+        if (step == 1) {
+            ets_delay_us(10);
+            rxdc_est_min_new(samples, 1, est, 0);
+            shift = (ones < 2 ? 2 : ones) - 2;
+            peak = est[2];
+        } else {
+            g_phyFuns->callback116(1, 2, 0);
+            ets_delay_us(10);
+            rxdc_est_min_new(samples, 1, low, 1);
+            g_phyFuns->callback116(1, 2, 32);
+            ets_delay_us(10);
+            rxdc_est_min_new(samples, 1, high, 1);
+            est[0] = high[0] - low[0];
+            est[1] = high[1] - low[1];
+            peak = high[2] < low[2] ? low[2] : high[2];
+            shift = bt ? 5 : 2;
+        }
+
+        corr_i = 0;
+        if (abs_temp(est[0]) >= threshold)
+            corr_i = est[0] >> shift;
+        corr_q = 0;
+        if (abs_temp(est[1]) >= threshold)
+            corr_q = est[1] >> shift;
+        if (corr_i == 0) {
+            if (abs_temp(low[0]) < 50)
+                corr_i = est[0] > 0 ? 1 : (est[0] < 0 ? -1 : 0);
+            else
+                corr_i = low[0] >> shift;
+        }
+        if (corr_q == 0) {
+            if (abs_temp(low[1]) < 50)
+                corr_q = est[1] > 0 ? 1 : (est[1] < 0 ? -1 : 0);
+            else
+                corr_q = low[1] >> shift;
+        }
+        if (step != 1) {
+            if (peak > 44) {
+                corr_i = 0;
+                corr_q = 0;
+            } else if (abs_temp(est[0]) < 10 && abs_temp(est[1]) < 10) {
+                /* The vendor evaluates this test and leaves the branch empty. */
+            }
+            if (step == 2) {
+                corr_i = get_data_sat(corr_i, 5, -5);
+                corr_q = get_data_sat(corr_q, 5, -5);
+            }
+        }
+        if (print)
+            phy_printf("stage=%d,rfrx=0x%x,bb2=0x%x; i=%d, dco: %d,%d,%d,%d; res dc: %d,%d,%d; %d,%d,%d; %d,%d;,"
+                       "scale=%d,%d\n", stage, g_phyFuns->callback120_word(0, 1), g_phyFuns->callback120_word(1, 2), n,
+                       g_phyFuns->callback120_word(2, 1), g_phyFuns->callback120_word(3, 1),
+                       g_phyFuns->callback120_word(2, 2), g_phyFuns->callback120_word(3, 2), low[0], low[1], low[2],
+                       high[0], high[1], high[2], est[0], est[1], corr_i, corr_q);
+        if (abs_temp(est[0]) <= threshold && abs_temp(est[1]) <= threshold && peak <= 45) {
+            *state = 1;
+            break;
+        }
+        if (abs_temp(est[0]) > threshold)
+            dc_i -= corr_i;
+        if (abs_temp(est[1]) > threshold)
+            dc_q -= corr_q;
+        dc_i = dc_i > 511 ? 511 : dc_i;
+        dc_i = dc_i < 0 ? 0 : dc_i;
+        dc_q = dc_q > 511 ? 511 : dc_q;
+        dc_q = dc_q < 0 ? 0 : dc_q;
+    }
+    if (!*state && step != 1) {
+        dco[0] = start_i;
+        dco[1] = start_q;
+    }
+    if (dco[0] < 0)
+        dco[0] = 0;
+    else if (dco[0] > 511)
+        dco[0] = 511;
+    if (dco[1] < 0)
+        dco[1] = 0;
+    else if (dco[1] > 511)
+        dco[1] = 511;
+    g_phyFuns->callback116(2, stage + 1, dco[0]);
+    g_phyFuns->callback116(3, stage + 1, dco[1]);
 }
 
 void set_lb_txiq_new(uint32_t word)
