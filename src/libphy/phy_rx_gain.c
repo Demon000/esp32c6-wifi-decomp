@@ -14,6 +14,9 @@ int phy_printf(const char *format, ...);
 void set_rx_gain_table(uint16_t frequency, uint8_t print);
 void chip_v7_set_chan(uint16_t channel, int8_t bandwidth);
 void write_gain_mem_new(uint32_t data0, uint32_t data1, uint32_t data2, uint8_t index);
+void set_rxclk_en(uint32_t enable);
+void set_txclk_en(uint32_t enable);
+uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain);
 
 uint16_t phy_get_interp_data(const uint16_t *values, const uint16_t *positions, uint16_t position)
 {
