@@ -46,6 +46,15 @@ struct ieee80211_frame {
 #define ETHERTYPE_PAE 0x888e
 #define ETHERTYPE_WAI 0x88b4
 
+/* The Channel Switch Announcement element, as in BSD net80211. */
+struct ieee80211_csa_ie {
+    uint8_t csa_ie;
+    uint8_t csa_len;
+    uint8_t csa_mode;
+    uint8_t csa_newchan;
+    uint8_t csa_count;
+};
+
 struct ether_header {
     uint8_t ether_dhost[6];
     uint8_t ether_shost[6];

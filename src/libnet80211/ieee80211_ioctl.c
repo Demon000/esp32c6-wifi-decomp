@@ -110,15 +110,6 @@ struct mesh_ie_crypto_config {
     void *funcs;
 };
 
-/* The Channel Switch Announcement element, as in BSD net80211. */
-struct ieee80211_csa_ie {
-    uint8_t csa_ie;
-    uint8_t csa_len;
-    uint8_t csa_mode;
-    uint8_t csa_newchan;
-    uint8_t csa_count;
-};
-
 extern uint32_t g_wifi_event_mask;
 extern wifi_scan_default_params_t app_scan_params;
 extern bool s_wifi_stop_in_progress;
@@ -3164,7 +3155,7 @@ int wifi_mesh_switch_channel_progress(struct ieee80211_ioctl_req *req)
     csa.csa_mode = 0;
     csa.csa_newchan = req->byte8;
     csa.csa_count = req->byte9;
-    return sta_rx_csa(NULL, (const uint8_t *)&csa);
+    return sta_rx_csa(NULL, &csa);
 }
 
 int wifi_mesh_ps_duty_cycle_set_process(struct ieee80211_ioctl_req *req)
