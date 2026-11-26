@@ -36,9 +36,11 @@ struct trc_ctl {
 };
 
 extern struct trc *g_per_conn_trc[TRC_CONN_NUM];
-extern uint8_t s_ht_ampdu_density_us;
-extern uint8_t s_ht_ampdu_density;
-extern uint8_t s_running_phy_type;
+/* The vendor code loads these on every access, twice within one expression
+ * in he_get_min_subframe_len(). */
+extern volatile uint8_t s_ht_ampdu_density_us;
+extern volatile uint8_t s_ht_ampdu_density;
+extern volatile uint8_t s_running_phy_type;
 extern uint8_t g_mesh_is_started;
 extern uint16_t s_he_min_len_bytes[3][10];
 extern uint16_t s_he_dcm_min_len_bytes[3][5];
