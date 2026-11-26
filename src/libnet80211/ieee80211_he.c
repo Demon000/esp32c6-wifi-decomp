@@ -69,7 +69,13 @@ struct he_cap_ie {
     uint8_t ext_id;
     uint8_t mac_cap[6];
     uint8_t phy_cap[11];
-    uint16_t rx_mcs_80;
+    union {
+        uint16_t rx_mcs_80;
+        struct {
+            uint16_t rx_mcs_80_1ss : 2;
+            uint16_t : 14;
+        };
+    };
     uint16_t tx_mcs_80;
     uint16_t ppe_nsts : 3;
     uint16_t ppe_ru_index_bitmap : 4;
