@@ -25,24 +25,17 @@ struct ieee80211_wapi_ie {
 };
 
 struct ieee80211_wapi_callbacks {
-    union {
-        uint8_t pad0[20];
-        struct {
-            int (*callback0)(uint8_t *src_addr, uint8_t *buf, uint32_t len);
-            int (*callback4)(const uint8_t *ie, uint8_t len, struct ieee80211_wapi_ie *parsed);
-            union {
-                uint8_t pad8[12];
-                struct {
-                    int (*callback8)(uint8_t *frm);
-                    void (*callback12)(const uint8_t *ie, uint32_t len);
-                    void (*callback16)(const uint8_t *addr);
-                };
-            };
-        };
-    };
+    int (*callback0)(uint8_t *src_addr, uint8_t *buf, uint32_t len);
+    int (*callback4)(const uint8_t *ie, uint8_t len, struct ieee80211_wapi_ie *parsed);
+    int (*callback8)(uint8_t *frm);
+    void (*callback12)(const uint8_t *ie, uint32_t len);
+    void (*callback16)(const uint8_t *addr);
     void (*callback20)(void);
     void (*callback24)(const char *password, int arg);
 };
+
+_Static_assert(offsetof(struct ieee80211_wapi_callbacks, callback8) == 8, "ieee80211_wapi_callbacks layout");
+_Static_assert(offsetof(struct ieee80211_wapi_callbacks, callback20) == 20, "ieee80211_wapi_callbacks layout");
 
 /* Structures of libnet80211 shared between its objects. Fields that no
  * evidence names yet stay numbered by their offset. */
