@@ -378,6 +378,26 @@ bool cnx_check_bssid_in_blacklist(const uint8_t *bssid)
     return false;
 }
 
+void cnx_remove_from_blacklist(const uint8_t *bssid)
+{
+    struct cnx_blacklist *prev = NULL;
+    struct cnx_blacklist *entry;
+
+    CNX_LOGD(66, "remove bssid %02x:%02x:%02x:%02x:%02x:%02x from blacklist, cnt=%d", bssid[0], bssid[1], bssid[2],
+             bssid[3], bssid[4], bssid[5], g_cnxMgr.blacklist_count);
+    for (entry = g_cnxMgr.blacklist; entry; prev = entry, entry = entry->next) {
+        if (!memcmp(bssid, entry->bssid, sizeof(entry->bssid))) {
+            if (prev)
+                prev->next = entry->next;
+            else
+                g_cnxMgr.blacklist = entry->next;
+            g_osi_funcs_p->_free(entry);
+            g_cnxMgr.blacklist_count--;
+            return;
+        }
+    }
+}
+
 void cnx_clear_blacklist(void)
 {
     struct cnx_blacklist *entry;
