@@ -97,6 +97,54 @@ void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result)
     g_phyFuns->callback164();
 }
 
+void rxiq_get_mis_new(uint8_t shift, int8_t *mismatch, uint8_t print)
+{
+    int32_t i0;
+    int32_t q0;
+    int32_t i1;
+    int32_t q1;
+    int32_t sum_i;
+    int32_t sum_q;
+    int32_t diff_i;
+    int32_t diff_q;
+    int64_t power;
+    int64_t gain;
+    int64_t phase;
+    int8_t gain_mismatch;
+    int8_t phase_mismatch;
+    uint16_t samples = 1 << shift;
+
+    g_phyFuns->callback160(1, samples);
+    i0 = WIFI_PHY_REG_0478;
+    q1 = WIFI_PHY_REG_0484;
+    i1 = WIFI_PHY_REG_0480;
+    q0 = WIFI_PHY_REG_047C;
+    i0 >>= shift - 2;
+    q1 >>= shift - 2;
+    i1 >>= shift - 2;
+    q0 >>= shift - 2;
+    diff_i = i0 - q1;
+    diff_q = q0 + i1;
+    sum_i = i0 + q1;
+    sum_q = q0 - i1;
+
+    power = (int64_t)sum_i * sum_i + (int64_t)sum_q * sum_q;
+    gain = (int64_t)sum_i * diff_i - (int64_t)sum_q * diff_q;
+    phase = (int64_t)sum_q * diff_i + (int64_t)sum_i * diff_q;
+    if (!power)
+        power = 1;
+
+    gain_mismatch = (gain << 9) / power;
+    gain_mismatch = (gain_mismatch + 1) >> 1;
+    phase_mismatch = (phase << 10) / power;
+    phase_mismatch = (phase_mismatch + 1) >> 1;
+    mismatch[0] = gain_mismatch;
+    mismatch[1] = phase_mismatch;
+    if (print)
+        phy_printf("%d, %d-%d, ", (int32_t)WIFI_PHY_REG_0490 >> (shift - 3), mismatch[0], mismatch[1]);
+    g_phyFuns->callback164();
+}
+
 void rxiq_cover_mg_mp_new(uint8_t shift, int8_t *gain_out, int8_t *phase_out, uint8_t print)
 {
     int8_t gain = 0;
