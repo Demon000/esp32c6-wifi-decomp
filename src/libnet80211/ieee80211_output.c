@@ -1134,6 +1134,87 @@ struct esf_buf *ieee80211_alloc_deauth(struct ieee80211_node *ni, void *arg1, in
     return eb;
 }
 
+int ieee80211_output_raw_process(uint8_t ifx, struct esf_buf *eb)
+{
+    static uint16_t s_raw_seq = 1;
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    bool connected;
+    struct ieee80211_node *ni;
+    struct ieee80211_frame *wh;
+    struct esf_dma_desc *desc;
+    struct esf_tx_info *txinfo;
+    uint8_t mac[IEEE80211_ADDR_LEN];
+    bool assign_seq = false;
+    uint32_t length;
+    int mismatch;
+    uint16_t seq;
+    uint32_t ret;
+
+    if (ifx == WIFI_IF_AP)
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+    if (!vap) {
+        ic_ebuf_recycle_tx(eb);
+        WIFI_LOGW(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "conn is released");
+        ret = ESP_ERR_INVALID_ARG;
+        goto out;
+    }
+
+    desc = eb->desc;
+    wh = (struct ieee80211_frame *)desc->buf;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+    length = eb->payload_len + eb->prefix_len;
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = length;
+
+    txinfo = eb->txinfo;
+    txinfo->lmac_ac = 0;
+    txinfo->tid = 7;
+    txinfo->timestamp = hal_now();
+    eb->txinfo->ifidx = ifx;
+    if (wh->i_addr1[0] & 1)
+        eb->txinfo->flags |= 0x402;
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_BIT0) {
+        eb->txinfo->flags &= ~PP_TXINFO_FLAG_BIT0;
+        assign_seq = true;
+    }
+
+    wifi_get_macaddr(ifx, mac);
+    mismatch = memcmp(mac, wh->i_addr2, IEEE80211_ADDR_LEN);
+    if (vap->iv_state == IEEE80211_S_RUN) {
+        if (ifx == WIFI_IF_STA) {
+            ni = vap->iv_bss;
+            if (ni)
+                connected = !memcmp(ni->ni_macaddr, wh->i_addr1, IEEE80211_ADDR_LEN);
+            else
+                connected = false;
+        } else {
+            ni = cnx_node_search(wh->i_addr1);
+            connected = ni != NULL;
+        }
+    } else {
+        ni = NULL;
+        connected = false;
+    }
+
+    if (assign_seq) {
+        if (!mismatch && connected)
+            seq = ni->ni_txseqs[16]++;
+        else
+            seq = s_raw_seq++;
+        wh->i_seq = seq << 4;
+    }
+
+    ret = 0;
+    if (ppTxPkt(eb, 1))
+        WIFI_LOGW(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "tx op fail");
+
+out:
+    return ret;
+}
+
 esp_err_t esp_wifi_80211_tx(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq)
 {
     wifi_tx_rate_config_t config;
