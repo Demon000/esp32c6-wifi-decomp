@@ -8,6 +8,8 @@ void pbus_debugmode(void);
 void pbus_workmode(void);
 uint16_t get_sar2_vol_new(uint8_t mode);
 uint32_t phy_get_rf_cal_version(void);
+void wifi_get_tx_tab(uint16_t channel, int8_t *power, uint16_t *bb_gain, uint16_t *rf_gain, uint8_t print);
+void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t print);
 
 char phy_version_str[40] = {0};
 
@@ -78,6 +80,45 @@ void get_dc_value(uint16_t *output, uint32_t data)
 {
     output[0] = data >> 16;
     output[1] = data;
+}
+
+void phy_tx_gain_print(void)
+{
+    int8_t bt_power[16];
+    uint16_t bt_rf_gain[16];
+    uint16_t bt_bb_gain[16];
+    int8_t power[32];
+    uint16_t bb_gain[32];
+    uint16_t rf_gain[32];
+    int i;
+
+    wifi_get_tx_tab(phy_param.half284, power, bb_gain, rf_gain, 0);
+    bt_get_tx_tab(bt_rf_gain, bt_bb_gain, bt_power, 0);
+
+    phy_printf("wifi_init_power:");
+    for (i = 0; i < 18; i++)
+        phy_printf("%d,", phy_param.data82[i]);
+    phy_printf("\nwifi_pagain:");
+    for (i = 0; i < 32; i++)
+        phy_printf("0x%x,", rf_gain[i]);
+    phy_printf("\nwifi_bbgain:");
+    for (i = 0; i < 32; i++)
+        phy_printf("0x%x,", bb_gain[i]);
+    phy_printf("\nwifi_diggain:");
+    for (i = 0; i < 32; i++)
+        phy_printf("%d,", power[i]);
+    phy_printf("\nwifi_correct_power:%d\n", phy_param.byte291);
+
+    phy_printf("bt_pagain:");
+    for (i = 0; i < 16; i++)
+        phy_printf("0x%x,", bt_rf_gain[i]);
+    phy_printf("\nbt_bbgain:");
+    for (i = 0; i < 16; i++)
+        phy_printf("0x%x,", bt_bb_gain[i]);
+    phy_printf("\nbt_diggain:");
+    for (i = 0; i < 16; i++)
+        phy_printf("%d,", bt_power[i]);
+    phy_printf("\nbt_correct_power:%d\n", phy_param.byte292);
 }
 
 int get_bias_ref_code(void)

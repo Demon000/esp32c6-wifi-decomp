@@ -120,7 +120,9 @@ struct phy_params {
                 };
             };
             int8_t byte290;
-            uint8_t pad291[11];
+            int8_t byte291;
+            int8_t byte292;
+            uint8_t pad293[9];
             int16_t half302;
             int16_t half304;
             uint8_t pad306[28];
