@@ -96,6 +96,28 @@ bool is_rsne_override_oui(const uint8_t *ie)
     return LE_READ_4(ie + 2) == RSNE_OVERRIDE_OUI_TYPE;
 }
 
+bool ieee80211_is_11b_bss(struct ieee80211_node *ni)
+{
+    uint8_t rates[] = { 2, 4, 11, 22 };
+    uint8_t i;
+    uint8_t j;
+
+    if (ni->ni_rates[0] > 4)
+        return false;
+
+    for (i = 0; i < ni->ni_rates[0]; i++) {
+        for (j = 0; j < 4; j++) {
+            if ((ni->ni_rates[i + 1] & 0x7f) == rates[j])
+                break;
+        }
+
+        if (j == 4)
+            return false;
+    }
+
+    return true;
+}
+
 int wpa_cipher(const uint8_t *sel, uint8_t *keylen)
 {
     uint32_t w = LE_READ_4(sel);
