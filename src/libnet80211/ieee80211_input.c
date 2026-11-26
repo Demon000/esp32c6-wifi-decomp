@@ -40,8 +40,12 @@
 #include "wifi_osi.h"
 
 #define LE_READ_4(p) ((uint32_t)((p)[0] | ((p)[1] << 8) | ((p)[2] << 16) | ((p)[3] << 24)))
+#define LE_READ_2(p) ((uint16_t)((p)[0] | ((p)[1] << 8)))
 
 #define WPA_OUI 0xf25000
+#define WPA_VERSION 1
+#define WPA_ASE_8021X_UNSPEC 0x01
+#define WPA_ASE_8021X_PSK 0x02
 #define WPA_SEL(x) (((x) << 24) | WPA_OUI)
 #define WPA_CSE_NULL 0x00
 #define WPA_CSE_WEP40 0x01
