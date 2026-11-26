@@ -731,6 +731,16 @@ uint8_t lmacProcessTxopQComplete(struct lmac_txq *txq, uint8_t queue)
     return count;
 }
 
+WIFI_IRAM_SECTION(5) void lmacProcessTBSuccess(uint32_t ac)
+{
+    struct lmac_txq *txq;
+
+    WIFI_ASSERT(ac < 4, 669);
+    txq = &our_instances[ac];
+    txq->state = LMAC_TXQ_DONE;
+    lmacEndFrameExchangeSequence(txq, true, false);
+}
+
 void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1)
 {
     struct lmac_txq *txq;
