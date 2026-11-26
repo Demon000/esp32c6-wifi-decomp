@@ -20,7 +20,6 @@
 
 extern void coex_dbg_output(int evt, coex_gpio_debug_sig_t sig);
 
-static void coex_schm_status_change(void);
 static int coex_schm_change_phase(int restart);
 
 COEX_SCHM_WEAK const struct coex_schm coex_schm_all_default = {
@@ -502,6 +501,273 @@ COEX_SCHM_WEAK const struct coex_schm coex_schm_external_coex_wifi_scan = {
 struct coex_schm_env coex_schm_env = {
     .flexible_period = 1,
 };
+
+static void coex_schm_status_change(void)
+{
+    uint16_t wifi_st = coex_schm_env.wifi_st;
+    uint16_t ble_st = coex_schm_env.ble_st;
+    uint16_t bt_st = coex_schm_env.bt_st;
+    uint16_t external_coex_st = coex_schm_env.external_coex_st;
+    uint16_t i154_st = coex_schm_env.i154_st;
+
+    coex_schm_env.scheme = &coex_schm_all_default;
+    if (external_coex_st & BIT(0)) {
+        if (wifi_st & BIT(0))
+            coex_schm_env.scheme = &coex_schm_external_coex_wifi_scan;
+        else if (wifi_st & BIT(1))
+            coex_schm_env.scheme = &coex_schm_external_coex_wifi_connecting;
+        else if (external_coex_st & BIT(1))
+            coex_schm_env.scheme = &coex_schm_external_coex_wifi_default_rxonly;
+        else
+            coex_schm_env.scheme = &coex_schm_external_coex_wifi_default;
+        return;
+    }
+
+    if (!ble_st && !i154_st) {
+        if (wifi_st & BIT(0)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_bt_idle_wifi_scan;
+            else if (bt_st & BIT(6))
+                coex_schm_env.scheme = &coex_schm_bt_page_wifi_scan;
+            else if (bt_st & BIT(1))
+                coex_schm_env.scheme = &coex_schm_bt_inq_wifi_scan;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_bt_a2dp_paused_wifi_scan;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_bt_a2dp_wifi_scan;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_bt_sniff_sco_wifi_scan;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_bt_conn_wifi_scan;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_bt_piscan_wifi_scan;
+            else
+                coex_schm_env.scheme = &coex_schm_bt_default_wifi_scan;
+        } else if (wifi_st & BIT(1)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_bt_idle_wifi_connecting;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_bt_a2dp_paused_wifi_connecting;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_bt_a2dp_wifi_connecting;
+            else if (bt_st & BIT(6))
+                coex_schm_env.scheme = &coex_schm_bt_page_wifi_connecting;
+            else if (bt_st & BIT(1))
+                coex_schm_env.scheme = &coex_schm_bt_inq_wifi_connecting;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_bt_sniff_sco_wifi_connecting;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_bt_conn_wifi_connecting;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_bt_piscan_wifi_connecting;
+            else
+                coex_schm_env.scheme = &coex_schm_bt_default_wifi_connecting;
+        } else if (wifi_st & BIT(2)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_bt_idle_wifi_conn;
+            else if (bt_st & BIT(6))
+                coex_schm_env.scheme = &coex_schm_bt_page_wifi_conn;
+            else if (bt_st & BIT(1))
+                coex_schm_env.scheme = &coex_schm_bt_inq_wifi_conn;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_bt_a2dp_paused_wifi_conn;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_bt_a2dp_wifi_conn;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_bt_sniff_sco_wifi_conn;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_bt_conn_wifi_conn;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_bt_piscan_wifi_conn;
+            else
+                coex_schm_env.scheme = &coex_schm_bt_default_wifi_conn;
+        }
+        return;
+    }
+
+    if (ble_st & BIT(3)) {
+        if (wifi_st & BIT(0)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_wifi_scan;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_a2dp_paused_wifi_scan;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_a2dp_wifi_scan;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_sniff_sco_wifi_scan;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_conn_wifi_scan;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_piscan_wifi_scan;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_default_wifi_scan;
+        } else if (wifi_st & BIT(1)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_wifi_connecting;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_a2dp_paused_wifi_connecting;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_a2dp_wifi_connecting;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_sniff_sco_wifi_connecting;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_conn_wifi_connecting;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_piscan_wifi_connecting;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_default_wifi_connecting;
+        } else if (wifi_st & BIT(2)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_wifi_conn;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_a2dp_paused_wifi_conn;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_a2dp_wifi_conn;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_sniff_sco_wifi_conn;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_conn_wifi_conn;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_piscan_wifi_conn;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_config_bt_default_wifi_conn;
+        }
+        return;
+    }
+
+    if ((ble_st & BIT(4)) || (ble_st & 0x3a) == 2) {
+        if (wifi_st & BIT(0)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_wifi_scan;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_a2dp_paused_wifi_scan;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_a2dp_wifi_scan;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_sniff_sco_wifi_scan;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_conn_wifi_scan;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_piscan_wifi_scan;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_default_wifi_scan;
+        } else if (wifi_st & BIT(1)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_wifi_connecting;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_a2dp_paused_wifi_connecting;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_a2dp_wifi_connecting;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_sniff_sco_wifi_connecting;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_conn_wifi_connecting;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_piscan_wifi_connecting;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_default_wifi_connecting;
+        } else if (wifi_st & BIT(2)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_wifi_conn;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_a2dp_paused_wifi_conn;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_a2dp_wifi_conn;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_sniff_sco_wifi_conn;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_conn_wifi_conn;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_piscan_wifi_conn;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_traffic_bt_default_wifi_conn;
+        }
+        return;
+    }
+
+    if (ble_st & BIT(5)) {
+        if (wifi_st & BIT(0)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_wifi_scan;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_a2dp_paused_wifi_scan;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_a2dp_wifi_scan;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_sniff_sco_wifi_scan;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_conn_wifi_scan;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_piscan_wifi_scan;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_default_wifi_scan;
+        } else if (wifi_st & BIT(1)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_wifi_connecting;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_a2dp_paused_wifi_connecting;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_a2dp_wifi_connecting;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_sniff_sco_wifi_connecting;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_conn_wifi_connecting;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_piscan_wifi_connecting;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_default_wifi_connecting;
+        } else if (wifi_st & BIT(2)) {
+            if (!bt_st)
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_wifi_conn;
+            else if (bt_st & BIT(5))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_a2dp_paused_wifi_conn;
+            else if (bt_st & BIT(4))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_a2dp_wifi_conn;
+            else if (bt_st & (BIT(3) | BIT(7)))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_sniff_sco_wifi_conn;
+            else if (bt_st & BIT(2))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_conn_wifi_conn;
+            else if (bt_st & BIT(0))
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_piscan_wifi_conn;
+            else
+                coex_schm_env.scheme = &coex_schm_ble_mesh_standby_bt_default_wifi_conn;
+        }
+        return;
+    }
+
+    if (!ble_st && !bt_st && i154_st == 1) {
+        if (wifi_st & BIT(0))
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_idle_wifi_scan;
+        else if (wifi_st & BIT(1))
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_idle_wifi_connecting;
+        else if (wifi_st & BIT(2))
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_idle_wifi_conn;
+        return;
+    }
+
+    if (wifi_st & BIT(0)) {
+        if (!bt_st)
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_idle_wifi_scan;
+        else if (bt_st & BIT(4))
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_a2dp_wifi_scan;
+        else
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_default_wifi_scan;
+    } else if (wifi_st & BIT(1)) {
+        if (!bt_st)
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_idle_wifi_connecting;
+        else if (bt_st & BIT(4))
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_a2dp_wifi_connecting;
+        else
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_default_wifi_connecting;
+    } else if (wifi_st & BIT(2)) {
+        if (!bt_st)
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_idle_wifi_conn;
+        else if (bt_st & BIT(4))
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_a2dp_wifi_conn;
+        else
+            coex_schm_env.scheme = &coex_schm_ble_default_bt_default_wifi_conn;
+    }
+}
 
 static bool coex_schm_is_loop_allowed(void)
 {
