@@ -828,6 +828,155 @@ void hostap_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype)
     }
 }
 
+int wifi_softap_start(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    struct ieee80211vap *sta;
+    int flags;
+    int sta_idle;
+    uint8_t band;
+    uint8_t chan;
+    int ret;
+
+    if (!vap)
+        return ESP_ERR_WIFI_CONN;
+    if (vap->byte321 & 1)
+        return 0;
+    sta = g_ic.ic_vap[WIFI_IF_STA];
+    flags = g_ic.byte476;
+    if (beacon_send_start_flag & 1) {
+        beacon_send_start_flag |= 2;
+        return 0;
+    }
+
+    if (g_wifi_nvs->ap_ssid.len == 0 || g_wifi_nvs->ap_ssid.len == -1)
+        wifi_set_default_ssid();
+    ic_set_beacon_int(g_wifi_nvs->beacon_interval / 100 * 102400);
+    ic_set_vif(1, 0, g_ic.ap_macaddr, 1, (flags >> 5) & 1, g_ic.espnow_init_flag);
+    if (g_wifi_nvs->ap_pmf_capable || g_wifi_nvs->ap_pmf_required)
+        vap->iv_aid_node[0]->byte764 = true;
+    else
+        vap->iv_aid_node[0]->byte764 = false;
+
+    sta_idle = 1;
+    if (sta)
+        sta_idle = sta->iv_state < 2;
+    band = chm_get_current_band();
+    if (sta_idle == 1) {
+        chan = band == WIFI_BAND_2G ? g_wifi_nvs->ap_channel : g_wifi_nvs->ap_channel_5g;
+        vap->iv_channel.chan = chan;
+        if ((band == WIFI_BAND_2G ? g_ic.ap_phymode : g_ic.ap_phymode_5g) == IEEE80211_PHYMODE_11BGN &&
+            (band == WIFI_BAND_2G ? g_ic.ap_bandwidth : g_ic.ap_bandwidth_5g) == WIFI_BW40) {
+            if (g_ic.ic_mesh) {
+                uint8_t second = band == WIFI_BAND_2G ? g_wifi_nvs->ap_second_chan : g_wifi_nvs->ap_second_chan_5g;
+
+                vap->iv_channel.second = second;
+                if (!(second == WIFI_SECOND_CHAN_ABOVE && chan >= 1 && chan <= 9) &&
+                    !(second == WIFI_SECOND_CHAN_BELOW && chan >= 5 && chan <= 13))
+                    chm_set_snd_chan(&vap->iv_channel);
+                wifi_nvs_get()->ap_channel = vap->iv_channel.chan;
+                ret = wifi_nvs_set(26, vap->iv_channel.chan, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+                if (ret)
+                    return ret;
+                ieee80211_adjust_2nd_chan();
+                g_ic.byte540 = 1;
+                ret = wifi_nvs_commit();
+                if (ret)
+                    return ret;
+                WIFI_LOGW(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(14),
+                          "<MESH AP>adjust channel:%d, secondary channel offset:%d(%s)", vap->iv_channel.chan,
+                          vap->iv_channel.second,
+                          (band == WIFI_BAND_2G ? g_wifi_nvs->ap_second_chan : g_wifi_nvs->ap_second_chan_5g) ==
+                                  WIFI_SECOND_CHAN_ABOVE ? "40U" : "40D");
+            } else {
+                if ((band == WIFI_BAND_2G ? g_wifi_nvs->ap_second_chan : g_wifi_nvs->ap_second_chan_5g) ==
+                    WIFI_SECOND_CHAN_ABOVE)
+                    vap->iv_channel.second = WIFI_SECOND_CHAN_ABOVE;
+                else
+                    vap->iv_channel.second = WIFI_SECOND_CHAN_BELOW;
+            }
+        } else {
+            vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+        }
+
+        if (vap->iv_channel.chan == 14) {
+            vap->iv_phymode = IEEE80211_PHYMODE_11B;
+            vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+            ieee80211_phy_init(vap, WIFI_BAND_2G, IEEE80211_PHYMODE_11B);
+            ieee80211_ht_deattach(vap);
+            ieee80211_set_phy_bw(1, WIFI_BW20, WIFI_BAND_2G);
+        }
+        if (vap->iv_channel.second && !ieee80211_is_40mhz_valid_bw(vap->iv_channel.chan)) {
+            vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+            WIFI_LOGW(56, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(14),
+                      "softAP updated bw to 20Mhz");
+        }
+        chm_set_home_channel(&vap->iv_channel);
+        chm_set_current_channel(&vap->iv_channel);
+    } else {
+        chan = sta->iv_channel.chan;
+        vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+        vap->iv_channel.chan = chan;
+        if ((band == WIFI_BAND_2G ? g_ic.ap_phymode : g_ic.ap_phymode_5g) == IEEE80211_PHYMODE_11BGN &&
+            (band == WIFI_BAND_2G ? g_ic.ap_bandwidth : g_ic.ap_bandwidth_5g) == WIFI_BW40) {
+            if (sta->iv_channel.second) {
+                vap->iv_channel.second = sta->iv_channel.second;
+            } else if (g_ic.ic_mesh) {
+                uint8_t second = band == WIFI_BAND_2G ? g_wifi_nvs->ap_second_chan : g_wifi_nvs->ap_second_chan_5g;
+
+                vap->iv_channel.second = second;
+                if (!(second == WIFI_SECOND_CHAN_ABOVE && chan >= 1 && chan <= 9) &&
+                    !(second == WIFI_SECOND_CHAN_BELOW && chan >= 5 && chan <= 13))
+                    chm_set_snd_chan(&vap->iv_channel);
+                ieee80211_update_channel(&vap->iv_channel);
+                wifi_nvs_get()->ap_channel = vap->iv_channel.chan;
+                ret = wifi_nvs_set(26, vap->iv_channel.chan, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+                if (ret)
+                    return ret;
+                ieee80211_adjust_2nd_chan();
+                g_ic.byte540 = 1;
+                ret = wifi_nvs_commit();
+                if (ret)
+                    return ret;
+                WIFI_LOGW(57, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(14),
+                          "<MESH STA>adjust channel:%d, secondary channel offset:%d(%s)", vap->iv_channel.chan,
+                          vap->iv_channel.second,
+                          (band == WIFI_BAND_2G ? g_wifi_nvs->ap_second_chan : g_wifi_nvs->ap_second_chan_5g) ==
+                                  WIFI_SECOND_CHAN_ABOVE ? "40U" : "40D");
+            } else {
+                chm_set_snd_chan(&vap->iv_channel);
+            }
+        }
+    }
+
+    uint8_t color = softap_choose_bss_color_without_conflict(hal_mac_color_get_bitmap());
+
+    if (color) {
+        wifi_init_bss_color(true, color);
+        hal_he_set_bss_color(1, true, color, false);
+    }
+    if (sta)
+        ieee80211_update_bandwidth(sta);
+    if (g_wifi_menuconfig.feature_caps & CONFIG_FEATURE_BSS_MAX_IDLE_BIT) {
+        struct wifi_nvs *nvs = g_wifi_nvs;
+
+        vap->byte568 = nvs->ap_bss_max_idle != 0;
+        vap->iv_bss_max_idle_period = nvs->ap_bss_max_idle;
+        vap->iv_bss_max_idle_protected = nvs->ap_protected_keep_alive && nvs->ap_bss_max_idle && nvs->ap_authmode;
+    }
+
+    ieee80211_hostap_attach(&g_ic);
+    TmpSTAAPCloseAP = 0;
+    vap->byte321 |= 1;
+    memset(&g_deauth_mac_list, 0, sizeof(g_deauth_mac_list));
+    g_deauth_mac_list.last = &g_deauth_mac_list.first;
+    memset(&g_sa_query_mac_list, 0, sizeof(g_sa_query_mac_list));
+    g_sa_query_mac_list.last = &g_sa_query_mac_list.first;
+    wifi_event_post(WIFI_EVENT_AP_START, NULL, 0);
+
+    return 0;
+}
+
 struct chm_chan *chm_get_home_channel(void);
 void wifi_gpio_debug(int gpio, int level);
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
