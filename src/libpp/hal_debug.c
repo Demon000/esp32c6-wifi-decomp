@@ -368,11 +368,54 @@ void dbg_read_internal_txba(void)
 {
     WIFI_LOGW(18, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
               "WDEVTXBA, ta[0x%lx, 0x%lx], tid:%ld, ssc:0x%lx, ssn:%ld, bitmap(high:0x%lx, low:0x%lx)",
-              WIFI_MAC_TXBA_TA_LO_REG, WIFI_MAC_TXBA_TA_HI_REG,
+              WIFI_MAC_TXBA_TA_HI_REG, WIFI_MAC_TXBA_TA_LO_REG,
               WIFI_REG_GET_FIELD(WIFI_MAC_TXBA_SSC_REG, WIFI_MAC_TXBA_TID),
               WIFI_MAC_TXBA_SSC_REG & WIFI_MAC_TXBA_SSC_M,
               (WIFI_MAC_TXBA_SSC_REG & WIFI_MAC_TXBA_SSC_M) >> 4,
               WIFI_MAC_TXBA_BITMAP_HI_REG, WIFI_MAC_TXBA_BITMAP_LO_REG);
+}
+
+void test_rx_ba_check(uint32_t bitmap_high, uint32_t bitmap_low, const uint8_t *ta, uint8_t tid, uint16_t ssc)
+{
+    uint16_t ta_hi;
+    uint32_t ta_lo;
+
+    dbg_read_internal_txba();
+    ta_hi = ta[4] | ta[5] << 8;
+    ta_lo = ta[0] | ta[1] << 8 | ta[2] << 16 | ta[3] << 24;
+
+    if (ta_hi != WIFI_MAC_TXBA_TA_HI_REG)
+        WIFI_IPENCIL(19, 471);
+    if (ta_lo != WIFI_MAC_TXBA_TA_LO_REG)
+        WIFI_IPENCIL(20, 472);
+    if (WIFI_MAC_TXBA_BITMAP_HI_REG != bitmap_high)
+        WIFI_IPENCIL(21, 473);
+    if (WIFI_MAC_TXBA_BITMAP_LO_REG != bitmap_low)
+        WIFI_IPENCIL(22, 474);
+    if (tid != WIFI_REG_GET_FIELD(WIFI_MAC_TXBA_SSC_REG, WIFI_MAC_TXBA_TID))
+        WIFI_IPENCIL(23, 475);
+    if (ssc != (WIFI_MAC_TXBA_SSC_REG & WIFI_MAC_TXBA_SSC_M))
+        WIFI_IPENCIL(24, 477);
+
+    if (ta_hi != WIFI_MAC_TXBA_TA_HI_REG)
+        WIFI_LOGW(25, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "ta_hi:0x%x, WDEVTXBA_TAHI:0x%x", ta_hi,
+                  WIFI_MAC_TXBA_TA_HI_REG);
+    if (ta_lo != WIFI_MAC_TXBA_TA_LO_REG)
+        WIFI_LOGW(26, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "ta_lo:0x%lx, WDEVTXBA_TALO:0x%x", ta_lo,
+                  WIFI_MAC_TXBA_TA_LO_REG);
+    if (WIFI_MAC_TXBA_BITMAP_HI_REG != bitmap_high)
+        WIFI_LOGW(27, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "bitmap_high:0x%lx, WDEVTXBA_BMHI:0x%x", bitmap_high,
+                  WIFI_MAC_TXBA_BITMAP_HI_REG);
+    if (WIFI_MAC_TXBA_BITMAP_LO_REG != bitmap_low)
+        WIFI_LOGW(28, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "bitmap_low:0x%lx, WDEVTXBA_BMLO:0x%x", bitmap_low,
+                  WIFI_MAC_TXBA_BITMAP_LO_REG);
+    if (tid != WIFI_REG_GET_FIELD(WIFI_MAC_TXBA_SSC_REG, WIFI_MAC_TXBA_TID))
+        WIFI_LOGW(29, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "tid:0x%x, WDEV_TXBA_TID:0x%x", tid,
+                  WIFI_REG_GET_FIELD(WIFI_MAC_TXBA_SSC_REG, WIFI_MAC_TXBA_TID));
+    if (ssc != (WIFI_MAC_TXBA_SSC_REG & WIFI_MAC_TXBA_SSC_M))
+        WIFI_LOGW(30, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "ssc:0x%x, WDEV_TXBA_SSC:0x%x", ssc,
+                  WIFI_MAC_TXBA_SSC_REG & WIFI_MAC_TXBA_SSC_M);
+    putchar('\n');
 }
 
 int8_t get_immediate_response_txtime(uint8_t rate)
