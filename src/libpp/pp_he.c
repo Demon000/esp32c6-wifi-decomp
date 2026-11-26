@@ -1,7 +1,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
+#include "ieee80211.h"
 #include "pp_api.h"
 #include "pp_types.h"
 #include "wifi_mac_reg.h"
