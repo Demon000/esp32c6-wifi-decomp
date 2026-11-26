@@ -20,7 +20,8 @@ struct phy_params {
             union {
                 uint8_t pad12[10];
                 struct {
-                    uint8_t pad12_18[6];
+                    uint8_t pad12_16[4];
+                    uint16_t half16;
                     uint8_t byte18;
                     uint8_t pad19;
                     uint8_t byte20;

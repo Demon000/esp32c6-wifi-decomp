@@ -4,6 +4,8 @@
 #include "wifi_phy_reg.h"
 
 int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
+int phy_printf(const char *format, ...);
+uint16_t index_to_txbbgain(uint8_t index);
 void pbus_debugmode(void);
 void pbus_workmode(void);
 void set_channel_rfpll_freq(uint8_t channel, uint8_t xtal, uint8_t arg2);
@@ -28,6 +30,35 @@ void bt_txdc_cal_new(void)
     g_phyFuns->pbus_xpd_rx_on(0);
     pbus_workmode();
     phy_param.word164 |= 0x1000;
+}
+
+void txdc_cal_init_new(uint16_t *dc, uint8_t gain, uint8_t mode, uint8_t loopback)
+{
+    uint8_t print = (phy_param.half16 >> 4) & 1;
+
+    pbus_debugmode();
+    g_phyFuns->callback140(gain, mode);
+    if (loopback) {
+        void (*write)(uint8_t, uint8_t, uint16_t) = g_phyFuns->callback116;
+        uint16_t value = g_phyFuns->callback120_word(1, 1);
+
+        write(1, 1, value | 2);
+    }
+    if (print)
+        phy_printf("%d txdc: ", loopback);
+    for (uint8_t i = 0; i < 5; i++) {
+        uint16_t *entry = &dc[i * 4];
+        uint16_t bb_gain = index_to_txbbgain(i);
+
+        g_phyFuns->callback116(1, 2, bb_gain);
+        txdc_cal_new(entry);
+        if (print)
+            phy_printf("bb=0x%x,%d,%d,%d,%d,", bb_gain, entry[0], entry[1], entry[2], entry[3]);
+    }
+    g_phyFuns->pbus_xpd_rx_on(0);
+    pbus_workmode();
+    if (print)
+        phy_printf("\n");
 }
 
 void txiq_cal_init_new(void)
