@@ -430,7 +430,7 @@ extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 int wifi_get_macaddr(uint8_t ifx, uint8_t *macaddr);
 int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
                            const uint8_t *destination, const uint8_t *bssid,
-                           const uint8_t *ssid, uint32_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
+                           const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
 void pm_send_probe_start(void);
 void pm_send_probe_stop(void);
 
@@ -449,10 +449,10 @@ void send_ap_probe(void)
         pm_send_probe_start();
         if (g_ic.ic_vap[NET80211_IF_STA]->byte148 < 3)
             result = ieee80211_send_probereq(ni, macaddr, ni->ni_macaddr, ni->ni_macaddr,
-                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len & 0xff, 0, 0);
+                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
         else
             result = ieee80211_send_probereq(ni, macaddr, ieee80211_ethbroadcast, ieee80211_ethbroadcast,
-                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len & 0xff, 0, 0);
+                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
         if (result)
             pm_send_probe_stop();
     }

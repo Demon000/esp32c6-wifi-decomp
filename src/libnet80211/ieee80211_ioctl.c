@@ -242,7 +242,7 @@ int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint8_t phymode);
 int itwt_probe_timeout_fn(void *arg);
 int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source, const uint8_t *destination,
-                            const uint8_t *bssid, const uint8_t *ssid, uint32_t ssid_len, uint32_t tx_cb_id,
+                            const uint8_t *bssid, const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id,
                             uint32_t arg7);
 int wifi_station_start(const uint8_t *mac);
 int wifi_mode_set(uint8_t mode);
@@ -2228,7 +2228,7 @@ int wifi_sta_itwt_send_probe_req_process(struct ieee80211_ioctl_req *req)
     ni->byte993 = 0;
     pm_wake_up();
     ret = ieee80211_send_probereq(ni, mac, ni->ni_macaddr, ni->ni_macaddr, nvs->sta_ssid.ssid,
-                                  nvs->sta_ssid.len & 0xff, 0, 0);
+                                  nvs->sta_ssid.len, 0, 0);
     if (ret) {
         wifi_event_sta_itwt_probe_t event;
 
