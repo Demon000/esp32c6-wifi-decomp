@@ -208,6 +208,7 @@ struct esf_dma_desc {
     union {
         union esf_buf_head *buf;
         struct wdev_rx_ctrl *rx_ctrl;
+        uint8_t *data;
     };
     union {
         struct esf_dma_desc *next;
