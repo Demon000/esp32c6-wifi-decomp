@@ -2059,6 +2059,20 @@ int wifi_set_scan_params_process(struct ieee80211_ioctl_req *req)
     return wifi_sta_set_scan_default_params(req->extra.data);
 }
 
+int wifi_get_scan_params_process(struct ieee80211_ioctl_req *req)
+{
+    wifi_scan_default_params_t *params = req->extra.ptr;
+
+    if (__predict_false(!g_ic.ic_vap[NET80211_IF_STA]))
+        return ESP_ERR_WIFI_CONN;
+
+    memcpy(params, &app_scan_params, sizeof(app_scan_params));
+    IOCTL_LOGD(113, LOG_SCAN, "Get scan duration defaults (in ms): min,max,passive,chan_dwell :(%u,%u,%u,%u)",
+               app_scan_params.scan_time.active.min, app_scan_params.scan_time.active.max,
+               app_scan_params.scan_time.passive, app_scan_params.home_chan_dwell_time);
+    return 0;
+}
+
 int cipher_map_net80211_to_public_cipher(uint32_t cipher)
 {
     switch (cipher) {
