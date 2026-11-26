@@ -22,7 +22,17 @@
 struct itwt_element {
     uint8_t eid;
     uint8_t len;
-    uint8_t control;
+    union {
+        uint8_t control;
+        struct {
+            uint8_t ndp_paging : 1;
+            uint8_t responder_pm_mode : 1;
+            uint8_t negotiation_type : 2;
+            uint8_t info_frame_disabled : 1;
+            uint8_t wake_duration_unit : 1;
+            uint8_t : 2;
+        };
+    };
     uint8_t req_type[2];
     uint64_t target_wake_time;
     uint8_t min_wake_dura;
@@ -201,6 +211,50 @@ int get_max_conts_miss_beacon_sp_count(struct ieee80211_node *ni, const int *cou
 
     return max;
 }
+
+int he_send_action_twt_setup(struct ieee80211_node *ni, int category, int action, uint8_t *request)
+{
+    NET80211_ASSERT(20, ni, TWT_FILE, 677);
+    uint8_t *frame = NULL;
+    const struct itwt_protected_node *protected = (const void *)ni;
+    struct esf_buf *eb;
+
+    if (protected->pmf_enabled && ni->ni_vap == g_ic.ic_vap[WIFI_IF_STA] && g_ic.sta_pmf_enabled) {
+        eb = ieee80211_get_robustmgtframe(&frame, sizeof(struct ieee80211_frame), 20, ni);
+        if (!eb) {
+            WIFI_LOGE(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", 20);
+            return ESP_ERR_NO_MEM;
+        }
+        eb->txinfo->flags |= 1;
+        request[0] = 23;
+        request[1] = 4;
+    } else {
+        eb = ieee80211_getmgtframe(&frame, sizeof(struct ieee80211_frame), 20);
+        if (!eb) {
+            WIFI_LOGE(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "malloc size:%d fail", 20);
+            return ESP_ERR_NO_MEM;
+        }
+    }
+    memcpy(frame, request, 20);
+
+    const struct itwt_element *elem = (const void *)(request + 3);
+
+    if (!(elem->negotiation_type & 2)) {
+        frame += 20;
+        eb->byte39 = 1;
+    } else if (elem->negotiation_type == 3) {
+        frame += 15;
+        eb->byte57 = 1;
+    }
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    if (eb->txinfo->flags & 1)
+        eb->payload_len = frame - ((uint8_t *)eb->desc->buf + sizeof(struct ieee80211_frame) + 8);
+    else
+        eb->payload_len = frame - ((uint8_t *)eb->desc->buf + sizeof(struct ieee80211_frame));
+    eb->txinfo->tx_cb_bitmap |= 0x80000;
+    return ht_action_output(ni, eb);
+}
+
 
 bool is_fid_setup(int flow_id)
 {
