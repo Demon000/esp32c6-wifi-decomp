@@ -859,6 +859,37 @@ void ppSetBarRate(uint8_t rate)
         rcSetBarRate(pTxRx->bar_eb[i]->txinfo, rate);
 }
 
+struct esf_buf *ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t *addr2, uint16_t seqno)
+{
+    uint32_t ac = PP_TID_TO_AC(tid);
+    struct esf_buf *eb = pTxRx->bar_eb[ac];
+    struct esf_tx_info *txinfo = eb->txinfo;
+    struct pp_bar_buffer *bar;
+    struct ieee80211_frame_bar *wh;
+    struct esf_dma_desc *desc;
+    uint32_t size;
+
+    txinfo->tid = tid;
+    txinfo->flags |= PP_TXINFO_FLAG_BIT19;
+    eb->bit13 = 1;
+    bar = s_bars[ac];
+    desc = eb->desc;
+    size = desc->size;
+    desc->buf = &bar->head.head;
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = size;
+    wh = &bar->frame;
+    wh->i_fc[1] &= ~IEEE80211_FC1_RETRY;
+    memcpy(wh->i_ra, addr1, sizeof(wh->i_ra));
+    memcpy(wh->i_ta, addr2, sizeof(wh->i_ta));
+    wh->i_ctl = (tid << IEEE80211_BAR_TID_S) | IEEE80211_BAR_COMP;
+    wh->i_seq = seqno << IEEE80211_BAR_SEQ_START_S;
+
+    return eb;
+}
+
 WIFI_EXTRA_IRAM_SECTION(30) void ppPauseTxAMPDU(uint8_t q)
 {
     pTxRx->ac[q].ampdu_paused = true;
