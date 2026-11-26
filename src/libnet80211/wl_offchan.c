@@ -49,7 +49,7 @@ int offchan_recv_action(uint8_t *hdr, uint8_t *payload, size_t len, uint8_t chan
     return -1;
 }
 
-void offchan_send_action_tx_status(int ifx, uint32_t status)
+void offchan_send_action_tx_status(uint8_t ifx, uint32_t status)
 {
     wifi_event_action_tx_status_t evt;
 

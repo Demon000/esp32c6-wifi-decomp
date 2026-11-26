@@ -1157,7 +1157,7 @@ int hostap_del_mac_info_from_list(const uint8_t *mac, int type);
 void create_new_bss_for_sa_query_failed_sta(const uint8_t *mac);
 void clear_ic_key(uint32_t idx);
 void ic_del_key_all(uint32_t ifidx, uint32_t keep);
-void offchan_send_action_tx_status(int ifx, uint32_t status);
+void offchan_send_action_tx_status(uint8_t ifx, uint32_t status);
 void ieee80211_sta_tx_disconnect_cb(void);
 
 void ieee80211_tx_mgt_cb(struct esf_buf *eb)
