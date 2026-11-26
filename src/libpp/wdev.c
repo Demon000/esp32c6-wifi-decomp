@@ -763,6 +763,47 @@ bool is_ndpa_to_dut(const uint8_t *ndpa, uint32_t sig_len)
     return false;
 }
 
+WIFI_SLP_RX_IRAM_SECTION(27) void wDev_IndicateBeaconMemoryFrame(bool single, uint16_t fc, struct esf_dma_desc *last,
+                                                                  uint32_t nblocks, uint32_t timestamp)
+{
+    struct esf_rx_info *info;
+    struct esf_buf *eb;
+    uint32_t csi_len;
+    uint8_t *dst;
+
+    if (single) {
+        if (nblocks != 1) {
+            WIFI_LOGW(28, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "rx mgmt blocks=%d", nblocks);
+            return;
+        }
+
+        if (last->length > 500) {
+            eb = esf_buf_alloc(NULL, 7, pTxRx->word1024);
+        } else {
+            eb = esf_buf_alloc(NULL, 8, last->length);
+            if (!eb)
+                eb = esf_buf_alloc(NULL, 7, pTxRx->word1024);
+        }
+    } else {
+        eb = esf_buf_alloc(NULL, 7, nblocks * pTxRx->word1024);
+    }
+    if (!eb)
+        return;
+
+    csi_len = last->rx_ctrl->rx_channel_estimate_len;
+    dst = (uint8_t *)eb->desc->buf;
+    memcpy(dst, last->buf, 88);
+    memcpy(dst + 88, (uint8_t *)last->buf + csi_len + 88,
+           last->length - 88 - csi_len);
+    eb->desc->length = MIN(last->length, 0x4000) - csi_len;
+    info = eb->rxinfo;
+    info->timestamp = timestamp;
+    info->channel = wDevCtrl.channel;
+    info->second_channel = wDevCtrl.second_channel;
+    info->flags |= ESF_RX_INFO_SINGLE_BLOCK;
+    lmacRxDone(eb);
+}
+
 WIFI_SLP_RX_IRAM_SECTION(26) void wdevProcessRxSucDataAll(void)
 {
     struct esf_dma_desc *desc;
