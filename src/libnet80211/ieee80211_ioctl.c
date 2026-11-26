@@ -10,6 +10,7 @@
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_api.h"
+#include "scan_types.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -201,6 +202,9 @@ void mesh_set_ie_crypto_config(struct mesh_ie_crypto_config *config);
 struct chm_chan *chm_get_current_channel(void);
 struct chm_chan *chm_get_home_channel(void);
 void chm_set_home_channel(struct chm_chan *chan);
+void chm_set_current_channel(const struct chm_chan *chan);
+int cnx_softap_csa(struct chm_chan *chan, int arg);
+extern struct scan_ctx gScanStruct;
 void chm_set_snd_chan(struct chm_chan *chan);
 uint8_t chm_get_current_band(void);
 int wifi_check_chan_param(uint8_t primary, wifi_second_chan_t second);
@@ -223,9 +227,13 @@ void *ieee80211_regdomain_get_country(void);
 int ieee80211_btwt_setup(struct ieee80211_node *ni, void *config);
 static int _do_wifi_disconnect(void);
 void wifi_hw_start(uint8_t mode);
-int wifi_hw_stop(uint8_t mode);
+void wifi_hw_stop(uint8_t mode);
 void wifi_reset_mac(void);
 void chm_init(struct ieee80211com *ic);
+void chm_deinit(void);
+void pm_noise_check_disable(void);
+bool pm_is_sleeping(void);
+void pm_disconnected_stop(void);
 void pm_noise_check_enable(void);
 void pm_disconnected_start(void);
 int esp_wifi_get_mode(wifi_mode_t *mode);
@@ -1064,6 +1072,56 @@ int wifi_stop_sw_txq(void)
     ic_stop_sw_txq();
     return 0;
 }
+
+void wifi_hw_stop(uint8_t user)
+{
+    uint32_t active = g_ic.byte589;
+    struct ieee80211vap *sta;
+
+    if (!((active >> user) & 1))
+        IOCTL_ASSERT(66, 2759);
+
+    sta = g_ic.ic_vap[NET80211_IF_STA];
+    if (!(sta && sta->iv_bss && sta->iv_bss->byte908 && pm_is_sleeping())) {
+        uint32_t phy = g_ic.rf_phy_mask;
+
+        if (!((phy >> user) & 1))
+            IOCTL_ASSERT(67, 2764);
+    }
+
+    g_ic.byte589 &= ~(1 << user);
+    g_ic.rf_phy_mask &= ~(1 << user);
+    if (!g_ic.byte589) {
+        ieee80211_set_hmac_stop(true);
+        g_osi_funcs_p->_wifi_bb_sleep_retention_detach();
+        g_osi_funcs_p->_wifi_mac_sleep_retention_detach();
+        pm_noise_check_disable();
+        wifi_stop_sw_txq();
+        ic_stop_hw_txq();
+        chip_disable();
+        chm_deinit();
+        ic_mac_deinit();
+        ic_clear_interrupt_handler();
+        g_osi_funcs_p->_coex_disable();
+        g_osi_funcs_p->_phy_disable();
+        if (g_mac_sleep_en)
+            g_osi_funcs_p->_wifi_rtc_enable_iso();
+        g_osi_funcs_p->_wifi_clock_disable();
+        g_osi_funcs_p->_wifi_pm_sleep_lock_release();
+    } else if (!g_ic.rf_phy_mask) {
+        ic_mac_deinit();
+        if (g_osi_funcs_p->_env_is_chip())
+            g_osi_funcs_p->_phy_disable();
+        if (g_mac_sleep_en)
+            pm_mac_sleep();
+        g_osi_funcs_p->_wifi_clock_disable();
+        g_osi_funcs_p->_wifi_pm_sleep_lock_release();
+    }
+
+    if (user == 0)
+        pm_disconnected_stop();
+}
+
 
 int wifi_set_promis_process(struct ieee80211_ioctl_req *req)
 {
