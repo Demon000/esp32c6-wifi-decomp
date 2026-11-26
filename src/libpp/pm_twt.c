@@ -293,6 +293,22 @@ void pm_tx_null_data_done_twt_process(bool sleep, uint8_t status)
     }
 }
 
+bool pm_on_twt_force_tx(struct esf_buf *eb)
+{
+    bool force = pm_is_twt_start();
+
+    if (force) {
+        force = eb->byte40;
+        if (!force) {
+            force = eb->byte56;
+            if (!force)
+                force = eb->byte58;
+        }
+    }
+
+    return force;
+}
+
 void pm_twt_keep_alive_timeout_process(void)
 {
     uint32_t cnt;

@@ -229,7 +229,7 @@ struct esf_buf {
         uint32_t word36;
         uint16_t half36;
     };
-    uint8_t byte40;
+    bool byte40;
     uint8_t pad41[3];
     struct trc *trc;
     struct esf_buf *next;
@@ -237,8 +237,11 @@ struct esf_buf {
         struct esf_tx_info *txinfo;
         struct esf_rx_info *rxinfo;
     };
-    uint16_t half56;
-    uint8_t byte58;
+    union {
+        uint16_t half56;
+        bool byte56;
+    };
+    bool byte58;
     uint8_t pad59;
 };
 
