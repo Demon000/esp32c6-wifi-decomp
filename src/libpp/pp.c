@@ -1080,6 +1080,74 @@ WIFI_EXTRA_IRAM_SECTION(45) struct esf_buf *ppDequeueTxDone_Locked(void)
     return eb;
 }
 
+WIFI_EXTRA_IRAM_SECTION(17) void ppProcTxDone(uint32_t arg)
+{
+    struct esf_buf *eb;
+    uint8_t ifidx = 255;
+    int acked = 0;
+    int multicast = 0;
+    int data = 0;
+    bool hmac = false;
+    bool twt_awake = pm_is_twt_awake();
+
+    while ((eb = ppDequeueTxDone_Locked())) {
+        struct esf_tx_info *txinfo;
+        uint32_t flags;
+
+        ppProcTxCallback(eb, 0);
+        pp_coex_tx_release(eb);
+        txinfo = eb->txinfo;
+        flags = txinfo->flags;
+        if (flags & PP_TXINFO_FLAG_BIT13) {
+            struct trc *trc = eb->trc;
+
+            if (trc && !(trc->half12 & TRC_FLAG_BIT7)) {
+                ifidx = txinfo->ifidx;
+                if (!ifidx)
+                    data = 1;
+                if (!ifidx && txinfo->byte19 == 1) {
+                    acked = g_mesh_is_started;
+                    if (!acked) {
+                        acked = 1;
+                    } else {
+                        multicast = txinfo->key_type != 0;
+                        data = acked;
+                    }
+                }
+
+                if ((flags & (PP_TXINFO_FLAG_BIT19 | BIT(3))) == BIT(3))
+                    trc_onPPTxDone(trc, eb);
+            }
+
+            if (g_tx_done_cb_func)
+                g_tx_done_cb_func(ifidx, (uint8_t *)PP_EB_FRAME(eb), &eb->payload_len, eb->txinfo->byte19 == 1);
+        } else if (flags & BIT(23)) {
+            eb->payload_len -= 4;
+            eb->last_desc->length -= 4;
+            txinfo->flags = flags & ~BIT(23);
+            if (eb->bit13) {
+                eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf + 8);
+                eb->prefix_len -= 8;
+                eb->bit13 = 0;
+                eb->desc->length -= 8;
+            }
+            continue;
+        } else if (eb->type == 5) {
+            WIFI_LOGI(18, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "Ignore BAR free!");
+            continue;
+        }
+
+        if (eb->type == 1)
+            hmac = true;
+        esf_buf_recycle(eb);
+    }
+
+    if (hmac)
+        pp_process_hmac_waiting_txq();
+
+    pm_on_data_tx_done(acked, multicast, data, twt_awake);
+}
+
 WIFI_SLP_RX_IRAM_SECTION(46) void ppEnqueueRxq(struct esf_buf *eb)
 {
     struct tx_rx_cxt *cxt = pTxRx;
