@@ -250,9 +250,6 @@ WIFI_EXTRA_IRAM_SECTION(4) void lmacSetTxFrame(struct lmac_txq *txq, bool wait)
     hal_mac_tx_set_ppdu(txq, pTxRx);
 }
 
-
-
-
 void lmacSetAcParam(uint32_t ac, uint8_t aifs, uint8_t cwmin, uint8_t cwmax, uint32_t txop)
 {
     struct lmac_txq *txq = &our_instances[ac];
@@ -605,8 +602,6 @@ WIFI_IRAM_SECTION(26) void lmacTxFrame(struct esf_buf *eb, uint8_t ac)
     hal_mac_txq_enable(txq->queue);
 }
 
-
-
 void lmacRetryTxFrame(struct lmac_txq *txq, bool keep)
 {
     struct esf_buf *eb = txq->eb;
@@ -647,10 +642,6 @@ void lmacRetryTxFrame(struct lmac_txq *txq, bool keep)
             ppRecycleAmpdu(eb, 1);
     }
 }
-
-
-
-
 
 WIFI_EXTRA_IRAM_SECTION(10) void lmacDiscardFrameExchangeSequence(struct lmac_txq *txq)
 {
@@ -1080,5 +1071,4 @@ void lmacProcessTxRtsError(uint8_t ac, uint32_t match, uint8_t error, uint32_t a
         break;
     }
 }
-
 
