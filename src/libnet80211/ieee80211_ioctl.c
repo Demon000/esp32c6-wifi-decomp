@@ -44,6 +44,7 @@
  * copy of the configuration, which wifi_ipc_process() frees. */
 #define WIFI_IPC_ASYNC 2
 
+#define WIFI_NVS_MODE 0
 #define WIFI_NVS_STA_CHANNEL 5
 #define WIFI_NVS_STA_AUTO_CONNECT 6
 #define WIFI_NVS_STA_PHYMODE 10
@@ -53,6 +54,7 @@
 #define WIFI_NVS_AP_BEACON_INTERVAL 30
 #define WIFI_NVS_AP_PHYMODE 31
 #define WIFI_NVS_AP_BW 32
+#define WIFI_NVS_AP_SECOND_CHAN 33
 #define WIFI_NVS_STA_LOWRATE 71
 #define WIFI_NVS_AP_LOWRATE 72
 
@@ -192,7 +194,9 @@ void mesh_set_ie_crypto_config(struct mesh_ie_crypto_config *config);
 struct chm_chan *chm_get_current_channel(void);
 struct chm_chan *chm_get_home_channel(void);
 void chm_set_home_channel(struct chm_chan *chan);
-int wifi_check_chan_param(uint8_t primary, uint8_t second);
+void chm_set_snd_chan(struct chm_chan *chan);
+uint8_t chm_get_current_band(void);
+int wifi_check_chan_param(uint8_t primary, wifi_second_chan_t second);
 int ieee80211_ifattach(void);
 void ieee80211_output_init(void);
 void ieee80211_cnx_attach(void);
@@ -204,7 +208,7 @@ void ieee80211_empty_txq(int ifx);
 void scan_flush_all_tx_buf(int arg);
 void wifi_set_rmac_timer(uint8_t hours);
 int wifi_sta_change_mac_internal(const uint8_t *mac, bool clear_pmk);
-int ieee80211_phy_2nd_chan_is_valid(uint8_t second);
+int ieee80211_phy_2nd_chan_is_valid(wifi_second_chan_t second);
 int _do_wifi_stop(uint8_t mode);
 int _do_wifi_start(uint8_t mode);
 void clear_bss_queue(void);
@@ -234,7 +238,7 @@ void ieee80211_ht_attach(struct ieee80211vap *vap);
 void ieee80211_ht_deattach(struct ieee80211vap *vap);
 void ieee80211_he_attach(struct ieee80211vap *vap);
 void ieee80211_he_deattach(struct ieee80211vap *vap);
-int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int arg2);
+int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 int wifi_station_start(const uint8_t *mac);
 int wifi_mode_set(uint8_t mode);
 void ieee80211_update_phy_country(void);
@@ -501,6 +505,50 @@ bool ieee80211_set_phy_2nd_chan(wifi_second_chan_t second)
     vap->byte323 = second == WIFI_SECOND_CHAN_ABOVE ? 1 : 2;
     g_ic.byte540 = 1;
     return true;
+}
+
+int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band)
+{
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    uint8_t cur_band = chm_get_current_band();
+    int ret;
+
+    if (ifx == WIFI_IF_STA) {
+        if (g_ic.sta_bandwidth != bw) {
+            g_ic.sta_bandwidth = bw;
+            if (cur_band == band)
+                ieee80211_protocol_attach(sta, cur_band, g_ic.sta_phymode);
+        }
+    } else if (ifx == WIFI_IF_AP && g_ic.byte674 != bw) {
+        g_ic.byte674 = bw;
+        if (ap && cur_band == band) {
+            if (bw == WIFI_BW40) {
+                ieee80211_protocol_attach(ap, cur_band, g_ic.byte682);
+                if (sta && ((sta->iv_channel.second == WIFI_SECOND_CHAN_ABOVE &&
+                             (uint8_t)(sta->iv_channel.chan - 1) <= 8) ||
+                            (sta->iv_channel.second == WIFI_SECOND_CHAN_BELOW &&
+                             (uint8_t)(sta->iv_channel.chan - 5) <= 8)))
+                    ap->iv_channel.second = sta->iv_channel.second;
+                else
+                    chm_set_snd_chan(&ap->iv_channel);
+            } else if (bw == WIFI_BW20) {
+                ap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+            }
+
+            g_wifi_nvs->ap_second_chan = ap->iv_channel.second;
+            ret = wifi_nvs_set(WIFI_NVS_AP_SECOND_CHAN, ap->iv_channel.second, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+            if (ret)
+                return ret;
+
+            ret = wifi_nvs_commit();
+            if (ret)
+                return ret;
+        }
+    }
+
+    g_ic.byte540 = 1;
+    return 0;
 }
 
 int wifi_station_save_ap_channel(uint8_t channel)
