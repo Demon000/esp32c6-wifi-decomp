@@ -45,7 +45,7 @@ struct itwt_element {
         uint64_t target_wake_time;
         uint16_t btwt_target_wake_time;
     };
-    uint8_t min_wake_dura;
+    uint8_t min_wake_dura : 8;
     uint16_t wake_invl_mant;
     uint8_t channel;
 } __attribute__((packed));
@@ -820,6 +820,26 @@ void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int a
         s_itwt_resume_flow_id_bitmap &= ~BIT(flow_id);
         _he_twt_information_resume(ni, flow_id, next_twt, was_enabled);
     }
+}
+
+void he_twt_setup_event_post(esp_err_t status, const struct itwt_element *elem, uint16_t twt_id, uint8_t reason)
+{
+    wifi_event_sta_itwt_setup_t evt = { 0 };
+
+    evt.config.twt_id = twt_id;
+    evt.config.flow_id = elem->flow_id;
+    evt.config.trigger = elem->trigger;
+    evt.config.flow_type = elem->flow_type;
+    evt.config.setup_cmd = elem->setup_cmd;
+    evt.config.min_wake_dura = elem->min_wake_dura;
+    evt.config.wake_invl_expn = elem->wake_invl_expn;
+    evt.config.wake_duration_unit = elem->wake_duration_unit;
+    evt.config.wake_invl_mant = elem->wake_invl_mant;
+    evt.status = status;
+    evt.reason = reason;
+    evt.target_wake_time = elem->target_wake_time;
+
+    wifi_event_post(WIFI_EVENT_ITWT_SETUP, &evt, sizeof(evt));
 }
 
 void he_twt_setup_txcb(struct esf_buf *eb)
