@@ -35,6 +35,13 @@
 #define IEEE80211_F_WME 0x00002000
 
 #define IEEE80211_FHT_HT 0x00080000
+#define IEEE80211_FHT_USEHT40 0x01000000
+
+#define IEEE80211_HTCAP_40INTOLERANT 0x4000
+
+#define IEEE80211_ACTION_CAT_PUBLIC 4
+
+#define WIFI_NVS_AP_CHANNEL 26
 
 #define IEEE80211_CAPINFO_SHORT_SLOTTIME 0x0400
 
@@ -62,6 +69,7 @@ struct cnx_mesh_child_event {
 
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 struct chm_chan_info *chm_get_chan_info(uint8_t chan);
+bool scan_update_scan_history(const uint8_t *ssid, uint8_t channel, uint8_t ssid_len, bool ftm_responder);
 static int cnx_do_handoff(void);
 static struct ieee80211_node *cnx_choose_rc(void);
 void cnx_remove_all_rc(void);
@@ -148,6 +156,11 @@ int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
                            const uint8_t *destination, const uint8_t *bssid,
                            const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
 struct ieee80211_node *cnx_get_next_rc(void);
+int cnx_cal_rc_util(struct ieee80211_node *ni);
+bool wifi_wps_is_started(void);
+bool wifi_wpa2_is_started(void);
+bool cnx_validate_owe_bss(struct ieee80211_node *ni);
+int cnx_get_authtype_strength(uint32_t authmode);
 static void cnx_traverse_rc_lis_done(void *arg, int status);
 
 static uint8_t join_deny_flag = JOIN_DENY_STACONNECTED_EVENT;
