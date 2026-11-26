@@ -468,6 +468,29 @@ void cnx_sta_connect_led_timer_cb(void *arg)
     g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
 }
 
+int cnx_cal_rc_util(struct ieee80211_node *ni)
+{
+    uint8_t flags = g_cnxMgr.utility_flags;
+    int util;
+
+    if (flags & BIT(0)) {
+        util = ni->ni_rc_state_metric;
+        if (flags & BIT(1))
+            util *= ni->ni_rc_rssi;
+    } else if (flags & BIT(1)) {
+        util = ni->ni_rc_rssi;
+    } else {
+        util = 0;
+    }
+
+    if ((flags & BIT(2)) && util && ni->ni_rc_rssi_delta)
+        util += 2;
+    if ((flags & BIT(3)) && ni->byte170)
+        util *= 2;
+
+    return util;
+}
+
 struct ieee80211_node *cnx_get_next_rc(void)
 {
     struct ieee80211_node *ni;
