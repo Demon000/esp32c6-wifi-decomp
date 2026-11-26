@@ -101,6 +101,76 @@ void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain)
     WIFI_PHY_PWDET_CTRL_REG = (saved_ctrl & 0xff0) | (WIFI_PHY_PWDET_CTRL_REG & ~0xff0);
 }
 
+void txdc_cal_new(uint16_t *data)
+{
+    int16_t dc_i = 256;
+    int16_t dc_q = 256;
+    uint8_t n;
+    int16_t step = 124;
+    int16_t sum_i = 0;
+    int16_t sum_q = 0;
+
+    g_phyFuns->callback116(2, 2, 256);
+    g_phyFuns->callback116(3, 2, 256);
+    data[2] = 256;
+    data[3] = 256;
+    set_txclk_en(1);
+    g_phyFuns->callback152(1, 600, 120, 0, 0, 0);
+
+    for (n = 0; n < 12; n++) {
+        bool high_i;
+        bool high_q;
+
+        g_phyFuns->callback116(3, 1, dc_q);
+        g_phyFuns->callback116(2, 1, dc_i);
+        ets_delay_us(2);
+        WIFI_PHY_REG_0418 |= 2;
+        WIFI_PHY_REG_0418 &= ~1;
+        WIFI_PHY_REG_0418 |= 1;
+        while (!(WIFI_PHY_REG_0418 & BIT(22)))
+            ;
+        high_i = WIFI_PHY_REG_0418 & BIT(29);
+        high_q = WIFI_PHY_REG_0418 & BIT(28);
+
+        if (!high_i) {
+            dc_i += step;
+            if (dc_i > 511)
+                dc_i = 511;
+        } else {
+            dc_i -= step;
+            if (dc_i < 0)
+                dc_i = 0;
+        }
+        if (!high_q) {
+            dc_q += step;
+            if (dc_q > 511)
+                dc_q = 511;
+        } else {
+            dc_q -= step;
+            if (dc_q < 0)
+                dc_q = 0;
+        }
+        if (step == 2)
+            step = 1;
+        else
+            step = (step >> 1) + 1;
+        if (n > 7) {
+            sum_i += dc_i;
+            sum_q += dc_q;
+        }
+    }
+
+    dc_q = (sum_q + 2) >> 2;
+    g_phyFuns->callback116(3, 1, dc_q);
+    dc_i = (sum_i + 2) >> 2;
+    g_phyFuns->callback116(2, 1, dc_i);
+    data[0] = dc_i;
+    data[1] = dc_q;
+    WIFI_PHY_REG_0418 &= ~2;
+    WIFI_PHY_REG_0418 &= ~1;
+    g_phyFuns->callback152(0, 600, 120, 0, 0, 0);
+}
+
 void bt_txdc_cal_new(void)
 {
     if (phy_param.word164 & 0x1000)
