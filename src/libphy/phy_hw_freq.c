@@ -9,6 +9,7 @@ int32_t get_data_sat(int16_t value, int16_t maximum, int16_t minimum);
 void set_rfpll_freq(uint8_t xtal, uint16_t frequency, uint8_t offset, uint8_t *output);
 void freq_i2c_write_set_new(const uint8_t *blocks, const uint8_t *registers,
                             const uint8_t *types, const uint32_t *data, uint8_t count);
+void freq_i2c_num_addr(const uint8_t *addresses, uint8_t count);
 
 PHY_IRAM void freq_reg_init(uint8_t arg0, uint8_t arg1)
 {
