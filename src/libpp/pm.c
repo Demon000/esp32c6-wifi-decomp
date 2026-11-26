@@ -1604,7 +1604,6 @@ void pm_update_params(void)
     }
 }
 
-
 void pm_send_sleep_null_cb(struct esf_buf *eb)
 {
     pm_tx_null_data_done_process(true, eb->txinfo->byte19, eb->txinfo->flags & 1);

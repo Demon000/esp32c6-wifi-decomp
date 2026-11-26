@@ -248,5 +248,3 @@ void bt_tx_pwctrl_init_new(void)
     txcal_work_mode();
     phy_param.word164 |= 0x8000;
 }
-
-

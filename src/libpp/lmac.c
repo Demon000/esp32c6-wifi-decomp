@@ -1267,4 +1267,3 @@ void lmacProcessTxRtsError(uint8_t ac, uint32_t match, uint8_t error, uint32_t a
         break;
     }
 }
-

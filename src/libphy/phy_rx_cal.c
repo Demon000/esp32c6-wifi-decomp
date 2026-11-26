@@ -373,8 +373,6 @@ uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain)
     return i;
 }
 
-
-
 void phy_check_rx_sat(void)
 {
     uint16_t dco[4] = {256, 256, 256, 256};

@@ -227,7 +227,6 @@ void update_cs_thres(int8_t rssi)
     }
 }
 
-
 void reset_cs_thres(void)
 {
     if (g_ic.dynamic_cs) {

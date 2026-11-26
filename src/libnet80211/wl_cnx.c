@@ -570,7 +570,6 @@ void mgd_probe_send_timeout_process(void)
     }
 }
 
-
 void cnx_sta_connect_led_timer_cb(void *arg)
 {
     g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
@@ -738,7 +737,6 @@ int cnx_start_obss_scan(void)
 
     return 0;
 }
-
 
 struct ieee80211_node *cnx_rc_search(const uint8_t *bssid)
 {

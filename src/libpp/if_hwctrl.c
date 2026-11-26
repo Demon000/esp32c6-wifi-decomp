@@ -805,4 +805,3 @@ WIFI_EXTRA_IRAM_SECTION(14) uint16_t ic_get_he_rts_threshold_bytes(bool su, uint
 
     return dcm ? g_rts_threshold_bytes.ersu_dcm[i][mcs] : g_rts_threshold_bytes.ersu[i][mcs];
 }
-
