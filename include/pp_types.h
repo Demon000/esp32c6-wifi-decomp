@@ -392,7 +392,8 @@ struct tx_rx_cxt {
     uint32_t enabled_queues;
     uint32_t queue_bitmaps[5];
     uint8_t cur_queue[5];
-    uint8_t pad29[2];
+    uint8_t byte29;
+    uint8_t byte30;
     uint8_t byte31;
     struct tx_rx_ac ac[PP_TXQ_NUM];
     struct esf_buf *bar_eb[4];

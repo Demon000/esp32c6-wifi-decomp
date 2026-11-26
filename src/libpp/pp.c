@@ -1314,6 +1314,54 @@ void ppInitTxq(void)
     cxt->cur_queue[3] = 12;
 }
 
+int pp_attach(uint32_t static_tx_num)
+{
+    uint8_t i;
+    int ret;
+    uint32_t ac;
+
+    memset(pp_sig_cnt, 0, sizeof(pp_sig_cnt));
+    for (i = 0; i < 4; i++) {
+        s_bars[i] = g_osi_funcs_p->_malloc_internal(sizeof(struct pp_bar_buffer));
+        if (!s_bars[i]) {
+            WIFI_LOGW(55, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "fail to malloc bars[%d], size:%d, heap:%d",
+                      i, sizeof(struct pp_bar_buffer), g_osi_funcs_p->_get_free_heap_size());
+            for (int j = 0; j < i; j++) {
+                g_osi_funcs_p->_free(s_bars[j]);
+                s_bars[j] = NULL;
+            }
+            return 0x101;
+        }
+        memset(s_bars[i], 0, sizeof(struct pp_bar_buffer));
+    }
+
+    memset(&TxRxCxt, 0, sizeof(TxRxCxt));
+    ac = 0;
+    pTxRx->word1024 = 0x6a4;
+    dbg_lmac_init();
+    ppInitTxq();
+    pTxRx->wait_txq[0].tail = &pTxRx->wait_txq[0].head;
+    pTxRx->wait_txq[0].head = NULL;
+    pTxRx->wait_txq[1].head = NULL;
+    pTxRx->wait_txq[1].tail = &pTxRx->wait_txq[1].head;
+    pTxRx->txdone_head = NULL;
+    pTxRx->txdone_tail = &pTxRx->txdone_head;
+    pTxRx->rxq_head = NULL;
+    pTxRx->rxq_tail = &pTxRx->rxq_head;
+    ret = esf_buf_setup(static_tx_num);
+    if (ret) {
+        pp_deattach();
+    } else {
+        for (; ac < 4; ac++)
+            pTxRx->bar_eb[ac] = ppPrepareBarFrame(ac);
+        pTxRx->byte29 = 1;
+        pTxRx->word880 = 0;
+        pTxRx->half920 = 0x100;
+        pTxRx->byte30 = 0;
+    }
+    return ret;
+}
+
 void ppEnableQueue(uint8_t q, uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_t bitmap)
 {
     struct tx_rx_cxt *cxt = pTxRx;
