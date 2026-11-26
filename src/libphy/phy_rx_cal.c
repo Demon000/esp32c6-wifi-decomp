@@ -560,6 +560,19 @@ void set_rx_gain_cal_dc_new(uint8_t mode, uint8_t bt, struct phy_rx_dc *dc, stru
     }
 }
 
+uint8_t ram_bb_gain_index(uint32_t value)
+{
+    uint16_t table[7] = { 0, 0x20, 0x30, 0x38, 0x3c, 0x3e, 0x3f };
+    uint8_t index = 0;
+
+    for (; index < 7; index++) {
+        if (table[index] == value)
+            break;
+    }
+
+    return index;
+}
+
 uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain)
 {
     uint16_t wifi_gains[8] = { 0x40, 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
