@@ -102,6 +102,45 @@ uint8_t test_mumimo_get_heltf_num(uint8_t user_num, uint8_t spatial_config)
     return heltf_num[mumimo_spatial_cfg_get_nsts_tot(user_num, spatial_config) - 1];
 }
 
+static int8_t test_mimo_find_user(esp_test_rx_mu_statistics_t *stats, uint16_t aid)
+{
+    for (uint8_t i = 0; i < ESP_TEST_RX_MU_USER_NUM; i++) {
+        if (stats->mimo[i].aid == aid)
+            return i;
+    }
+
+    return -1;
+}
+
+void test_mimo_update_user_info(uint16_t aid, uint8_t mcs, uint8_t ss)
+{
+    if (aid < 1 || aid > 2007 || ss > 7 || (aid == hal_he_get_aid() && mcs > 11)) {
+        WIFI_LOGW(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(rx)mu-mimo, unexpected aid:%d, mcs:%d, ss:%d", aid, mcs, ss);
+        WIFI_IPENCIL(12, 544);
+    }
+
+    esp_test_rx_mu_statistics_t *stats = esp_test_rx_mu_statistics;
+    int8_t index;
+
+    if (aid == hal_he_get_aid())
+        stats->mimo_rx++;
+
+    index = test_mimo_find_user(stats, aid);
+    if (index == -1)
+        index = test_mimo_find_user(stats, 0);
+
+    if (index >= 0) {
+        stats->mimo[index].aid = aid;
+        stats->mimo[index].occu_mcs[mcs]++;
+        stats->mimo[index].occu_ss[ss]++;
+    } else {
+        WIFI_LOGW(13, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(rx)mu-mimo, no space for aid:%d, mcs:%d, ss:%d", aid, mcs, ss);
+        WIFI_IPENCIL(14, 569);
+    }
+}
+
 void test_parse_rx_mu_mimo(uint8_t user_num, uint8_t user_idx, const esp_wifi_mu_sigb_user_mimo_t *user)
 {
     uint8_t ss = 0;
