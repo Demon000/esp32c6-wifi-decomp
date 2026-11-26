@@ -833,6 +833,37 @@ int esp_wifi_set_inactive_time_local(struct wifi_inactive_time *arg)
     return wifi_nvs_set(WIFI_NVS_AP_INACTIVE_TIME, sec, g_ic.ic_storage == WIFI_STORAGE_FLASH);
 }
 
+int wifi_send_assoc_internal_process(struct wifi_send_assoc_req *req)
+{
+    struct ieee80211vap *vap;
+    void *timer;
+
+    if (req->ifx != WIFI_IF_STA)
+        return ESP_OK;
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap || !vap->iv_bss)
+        return ESP_FAIL;
+
+    if (vap->iv_state != IEEE80211_S_AUTH) {
+        WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "not auth state, ignore");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    ieee80211_sta_new_state(&g_ic, IEEE80211_S_ASSOC, 0);
+
+    timer = &vap->iv_mgt_timer;
+    g_osi_funcs_p->_timer_disarm(timer);
+    g_osi_funcs_p->_timer_done(timer);
+    g_osi_funcs_p->_timer_setfn(timer, cnx_assoc_timeout, NULL);
+    if (!g_ic.ic_mesh || !g_mesh_is_root)
+        g_osi_funcs_p->_timer_arm(timer, 1000, false);
+    else if (!g_mesh_is_root)
+        g_osi_funcs_p->_timer_arm(timer, 1000, false);
+
+    return ESP_OK;
+}
+
 int wifi_get_init_state(void)
 {
     return s_wifi_init_state;
