@@ -102,6 +102,7 @@ int chm_get_current_band(void);
 bool chm_is_at_home_channel(void);
 int ppTxPkt(void *pkt, int arg);
 int ieee80211_get_cipher_mic_len(uint8_t cipher);
+struct esf_buf *ieee80211_alloc_proberesp(struct ieee80211_node *ni, int legacy);
 struct ieee80211_key *ieee80211_crypto_encap(struct ieee80211_node *ni, struct esf_buf *eb);
 int ieee80211_output_do(uint8_t ifx, void *buffer, uint16_t len, int type, void *netstack_buf);
 void wifi_gpio_debug(int gpio, int level);
@@ -916,6 +917,37 @@ int ieee80211_send_nulldata(struct ieee80211_node *ni)
     eb->next = NULL;
     *g_ic.ic_pending_ebq.stqh_last = eb;
     g_ic.ic_pending_ebq.stqh_last = &eb->next;
+    return 0;
+}
+
+int ieee80211_send_proberesp(struct ieee80211_node *ni, const uint8_t *destination, int legacy)
+{
+    uint8_t source[6];
+    struct esf_buf *eb;
+
+    if (!ni || !ni->ni_vap) {
+        WIFI_LOGE(47, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 5167);
+        while (1) {
+        }
+    }
+    wifi_get_macaddr(ni->ni_vap != g_ic.ic_vap[WIFI_IF_STA], source);
+    eb = ieee80211_alloc_proberesp(ni, legacy);
+    if (!eb)
+        return 1;
+    struct esf_dma_desc *desc = eb->desc;
+    uint32_t length = eb->payload_len + eb->prefix_len;
+
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = length;
+    ieee80211_send_setup(ni, eb, IEEE80211_FC0_SUBTYPE_PROBE_RESP, 16,
+                         source, destination, source);
+    ieee80211_set_tx_desc(ni, eb, 7, 16, 1);
+    if (chm_is_at_home_channel())
+        return ic_tx_pkt(eb);
+    ic_ebuf_recycle_tx(eb);
     return 0;
 }
 
