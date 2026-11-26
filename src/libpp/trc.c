@@ -1521,6 +1521,42 @@ void trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p)
         WIFI_LOGW(29, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9), "invalid interface!");
 }
 
+int trc_update_ifx_phy_mode(uint8_t ifidx, uint8_t phymode)
+{
+    struct trc *trc;
+    uint8_t p2p;
+    int flags;
+
+    if (ifidx == 0) {
+        trc = g_per_conn_trc[TRC_DEFAULT_INDEX(0)];
+        flags = g_ic.byte476;
+        p2p = flags >> 4 & 1;
+    } else if (ifidx == 1) {
+        trc = g_per_conn_trc[TRC_DEFAULT_INDEX(1)];
+        flags = g_ic.byte476;
+        p2p = flags >> 5 & 1;
+    } else {
+        WIFI_LOGE(30, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(9), "update default trc: invalid ifx");
+        return 258;
+    }
+
+    if (phymode == 6) {
+        trc->sched = &rcLoRaSchedTbl[1];
+        trc->sched_tbl = rcLoRaSchedTbl;
+        trc->sched104 = rcLoRaSchedTbl;
+        trc->sched108 = &rcLoRaSchedTbl[1];
+    } else {
+        struct rc_sched *sched = p2p ? &rcP2P11GSchedTbl[7] : &rc11BSchedTbl[3];
+
+        trc->sched = sched;
+        trc->sched_tbl = sched;
+        trc->sched104 = sched;
+        trc->sched108 = sched;
+    }
+
+    return 0;
+}
+
 int trc_deinit(void)
 {
     for (int i = 0; i < TRC_CONN_NUM; i++) {
