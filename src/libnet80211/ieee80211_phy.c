@@ -87,7 +87,7 @@ int esp_wifi_vnd_lora_enable(uint8_t ifidx);
 void wDev_enable_low_rate(void);
 void wDev_disable_low_rate(void);
 
-const char *phymode2str(int mode)
+const char *phymode2str(int mode, int band)
 {
     switch (mode) {
     case IEEE80211_PHYMODE_AUTO:

@@ -57,6 +57,7 @@ int ieee80211_setup_ratetable(struct ieee80211vap *vap, uint8_t band, uint32_t p
 void ieee80211_update_channel(struct chm_chan *channel);
 struct ieee80211_psq;
 void ieee80211_psq_init(struct ieee80211_psq *psq, const char *name);
+const char *phymode2str(int mode, int band);
 struct esf_buf *ieee80211_beacon_alloc(struct ieee80211_node *ni, struct ieee80211_beacon_offsets *offsets);
 struct ieee80211com;
 int ieee80211_sta_new_state(struct ieee80211com *ic, enum ieee80211_state nstate, int arg);

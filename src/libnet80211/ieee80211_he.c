@@ -62,7 +62,6 @@ void hal_he_bssid_deinit(uint32_t ifidx);
 int pp_unregister_tx_cb(uint32_t id);
 void hal_he_set_ul_mu(bool ul_mu_disable, bool ul_mu_data_disable);
 uint8_t chm_get_current_band(void);
-const char *phymode2str(int mode);
 void ieee80211_he_deattach(struct ieee80211vap *vap);
 void hal_he_reset_muedca_timer(uint8_t aci_bitmap);
 void hal_he_set_bss_color(uint8_t idx, bool enable, uint8_t color, bool bit28);
@@ -628,6 +627,34 @@ uint8_t *ieee80211_add_power_cap(uint8_t *frm, struct ieee80211_node *ni)
     frm[3] = max_pwr;
 
     return frm + 4;
+}
+
+void ieee80211_he_deattach(struct ieee80211vap *vap)
+{
+    struct ieee80211vap *sta;
+    struct ieee80211vap *ap;
+    const char *name;
+    uint8_t phymode;
+    uint8_t band;
+
+    NET80211_ASSERT(11, vap, HE_FILE, 691);
+
+    sta = g_ic.ic_vap[WIFI_IF_STA];
+    ap = g_ic.ic_vap[WIFI_IF_AP];
+    vap->word552 = 0;
+    vap->word556 = 0;
+    if (vap == ap)
+        hal_he_bssid_deinit(WIFI_IF_AP);
+
+    band = chm_get_current_band();
+    name = vap == sta ? "station" : "ap";
+    if (band == WIFI_BAND_2G)
+        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.byte682 : g_ic.sta_phymode;
+    else
+        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.ap_phymode_5g : g_ic.sta_phymode_5g;
+
+    WIFI_LOGV(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(he)deattach, %s, phymode:%s", name,
+              phymode2str(phymode, band));
 }
 
 int cnx_sta_color_change_fn_process(void *arg)
