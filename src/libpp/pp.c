@@ -1591,6 +1591,42 @@ bool ppCheckTxIdle(int arg)
     return cxt->wait_txq[1].head != NULL;
 }
 
+WIFI_EXTRA_IRAM_SECTION(58) void ppSelectNextQueue(uint8_t ac)
+{
+    struct tx_rx_cxt *cxt = pTxRx;
+    uint8_t q = cxt->cur_queue[ac];
+    uint32_t queues;
+    uint32_t next;
+    uint32_t mask;
+
+    if (!((cxt->queue_bitmaps[ac] >> q) & 1))
+        return;
+
+    if (!cxt->ac[q].byte17)
+        return;
+
+    cxt->ac[q].byte17 = 0;
+    if (!cxt->ac[q].pending_head && !cxt->ac[q].ampdu)
+        ppDisableQueue(q, ac);
+
+    cxt = pTxRx;
+    queues = cxt->queue_bitmaps[ac];
+    if (!queues)
+        return;
+
+    mask = -1 << q;
+    next = queues & mask;
+    next &= ~(1 << q);
+    if (next) {
+        cxt->cur_queue[ac] = __builtin_ctz(next);
+        return;
+    }
+
+    next = queues & ~mask;
+    if (next)
+        cxt->cur_queue[ac] = __builtin_ctz(next);
+}
+
 void ppDiscardMPDU(struct esf_buf *eb)
 {
     eb->txinfo->tx_cb_bitmap = 0;
