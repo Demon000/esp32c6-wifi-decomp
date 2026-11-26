@@ -46,6 +46,9 @@
 #define IEEE80211_FC0_SUBTYPE_ACTION 0xd0
 
 #define IEEE80211_ACTION_CAT_BA 3
+#define IEEE80211_ACTION_CAT_PUBLIC 4
+#define IEEE80211_ACTION_BA_ADDBA_REQUEST 0
+#define IEEE80211_ACTION_BA_ADDBA_RESPONSE 1
 #define IEEE80211_ACTION_BA_DELBA 2
 
 /* txa_flags bits, as in BSD net80211. */
@@ -64,14 +67,28 @@
 /* hostapd's HT_PROT_NON_HT_MIXED operation mode. */
 #define HT_PROT_NON_HT_MIXED 3
 
-#define IEEE80211_FHT_USEHT40 0x01000000
+#define IEEE80211_FHT_HT 0x00080000
 #define IEEE80211_FHT_AMPDU_TX 0x00100000
+#define IEEE80211_FHT_AMPDU_RX 0x00200000
 #define IEEE80211_FHT_AMSDU_TX 0x00400000
+#define IEEE80211_FHT_AMSDU_RX 0x00800000
+#define IEEE80211_FHT_USEHT40 0x01000000
 #define IEEE80211_FHT_SHORTGI20 0x04000000
 #define IEEE80211_FHT_SHORTGI40 0x08000000
+#define IEEE80211_FHT_STBC_RX 0x80000000
 #define IEEE80211_HTCAP_CHWIDTH40 0x0002
+#define IEEE80211_HTCAP_SMPS_OFF 0x000c
 #define IEEE80211_HTCAP_SHORTGI20 0x0020
 #define IEEE80211_HTCAP_SHORTGI40 0x0040
+#define IEEE80211_HTCAP_RXSTBC_1STREAM 0x0100
+#define IEEE80211_HTCAP_DSSSCCK40 0x1000
+#define IEEE80211_HTCAP_MAXRXAMPDU_8K 0
+#define IEEE80211_HTCAP_MAXRXAMPDU_16K 1
+#define IEEE80211_HTCAP_MAXRXAMPDU_32K 2
+#define IEEE80211_HTCAP_MAXRXAMPDU_64K 3
+#define IEEE80211_HTC_AMPDU 0x00010000
+#define IEEE80211_HTC_AMSDU 0x00020000
+#define IEEE80211_HTC_HT 0x00040000
 #define IEEE80211_HTC_RXUNEQUAL 0x00200000
 #define IEEE80211_HTC_RXMCS32 0x00400000
 #define IEEE80211_HTC_TXUNEQUAL 0x00800000
@@ -837,6 +854,100 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
     frm[19] = extcaps;
     frm[20] = extcaps >> 8;
     return frm + 26;
+}
+
+bool ieee80211_is_40mhz_valid_bw(uint8_t chan);
+int ieee80211_recv_action_register(int category, int action, void *func);
+int ieee80211_send_action_register(int category, int action, void *func);
+static void addba_response_txcb(struct ieee80211_node *ni, struct esf_buf *eb);
+static int ht_recv_action_ba_delba(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                   const uint8_t *efrm);
+static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                           const uint8_t *frm, const uint8_t *efrm);
+static int ht_recv_action_ba_addba_response(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                            const uint8_t *frm, const uint8_t *efrm);
+static int ht_send_action_ba_addba(struct ieee80211_node *ni, int category, int action, void *arg);
+static int ht_send_action_ba_delba(struct ieee80211_node *ni, int category, int action, void *arg);
+static int public_recv_action_ht2040_coex(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                          const uint8_t *frm, const uint8_t *efrm);
+
+void ieee80211_ht_attach(struct ieee80211vap *vap)
+{
+    uint8_t rx_bufs = (g_wifi_menuconfig.static_rx_buf_num - 1) * 3 / 2;
+    uint16_t rxmax;
+    bool ht40;
+    int ampdu_rx;
+    int ampdu_tx;
+    int amsdu_tx;
+
+    if (rx_bufs <= 15)
+        rxmax = IEEE80211_HTCAP_MAXRXAMPDU_8K;
+    else if (rx_bufs <= 31)
+        rxmax = IEEE80211_HTCAP_MAXRXAMPDU_16K;
+    else if (rx_bufs <= 63)
+        rxmax = IEEE80211_HTCAP_MAXRXAMPDU_32K;
+    else
+        rxmax = IEEE80211_HTCAP_MAXRXAMPDU_64K;
+
+    NET80211_ASSERT(2, vap, "ieee80211_ht.c", 120);
+
+    vap->iv_flags_ht = IEEE80211_FHT_HT | IEEE80211_FHT_SHORTGI20;
+    if (g_phy_cap_rx_stbc == 1)
+        vap->iv_flags_ht |= IEEE80211_FHT_STBC_RX;
+
+    if (chm_get_current_band() == WIFI_BAND_2G)
+        ht40 = (vap != g_ic.ic_vap[NET80211_IF_STA] ? g_ic.ap_bandwidth : g_ic.sta_bandwidth) != WIFI_BW20;
+    else
+        ht40 = (vap != g_ic.ic_vap[NET80211_IF_STA] ? g_ic.ap_bandwidth_5g : g_ic.sta_bandwidth_5g) != WIFI_BW20;
+
+    if (ht40) {
+        if (ieee80211_is_40mhz_valid_bw(1))
+            vap->iv_flags_ht |= IEEE80211_FHT_USEHT40 | IEEE80211_FHT_SHORTGI40;
+    } else {
+        vap->iv_flags_ht &= ~(IEEE80211_FHT_USEHT40 | IEEE80211_FHT_SHORTGI40);
+    }
+
+    ampdu_rx = g_wifi_menuconfig.ampdu_rx_enable;
+    ampdu_tx = g_wifi_menuconfig.ampdu_tx_enable;
+    amsdu_tx = g_wifi_menuconfig.amsdu_tx_enable;
+    if (ampdu_rx) {
+        int ifx = vap != g_ic.ic_vap[NET80211_IF_STA];
+
+        vap->iv_flags_ht |= IEEE80211_FHT_AMPDU_RX;
+        if (!g_ic.byte592)
+            g_osi_funcs_p->_timer_setfn(g_ic.ic_ampdu_age_timer, ieee80211_ampdu_timeout, NULL);
+        g_ic.byte592 |= 1 << ifx;
+    }
+    if (ampdu_tx)
+        vap->iv_flags_ht |= IEEE80211_FHT_AMPDU_TX;
+    if (amsdu_tx)
+        vap->iv_flags_ht |= IEEE80211_FHT_AMSDU_TX;
+    vap->iv_flags_ht |= IEEE80211_FHT_AMSDU_RX;
+
+    vap->iv_htcaps = IEEE80211_HTCAP_SMPS_OFF | IEEE80211_HTCAP_DSSSCCK40;
+    if (vap->iv_flags_ht & IEEE80211_FHT_STBC_RX)
+        vap->iv_htcaps |= IEEE80211_HTCAP_RXSTBC_1STREAM;
+    if (vap->iv_flags_ht & IEEE80211_FHT_HT)
+        vap->iv_htcaps |= IEEE80211_HTC_HT;
+    if (vap->iv_flags_ht & (IEEE80211_FHT_AMPDU_TX | IEEE80211_FHT_AMPDU_RX))
+        vap->iv_htcaps |= IEEE80211_HTC_AMPDU;
+    vap->iv_htcaps |= IEEE80211_HTC_AMSDU;
+    vap->iv_htextcaps = 0;
+    vap->iv_rxstream = 1;
+    vap->iv_txstream = 1;
+    vap->iv_ampdu_params = rxmax;
+
+    ic_register_tx_cb(addba_response_txcb, 13, true);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_DELBA, ht_recv_action_ba_delba);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_ADDBA_REQUEST,
+                                   ht_recv_action_ba_addba_request);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_ADDBA_RESPONSE,
+                                   ht_send_action_ba_addba);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_ADDBA_REQUEST, ht_send_action_ba_addba);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_ADDBA_RESPONSE,
+                                   ht_recv_action_ba_addba_response);
+    ieee80211_send_action_register(IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_DELBA, ht_send_action_ba_delba);
+    ieee80211_recv_action_register(IEEE80211_ACTION_CAT_PUBLIC, 0, public_recv_action_ht2040_coex);
 }
 
 uint8_t wifi_he_get_hetb_tid_bawin(uint32_t tid);
