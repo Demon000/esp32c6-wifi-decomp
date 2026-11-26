@@ -356,6 +356,30 @@ bool cnx_node_is_existing(struct ieee80211_node *ni);
 struct ieee80211_node *cnx_node_alloc(const uint8_t *mac);
 void cnx_node_leave(struct ieee80211_node *ni);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
+int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
+uint8_t chm_get_current_band(void);
+int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
+void hostap_auth_open(struct ieee80211_node *ni, const uint8_t *frame, int algorithm,
+                      int arg, int sequence, int status);
+void cnx_node_join(struct ieee80211_node *ni, int resp);
+struct ieee80211_key *get_iav_key(const uint8_t *addr);
+int hostap_ht_operation_update(struct ieee80211vap *vap);
+bool ic_is_mgmt_hwdecr_enabled(uint8_t ifidx);
+int ieee80211_ccmp_decrypt(struct esf_buf *eb, struct ieee80211_key *k);
+int ieee80211_decrypt_espnow_pkt(struct esf_buf *eb);
+const uint8_t *ieee80211_find_ie(uint8_t eid, const uint8_t *ies, int len);
+void ieee80211_he_node_cleanup(struct ieee80211_node *ni);
+void ieee80211_he_node_init(struct ieee80211_node *ni);
+void ieee80211_he_updatecaps(struct ieee80211_node *ni, const uint8_t *ie);
+void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
+void ieee80211_ht_node_init(struct ieee80211_node *ni);
+void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie);
+bool ieee80211_is_lr_only(struct ieee80211_node *ni);
+int ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender);
+void ieee80211_pwrsave_node_cleanup(struct ieee80211_node *ni);
+int ieee80211_send_proberesp(struct ieee80211_node *ni, const uint8_t *destination, int legacy);
+int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
+bool is_esp_mesh_assoc(const uint8_t *ie);
 
 __attribute__((weak)) bool hostap_query_mac_in_list(const uint8_t *mac, int type)
 {
@@ -583,7 +607,6 @@ void ieee80211_hostapd_beacon_txcb(struct esf_buf *eb)
 
 extern void *mesh_rxcb;
 int ieee80211_output(int ifidx, void *buffer, int length);
-int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 
 void hostap_auth_open(struct ieee80211_node *ni, const uint8_t *frame, int algorithm,
                       int arg, int sequence, int status)
@@ -739,13 +762,11 @@ void hostap_handle_timer_process(struct ieee80211_node *ni)
 }
 
 void wifi_set_default_ssid(void);
-uint8_t chm_get_current_band(void);
 void chm_set_snd_chan(struct chm_chan *chan);
 void chm_set_home_channel(struct chm_chan *chan);
 void chm_set_current_channel(const struct chm_chan *chan);
 int ieee80211_adjust_2nd_chan(void);
 void ieee80211_ht_deattach(struct ieee80211vap *vap);
-int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band);
 bool ieee80211_is_40mhz_valid_bw(uint8_t chan);
 uint8_t softap_choose_bss_color_without_conflict(uint64_t bitmap);
 void wifi_init_bss_color(bool enabled, uint8_t color);
