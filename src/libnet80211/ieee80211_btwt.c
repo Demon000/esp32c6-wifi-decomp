@@ -321,6 +321,65 @@ void ieee80211_btwt_teardown_txcb(struct ieee80211_node *ni, struct esf_buf *eb)
     he_btwt_teardown_post_event(id, BTWT_TEARDOWN_SUCCESS);
 }
 
+int ieee80211_btwt_setup(struct ieee80211_node *ni, wifi_btwt_setup_config_t *config)
+{
+    NET80211_ASSERT(4, ni, BTWT_FILE, 258);
+
+    uint8_t id = config->btwt_id;
+
+    if (!ni->ni_btwt_wake_interval || !ni->ni_btwt_id_present || !ni->ni_btwt_params) {
+        WIFI_LOGW(5, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "(btwt) AP did not support broadcast twt");
+        return -1;
+    }
+
+    if (!ni->ni_btwt_id_present[id]) {
+        WIFI_LOGW(6, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "(btwt) AP did not provide this broadcast twt id");
+        return -1;
+    }
+
+    if ((s_btwt_id_bitmap >> id) & 1) {
+        WIFI_LOGW(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "btwt_id: %d, bitmap: %d", id, s_btwt_id_bitmap);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    struct btwt_setup_frame frm = {
+        .category = IEEE80211_ACTION_CAT_S1G,
+        .action = IEEE80211_ACTION_S1G_TWT_SETUP,
+    };
+    int token = (s_btwt_dialog_tokens + 1) % 63;
+
+    if (!token)
+        token = 1;
+    frm.dialog_token = token;
+    s_btwt_dialog_tokens = frm.dialog_token;
+
+    frm.elem.eid = IEEE80211_ELEMID_TWT;
+    frm.elem.len = 10;
+    frm.elem.negotiation_type = TWT_NEGOTIATION_BROADCAST_SCHEDULE;
+    frm.elem.param.request = 1;
+    frm.elem.param.setup_cmd = config->setup_cmd;
+
+    const struct btwt_param *bp = &ni->ni_btwt_params[id];
+    const uint8_t *param = (const uint8_t *)bp;
+
+    frm.elem.param.trigger = (param[0] >> 4) & 1;
+    frm.elem.param.last = 1;
+    frm.elem.param.flow_type = (param[0] >> 6) & 1;
+    frm.elem.param.recommendation = (param[0] >> 7) | (param[1] & 3) * 2;
+    frm.elem.param.wake_invl_exp = (param[1] >> 2) & 0x1f;
+    frm.elem.param.min_wake_dura = bp->min_wake_dura;
+    frm.elem.param.wake_invl_mant = bp->wake_invl_mant;
+    frm.elem.param.btwt_id = id;
+    btwt_setup_timer.timeout_ms[id] = config->timeout_time_ms;
+
+    WIFI_LOGW(8, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+              "(btwt)tx request, setup:%d(%s), btwt_id:%d, trigger:%d, flow_type:%d, d:%d", config->setup_cmd,
+              twtsetupcmd_str(config->setup_cmd), id, frm.elem.param.trigger, frm.elem.param.flow_type,
+              frm.elem.param.min_wake_dura << 8);
+
+    return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_SETUP, &frm);
+}
+
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id)
 {
     int ret;
