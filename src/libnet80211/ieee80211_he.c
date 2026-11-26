@@ -404,7 +404,7 @@ void ieee80211_update_bandwidth(struct ieee80211vap *vap)
                       "11ax/11ac mode can not work under phy bw 40M, the sta 2G phymode changed to 11N");
         } else {
             if (g_ic.sta_phymode != IEEE80211_PHYMODE_11BGN || g_ic.sta_bandwidth != WIFI_BW40 ||
-                g_ic.byte682 != IEEE80211_PHYMODE_11AX)
+                g_ic.ap_phymode != IEEE80211_PHYMODE_11AX)
                 return;
 
             if (band == WIFI_BAND_2G) {
@@ -421,8 +421,8 @@ void ieee80211_update_bandwidth(struct ieee80211vap *vap)
 
         vap = g_ic.ic_vap[WIFI_IF_AP];
         if (g_ic.sta_bandwidth == WIFI_BW40 &&
-            (g_ic.byte682 == IEEE80211_PHYMODE_11AC || g_ic.byte682 == IEEE80211_PHYMODE_11AX)) {
-            g_ic.byte682 = IEEE80211_PHYMODE_11BGN;
+            (g_ic.ap_phymode == IEEE80211_PHYMODE_11AC || g_ic.ap_phymode == IEEE80211_PHYMODE_11AX)) {
+            g_ic.ap_phymode = IEEE80211_PHYMODE_11BGN;
             vap->iv_phymode = IEEE80211_PHYMODE_11BGN;
             if (band == WIFI_BAND_2G) {
                 ieee80211_he_deattach(vap);
@@ -868,7 +868,7 @@ void ieee80211_he_attach(struct ieee80211vap *vap)
     band = chm_get_current_band();
     name = vap == sta ? "station" : "ap";
     if (band == WIFI_BAND_2G)
-        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.byte682 : g_ic.sta_phymode;
+        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.ap_phymode : g_ic.sta_phymode;
     else
         phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.ap_phymode_5g : g_ic.sta_phymode_5g;
 
@@ -922,7 +922,7 @@ void ieee80211_he_deattach(struct ieee80211vap *vap)
     band = chm_get_current_band();
     name = vap == sta ? "station" : "ap";
     if (band == WIFI_BAND_2G)
-        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.byte682 : g_ic.sta_phymode;
+        phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.ap_phymode : g_ic.sta_phymode;
     else
         phymode = vap != g_ic.ic_vap[WIFI_IF_STA] ? g_ic.ap_phymode_5g : g_ic.sta_phymode_5g;
 

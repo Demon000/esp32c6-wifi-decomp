@@ -245,7 +245,7 @@ int ieee80211_ifattach(void)
         ap->word324 = 0;
         /* The vendor clears this field in the station's interface. */
         sta->word552 = 0;
-        ret = ieee80211_phy_init(ap, WIFI_BAND_2G, g_ic.byte682);
+        ret = ieee80211_phy_init(ap, WIFI_BAND_2G, g_ic.ap_phymode);
         if (ret)
             return ret;
     }
@@ -255,13 +255,13 @@ int ieee80211_ifattach(void)
     ieee80211_proto_attach(&g_ic);
     if (sta && g_ic.sta_phymode == IEEE80211_PHYMODE_11BGN)
         ieee80211_ht_attach(sta);
-    if (ap && g_ic.byte682 == IEEE80211_PHYMODE_11BGN)
+    if (ap && g_ic.ap_phymode == IEEE80211_PHYMODE_11BGN)
         ieee80211_ht_attach(ap);
     if (sta && g_ic.sta_phymode == IEEE80211_PHYMODE_11AX) {
         ieee80211_ht_attach(sta);
         ieee80211_he_attach(sta);
     }
-    if (ap && g_ic.byte682 == IEEE80211_PHYMODE_11AX) {
+    if (ap && g_ic.ap_phymode == IEEE80211_PHYMODE_11AX) {
         ieee80211_ht_attach(ap);
         ieee80211_he_attach(ap);
     }
@@ -406,14 +406,14 @@ int wifi_create_softap(void)
             return ESP_ERR_NO_MEM;
 
         vap->iv_ifidx = NET80211_IF_AP;
-        g_ic.byte682 = g_wifi_nvs->ap_phymode;
+        g_ic.ap_phymode = g_wifi_nvs->ap_phymode;
         g_ic.ic_vap[NET80211_IF_AP] = vap;
-        vap->iv_phymode = g_ic.byte682;
+        vap->iv_phymode = g_ic.ap_phymode;
         vap->iv_inactive_time = g_wifi_nvs->ap_inactive_time;
         vap->iv_aid_node[0] = g_osi_funcs_p->_wifi_zalloc(sizeof(struct ieee80211_node));
         band = chm_get_current_band();
         g_ic.ap_bandwidth = g_wifi_nvs->ap_bandwidth;
-        phymode = band == WIFI_BAND_2G ? g_ic.byte682 : g_ic.ap_phymode_5g;
+        phymode = band == WIFI_BAND_2G ? g_ic.ap_phymode : g_ic.ap_phymode_5g;
         if (vap->iv_aid_node[0]) {
             memcpy(vap->iv_aid_node[0]->ni_macaddr, "\xff\xff\xff\xff\xff\xff", IEEE80211_ADDR_LEN);
             vap->iv_aid_node[0]->ni_vap = vap;

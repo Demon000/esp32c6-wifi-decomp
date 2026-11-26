@@ -1167,7 +1167,7 @@ struct ieee80211com {
     uint8_t byte680;
     /* The band mode, as wifi_set_band_mode_process() and chm_init() set it. */
     uint8_t ic_band_mode;
-    uint8_t byte682;
+    uint8_t ap_phymode;
     uint8_t ap_phymode_5g;
     /* The station's PHY modes, copied from g_wifi_nvs by wifi_create_sta(). */
     uint8_t sta_phymode;

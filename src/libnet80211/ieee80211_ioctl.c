@@ -552,7 +552,7 @@ int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band)
         g_ic.ap_bandwidth = bw;
         if (ap && cur_band == band) {
             if (bw == WIFI_BW40) {
-                ieee80211_protocol_attach(ap, cur_band, g_ic.byte682);
+                ieee80211_protocol_attach(ap, cur_band, g_ic.ap_phymode);
                 if (sta && ((sta->iv_channel.second == WIFI_SECOND_CHAN_ABOVE &&
                              sta->iv_channel.chan >= 1 && sta->iv_channel.chan <= 9) ||
                             (sta->iv_channel.second == WIFI_SECOND_CHAN_BELOW &&
