@@ -1622,6 +1622,30 @@ int wifi_get_home_channel_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+int wifi_check_home_channel(void)
+{
+    struct chm_chan *chan = chm_get_home_channel();
+    uint8_t mode = g_wifi_nvs->mode;
+
+    chm_get_band_from_chan(chan->chan);
+    if (mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) {
+        if (ieee80211_regdomain_check_ap_channel(chan->chan))
+            goto adjust;
+    } else if (ieee80211_regdomain_check_channel(chan->chan) || mode < WIFI_MODE_STA || mode > WIFI_MODE_NAN) {
+        goto adjust;
+    }
+
+    _do_wifi_stop(mode);
+    wifi_nvs_set(WIFI_NVS_AP_CHANNEL, ieee80211_regdomain_ap_min_chan(1), g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    ieee80211_adjust_2nd_chan();
+    _do_wifi_start(mode);
+    return wifi_nvs_commit();
+
+adjust:
+    ieee80211_adjust_2nd_chan();
+    return wifi_nvs_commit();
+}
+
 int wifi_set_ps_process(struct ieee80211_ioctl_req *req)
 {
     pm_set_sleep_type(req->byte8);
