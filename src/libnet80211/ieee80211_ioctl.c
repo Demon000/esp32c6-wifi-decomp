@@ -2070,6 +2070,35 @@ int wifi_get_protocols_process(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+int wifi_set_bw_nvs(uint8_t ifx, wifi_bandwidth_t bw, wifi_band_t band)
+{
+    int ret;
+
+    if (ifx == WIFI_IF_STA && g_wifi_nvs->sta_bandwidth != bw) {
+        g_wifi_nvs->sta_bandwidth = bw;
+        ret = wifi_nvs_set(WIFI_NVS_STA_BW, g_wifi_nvs->sta_bandwidth, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (ifx == WIFI_IF_AP && g_wifi_nvs->ap_bandwidth != bw) {
+        g_wifi_nvs->ap_bandwidth = bw;
+        ret = wifi_nvs_set(WIFI_NVS_AP_BW, g_wifi_nvs->ap_bandwidth, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (ifx == WIFI_IF_STA && wifi_nvs_compare_cfg_diff(WIFI_NVS_STA_BW, &bw)) {
+        g_wifi_nvs->sta_bandwidth = bw;
+        ret = wifi_nvs_set(WIFI_NVS_STA_BW, bw, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (ifx == WIFI_IF_AP && wifi_nvs_compare_cfg_diff(WIFI_NVS_AP_BW, &bw)) {
+        g_wifi_nvs->ap_bandwidth = bw;
+        ret = wifi_nvs_set(WIFI_NVS_AP_BW, bw, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    }
+
+    return wifi_nvs_commit();
+}
+
 int wifi_get_bw_process(struct ieee80211_ioctl_req *req)
 {
     uint32_t *bw = req->arg.ptr;
