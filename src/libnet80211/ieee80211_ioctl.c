@@ -3403,6 +3403,16 @@ int wifi_sta_btwt_teardown_process(struct ieee80211_ioctl_req *req)
     return ieee80211_btwt_teardown(vap->iv_bss, req->byte8);
 }
 
+int wifi_sta_btwt_get_info_process(struct ieee80211_ioctl_req *req)
+{
+    void *info = req->arg.ptr;
+
+    if (__predict_false(!g_ic.ic_vap[NET80211_IF_STA]))
+        return ESP_ERR_WIFI_CONN;
+
+    return ieee80211_get_btwt_info(req->byte10, info);
+}
+
 int wifi_set_htc_omc_process(struct ieee80211_ioctl_req *req)
 {
     return wifi_set_htc_omc(req->extra.data);
