@@ -91,6 +91,13 @@ struct ieee80211_frame_addr4 {
 
 /* The QoS Control field follows the header, after a fourth address in a
  * frame between two distribution systems. */
+struct ieee80211_frame_min {
+    uint8_t i_fc[2];
+    uint16_t i_dur;
+    uint8_t i_addr1[6];
+    uint8_t i_addr2[6];
+};
+
 struct ieee80211_qosframe {
     uint8_t i_fc[2];
     uint16_t i_dur;

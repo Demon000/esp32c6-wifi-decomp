@@ -40,7 +40,7 @@ struct esp_mesh_quick_funcs {
             void (*callback20)(const uint8_t *sender, const uint8_t *ie);
             void (*callback24)(int subtype, const uint8_t *sender, const uint8_t *ie,
                                struct esp_mesh_mgmt_flags *flags);
-            uint8_t pad28[4];
+            int (*callback28)(const uint8_t *bssid, int arg, int rssi);
             int (*callback32)(const uint8_t *ie, const uint8_t *sender);
             int (*callback36)(const uint8_t *ie, const uint8_t *sender);
             uint8_t pad40_0[8];

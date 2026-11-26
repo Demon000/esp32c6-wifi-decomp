@@ -36,6 +36,7 @@
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
+#include "scan_types.h"
 #include "sta_assoc_packets.h"
 #include "wdev_types.h"
 #include "wifi_log.h"
@@ -70,6 +71,22 @@ struct dynamic_cs {
     uint8_t pad9[3];
 };
 
+#define IEEE80211_FC0_VERSION_MASK 0x03
+#define IEEE80211_FC0_SUBTYPE_NDPA 0x50
+#define IEEE80211_QOS_ACKPOLICY 0x60
+#define IEEE80211_QOS_AMSDU 0x80
+#define IEEE80211_SEQ_SEQ_SHIFT 4
+#define IEEE80211_CRC_LEN 4
+#define IEEE80211_MGMT_TID 17
+#define IEEE80211_HAS_SEQ(type) (((type) & 0x4) == 0)
+#define IEEE80211_ADDR_EQ(a1, a2) (memcmp(a1, a2, 6) == 0)
+#define IEEE80211_QOS_HAS_SEQ(wh)                                                     \
+    (((wh)->i_fc[0] & (IEEE80211_FC0_TYPE_MASK | IEEE80211_FC0_SUBTYPE_QOS)) == \
+     (IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_QOS))
+
+/* Set on a frame that the A-MPDU reorder queue passes up again. */
+#define ESF_RX_INFO_AMPDU_MPDU 0x020
+
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int noise);
 void sta_eapol_txdone_cb(struct esf_buf *eb);
@@ -83,7 +100,22 @@ void pm_send_nullfunc(void);
 void set_rx_sense(int8_t threshold);
 int wifi_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 
-extern void *sta_rxcb;
+extern struct scan_ctx gScanStruct;
+extern wifi_rxcb_t sta_rxcb;
+extern void (*mesh_rxcb)(int ifx, void *data, uint16_t len, const uint8_t *src, uint16_t seq, int rate);
+
+void sta_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
+void sta_recv_mgmt(struct ieee80211vap *vap, struct esf_buf *eb, int subtype, int rssi, int nf);
+void pm_hmac_rx_data_process(void *data, uint16_t len);
+int ieee80211_parse_htc(struct ieee80211_node *ni, struct esf_buf *eb);
+void hal_he_set_ersu(bool disable);
+int ieee80211_gettid(const void *wh);
+bool check_bss_queue(const uint8_t *bssid);
+int ieee80211_ampdu_reorder(struct ieee80211_node *ni, struct esf_buf *eb);
+struct ieee80211_key *ieee80211_crypto_decap(struct ieee80211_node *ni, struct esf_buf *eb, int hdrlen);
+struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame *frame, unsigned int len,
+                                size_t hdrlen);
+struct esf_buf *ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb);
 
 uint8_t esp_test_dump_htc;
 uint8_t in_rssi_adjust;

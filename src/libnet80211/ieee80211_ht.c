@@ -1263,7 +1263,7 @@ extern void *sta_rxcb;
 extern void *ap_rxcb;
 int ieee80211_output(uint8_t ifx, void *buffer, uint16_t len);
 
-int ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb)
+struct esf_buf *ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb)
 {
     uint32_t length;
     uint16_t remaining = eb->payload_len;
@@ -1308,7 +1308,7 @@ int ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb)
         eb->payload_len = remaining - ((payload_length + 3) & ~3u);
     }
     ic_ebuf_recycle_rx(eb);
-    return 0;
+    return NULL;
 }
 
 static int htcap_density(int params)
