@@ -13,12 +13,14 @@ void txcal_work_mode(void);
 void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result);
 void dc_iq_est(uint32_t mode, int32_t samples, int32_t *result);
 void pbus_set_dco(const uint16_t *dc);
+int32_t get_power_atten(int16_t tone, int8_t attenuation, uint8_t gain, uint16_t reference, uint8_t arg4);
+void txiq_cover_new(uint8_t power, int16_t tone, int8_t *mismatch, uint8_t arg3, uint8_t print);
 uint32_t bt_bb_to_index(uint16_t gain);
 void pbus_rx_dco_cal(uint32_t samples, uint16_t *dco, uint8_t arg2, uint8_t arg3, uint8_t print);
 void pwdet_ref_code(uint16_t value);
 void txdc_cal_new(uint16_t *data);
 void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
-                     int16_t tone, int8_t attenuation, uint8_t mode);
+                     uint16_t tone, int8_t attenuation, uint8_t mode);
 void rfcal_pwrctrl_new(uint8_t gain, int8_t *base, uint8_t arg2, int8_t offset, int8_t *output, uint16_t arg5,
                        int8_t arg6, uint8_t print);
 void tx_pwctrl_init_cal_new(uint8_t bt, int8_t *attenuation, int8_t *power, int8_t *calibration);
