@@ -423,7 +423,7 @@ __attribute__((weak)) void create_new_bss_for_sa_query_failed_sta(const uint8_t 
         ieee80211_send_deauth_no_bss(vap->iv_aid_node[0], mac, 5);
         return;
     }
-    ni->pad310 = 1;
+    ni->byte310 = 1;
     ni->byte762 = false;
     ni->word336 = hal_now();
     memcpy(ni->ni_macaddr, mac, 6);
@@ -574,7 +574,7 @@ void hostap_auth_open(struct ieee80211_node *ni, const uint8_t *frame, int algor
     }
     station->byte762 = flag;
     ieee80211_send_mgmt(station, IEEE80211_FC0_SUBTYPE_AUTH, 2);
-    station->pad310 = 1;
+    station->byte310 = 1;
     station->word336 = hal_now();
     memcpy(station->ni_macaddr, mac, 6);
     pwrsave_flushq(station, 1);

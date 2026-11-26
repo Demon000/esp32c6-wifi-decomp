@@ -617,7 +617,7 @@ int ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, co
             g_osi_funcs_p->_timer_setfn(&color_change_timer, cnx_sta_color_change_fn,
                                        (void *)(uintptr_t)color);
 
-            uint16_t beacon_interval = *(uint16_t *)sta->iv_bss->pad40;
+            uint16_t beacon_interval = sta->iv_bss->ni_intval;
 
             g_osi_funcs_p->_timer_arm(&color_change_timer, beacon_interval * ie[3], false);
         }

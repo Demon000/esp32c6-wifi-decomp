@@ -430,7 +430,7 @@ void ieee80211_set_max_rate(struct ieee80211_node *ni)
         signal = ni->ni_rate_sig_g;
     else
         signal = ni->ni_rate_sig_n;
-    if ((ni->pad10[0] & 4) && (ni->ni_max_rate != old_rate || signal != ni->ni_rate_sig)) {
+    if ((ni->byte10 & 4) && (ni->ni_max_rate != old_rate || signal != ni->ni_rate_sig)) {
         WIFI_LOGD(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
                   "set max rate: from <rate=%d, phy=%d, sig=%d> to <rate=%d, phy=%d sig=%d>",
                   old_rate, old_mode, ni->ni_rate_sig, ni->ni_max_rate, ni->ni_phymode, signal);

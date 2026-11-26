@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -264,53 +265,24 @@ struct ieee80211_wme_ac_params {
 struct ieee80211_node {
     struct ieee80211vap *ni_vap;
     uint8_t ni_macaddr[6];
-    union {
-        uint8_t pad10[2];
-        uint8_t byte10;
-    };
+    uint8_t byte10;
+    uint8_t pad11;
     uint32_t ni_flags;
-    union {
-        uint8_t pad16[20];
-        struct {
-            uint8_t pad16_0[8];
-            uint64_t ni_tstamp;
-            uint32_t ni_tsf_rx_time;
-        } __attribute__((packed));
-    };
+    uint8_t pad16[8];
+    uint64_t ni_tstamp;
+    uint32_t ni_tsf_rx_time;
     uint8_t byte36;
     uint8_t pad37;
     uint16_t ni_associd;
-    union {
-        uint8_t pad40[10];
-        struct {
-            uint8_t pad40_0[2];
-            uint16_t ni_capinfo;
-            uint8_t pad44_0[6];
-        };
-        struct {
-            uint16_t ni_intval;
-            uint8_t pad42_0[2];
-            uint16_t ni_erp;
-            uint8_t pad46_0[4];
-        };
-        struct {
-            uint8_t pad40_1[8];
-            uint8_t ni_rsn_ie_len;
-            uint8_t pad49;
-        };
-        struct {
-            uint8_t pad40_2[6];
-            uint8_t ni_dtim_period;
-            uint8_t ni_dtim_count;
-            uint8_t pad48_2;
-            uint8_t byte49;
-        };
-    };
+    uint16_t ni_intval;
+    uint16_t ni_capinfo;
+    uint16_t ni_erp;
+    uint8_t ni_dtim_period;
+    uint8_t ni_dtim_count;
+    uint8_t ni_rsn_ie_len;
+    uint8_t byte49;
     uint8_t ni_phymode;
-    union {
-        uint8_t pad51[64];
-        uint8_t ni_rsn_ie[64];
-    };
+    uint8_t ni_rsn_ie[64];
     /* The rate set that cnx_update_bss() takes from the beacon. */
     uint8_t ni_rates[16];
     union {
@@ -329,22 +301,11 @@ struct ieee80211_node {
             struct ieee80211_wme_ac_params ni_wme_ac[4];
         };
     };
-    union {
-        uint8_t byte164;
-        int8_t ni_rc_rssi;
-    };
-    union {
-        uint8_t pad165;
-        int8_t ni_rc_rssi_delta;
-    };
+    int8_t ni_rc_rssi;
+    int8_t ni_rc_rssi_delta;
     int8_t ni_rssi;
-    union {
-        uint8_t pad167[2];
-        struct {
-            int8_t ni_rc_state_metric;
-            uint8_t byte168;
-        };
-    };
+    int8_t ni_rc_state_metric;
+    uint8_t byte168;
     /* The age of this node as a roaming candidate, cnx_rc_update_age(). */
     uint8_t ni_rc_age;
     uint8_t byte170;
@@ -368,39 +329,22 @@ struct ieee80211_node {
      * group key of each key ID (0xff for none). */
     uint8_t ni_ucastkey_idx;
     uint8_t ni_gtk_idx;
-    uint8_t pad310;
+    uint8_t byte310;
     uint8_t ni_gtk_idx_by_keyid[4];
-    union {
-        uint8_t pad315[21];
-        struct {
-            uint8_t byte315;
-            uint8_t timer316[20];
-        };
-    };
+    uint8_t byte315;
+    uint8_t timer316[20];
     /* hal_now() when ieee80211_pwrsave_txcb() saw a frame of this node sent. */
     uint32_t word336;
-    union {
-        uint8_t pad340[8];
-        uint32_t ni_rc_rssi_time;
-    };
+    uint32_t ni_rc_rssi_time;
+    uint8_t pad344[4];
     uint16_t ni_htcap;
     uint8_t ni_htparam;
-    union {
-        uint8_t pad351[229];
-        struct {
-            union {
-                uint8_t pad351_0[4];
-                struct {
-                    uint8_t ni_htctlchan;
-                    uint8_t ni_ht2ndchan;
-                    uint8_t ni_htopmode;
-                    uint8_t ni_htstbc;
-                };
-            };
-            struct ieee80211_htrateset ni_htrates;
-            uint8_t pad483[97];
-        };
-    };
+    uint8_t ni_htctlchan;
+    uint8_t ni_ht2ndchan;
+    uint8_t ni_htopmode;
+    uint8_t ni_htstbc;
+    struct ieee80211_htrateset ni_htrates;
+    uint8_t pad483[97];
     struct ieee80211_tx_ampdu *ni_tx_ampdu[8];
     uint8_t ni_tx_ampdu_bitmap;
     uint8_t pad613[3];
@@ -410,27 +354,19 @@ struct ieee80211_node {
      * ieee80211_phy_mode_show() prints as "lr". */
     bool ni_lr;
     uint8_t byte651;
-    union {
-        uint8_t pad652[32];
-        struct {
-            uint8_t pad652_0[28];
-            uint32_t ni_last_rx_time;
-        };
-        struct {
-            uint8_t pad652_1[16];
-            /* The security that cnx_do_handoff() copies to g_ic.byte516 and the
-             * following fields. */
-            uint8_t ni_sta_dot11_authmode;
-            uint8_t ni_sta_authmode;
-            uint8_t ni_sta_pairwise_cipher;
-            uint8_t pad671;
-            uint8_t ni_sta_group_cipher;
-            uint8_t pad673[3];
-            uint16_t ni_sta_pmf_enabled;
-            uint8_t ni_sta_mgmt_group_cipher;
-            uint8_t pad679;
-        };
-    };
+    uint8_t pad652[16];
+    /* The security that cnx_do_handoff() copies to g_ic.byte516 and the
+     * following fields. */
+    uint8_t ni_sta_dot11_authmode;
+    uint8_t ni_sta_authmode;
+    uint8_t ni_sta_pairwise_cipher;
+    uint8_t pad671;
+    uint8_t ni_sta_group_cipher;
+    uint8_t pad673[3];
+    uint16_t ni_sta_pmf_enabled;
+    uint8_t ni_sta_mgmt_group_cipher;
+    uint8_t pad679;
+    uint32_t ni_last_rx_time;
     /* The country of the BSS, from its Country element. */
     wifi_country_t ni_country;
     uint8_t ni_ant;
@@ -450,36 +386,18 @@ struct ieee80211_node {
     uint8_t ni_max_rate_b;
     uint8_t ni_max_rate_g;
     uint8_t ni_max_rate_n;
-    union {
-        uint8_t pad751[4];
-        struct {
-            uint8_t ni_max_rate_he;
-            uint8_t ni_max_rate;
-            uint8_t ni_rate_sig_b;
-            uint8_t ni_rate_sig_g;
-        };
-    };
+    uint8_t ni_max_rate_he;
+    uint8_t ni_max_rate;
+    uint8_t ni_rate_sig_b;
+    uint8_t ni_rate_sig_g;
     uint8_t ni_rate_sig_n;
-    union {
-        uint8_t pad756[3];
-        struct {
-            uint8_t ni_rate_sig;
-            union {
-                uint8_t pad757[2];
-                struct {
-                    uint8_t byte757;
-                    uint8_t byte758;
-                };
-            };
-        };
-    };
+    uint8_t ni_rate_sig;
+    uint8_t byte757;
+    uint8_t byte758;
     uint8_t byte759;
     uint8_t byte760;
     bool ni_ftm_responder;
-    union {
-        bool byte762;
-        uint8_t byte762_value;
-    };
+    bool byte762;
     /* The number of non-mesh stations esp_wifi_set_non_mesh_connections()
      * allows, in the softAP's own node. */
     uint8_t ni_non_mesh_connections;
@@ -487,13 +405,8 @@ struct ieee80211_node {
     /* The SA Query exchange of the softAP with this station, as
      * ieee80211_recv_sa_query_resp() checks a response against it. */
     bool ni_sa_query_pending;
-    union {
-        uint8_t pad766[2];
-        struct {
-            uint8_t byte766;
-            uint8_t pad767;
-        };
-    };
+    uint8_t byte766;
+    uint8_t pad767;
     uint16_t ni_sa_query_trans_id;
     int ni_sa_query_count;
     uint8_t timer776[20];
@@ -553,40 +466,22 @@ struct ieee80211_node {
     uint8_t ni_uora_ocw_range;
     uint8_t ni_mbssid_max_indicator;
     uint8_t ni_mbssid_index;
-    union {
-        struct {
-            struct ieee80211_he_extcap ni_he_extcap;
-            uint8_t ni_htc_uph;
-            uint8_t byte902;
-            uint8_t byte903;
-            esp_wifi_htc_omc_t ni_htc_omc;
-            /* Nonzero once an individual TWT agreement is set up. */
-            uint8_t byte908;
-            uint8_t pad909[19];
-        };
-        struct {
-            uint32_t word900;
-            uint32_t word904;
-            uint8_t pad908_0[4];
-            uint32_t word912;
-            uint32_t word916;
-            /* Per individual TWT flow ID, cleared when the flow is torn down. */
-            uint8_t byte920[8];
-        };
-        struct {
-            uint8_t pad900_0[12];
-            uint64_t dword912;
-        } __attribute__((packed));
-    };
+    struct ieee80211_he_extcap ni_he_extcap;
+    bool ni_htc_uph;
+    bool byte902;
+    bool byte903;
+    esp_wifi_htc_omc_t ni_htc_omc;
+    /* Nonzero once an individual TWT agreement is set up. */
+    uint8_t byte908;
+    uint8_t pad909[3];
+    uint64_t dword912;
+    /* Per individual TWT flow ID, cleared when the flow is torn down. */
+    uint8_t byte920[8];
     /* Per individual TWT flow ID. */
     uint64_t dword928[8];
-    union {
-        uint8_t pad992[4];
-        struct {
-            uint8_t ni_itwt_probe_pending;
-            uint8_t byte993;
-        };
-    };
+    uint8_t ni_itwt_probe_pending;
+    bool byte993;
+    uint8_t pad994[2];
     uint32_t ni_itwt_target_wake_time_offset;
     uint64_t dword1000[8];
     /* The wake duration, trigger and flow type of each individual TWT
@@ -596,59 +491,40 @@ struct ieee80211_node {
     uint8_t ni_itwt_flow_type[8];
     /* Set when the AP does not accept TWT Information frames. */
     uint8_t byte1112;
-    union {
-        uint8_t pad1113[23];
-        /* Protected TWT Operations Support, bit 4 of the RSN Extension element. */
-        uint8_t ni_protected_twt;
-        /* The broadcast TWT parameter sets of the AP's TWT element and the
-         * wake interval of each broadcast TWT ID the station is set up for. */
-        struct {
-            uint8_t pad1113_0;
-            uint8_t byte1114;
-            uint8_t pad1115;
-            uint64_t *ni_btwt_wake_interval;
-            uint8_t *ni_btwt_id_present;
-            struct btwt_param *ni_btwt_params;
-            uint64_t dword1128;
-        } __attribute__((packed));
-    };
+    /* Protected TWT Operations Support, bit 4 of the RSN Extension element. */
+    uint8_t ni_protected_twt;
+    uint8_t byte1114;
+    uint8_t pad1115;
+    /* The broadcast TWT parameter sets of the AP's TWT element and the
+     * wake interval of each broadcast TWT ID the station is set up for. */
+    uint64_t *ni_btwt_wake_interval;
+    uint8_t *ni_btwt_id_present;
+    struct btwt_param *ni_btwt_params;
+    uint64_t dword1128;
     /* From the BSS Max Idle Period element, in units of 1000 TU. */
     uint16_t ni_bss_max_idle_period;
     uint8_t ni_bss_max_idle_protected;
-    union {
-        uint8_t pad1139[73];
-        struct {
-            uint8_t pad1139_0;
-            uint8_t *ni_sta_rsnxe;
-            uint8_t ni_connect_retry_count;
-            uint8_t ni_sta_rsn_ie_len;
-            uint8_t ni_sta_rsn_ie[64];
-            uint8_t ni_sta_sae_h2e;
-            uint8_t ni_sta_sae_pk;
-        } __attribute__((packed));
-    };
+    uint8_t pad1139;
+    uint8_t *ni_sta_rsnxe;
+    uint8_t ni_connect_retry_count;
+    uint8_t ni_sta_rsn_ie_len;
+    uint8_t ni_sta_rsn_ie[64];
+    uint8_t ni_sta_sae_h2e;
+    uint8_t ni_sta_sae_pk;
     uint8_t ni_ssid[32];
     /* hal_now() when the SA Query of ni_sa_query_pending started. */
     uint32_t ni_sa_query_start;
-    union {
-        uint8_t pad1248[10];
-        struct {
-            uint8_t ni_sae_sequence;
-            uint8_t pad1249[3];
-            uint8_t *ni_rsnxe;
-            uint16_t ni_rsnxe_len;
-        } __attribute__((packed));
-    };
+    uint8_t ni_sae_sequence;
+    uint8_t pad1249[3];
+    uint8_t *ni_rsnxe;
+    uint16_t ni_rsnxe_len;
     /* A wifi_cipher_type_t, set when the softAP installs the pairwise key. */
     uint8_t ni_pairwise_cipher;
     uint8_t pad1259;
     uint16_t half1260;
     /* The authentication algorithm of the last Authentication frame sent. */
     uint16_t ni_auth_alg;
-    union {
-        uint8_t pad1264;
-        uint8_t ni_assoc_comeback_count;
-    };
+    uint8_t ni_assoc_comeback_count;
     bool ni_wps;
     uint8_t ni_nonht;
     uint8_t byte1267;
@@ -661,6 +537,39 @@ struct ieee80211_node {
     uint8_t ni_owe_dh_len;
     uint8_t pad1289[7];
 };
+
+_Static_assert(offsetof(struct ieee80211_node, ni_tstamp) == 24, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_intval) == 40, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_rsn_ie_len) == 48, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_rsn_ie) == 51, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_rc_rssi) == 164, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_rc_age) == 169, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_challenge) == 176, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, timer316) == 316, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_htcap) == 348, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_htrates) == 355, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_tx_ampdu) == 580, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_sta_dot11_authmode) == 668, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_last_rx_time) == 680, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_country) == 684, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_max_rate_he) == 751, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_rate_sig) == 756, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_sa_query_trans_id) == 768, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_htc_omc) == 904, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, dword912) == 912, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, dword928) == 928, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_itwt_target_wake_time_offset) == 996, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_btwt_wake_interval) == 1116, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, dword1128) == 1128, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_sta_rsnxe) == 1140, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_ssid) == 1212, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_rsnxe) == 1252, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_pairwise_cipher) == 1258, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_nonht) == 1266, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_sta_rsne_override) == 1268, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_owe_transition) == 1276, "ieee80211_node layout");
+_Static_assert(offsetof(struct ieee80211_node, ni_owe_dh) == 1284, "ieee80211_node layout");
+_Static_assert(sizeof(struct ieee80211_node) == 1296, "ieee80211_node layout");
 
 /* What ieee80211_parse_beacon() finds in a beacon or probe response, as
  * BSD's struct ieee80211_scanparams: pointers to the elements and the
