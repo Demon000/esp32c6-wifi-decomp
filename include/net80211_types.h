@@ -380,7 +380,8 @@ struct ieee80211_node {
         struct chm_chan ni_channel;
     };
     struct ieee80211_psq ni_psq;
-    uint8_t pad304[4];
+    /* The supplicant state machine of a softAP station. */
+    void *ni_wpa_sm;
     /* Indices into g_ic.ic_keys: the pairwise key, the group key, and the
      * group key of each key ID (0xff for none). */
     uint8_t ni_ucastkey_idx;
@@ -652,7 +653,7 @@ struct ieee80211_node {
         struct {
             uint8_t ni_sae_sequence;
             uint8_t pad1249[3];
-            const uint8_t *ni_rsnxe;
+            uint8_t *ni_rsnxe;
             uint16_t ni_rsnxe_len;
         } __attribute__((packed));
     };
@@ -681,9 +682,9 @@ struct ieee80211_node {
         struct {
             uint8_t ni_nonht;
             uint8_t pad1267[9];
-            const uint8_t *ni_owe_transition;
+            uint8_t *ni_owe_transition;
             uint8_t pad1280_0[4];
-            const uint8_t *ni_owe_dh;
+            uint8_t *ni_owe_dh;
             uint8_t ni_owe_dh_len;
             uint8_t pad1289[7];
         } __attribute__((packed));

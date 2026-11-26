@@ -47,6 +47,14 @@
 #define CNX_TIMER_ASSOC 13
 #define CNX_TIMER_CONNECT_NEXT_AP 32
 
+/* The mesh event 68 of cnx_node_join(), a station event with three more bytes. */
+struct cnx_mesh_child_event {
+    wifi_event_ap_staconnected_t sta;
+    uint8_t byte8;
+    uint8_t byte757;
+    uint8_t byte758;
+};
+
 /* join_deny_flag bits. */
 #define JOIN_DENY_TOOMANY_ENABLE 0x1
 #define JOIN_DENY_TOOMANY 0x2
@@ -116,6 +124,7 @@ void pm_enable_keep_alive_timer(void);
 void pm_disable_keep_alive_timer(void);
 void pm_set_bss_max_idle(uint32_t period);
 void ieee80211_phy_mode_show(struct ieee80211_node *ni, char *buf);
+void ieee80211_amsdu_negotiate(struct ieee80211_node *ni, uint8_t capable, uint8_t required);
 int wifi_station_save_ap_channel(uint8_t channel);
 int ieee80211_ampdu_request(struct ieee80211_node *ni, uint8_t tid);
 void cnx_remove_rc_except(struct ieee80211_node *ni);
