@@ -247,6 +247,11 @@ struct esf_buf {
     union {
         uint16_t half56;
         bool byte56;
+        struct {
+            uint8_t pad56_0;
+            /* Set on a broadcast TWT Setup frame. */
+            uint8_t byte57;
+        };
     };
     bool byte58;
     uint8_t pad59;
