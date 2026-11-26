@@ -292,6 +292,12 @@ void ant_wifirx_cfg(bool enable_auto, uint8_t ant0, uint8_t ant1);
 void itwt_stop_process(void);
 int cnx_sta_connect_cmd(uint8_t channel);
 int ieee80211_set_phy_mode(uint8_t ifx, wifi_band_t band, uint32_t phymode, uint8_t lowrate);
+void wDev_Set_Beacon_Int(uint32_t interval);
+static int wifi_station_set_config_local_2(wifi_sta_config_t *sta, uint8_t idx, bool commit);
+static bool wifi_softap_authmode_valid(wifi_auth_mode_t authmode);
+static int wifi_sta_config_check(wifi_sta_config_t *sta);
+static int wifi_sta_find_rmac_slot(const struct wifi_ssid *ssid);
+static int wifi_sta_get_rmac(uint8_t idx, const struct wifi_ssid *ssid, uint8_t *mac);
 
 static bool s_wps_start;
 static bool s_wpa2_start;
