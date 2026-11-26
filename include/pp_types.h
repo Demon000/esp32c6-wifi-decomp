@@ -30,11 +30,14 @@ struct if_ctrl {
  * from bit 31, and mac_tx_set_htsig() copies bit 22 to the HT-SIG
  * aggregation bit. mac_tx_set_txop_q() copies bit 8 to the queue's
  * protection enable, which hal_he_set_tx_protection() also sets. */
+#define PP_TXINFO_FLAG_BIT0 0x00000001
 #define PP_TXINFO_FLAG_BIT1 0x00000002
+#define PP_TXINFO_FLAG_BIT4 0x00000010
 #define PP_TXINFO_FLAG_BITS6_M 0x000000c0
 #define PP_TXINFO_FLAG_BIT7 0x00000080
 #define PP_TXINFO_FLAG_PROTECTION 0x00000100
 #define PP_TXINFO_FLAG_BIT10 0x00000400
+#define PP_TXINFO_FLAG_BIT13 0x00002000
 #define PP_TXINFO_FLAG_BIT14 0x00004000
 #define PP_TXINFO_FLAG_DISCARD 0x00020000
 #define PP_TXINFO_FLAG_BIT18 0x00040000
@@ -59,6 +62,7 @@ struct esf_tx_info {
             uint32_t byte7 : 8;
         };
         uint32_t word4;
+        uint8_t byte4;
     };
     uint32_t word8;
     uint8_t rate;
