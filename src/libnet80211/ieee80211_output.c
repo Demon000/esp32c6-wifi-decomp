@@ -134,6 +134,9 @@ struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, i
 bool ftm_is_initiator_supported(void);
 bool ftm_is_responder_supported(void);
 bool ieee80211_is_he_cipher(void);
+struct esf_buf *ieee80211_auth_construct(struct ieee80211_node *ni, int arg);
+struct esf_buf *ieee80211_assoc_req_construct(struct ieee80211_node *ni, int type);
+struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int arg);
 struct esf_buf *ieee80211_encap_esfbuf(struct ieee80211_node *ni, struct esf_buf *eb, int tid);
 uint32_t ieee80211_classify(struct ieee80211_node *ni, struct esf_buf *eb);
 int chm_get_band_from_chan(uint8_t channel);
@@ -665,17 +668,17 @@ void ieee80211_setup_robust_mgmtframe(struct ieee80211_node *ni, struct esf_buf 
 
 
 
-struct esf_buf *ieee80211_deauth_construct(struct ieee80211_node *ni, uint16_t reason)
+struct esf_buf *ieee80211_deauth_construct(struct ieee80211_node *ni, int reason)
 {
     uint8_t *frm;
-    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), sizeof(reason), ni);
+    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), sizeof(uint16_t), ni);
 
     if (eb) {
         if (ni->byte764)
             eb->txinfo->flags |= 1;
         eb->prefix_len = sizeof(struct ieee80211_frame);
         *(uint16_t *)frm = reason;
-        eb->payload_len = sizeof(reason);
+        eb->payload_len = sizeof(uint16_t);
     } else {
         WIFI_LOGW(36, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f deauth reason:%d\n", reason);
     }
@@ -683,17 +686,17 @@ struct esf_buf *ieee80211_deauth_construct(struct ieee80211_node *ni, uint16_t r
     return eb;
 }
 
-struct esf_buf *ieee80211_disassoc_construct(struct ieee80211_node *ni, uint16_t reason)
+struct esf_buf *ieee80211_disassoc_construct(struct ieee80211_node *ni, int reason)
 {
     uint8_t *frm;
-    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), sizeof(reason), ni);
+    struct esf_buf *eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), sizeof(uint16_t), ni);
 
     if (eb) {
         if (ni->byte764)
             eb->txinfo->flags |= 1;
         eb->prefix_len = sizeof(struct ieee80211_frame);
         *(uint16_t *)frm = reason;
-        eb->payload_len = sizeof(reason);
+        eb->payload_len = sizeof(uint16_t);
     } else {
         WIFI_LOGW(37, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f disassoc\n");
     }
@@ -969,6 +972,57 @@ int ieee80211_send_nulldata(struct ieee80211_node *ni)
     *g_ic.ic_pending_ebq.stqh_last = eb;
     g_ic.ic_pending_ebq.stqh_last = &eb->next;
     return 0;
+}
+
+int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, int arg)
+{
+    struct esf_buf *eb;
+    uint32_t event = 6;
+
+    if (!ni || !ni->ni_vap) {
+        WIFI_LOGE(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(11),
+                  "%s %d\n", "ieee80211_output.c", 4449);
+        while (1) {
+        }
+    }
+    switch (type) {
+    case IEEE80211_FC0_SUBTYPE_AUTH:
+        eb = ieee80211_auth_construct(ni, arg);
+        break;
+    case IEEE80211_FC0_SUBTYPE_DEAUTH:
+        eb = ieee80211_deauth_construct(ni, arg);
+        event = 7;
+        break;
+    case 0:
+    case 32:
+        if (g_ic.byte640) {
+            g_ic.byte640 = 0;
+            type = 32;
+        }
+        eb = ieee80211_assoc_req_construct(ni, type);
+        break;
+    case 16:
+    case 48:
+        eb = ieee80211_assoc_resp_construct(ni, arg);
+        if (arg)
+            ni->ni_flags &= ~(1u << 25);
+        break;
+    case IEEE80211_FC0_SUBTYPE_DISASSOC:
+        eb = ieee80211_disassoc_construct(ni, arg);
+        event = 7;
+        break;
+    default:
+        goto fail;
+    }
+    if (!eb)
+        goto fail;
+    ieee80211_set_tx_desc(ni, eb, 7, 0, 0);
+    ieee80211_set_tx_pti(eb, event);
+    return ieee80211_mgmt_output(ni, eb, type);
+
+fail:
+    ic_ebuf_recycle_tx(NULL);
+    return 1;
 }
 
 int ieee80211_send_proberesp(struct ieee80211_node *ni, const uint8_t *destination, int legacy)
