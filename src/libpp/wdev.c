@@ -370,7 +370,7 @@ void wdev_csi_rx_process(int8_t *csi, uint16_t csi_len, struct wdev_rx_ctrl *rx_
     g_osi_funcs_p->_free(info);
 }
 
-int wDev_IndicateCtrlFrame(uint16_t fc, struct esf_dma_desc *last, uint8_t nblocks)
+int wDev_IndicateCtrlFrame(uint16_t fc, struct esf_dma_desc *last, uint16_t nblocks)
 {
     struct esf_dma_desc *desc;
     struct wdev_rx_ctrl *rx_ctrl;
