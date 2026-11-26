@@ -133,7 +133,7 @@ void esp_test_tx_count_retry(uint32_t aci, bool tb, uint32_t count);
 struct esf_buf *ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t *addr2, uint16_t seqno);
 void rcUpdateTxDoneAmpdu2(struct trc *trc, struct esf_tx_info *txinfo, uint16_t len);
 uint16_t ppTxFragmentProc(struct esf_buf *eb);
-int ppProcTxSecFrame(struct esf_buf *eb);
+uint32_t ppProcTxSecFrame(struct esf_buf *eb);
 uint32_t ppMapTxQueue(struct esf_buf *eb);
 bool pm_on_twt_force_tx(struct esf_buf *eb);
 uint8_t ppSearchTxQueue(uint8_t ifidx, uint8_t byte13, uint8_t tid, uint8_t bitmap);
@@ -1329,6 +1329,83 @@ void ppDiscardMPDU(struct esf_buf *eb)
     eb->txinfo->byte19 = 4;
     ppEnqueueTxDone(eb);
     pp_post(16, 0);
+}
+
+WIFI_IRAM_SECTION(65) uint32_t ppProcTxSecFrame(struct esf_buf *eb)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+    struct trc *trc = eb->trc;
+    struct esf_tx_head *head;
+    struct ieee80211_frame *wh;
+    uint32_t ret;
+    uint16_t len;
+    uint8_t trailer;
+
+    switch (txinfo->key_type) {
+    case 1:
+        trailer = 8;
+        break;
+    case 2:
+        trailer = 16;
+        break;
+    case 3:
+        trailer = 12;
+        break;
+    case 4:
+    case 9:
+        trailer = 20;
+        break;
+    default:
+        trailer = 4;
+        break;
+    }
+    eb->payload_len += trailer;
+    eb->last_desc->length += trailer;
+
+    if ((txinfo->flags & PP_TXINFO_FLAG_HE) || (txinfo->flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18))) {
+        ret = txinfo->flags & PP_TXINFO_FLAG_BIT14;
+        if (!ret) {
+            if (!trc)
+                return 1;
+
+            eb->desc->sosf = 1;
+            if (txinfo->key_type != 3 && txinfo->key_type != 0 && txinfo->key_type != 4 && txinfo->key_type != 9)
+                PP_ASSERT_FAIL(66, 4519);
+
+            head = (struct esf_tx_head *)eb->desc->buf;
+            wh = PP_EB_FRAME(eb);
+            memset(head, 0, sizeof(*head));
+            head->head.len = eb->payload_len + eb->prefix_len - 8;
+            head->head.seqno = wh->i_seq >> 4;
+            head->omc = eb->txinfo->he_flags.omc;
+            len = roundup2(head->head.len + 4, 4);
+            if (!(eb->txinfo->flags & PP_TXINFO_FLAG_HE) && !(eb->txinfo->flags & PP_TXINFO_FLAG_BIT24)) {
+                uint8_t delimiters = 0;
+
+                if (len <= trc->half130)
+                    delimiters = (trc->half130 - len) >> 2;
+                head->delimiters = delimiters;
+                head->byte5 = delimiters;
+            }
+            head->head.bits29 = 0;
+
+            return ret;
+        }
+    }
+
+    eb->last_desc->eof = 1;
+    if (!eb->bit13) {
+        eb->desc->data -= 8;
+        eb->prefix_len += 8;
+        eb->bit13 = 1;
+        eb->desc->length += 8;
+    }
+
+    head = (struct esf_tx_head *)eb->desc->buf;
+    memset(head, 0, sizeof(*head));
+    head->head.len = eb->payload_len + eb->prefix_len - 8;
+
+    return 0;
 }
 
 WIFI_IRAM_SECTION(10) int ppTxPkt(struct esf_buf *eb, int post)

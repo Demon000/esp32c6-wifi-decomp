@@ -188,7 +188,11 @@ union esf_buf_head {
  * bytes for each delimiter. */
 struct esf_tx_head {
     union esf_buf_head head;
-    uint8_t delimiters;
+    uint32_t delimiters : 8;
+    uint32_t byte5 : 8;
+    uint32_t : 8;
+    uint32_t omc : 1;
+    uint32_t : 7;
 };
 
 /* mac_tx_set_mplen() logs bit 30 of a descriptor's ctrl word as "eof". */
