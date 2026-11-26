@@ -66,6 +66,13 @@
 
 #define WME_NUM_TID 8
 
+#define ADDSHORT(frm, v)       \
+    do {                       \
+        frm[0] = (v) & 0xff;   \
+        frm[1] = (v) >> 8;     \
+        frm += 2;              \
+    } while (0)
+
 /* hostapd's HT_PROT_NON_HT_MIXED operation mode. */
 #define HT_PROT_NON_HT_MIXED 3
 
@@ -776,6 +783,36 @@ int ht_action_output(struct ieee80211_node *ni, struct esf_buf *eb)
     return ieee80211_mgmt_output(ni, eb, IEEE80211_FC0_SUBTYPE_ACTION);
 }
 
+static int ht_send_action_ba_delba(struct ieee80211_node *ni, int category, int action, void *arg)
+{
+    uint16_t *args = arg;
+    struct esf_buf *eb;
+    uint16_t baparamset;
+    uint8_t *frm;
+
+    NET80211_ASSERT(83, ni, "ieee80211_ht.c", 3145);
+
+    eb = ieee80211_get_robustmgtframe(&frm, sizeof(struct ieee80211_frame), 3 * sizeof(uint16_t), ni);
+    if (eb) {
+        if (ni->byte764)
+            eb->txinfo->flags |= 1;
+        *frm++ = category;
+        *frm++ = action;
+        baparamset = args[0] << 12 | args[1];
+        ADDSHORT(frm, baparamset);
+        ADDSHORT(frm, args[2]);
+        eb->prefix_len = sizeof(struct ieee80211_frame);
+        eb->payload_len = 3 * sizeof(uint16_t);
+
+        return ht_action_output(ni, eb);
+    }
+
+    WIFI_LOGW(84, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "mem fail");
+
+    return 1;
+}
+
+
 struct esf_buf *ieee80211_decap1(struct esf_buf *eb, uint32_t *length)
 {
     struct amsdu_subframe {
@@ -1013,15 +1050,11 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
 bool ieee80211_is_40mhz_valid_bw(uint8_t chan);
 int ieee80211_recv_action_register(int category, int action, void *func);
 int ieee80211_send_action_register(int category, int action, void *func);
-static void addba_response_txcb(struct esf_buf *eb);
-static int ht_recv_action_ba_delba(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
-                                   const uint8_t *efrm);
 static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                            const uint8_t *frm, const uint8_t *efrm);
 static int ht_recv_action_ba_addba_response(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                             const uint8_t *frm, const uint8_t *efrm);
 static int ht_send_action_ba_addba(struct ieee80211_node *ni, int category, int action, void *arg);
-static int ht_send_action_ba_delba(struct ieee80211_node *ni, int category, int action, void *arg);
 static int public_recv_action_ht2040_coex(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                           const uint8_t *frm, const uint8_t *efrm);
 
