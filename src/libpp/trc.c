@@ -1847,6 +1847,40 @@ WIFI_RX_IRAM_SECTION(14) void rcUpdateRxDone(struct trc *trc, struct wdev_rx_ctr
         trc->rssi = initial;
 }
 
+void trc_onAmpduOp(struct trc *trc, uint8_t op, uint8_t tid)
+{
+    if (trc->byte134 <= 1)
+        return;
+
+    if (op == 2) {
+        trc->ampdu_on = 1;
+        trc->ampdu_tid_bitmap |= BIT(tid);
+        if (trc->ampdu_state == 2 || trc->ampdu_state == 4) {
+            trc->tid_ampdu_state[tid] = op;
+            trc->ampdu_state = op;
+            trc->byte40 |= BIT(tid);
+        }
+
+        if (trc->byte28 <= 8 && !(trc->ack_snr_avg > 8 && trc->ack_snr_avg < TRC_SNR_UNKNOWN)) {
+            trcAmpduSetState(trc, 3);
+            trc->ampdu_state = 3;
+            trc->byte28 = 33;
+        } else {
+            trc->byte28 = 33;
+            return;
+        }
+    } else if (op != 1) {
+        if (op != 3)
+            return;
+    } else {
+        trc->ampdu_tid_bitmap &= ~(op << tid);
+    }
+
+    trc->tid_ampdu_state[tid] = 1;
+    if (trc->ampdu_state == 3 || trc->ampdu_state == 4)
+        trc->ampdu_state = 1;
+}
+
 WIFI_EXTRA_IRAM_SECTION(22) void trc_onPPTxDone(struct trc *trc, struct esf_buf *eb)
 {
     uint8_t max;

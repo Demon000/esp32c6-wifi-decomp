@@ -80,7 +80,7 @@ struct trc {
     uint8_t byte32;
     uint8_t addr[6];
     uint8_t byte39;
-    uint8_t byte40;
+    int8_t byte40;
     uint8_t byte41;
     uint8_t pad42[2];
     uint32_t tx_tries;
