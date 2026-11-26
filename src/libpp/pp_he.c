@@ -322,6 +322,131 @@ uint16_t ppCalTxHESMPDULength(struct esf_buf *eb)
     return length;
 }
 
+WIFI_IRAM_SECTION(21) struct esf_buf *ppCalTxHEAMPDULength(struct esf_buf *eb)
+{
+    struct esf_buf head;
+    struct esf_buf *prev;
+    struct esf_buf *cur;
+    struct esf_buf *last;
+    struct tx_rx_ac *ac;
+    uint32_t q;
+    uint32_t len;
+    uint16_t sub;
+    bool single;
+
+    if (!eb)
+        PP_HE_ASSERT_FAIL(22, 722);
+
+    ppSelectTxFormat(eb, eb->txinfo->he_smpdu);
+    ppCertSetRate(eb);
+    memset(&head, 0, sizeof(head));
+    q = eb->txinfo->ac;
+    pTxRx->ac[q].ampdu_limit_reached = false;
+    pTxRx->ac[q].ht20_eof_num = 1;
+    pTxRx->ac[q].ht40_eof_num = 1;
+    pTxRx->ac[q].ht20_len = 0;
+    pTxRx->ac[q].winsize = eb->winsize;
+    head.next = eb;
+    eb->ampdu_count = 0;
+    eb->txinfo->byte42 = 0;
+    eb->txinfo->byte46 = 0;
+
+    single = !eb->winsize || eb->txinfo->he_smpdu;
+    if (single) {
+        len = ppCalTxHESMPDULength(eb);
+        prev = eb;
+    } else {
+        len = 0;
+        prev = &head;
+    }
+
+    if (eb->txinfo->txop_duration_rts_threshold)
+        eb->txinfo->rts_threshold = ic_get_he_rts_threshold_bytes(
+            (eb->txinfo->byte47 & (PP_TXINFO_BYTE47_BIT3 | PP_TXINFO_BYTE47_FORMAT_M)) ==
+                PP_TXINFO_FORMAT_HE_TB << PP_TXINFO_BYTE47_FORMAT_S,
+            eb->txinfo->gi_ltf, eb->txinfo->rate >= 26 ? eb->txinfo->rate - 26 : eb->txinfo->rate - 16,
+            eb->txinfo->dcm ? true : false);
+
+    while (!single && (cur = prev->next)) {
+        cur->last_desc->eof = 0;
+        cur->desc->buf->single = 0;
+        sub = ppCheckTxHEAMPDUlength(eb, len, cur);
+        if (sub) {
+            eb->ampdu_count++;
+            eb->txinfo->byte42 += !pTxRx->ac[q].ampdu_limit_reached;
+        }
+        ac = &pTxRx->ac[q];
+        if (ac->ampdu_limit_reached && !ac->ht20_len) {
+            prev->last_desc->eof = 1;
+            ac->ht40_eof_num = 2;
+            ac->ht20_len = len - ppEmptyDelimiterLength(prev);
+        }
+        if (!sub) {
+            if (!eb->ampdu_count)
+                return NULL;
+
+            prev->last_desc->next = NULL;
+            for (last = prev; last->next; last = last->next)
+                last->next->last_desc->next = NULL;
+            prev->next = NULL;
+            g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+            last->next = pTxRx->ac[q].pending_head;
+            if (!last->next)
+                pTxRx->ac[q].pending_tail = &last->next;
+            pTxRx->ac[q].pending_head = cur;
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+            break;
+        }
+        len += sub;
+        prev = cur;
+    }
+
+    if (!(eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU))
+        len = ppCalSubFrameLength(eb);
+
+    while (!single && (cur = pTxRx->ac[q].pending_head)) {
+        if (!(cur->txinfo->flags & PP_TXINFO_FLAG_HE) &&
+            !(cur->txinfo->flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18)))
+            break;
+
+        lmacAdjustTimestamp(cur);
+        cur->last_desc->eof = 0;
+        cur->desc->buf->single = 0;
+        sub = ppCheckTxHEAMPDUlength(eb, len, cur);
+        if (sub) {
+            eb->ampdu_count++;
+            eb->txinfo->byte42 += !pTxRx->ac[q].ampdu_limit_reached;
+        }
+        ac = &pTxRx->ac[q];
+        if (ac->ampdu_limit_reached && !ac->ht20_len) {
+            prev->last_desc->eof = 1;
+            ac->ht40_eof_num = 2;
+            ac->ht20_len = len - ppEmptyDelimiterLength(prev);
+        }
+        if (!sub)
+            break;
+
+        pTxRx->ac[q].pending_head = pTxRx->ac[q].pending_head->next;
+        if (!pTxRx->ac[q].pending_head)
+            pTxRx->ac[q].pending_tail = &pTxRx->ac[q].pending_head;
+        ppAdd2AMPDUTail(prev, cur);
+        len += sub;
+        prev = cur;
+    }
+
+    len -= ppEmptyDelimiterLength(prev);
+    ppAssembleAMPDU(eb, prev, len);
+    eb->txinfo->byte46 = eb->ampdu_count;
+    if (!pTxRx->ac[q].ht20_len)
+        pTxRx->ac[q].ht20_len = len;
+    else if (pTxRx->ac[q].ht20_len == len)
+        pTxRx->ac[q].ht40_eof_num = 1;
+    pTxRx->ac[q].ampdu = eb;
+    ppPauseTxAMPDU(q);
+
+    return eb;
+}
+
 bool pp_check_pending_data(void)
 {
     struct esf_buf *eb = pTxRx->wait_txq[0].head;
