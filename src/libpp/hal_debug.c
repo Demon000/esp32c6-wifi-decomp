@@ -14,6 +14,8 @@
 #include "wifi_phy_rate.h"
 #include "wifi_pwr_reg.h"
 
+extern uint32_t esp_test_rx_trs_count;
+
 /* The UL Power Headroom control of an HE A-Control field, after the HE
  * variant bits and the control ID. */
 struct he_uph_control {
@@ -815,6 +817,85 @@ void dbg_read_muedca_timer(uint8_t ac)
               (WIFI_MAC_MUEDCA_REG(ac) & WIFI_MAC_MUEDCA_EN_M) >> 8,
               (WIFI_MAC_MUEDCA_REG(ac) & WIFI_MAC_MUEDCA_BIT18_M) >> 18,
               (WIFI_MAC_MUEDCA_REG(ac) & WIFI_MAC_MUEDCA_TIMER_RESET_M) >> 9);
+}
+
+void dbg_read_ax_diag(bool print)
+{
+    uint32_t diag;
+    uint32_t ru_alloc;
+    uint32_t pe;
+    uint16_t num_sym;
+    uint16_t ul_length;
+
+    if (!print) {
+        WIFI_LOGW(114, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG0:0x%x", WIFI_MAC_AXDIAG_REG(0));
+        WIFI_LOGW(115, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG1:0x%x", WIFI_MAC_AXDIAG_REG(1));
+        WIFI_LOGW(116, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG2:0x%x", WIFI_MAC_AXDIAG_REG(2));
+        WIFI_LOGW(117, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG3:0x%x", WIFI_MAC_AXDIAG_REG(3));
+        WIFI_LOGW(118, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG4:0x%x", WIFI_MAC_AXDIAG_REG(4));
+        WIFI_LOGW(119, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG5:0x%x", WIFI_MAC_AXDIAG_REG(5));
+        WIFI_LOGW(120, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG6:0x%x", WIFI_MAC_AXDIAG_REG(6));
+        WIFI_LOGW(121, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG7:0x%x", WIFI_MAC_AXDIAG_REG(7));
+        WIFI_LOGW(122, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG8:0x%x", WIFI_MAC_AXDIAG_REG(8));
+        WIFI_LOGW(123, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "WDEVAXDIAG9:0x%x", WIFI_MAC_AXDIAG_REG(9));
+        return;
+    }
+
+    diag = WIFI_MAC_AXDIAG_REG(0);
+    ets_printf("WDEVAXDIAGn: not reliable, might be updated by the following rx\n");
+    ets_printf("WDEVAXDIAG0:0x%8x, fsm_trig_st_cs:%d, txrx(beam:%d, cts:%d, ba:%d, ack:%d, is_tb:%d, is_waiting:%d), "
+               "bfrp(timer:%d, det_en:%d), beam_timer:%d, ndp_det_suc:%d\n",
+               diag, diag & 7, (diag >> 4) & 1, (diag >> 5) & 1, (diag >> 6) & 1, (diag >> 7) & 1, (diag >> 8) & 1,
+               (diag >> 9) & 1, (diag >> 12) & 0x7f, (diag >> 19) & 1, (diag >> 20) & 0x3f, (diag >> 27) & 1);
+    diag = WIFI_MAC_AXDIAG_REG(1);
+    num_sym = diag & 0xfff;
+    ets_printf("WDEVAXDIAG1:0x%8x, num_sym:%d, tb_apep_len:%d\n", diag, num_sym, diag >> 16);
+    diag = WIFI_MAC_AXDIAG_REG(2);
+    ets_printf("WDEVAXDIAG2:0x%8x, eof_padding(tb:%d, su:%d)bytes (excluding the final subframe padding bytes)\n",
+               diag, diag & 0xffff, diag >> 16);
+    diag = WIFI_MAC_AXDIAG_REG(3);
+    ets_printf("WDEVAXDIAG3:0x%8x, time_pe:%d, su(a:%d, pe_disambiguity:%d, pre_fec_padding:%d), feedback_status:%d, "
+               "tb(pre_fec_padding:%d)\n",
+               diag, diag & 0x1f, (diag >> 8) & 3, (diag >> 10) & 1, (diag >> 12) & 0x1f, (diag >> 11) & 1,
+               (diag >> 20) & 0x1f);
+    diag = WIFI_MAC_AXDIAG_REG(4);
+    ets_printf("WDEVAXDIAG4:0x%8x, sta_match:%d, basic(prefer_ac:%d, target_rssi:%d, ul_dcm:%d, ss_alloc:%d, mmsf:%d), "
+               "nfrp(multiplex_flag:%d, fb_type:%d), bfrp(fb_bitmap:%d)\n",
+               diag, diag & 1, (diag >> 2) & 3, (diag >> 16) & 0x7f, (diag >> 23) & 1, (diag >> 24) & 0x3f, diag >> 30,
+               (diag >> 1) & 1, (diag >> 4) & 0xf, (diag >> 8) & 0xff);
+    diag = WIFI_MAC_AXDIAG_REG(5);
+    ru_alloc = (diag >> 8) & 0xff;
+    ets_printf("WDEVAXDIAG5:0x%8x, basic, tid_limit:%d, ul_mcs:%d, fec_coding_type:%d, ru_alloc:0x%x(allocation:%d), "
+               "rx_aid:%d\n",
+               diag, diag & 7, (diag >> 3) & 0xf, (diag >> 7) & 1, ru_alloc, ru_alloc >> 1, (diag >> 16) & 0xfff);
+    diag = WIFI_MAC_AXDIAG_REG(6);
+    ets_printf("WDEVAXDIAG6:0x%8x, siga2_reserved:%d, doppler:%d, stbc:%d, mimo_ltf:%d, gi_and_ltf_type:%d, ul_bw:%d, "
+               "spatial_reuse:%d\n",
+               diag, diag & 0x1ff, (diag >> 9) & 1, (diag >> 10) & 1, (diag >> 11) & 1, (diag >> 12) & 3,
+               (diag >> 14) & 3, diag >> 16);
+    diag = WIFI_MAC_AXDIAG_REG(7);
+    ul_length = diag & 0xfff;
+    ets_printf("WDEVAXDIAG7:0x%8x, trigger_type:%d, ul_length:%d, ul_packet_ext:%d, ap_tx_power:%d, num_ltf:%d, "
+               "cs_required:%d, more_tf:%d\n",
+               diag, (diag >> 12) & 0xf, ul_length, (diag >> 16) & 7, (diag >> 19) & 0x3f, (diag >> 25) & 7,
+               (diag >> 28) & 1, (diag >> 29) & 1);
+    diag = WIFI_MAC_AXDIAG_REG(8);
+    ets_printf("WDEVAXDIAG8:0x%8x, contain_trs:%d, trs(ru:%d, mcs:%d, target_rssi:%d, dl_power:%d, ul_symbol:%d)\n",
+               diag, (diag >> 25) & 1, diag & 0xff, (diag >> 8) & 3, (diag >> 10) & 0x1f, (diag >> 15) & 0x1f,
+               (diag >> 20) & 0x1f);
+    diag = WIFI_MAC_AXDIAG_REG(9);
+    ets_printf("WDEVAXDIAG9:0x%8x, pack_num(cbw80:%d, cbw40:%d, cbw20:%d), qos_null_append_pack_num:%d, "
+               "ax_match(bssid1:%d, bssid0:%d), bss_color_valid:%d, rx_ampdu_autoack_valid:%d\n",
+               diag, diag & 0x3f, (diag >> 6) & 0x3f, (diag >> 12) & 0x3f, (diag >> 18) & 0x3f, (diag >> 24) & 1,
+               (diag >> 25) & 1, (diag >> 26) & 1, (diag >> 27) & 1);
+    diag = WIFI_MAC_AXPSDUDIAG_REG(6);
+    ets_printf("WDEVAXPSDUDIAG6:0x%x, %d bits\n", diag, diag);
+    diag = WIFI_MAC_AXPSDUDIAG_REG(2);
+    ets_printf("WDEVAXPSDUDIAG2:0x%x, tb_txtime:%d\n", diag, diag >> 16);
+    pe = WIFI_MAC_HE_CONF_REG & 7;
+    ets_printf("WDEV_TRS_DEFAULT_PE:%d (unit:4us), %d us\n", pe, pe << 2);
+    ets_printf("esp_test_rx_trs_count:%d\n", esp_test_rx_trs_count);
+    ets_printf("\n");
 }
 
 esp_err_t esp_test_get_hw_tb_statistics(esp_test_hw_tb_statistics_t *hw_tb_stats)
