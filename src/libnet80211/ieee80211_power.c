@@ -19,7 +19,7 @@ bool chm_is_at_home_channel(void);
 bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
 void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age);
 
-void ieee80211_psq_init(struct ieee80211_psq *psq)
+void ieee80211_psq_init(struct ieee80211_psq *psq, const char *name)
 {
     memset(psq, 0, sizeof(*psq));
     psq->psq_maxlen = IEEE80211_PS_MAX_QUEUE;

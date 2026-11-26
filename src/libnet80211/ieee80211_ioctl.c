@@ -2425,6 +2425,44 @@ int wifi_ap_remove_sta_node_process(struct ieee80211_ioctl_req *req)
     return ESP_ERR_NOT_FOUND;
 }
 
+int wifi_ap_sta_sae_auth_done_process(struct ieee80211_ioctl_req *req)
+{
+    const uint8_t *mac;
+    struct ieee80211_node *ni;
+    wifi_event_ap_stadisconnected_t event;
+
+    if (!req)
+        return ESP_ERR_INVALID_ARG;
+
+    mac = req->arg.ptr;
+    if (!mac)
+        return ESP_ERR_INVALID_ARG;
+
+    ni = cnx_node_search(mac);
+    if (ni) {
+        if (ni->ni_flags & BIT(23)) {
+            if (ni->ni_flags & BIT(0)) {
+                memcpy(event.mac, ni->ni_macaddr, sizeof(event.mac));
+                event.aid = ni->ni_associd;
+                event.reason = WIFI_REASON_AUTH_EXPIRE;
+                wifi_event_post(WIFI_EVENT_AP_STADISCONNECTED, &event, sizeof(event));
+            }
+            ni->ni_flags |= BIT(24);
+        } else {
+            ni->ni_flags |= BIT(23);
+            ieee80211_psq_init(&ni->ni_psq, NULL);
+        }
+
+        IOCTL_LOGD(166, LOG_CONN, "Setting flags:%d for station %02x:%02x:%02x:%02x:%02x:%02x", ni->ni_flags,
+                   mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+        return 0;
+    }
+
+    IOCTL_LOGD(167, LOG_CONN, "station %02x:%02x:%02x:%02x:%02x:%02x not found", mac[0], mac[1], mac[2], mac[3],
+               mac[4], mac[5]);
+    return ESP_ERR_NOT_FOUND;
+}
+
 int wifi_force_wakeup_process(struct ieee80211_ioctl_req *req)
 {
     if (req->byte8)

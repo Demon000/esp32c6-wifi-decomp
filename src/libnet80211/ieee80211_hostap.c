@@ -293,7 +293,6 @@ void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age);
 bool cnx_node_is_existing(struct ieee80211_node *ni);
 struct ieee80211_node *cnx_node_alloc(const uint8_t *mac);
 void cnx_node_leave(struct ieee80211_node *ni);
-void ieee80211_psq_init(struct ieee80211_psq *psq, int arg);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 
 __attribute__((weak)) bool hostap_query_mac_in_list(const uint8_t *mac, int type)
@@ -424,7 +423,7 @@ __attribute__((weak)) void create_new_bss_for_sa_query_failed_sta(const uint8_t 
     ni->byte762 = false;
     ni->word336 = hal_now();
     memcpy(ni->ni_macaddr, mac, 6);
-    ieee80211_psq_init(&ni->ni_psq, 0);
+    ieee80211_psq_init(&ni->ni_psq, NULL);
     g_osi_funcs_p->_timer_disarm(ni->timer316);
     g_osi_funcs_p->_timer_done(ni->timer316);
     g_osi_funcs_p->_timer_setfn(ni->timer316, (void (*)(void *))hostap_handle_timer, ni);
@@ -575,7 +574,7 @@ void hostap_auth_open(struct ieee80211_node *ni, const uint8_t *frame, int algor
     station->word336 = hal_now();
     memcpy(station->ni_macaddr, mac, 6);
     pwrsave_flushq(station, 1);
-    ieee80211_psq_init(&station->ni_psq, 0);
+    ieee80211_psq_init(&station->ni_psq, NULL);
     g_osi_funcs_p->_timer_disarm(station->timer316);
     g_osi_funcs_p->_timer_done(station->timer316);
     g_osi_funcs_p->_timer_setfn(station->timer316, (void (*)(void *))hostap_handle_timer, station);
