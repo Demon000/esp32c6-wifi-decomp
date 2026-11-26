@@ -863,3 +863,71 @@ WIFI_EXTRA_IRAM_SECTION(14) uint16_t ic_get_he_rts_threshold_bytes(bool su, uint
 
     return dcm ? g_rts_threshold_bytes.ersu_dcm[i][mcs] : g_rts_threshold_bytes.ersu[i][mcs];
 }
+
+void ic_set_he_rts_threshold_bytes_tab(uint16_t txop, uint8_t packet_padding)
+{
+    if (txop == 0 || txop == 1023)
+        return;
+
+    uint8_t gi_ltfs[3] = { 1, 2, 3 };
+    int padding;
+    int bytes;
+    int dcm_bytes = 0;
+
+    padding = packet_padding == 1 ? 8 : packet_padding == 2 ? 16 : 0;
+
+    for (uint8_t i = 0; i < 3; i++) {
+        uint8_t gi_ltf = gi_ltfs[i];
+        uint8_t index = MAX(gi_ltf, 1) - 1;
+        float time_per_sym = he_time_per_sym[index];
+        float time = txop * 32 - 20 - he_preamble_su[gi_ltf] - 16.0f - padding;
+
+        for (uint8_t mcs = 0; mcs < 10; mcs++) {
+            int batime = get_estimated_batime(mcs);
+
+            if (batime < time) {
+                int symbols = floor((time - batime) / time_per_sym);
+
+                bytes = (he_data_bits_per_sym[3][mcs] * symbols - 22) >> 3;
+                if (mcs <= 4 && mcs != 2)
+                    dcm_bytes = (he_data_bits_per_sym[3][mcs] / 2 * symbols - 22) >> 3;
+            } else {
+                bytes = 0;
+                if (mcs <= 4 && mcs != 2)
+                    dcm_bytes = 0;
+            }
+
+            g_rts_threshold_bytes.su[i][mcs] = bytes;
+            if (mcs <= 4 && mcs != 2)
+                g_rts_threshold_bytes.su_dcm[i][mcs] = dcm_bytes;
+        }
+    }
+
+    for (uint8_t i = 0; i < 3; i++) {
+        uint8_t gi_ltf = gi_ltfs[i];
+        uint8_t index = MAX(gi_ltf, 1) - 1;
+        float time_per_sym = he_time_per_sym[index];
+        float time = txop * 32 - 20 - he_preamble_ersu[gi_ltf] - 16.0f - padding;
+
+        for (uint8_t mcs = 0; mcs < 3; mcs++) {
+            int batime = get_estimated_batime(mcs);
+
+            if (batime < time) {
+                int symbols = floor((time - batime) / time_per_sym);
+
+                bytes = (he_data_bits_per_sym[3][mcs] * symbols - 22) >> 3;
+                if (mcs != 2)
+                    dcm_bytes = (he_data_bits_per_sym[3][mcs] / 2 * symbols - 22) >> 3;
+            } else {
+                bytes = 0;
+                if (mcs != 2)
+                    dcm_bytes = 0;
+            }
+
+            g_rts_threshold_bytes.ersu[i][mcs] = bytes;
+            if (mcs != 2)
+                g_rts_threshold_bytes.ersu_dcm[i][mcs] = dcm_bytes;
+        }
+    }
+}
+
