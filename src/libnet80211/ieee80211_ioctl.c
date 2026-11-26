@@ -614,6 +614,76 @@ void ieee80211_protocol_attach(struct ieee80211vap *vap, int band, uint32_t phym
     }
 }
 
+int ieee80211_set_phy_mode(uint8_t ifx, wifi_band_t band, uint32_t phymode, uint8_t lowrate)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    bool is_2g = band == WIFI_BAND_2G;
+    wifi_band_t cur_band = chm_get_current_band();
+    bool lowrate_changed = false;
+    int ret;
+
+    if (is_2g) {
+        if (ifx == WIFI_IF_STA) {
+            if (g_wifi_nvs->sta_lowrate != lowrate) {
+                nvs->sta_lowrate = lowrate;
+                wifi_nvs_set(WIFI_NVS_STA_LOWRATE, lowrate, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+                lowrate_changed = true;
+            }
+        } else if (ifx == WIFI_IF_AP && g_wifi_nvs->ap_lowrate != lowrate) {
+            nvs->ap_lowrate = lowrate;
+            wifi_nvs_set(WIFI_NVS_AP_LOWRATE, lowrate, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+            lowrate_changed = true;
+        }
+    }
+
+    IOCTL_LOGI(13, LOG_INIT, "ifx:%d, phymode(new:%d, sta nvs: %d ap nvs: %d)", ifx, phymode,
+               g_wifi_nvs->sta_phymode, g_wifi_nvs->ap_phymode);
+    if (ifx == WIFI_IF_STA &&
+        (g_wifi_nvs->sta_phymode != phymode || g_ic.sta_phymode != phymode || lowrate_changed)) {
+        nvs->sta_phymode = phymode;
+        g_ic.sta_phymode = phymode;
+        if (sta)
+            sta->iv_phymode = phymode;
+        if (band == cur_band)
+            ieee80211_protocol_attach(sta, band, phymode);
+        ret = wifi_nvs_set(WIFI_NVS_STA_PHYMODE, nvs->sta_phymode, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (ifx == WIFI_IF_AP &&
+               (g_wifi_nvs->ap_phymode != phymode || g_ic.ap_phymode != phymode || lowrate_changed)) {
+        nvs->ap_phymode = phymode;
+        g_ic.ap_phymode = phymode;
+        if (ap)
+            ap->iv_phymode = phymode;
+        if (band == cur_band)
+            ieee80211_protocol_attach(ap, band, phymode);
+        ret = wifi_nvs_set(WIFI_NVS_AP_PHYMODE, nvs->ap_phymode, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (ifx == WIFI_IF_STA && wifi_nvs_compare_cfg_diff(WIFI_NVS_STA_PHYMODE, &phymode)) {
+        nvs->sta_phymode = phymode;
+        ret = wifi_nvs_set(WIFI_NVS_STA_PHYMODE, phymode, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (ifx == WIFI_IF_AP && wifi_nvs_compare_cfg_diff(WIFI_NVS_AP_PHYMODE, &phymode)) {
+        nvs->ap_phymode = phymode;
+        ret = wifi_nvs_set(WIFI_NVS_AP_PHYMODE, phymode, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else if (ifx == WIFI_IF_STA && wifi_nvs_compare_cfg_diff(WIFI_NVS_STA_LOWRATE, &lowrate)) {
+        nvs->sta_lowrate = lowrate;
+        wifi_nvs_set(WIFI_NVS_STA_LOWRATE, lowrate, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    } else if (ifx == WIFI_IF_AP && wifi_nvs_compare_cfg_diff(WIFI_NVS_AP_LOWRATE, &lowrate)) {
+        nvs->ap_lowrate = lowrate;
+        wifi_nvs_set(WIFI_NVS_AP_LOWRATE, lowrate, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    }
+
+    g_ic.byte540 = 1;
+    return wifi_nvs_commit();
+}
+
 int wifi_station_save_ap_channel(uint8_t channel)
 {
     struct wifi_nvs *nvs = wifi_nvs_get();
