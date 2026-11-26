@@ -132,6 +132,167 @@ struct esf_buf *ieee80211_alloc_action_vendor_spec(struct ieee80211vap *vap, con
     return eb;
 }
 
+int ieee80211_construct_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
+                                           int send_cb, const esp_now_rate_config_t *rate_config,
+                                           struct esf_buf **result)
+{
+    uint8_t band = chm_get_current_band();
+    uint8_t sa[IEEE80211_ADDR_LEN];
+    struct ieee80211_key *k;
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    struct esf_buf *eb;
+    struct esf_tx_info *info;
+    struct esf_dma_desc *desc;
+    struct ieee80211_frame *wh;
+    uint16_t frame_len;
+    uint16_t seq;
+    uint16_t half36;
+    uint8_t keyslot;
+    uint8_t bandwidth;
+    bool ht40;
+    uint32_t rate;
+    uint8_t *flags;
+
+    wifi_get_macaddr(ifx, sa);
+    k = get_iav_key(da);
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    if (ifx == WIFI_IF_STA) {
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+        if (vap) {
+            ni = vap->iv_bss;
+            if (!ni || memcmp(ni->ni_macaddr, da, IEEE80211_ADDR_LEN))
+                ni = vap->node232;
+        } else {
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+            return ESP_ERR_WIFI_IF;
+        }
+    } else if (ifx == WIFI_IF_AP) {
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+        if (vap) {
+            ni = cnx_node_search(da);
+            if (!ni)
+                ni = g_ic.ic_vap[WIFI_IF_AP]->iv_aid_node[0];
+        } else {
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+            return ESP_ERR_WIFI_IF;
+        }
+    } else {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_ERR_WIFI_IF;
+    }
+
+    eb = ieee80211_alloc_action_vendor_spec(vap, da, data, len, k);
+    if (!eb) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+        return ESP_ERR_NO_MEM;
+    }
+
+    info = eb->txinfo;
+    flags = &info->he_flags.byte50;
+    *flags |= BIT(2);
+
+    desc = eb->desc;
+    frame_len = eb->payload_len + eb->prefix_len;
+    wh = (struct ieee80211_frame *)desc->buf;
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = frame_len;
+    half36 = eb->half36;
+    info->flags &= ~PP_TXINFO_FLAG_BIT13;
+    if (half36 & BIT(13))
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+
+    wh->i_fc[0] = IEEE80211_FC0_TYPE_MGT | IEEE80211_FC0_SUBTYPE_ACTION;
+    wh->i_fc[1] = 0;
+    wh->i_dur = 0;
+    memcpy(wh->i_addr1, da, IEEE80211_ADDR_LEN);
+    memcpy(wh->i_addr2, sa, IEEE80211_ADDR_LEN);
+    memcpy(wh->i_addr3, ieee80211_ethbroadcast, IEEE80211_ADDR_LEN);
+
+    if (k) {
+        wh->i_fc[1] = IEEE80211_FC1_PROTECTED;
+        info = eb->txinfo;
+        info->flags |= PP_TXINFO_FLAG_BIT0;
+        keyslot = k->wk_keyix;
+        if (vap == g_ic.ic_vap[WIFI_IF_AP])
+            keyslot |= 0x40;
+        info->keyslot = keyslot;
+        info->key_type = k->wk_cipher->ic_cipher;
+    }
+
+    info = eb->txinfo;
+    if (da[0] & 1)
+        info->flags |= PP_TXINFO_FLAG_BIT1 | PP_TXINFO_FLAG_BIT10;
+    info->flags |= PP_TXINFO_FLAG_BIT4 | PP_TXINFO_FLAG_BIT14;
+    info->tid = 7;
+    info->lmac_ac = 0;
+    info->timestamp = hal_now();
+
+    info = eb->txinfo;
+    info->ifidx = ifx;
+    if (send_cb)
+        info->tx_cb_bitmap = 0x80;
+    info->sched = ic_get_default_sched();
+    rate = ic_get_espnow_rate(ifx);
+
+    info = eb->txinfo;
+    info->rate = rate;
+    if (band == WIFI_BAND_2G)
+        ht40 = (ifx == WIFI_IF_AP ? g_ic.ap_bandwidth : g_ic.sta_bandwidth) == WIFI_BW40;
+    else
+        ht40 = (ifx == WIFI_IF_AP ? g_ic.ap_bandwidth_5g : g_ic.sta_bandwidth_5g) == WIFI_BW40;
+    info->bit18 = ht40;
+    if (ifx == WIFI_IF_STA)
+        if (vap->iv_phymode == IEEE80211_PHYMODE_LR)
+            info->word16_bit16 = 1;
+        else
+            info->word16_bit16 = 0;
+
+    if (rate_config) {
+        info->rate = rate_config->rate;
+        if (rate_config->phymode == WIFI_PHY_MODE_HE20) {
+            info->flags |= PP_TXINFO_FLAG_HE;
+            info->tx_format = rate_config->ersu + 6;
+            if (rate_config->dcm)
+                info->he_dcm.dcm = 1;
+        }
+
+        if (ht40) {
+            if (rate_config->phymode == WIFI_PHY_MODE_HT40)
+                info->bit18 = 1;
+            else
+                info->bit18 = 0;
+        }
+    }
+
+    ieee80211_set_tx_pti(eb, 8);
+
+    if (g_wifi_menuconfig.privacy_enhancements && !g_ic.ic_mesh && vap->iv_ifidx == WIFI_IF_STA &&
+        !ieee80211_espnow_get_init_flag() && !s_random_seq_num_set) {
+        s_global_vendor_seq = g_osi_funcs_p->_rand();
+        s_random_seq_num_set = 1;
+    }
+
+    if (ni)
+        seq = ni->ni_txseqs[16]++;
+    else
+        seq = s_global_vendor_seq++;
+    wh->i_seq = seq << 4;
+
+    *result = eb;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ESP_OK;
+}
+
+
+
+
+
+
 int ieee80211_send_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,
                                       int send_cb, const esp_now_rate_config_t *rate_config)
 {
