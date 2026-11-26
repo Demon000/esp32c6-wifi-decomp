@@ -188,6 +188,26 @@ void phy_set_rate(void)
 {
 }
 
+int16_t phy_get_rx_freq(uint8_t rate, uint32_t data)
+{
+    int16_t raw;
+    int16_t value;
+
+    if (rate < 8) {
+        raw = data;
+        value = raw & 0x7fff;
+        if ((raw >> 14) & 1)
+            value -= 0x8000;
+        return value / -48;
+    }
+    raw = data >> 15;
+    value = raw & 0x7fff;
+    if ((raw >> 14) & 1)
+        value -= 0x8000;
+    return value * -5 / 128;
+}
+
+
 int8_t phy_get_cca(void)
 {
     return WIFI_PHY_CCA_REG;
