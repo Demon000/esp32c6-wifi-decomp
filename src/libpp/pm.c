@@ -92,7 +92,6 @@ extern volatile bool g_mesh_is_root;
 extern uint32_t g_mesh_init_ps_type;
 
 void pp_timer_process(uint32_t event, void *arg);
-void wifi_gpio_debug(int event, int level);
 void wdev_mac_sleep_init(void);
 void wdev_mac_sleep_deinit(void);
 void noise_check_loop(int arg0, int arg1);
