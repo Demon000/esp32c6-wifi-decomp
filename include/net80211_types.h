@@ -650,33 +650,16 @@ struct ieee80211_node {
         uint8_t ni_assoc_comeback_count;
     };
     bool ni_wps;
-    union {
-        uint8_t pad1266[30];
-        struct {
-            uint8_t pad1266_2;
-            uint8_t byte1267;
-        };
-        struct {
-            uint8_t pad1266_0[14];
-            uint8_t byte1280;
-            uint8_t pad1281[15];
-        };
-        struct {
-            uint8_t ni_nonht;
-            uint8_t pad1267[9];
-            uint8_t *ni_owe_transition;
-            uint8_t pad1280_0[4];
-            uint8_t *ni_owe_dh;
-            uint8_t ni_owe_dh_len;
-            uint8_t pad1289[7];
-        } __attribute__((packed));
-        struct {
-            uint8_t pad1266_1[2];
-            uint8_t *ni_sta_rsne_override;
-            uint8_t *ni_sta_rsnxe_override;
-            uint8_t pad1276[20];
-        } __attribute__((packed));
-    };
+    uint8_t ni_nonht;
+    uint8_t byte1267;
+    uint8_t *ni_sta_rsne_override;
+    uint8_t *ni_sta_rsnxe_override;
+    uint8_t *ni_owe_transition;
+    uint8_t byte1280;
+    uint8_t pad1281[3];
+    uint8_t *ni_owe_dh;
+    uint8_t ni_owe_dh_len;
+    uint8_t pad1289[7];
 };
 
 /* What ieee80211_parse_beacon() finds in a beacon or probe response, as

@@ -1224,6 +1224,54 @@ struct ieee80211_node *cnx_node_alloc(const uint8_t *macaddr)
     return NULL;
 }
 
+__attribute__((weak)) void cnx_node_remove(struct ieee80211_node *ni)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+
+    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        struct ieee80211_node *node;
+
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            node = vap->iv_aid_node[aid];
+        else
+            node = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+        if (node == ni) {
+            if (g_ic.wpa_cb)
+                g_ic.wpa_cb->wpa_ap_remove(ni->ni_macaddr);
+            ic_del_key(ni->ni_ucastkey_idx);
+            g_osi_funcs_p->_free(g_ic.ic_keys[ni->ni_ucastkey_idx]);
+            g_ic.ic_keys[ni->ni_ucastkey_idx] = NULL;
+            ieee80211_pwrsave_node_cleanup(ni);
+            if (ni->ni_htcap & IEEE80211_HTCAP_40INTOLERANT)
+                vap->byte578--;
+            if (ni->ni_flags & IEEE80211_NODE_HT) {
+                ieee80211_ht_node_cleanup(ni);
+            } else if (ni->ni_nonht) {
+                ni->ni_nonht = 0;
+                if (vap->byte573)
+                    vap->byte573--;
+            }
+
+            if (!vap->byte578 && !vap->byte573 && (vap->iv_flags_ht & IEEE80211_FHT_USEHT40)) {
+                ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW40, chm_get_current_band());
+                ieee80211_update_channel(&vap->iv_channel);
+            }
+            if (hostap_ht_operation_update(vap) > 0)
+                g_ic.byte540 = 1;
+            g_osi_funcs_p->_free(ni);
+            g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                vap->iv_aid_node[aid] = NULL;
+            else
+                vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1] = NULL;
+            vap->iv_aid_bitmap &= ~(1 << aid);
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+            return;
+        }
+    }
+}
+
 void cnx_sta_connect_led_timer_cb(void *arg)
 {
     g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
