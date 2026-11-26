@@ -72,14 +72,9 @@ struct he_opr_ie {
             uint32_t params : 24;
         } __attribute__((packed));
     };
-    union {
-        struct {
-            uint8_t bss_color : 6;
-            uint8_t partial_bss_color : 1;
-            uint8_t bss_color_disabled : 1;
-        };
-        uint8_t bss_color_info;
-    };
+    uint8_t bss_color : 6;
+    uint8_t partial_bss_color : 1;
+    uint8_t bss_color_disabled : 1;
     uint16_t basic_mcs;
     uint8_t variable[];
 } __attribute__((packed));
@@ -929,6 +924,74 @@ void ieee80211_he_deattach(struct ieee80211vap *vap)
     WIFI_LOGV(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(he)deattach, %s, phymode:%s", name,
               phymode2str(phymode, band));
 }
+
+void ieee80211_parse_heopr(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    const struct he_opr_ie *opr = (const struct he_opr_ie *)ie;
+    uint32_t params = (ie[5] << 16) | (ie[4] << 8) | ie[3];
+    uint8_t bss_color = ie[6];
+    uint16_t basic_mcs = opr->basic_mcs;
+    uint8_t max_indicator;
+    uint16_t threshold;
+    int pos;
+
+    if (ieee80211_sta_is_connected() && (opr->bss_color || opr->bss_color_disabled))
+        hal_he_set_bss_color(0, !opr->bss_color_disabled, opr->bss_color, opr->partial_bss_color);
+
+    if (ni->ni_heopr_params == params && ni->ni_heopr_bss_color == bss_color && ni->ni_heopr_basic_mcs == basic_mcs)
+        return;
+
+    ni->ni_heopr_params = params;
+    ni->ni_heopr_bss_color = bss_color;
+    ni->ni_heopr_basic_mcs = basic_mcs;
+
+    if (opr->bss_color_disabled)
+        WIFI_LOGI(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(opr)bss color disabled:%d",
+                  opr->bss_color_disabled);
+
+    hal_he_set_default_pe(opr->default_pe);
+
+    pos = 9;
+    if (opr->vht_info_present)
+        pos = 12;
+    max_indicator = 0;
+    if (opr->co_hosted_bss)
+        max_indicator = ie[pos];
+    hal_he_set_co_hosted_bss(opr->co_hosted_bss, max_indicator);
+
+    WIFI_LOGI(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(opr)len:%d, TWT Required:%d, VHT Opr Info Present:%d, 6GHz Opr Info Present:%d, "
+              "Co-Hosted BSS:%d(max_indicator:%d), Basic MCS and NSS:0x%x",
+              opr->len, opr->twt_required, opr->vht_info_present, opr->six_ghz_info_present, opr->co_hosted_bss,
+              max_indicator, opr->basic_mcs);
+
+    NET80211_ASSERT(23, !ni->ni_mbssid_max_indicator || !opr->co_hosted_bss, HE_FILE, 933);
+
+    WIFI_LOGI(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(opr)len:%d, Default PE Duration:%d, TXOP RTS Threshold:%d(%d us), ER-SU-Disable:%d", opr->len,
+              opr->default_pe, opr->txop_rts_threshold,
+              opr->txop_rts_threshold == HE_TXOP_RTS_THRESHOLD_DISABLED ? 0 : opr->txop_rts_threshold << 5,
+              opr->er_su_disable);
+    WIFI_LOGI(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(opr)len:%d, BSS Color:%d, disabled:%d, Partial BSS Color:%d", opr->len, opr->bss_color,
+              opr->bss_color_disabled, opr->partial_bss_color);
+
+    ni->ni_txop_rts_threshold = 0;
+    threshold = opr->txop_rts_threshold;
+    if (threshold != 0 && threshold != HE_TXOP_RTS_THRESHOLD_DISABLED) {
+        ni->ni_txop_rts_threshold = threshold;
+        ic_set_he_rts_threshold_bytes_tab(threshold, ni->byte852);
+    } else {
+        hal_he_disable_rts_threshold();
+    }
+
+    if (ni->ni_er_su_disable != opr->er_su_disable) {
+        ni->ni_er_su_disable = opr->er_su_disable;
+        hal_he_set_ersu(opr->er_su_disable);
+    }
+}
+
+
 
 int cnx_sta_color_change_fn_process(void *arg)
 {
