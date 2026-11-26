@@ -511,6 +511,39 @@ int cnx_softap_csa(const struct chm_chan *chan, struct ieee80211_node *ni)
     return 0;
 }
 
+void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap)
+{
+    static uint16_t s_sta_last_start_txseq;
+
+    if (!ni) {
+        CNX_LOGE(63, "cnx_bss_init: null bss");
+        return;
+    }
+
+    memset(ni, 0, sizeof(*ni));
+    ni->ni_vap = vap;
+    for (int tid = 0; tid < 18; tid++) {
+        uint16_t seq = 0;
+
+        if (g_wifi_menuconfig.privacy_enhancements && !g_ic.ic_mesh)
+            seq = g_osi_funcs_p->_rand();
+        ni->ni_txseqs[tid] = seq;
+        ni->ni_rxseqs[tid] = 0xfff0;
+        ni->ni_rxseq_reset[tid] = 1;
+    }
+
+    if (!s_sta_last_start_txseq) {
+        ni->ni_txseqs[16] = g_osi_funcs_p->_random() & 0xfff;
+        s_sta_last_start_txseq = ni->ni_txseqs[16];
+    } else {
+        ni->ni_txseqs[16] = (s_sta_last_start_txseq + 0x800) & 0xfff;
+        s_sta_last_start_txseq = 0;
+    }
+    ni->ni_connect_retry_count = g_wifi_nvs->sta_bss_retry;
+    WIFI_LOGV(64, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "updated connection retries to %d",
+              ni->ni_connect_retry_count);
+}
+
 bool cnx_check_bssid_in_blacklist(const uint8_t *bssid)
 {
     for (struct cnx_blacklist *entry = g_cnxMgr.blacklist; entry; entry = entry->next) {
