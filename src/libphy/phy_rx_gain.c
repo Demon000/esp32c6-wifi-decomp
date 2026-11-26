@@ -118,6 +118,55 @@ void phy_rx_table_init(void)
     enable_agc();
 }
 
+void set_rx_gain_table(uint16_t frequency, uint8_t print)
+{
+    uint16_t wifi_rf_gains[8] = { 0x40, 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
+    uint16_t bt_rf_gains[7] = { 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
+    int8_t wifi_steps[15] = { 11, 10, 6, 6, 6, 6, 8 };
+    int8_t bt_steps[15] = { 11, 14, 6, 5, 6, 8 };
+    int8_t wifi_levels[15] = { 3, 8, 8, 8, 8, 8, 8, 8 };
+    int8_t bt_levels[15] = { 0, 0, 8, 8, 8, 8, 8 };
+    uint32_t table[85];
+    uint8_t max_index;
+
+    if (!(phy_param.word164 & 0x200)) {
+        uint16_t flags = phy_param.half16;
+        uint8_t debug;
+
+        if (!(phy_param.word164 & 0x80)) {
+            set_rx_gain_cal_dc_new(0, 1, phy_param.data306, phy_param.data306, phy_param.data306);
+            set_rx_gain_cal_dc_new(0, 0, phy_param.data334, phy_param.data366, phy_param.data370);
+            set_rx_gain_cal_dc_new(1, 0, phy_param.data334, phy_param.data366, phy_param.data370);
+            phy_param.word164 |= 0x80;
+        }
+
+        debug = (flags >> 8) & 1;
+
+        max_index = gen_rx_gain_table_new(table, 33, wifi_rf_gains, wifi_steps, wifi_levels, 8, debug);
+        if (max_index < 80)
+            phy_param.byte289 = max_index;
+        else
+            phy_param.byte289 = 79;
+        wr_rx_gain_mem(0, phy_param.byte289 + 1, table, phy_param.data334, phy_param.data366, phy_param.data370,
+                       14, 0);
+        max_index = gen_rx_gain_table_new(table, 28, bt_rf_gains, bt_steps, bt_levels, 7, debug);
+        if (max_index < 80)
+            phy_param.byte288 = max_index;
+        else
+            phy_param.byte288 = 79;
+        wr_rx_gain_mem(1, phy_param.byte288 + 1, table, phy_param.data306, phy_param.data366, phy_param.data306,
+                       14, 0);
+        phy_param.word164 |= 0x200;
+        phy_param.half408 = phy_param.half0;
+    }
+
+    WIFI_PHY_RX_GAIN_CTRL_REG = (WIFI_PHY_RX_GAIN_CTRL_REG & 0xffff80ff) | ((phy_param.byte289 << 8) & 0x7f00);
+    max_index = phy_param.byte289 > 76 ? 76 : phy_param.byte289;
+    WIFI_PHY_REG_713C = (WIFI_PHY_REG_713C & 0xfe03ffff) | (max_index << 18);
+    bt_gain_offset(80);
+    iq_corr_enable();
+}
+
 void rx_table_track(uint8_t print)
 {
     if (abs_temp(phy_param.half408 - phy_param.half0) < 41)
