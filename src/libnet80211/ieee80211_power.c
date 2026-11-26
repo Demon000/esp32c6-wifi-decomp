@@ -62,6 +62,31 @@ struct ieee80211_node *ieee80211_psq_find_max_bss(void)
     return max;
 }
 
+__attribute__((weak)) bool ieee80211_set_tim(struct ieee80211_node *ni, int set)
+{
+    struct ieee80211_node *bss = g_ic.ic_vap[NET80211_IF_AP]->iv_aid_node[0];
+    uint8_t *bitmap = g_ic.ic_tim_bitmap;
+    uint16_t aid = ni->ni_associd & 0x3fff;
+    uint8_t *entry = bitmap + aid / 8;
+    int value = *entry;
+    unsigned bit = aid & 7;
+    unsigned previous = (value >> bit) & 1;
+    bool changed = set != previous;
+
+    if (changed) {
+        if (set) {
+            *entry = value | (1 << bit);
+            if (bss == ni)
+                g_ic.ic_tim_bitctl |= 1;
+        } else {
+            *entry = value & ~(1 << bit);
+            if (bss == ni)
+                g_ic.ic_tim_bitctl &= ~1;
+        }
+    }
+    return changed;
+}
+
 struct esf_buf *ieee80211_psq_take_head(struct ieee80211_psq *psq)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
@@ -196,6 +221,51 @@ __attribute__((weak)) int ieee80211_pwrsave(struct ieee80211_node *ni, struct es
     return 0;
 }
 
+void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct esf_buf *eb;
+
+    if (!ni)
+        return;
+    if (ni->ni_psq.psq_head[0].head) {
+        while ((eb = ni->ni_psq.psq_head[0].head)) {
+            uint8_t *frame = (uint8_t *)eb->desc->buf;
+
+            if (eb->bit13)
+                frame += 8;
+            struct esf_buf *next = eb->next;
+
+            if (next)
+                frame[1] |= 0x20;
+            if (!age) {
+                if (chm_is_at_home_channel()) {
+                    ic_tx_pkt(eb);
+                } else {
+                    eb->next = NULL;
+                    *g_ic.ic_pending_ebq.stqh_last = eb;
+                    g_ic.ic_pending_ebq.stqh_last = &eb->next;
+                }
+                ni->ni_psq.psq_sent++;
+                vap->iv_gpsq.sent++;
+            } else {
+                if (age != 1 && hal_now() - eb->txinfo->timestamp < age)
+                    return;
+                ni->ni_psq.psq_drops++;
+                vap->iv_gpsq.drops++;
+                ic_ebuf_recycle_tx(eb);
+            }
+            ni->ni_psq.psq_len--;
+            vap->iv_gpsq.len--;
+            ni->ni_psq.psq_head[0].len--;
+            ni->ni_psq.psq_head[0].head = next;
+        }
+        ni->ni_psq.psq_head[0].tail = NULL;
+        ni->ni_psq.psq_head[0].len = 0;
+    }
+    ni->ni_psq.psq_len = 0;
+}
+
 void ieee80211_node_pwrsave(struct ieee80211_node *ni, int enable)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
@@ -247,31 +317,6 @@ void ieee80211_pwrsave_txcb(struct ieee80211_node *ni, struct esf_buf *eb)
         ieee80211_set_tim(ni, 0);
 }
 
-__attribute__((weak)) bool ieee80211_set_tim(struct ieee80211_node *ni, int set)
-{
-    struct ieee80211_node *bss = g_ic.ic_vap[NET80211_IF_AP]->iv_aid_node[0];
-    uint8_t *bitmap = g_ic.ic_tim_bitmap;
-    uint16_t aid = ni->ni_associd & 0x3fff;
-    uint8_t *entry = bitmap + aid / 8;
-    int value = *entry;
-    unsigned bit = aid & 7;
-    unsigned previous = (value >> bit) & 1;
-    bool changed = set != previous;
-
-    if (changed) {
-        if (set) {
-            *entry = value | (1 << bit);
-            if (bss == ni)
-                g_ic.ic_tim_bitctl |= 1;
-        } else {
-            *entry = value & ~(1 << bit);
-            if (bss == ni)
-                g_ic.ic_tim_bitctl &= ~1;
-        }
-    }
-    return changed;
-}
-
 __attribute__((weak)) bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb)
 {
     uint8_t *frame = (uint8_t *)eb->desc->buf;
@@ -292,47 +337,3 @@ __attribute__((weak)) bool ieee80211_is_bufferable_mmpdu(struct esf_buf *eb)
     return false;
 }
 
-void pwrsave_flushq(struct ieee80211_node *ni, uint32_t age)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
-    struct esf_buf *eb;
-
-    if (!ni)
-        return;
-    if (ni->ni_psq.psq_head[0].head) {
-        while ((eb = ni->ni_psq.psq_head[0].head)) {
-            uint8_t *frame = (uint8_t *)eb->desc->buf;
-
-            if (eb->bit13)
-                frame += 8;
-            struct esf_buf *next = eb->next;
-
-            if (next)
-                frame[1] |= 0x20;
-            if (!age) {
-                if (chm_is_at_home_channel()) {
-                    ic_tx_pkt(eb);
-                } else {
-                    eb->next = NULL;
-                    *g_ic.ic_pending_ebq.stqh_last = eb;
-                    g_ic.ic_pending_ebq.stqh_last = &eb->next;
-                }
-                ni->ni_psq.psq_sent++;
-                vap->iv_gpsq.sent++;
-            } else {
-                if (age != 1 && hal_now() - eb->txinfo->timestamp < age)
-                    return;
-                ni->ni_psq.psq_drops++;
-                vap->iv_gpsq.drops++;
-                ic_ebuf_recycle_tx(eb);
-            }
-            ni->ni_psq.psq_len--;
-            vap->iv_gpsq.len--;
-            ni->ni_psq.psq_head[0].len--;
-            ni->ni_psq.psq_head[0].head = next;
-        }
-        ni->ni_psq.psq_head[0].tail = NULL;
-        ni->ni_psq.psq_head[0].len = 0;
-    }
-    ni->ni_psq.psq_len = 0;
-}
