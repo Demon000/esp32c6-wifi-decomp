@@ -813,6 +813,55 @@ void pm_disconnected_wake(void)
     wifi_gpio_debug(5, 0);
 }
 
+WIFI_SLP_RX_IRAM_SECTION(31) void pm_sleep(void)
+{
+    bool ready;
+    uint64_t elapsed;
+
+    if (g_mesh_is_started && !g_mesh_is_root && g_mesh_init_ps_type)
+        ready = g_pm.byte17 && !g_pm.byte20 && !g_pm.sending_wake_null && !g_pm.sending_sleep_null &&
+                g_pm.on_channel && !g_pm.wake_cnt &&
+                (!ppCheckTxQIdle(1) || (g_osi_funcs_p->_coex_status_get() && !g_pm.in_wifi_slice));
+    else if (pm_is_twt_start())
+        ready = g_pm.byte17 && !g_pm.byte19 && !g_pm.byte20 && !g_pm.sending_wake_null &&
+                !g_pm.sending_sleep_null && g_pm.on_channel && !g_pm.sending_probe && !g_pm.wake_cnt &&
+                (!ppCheckTxQIdle(1) || (g_osi_funcs_p->_coex_status_get() && !g_pm.in_wifi_slice));
+    else
+        ready = g_pm.byte17 && !g_pm.byte19 && !g_pm.byte20 && !g_pm.sending_wake_null &&
+                !g_pm.sending_sleep_null && g_pm.on_channel && !g_pm.sending_probe && !g_pm.wake_cnt &&
+                (!ppCheckTxIdle(1) ||
+                 (g_osi_funcs_p->_coex_status_get() &&
+                  (!g_pm.in_wifi_slice ||
+                   (g_pm.byte1131 && g_osi_funcs_p->_esp_timer_get_time() >= g_pm.time1152))));
+
+    if (!ready)
+        return;
+
+    g_pm.sleep_start_time = g_osi_funcs_p->_esp_timer_get_time();
+    g_osi_funcs_p->_coex_wifi_release(1);
+    g_osi_funcs_p->_coex_wifi_release(2);
+    g_osi_funcs_p->_coex_wifi_release(38);
+    g_osi_funcs_p->_coex_wifi_release(0);
+    hal_clear_rx_beacon_pti();
+    if (g_pm.coex_pwr && g_osi_funcs_p->_coex_status_get())
+        g_osi_funcs_p->_timer_disarm(&g_pm.wifi_slice_timer);
+
+    wifi_rf_phy_disable(0);
+    pwr_hal_clear_mac_modem_beacon_miss_intr_filter();
+    if (g_mesh_is_started && !g_mesh_is_root && g_mesh_init_ps_type) {
+        wifi_mode_t mode = WIFI_MODE_NULL;
+
+        if (!esp_wifi_get_mode(&mode) && mode == WIFI_MODE_APSTA)
+            wifi_rf_phy_disable(1);
+    }
+
+    g_pm_cnt.sleep++;
+    elapsed = g_pm.sleep_start_time - g_pm.time136;
+    g_pm_cnt.waket += elapsed;
+    g_pm_cnt.totalt += elapsed;
+    pm_set_state(PM_STATE_SLEEP);
+}
+
 void pm_disconnected_sleep(void)
 {
     if ((!ppCheckTxIdle(1) || (g_osi_funcs_p->_coex_status_get() && !g_pm.in_wifi_slice)) &&
