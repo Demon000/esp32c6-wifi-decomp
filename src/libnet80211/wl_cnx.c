@@ -53,6 +53,8 @@ bool pm_is_open(void);
 extern int g_mesh_init_ps_type;
 extern volatile bool g_mesh_is_root;
 void send_ap_probe(void);
+uint8_t chm_get_band_from_chan(uint8_t chan);
+int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 void pm_send_probe_stop(void);
 extern struct scan_ctx gScanStruct;
 struct chm_chan *chm_get_current_channel(void);
@@ -73,6 +75,10 @@ struct cnx_mgr g_cnxMgr;
 chm_op_cb_t *g_cnx_probe_rc_list_cb;
 
 bool ap_no_lr;
+
+static ETSTimer cnx_csa_timer;
+
+static struct ieee80211_node *s_csa_timer_bss;
 
 void cnx_connect_next_ap_timeout(void *arg)
 {
@@ -220,6 +226,51 @@ void wl_clear_ap_no_lr(void)
 {
     ap_no_lr = false;
 }
+
+int cnx_softap_csa(const struct chm_chan *chan, struct ieee80211_node *ni)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    uint8_t count;
+
+    if (!vap || (g_wifi_nvs->mode != WIFI_MODE_AP && g_wifi_nvs->mode != WIFI_MODE_APSTA) || !g_ic.byte494 ||
+        g_ic.byte495 == 1)
+        return -1;
+
+    if (vap->iv_channel.chan == chan->chan || vap->iv_channel.chan == 14 || chan->chan == 14)
+        return -1;
+
+    if (chm_get_band_from_chan(vap->iv_channel.chan) != chm_get_band_from_chan(chan->chan))
+        return -1;
+
+    CNX_LOGI(49, "primary chan differ, old=%d, new=%d, start CSA timer", vap->iv_channel.chan, chan->chan);
+    g_ic.byte495 = 1;
+    g_ic.ic_csa_count = g_wifi_nvs->ap_csa_count;
+    if (g_ic.ic_mesh) {
+        uint8_t event[1];
+
+        if (g_ic.ic_csa_count < 15)
+            g_ic.ic_csa_count = 15;
+        WIFI_LOGI(50, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(15), "<connect>csa, newchan=%d, old=%d, csa_count:%d",
+                  chan->chan, vap->iv_channel.chan, g_ic.ic_csa_count);
+        event[0] = chan->chan;
+        wifi_mesh_event_post(66, event, sizeof(event));
+    }
+
+    s_csa_timer_bss = ni;
+    g_ic.ic_csa_chan = *chan;
+    count = g_ic.ic_csa_count;
+    if (g_wifi_nvs->mode == WIFI_MODE_APSTA)
+        count++;
+    g_osi_funcs_p->_timer_disarm(&cnx_csa_timer);
+    g_osi_funcs_p->_timer_done(&cnx_csa_timer);
+    g_osi_funcs_p->_timer_setfn(&cnx_csa_timer, cnx_csa_fn, NULL);
+    g_osi_funcs_p->_timer_arm(&cnx_csa_timer, g_wifi_nvs->beacon_interval * count + ic_get_next_bcnoffset(), false);
+    CNX_LOGD(51, "softap switch channel, csa_count:%d, bcnoffset:%lu", count, ic_get_next_bcnoffset());
+
+    return 0;
+}
+
+
 
 bool cnx_check_bssid_in_blacklist(const uint8_t *bssid)
 {
