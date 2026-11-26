@@ -1528,6 +1528,8 @@ struct ieee80211_ioctl_req {
         uint32_t value;
         uint8_t data[4];
         wifi_csi_acquire_config_t csi_config;
+        wifi_config_t config[0];
+        wifi_scan_config_t scan_config[0];
     } extra;
 };
 

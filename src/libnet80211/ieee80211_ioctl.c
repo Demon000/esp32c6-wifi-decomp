@@ -656,6 +656,239 @@ __attribute__((weak)) int map_wifi_config_sae_pwe_to_supp(wifi_sae_pwe_method_t 
     }
 }
 
+static int wifi_sta_config_check(wifi_sta_config_t *sta)
+{
+    if (map_wifi_config_sae_pwe_to_supp(sta->sae_pwe_h2e) == -1) {
+        IOCTL_LOGE(30, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1), "Config sae_pwe value is invalid , %d",
+                   sta->sae_pwe_h2e);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (sta->threshold.rssi >= 0)
+        sta->threshold.rssi = -127;
+    if (!sta->listen_interval)
+        sta->listen_interval = 3;
+    if (!sta->he_dcm_set) {
+        sta->he_dcm_max_constellation_tx = 3;
+        sta->he_dcm_max_constellation_rx = 3;
+    }
+
+    if (sta->threshold.authmode > WIFI_AUTH_WPA_ENTERPRISE || sta->threshold.authmode == WIFI_AUTH_DUMMY_1 ||
+        sta->threshold.authmode == WIFI_AUTH_DUMMY_2) {
+        IOCTL_LOGE(31, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1),
+                   "Config authmode threshold is invalid or reserved, %d", sta->threshold.authmode);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (strlen((char *)sta->password) >= 8 && sta->threshold.authmode == WIFI_AUTH_OPEN) {
+        IOCTL_LOGW(32, LOG_IOCTL,
+                   "Password length matches WPA2 standards, authmode threshold changes from OPEN to WPA2");
+        sta->threshold.authmode = WIFI_AUTH_WPA2_PSK;
+    }
+
+    if (!sta->password[0] && sta->threshold.authmode != WIFI_AUTH_OPEN && sta->threshold.authmode != WIFI_AUTH_OWE &&
+        sta->threshold.authmode != WIFI_AUTH_DPP)
+        IOCTL_LOGW(33, LOG_IOCTL,
+                   "Password length is zero, but authmode threshold is %d, making it impossible to connect to an AP "
+                   "with authmode OPEN",
+                   sta->threshold.authmode);
+
+    if (sta->owe_enabled && (sta->password[0] || cnx_get_authtype_strength(sta->threshold.authmode) >
+                                                     cnx_get_authtype_strength(WIFI_AUTH_OWE)))
+        IOCTL_LOGW(34, LOG_IOCTL,
+                   "OWE is enabled, but authmode threshold is %d or password length is %d, making it impossible to "
+                   "connect to an AP with authmode OWE",
+                   sta->threshold.authmode, strlen((char *)sta->password));
+
+    if (sta->mbo_enabled) {
+        sta->rm_enabled = 1;
+        sta->btm_enabled = 1;
+    }
+    if (!sta->pmf_cfg.capable)
+        sta->pmf_cfg.capable = true;
+
+    if (!sta_is_wpa3_enabled() && !sta->disable_wpa3_compatible_mode) {
+        sta->disable_wpa3_compatible_mode = 1;
+        IOCTL_LOGD(35, LOG_CONN, "WPA3 Disabled for station, disabling wpa3 compatible mode");
+    }
+
+    return 0;
+}
+
+static int wifi_station_set_config_local_2(wifi_sta_config_t *sta, uint8_t idx, bool commit)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+    struct wifi_stored_ap *rec;
+    size_t len = strnlen((char *)sta->ssid, sizeof(sta->ssid));
+    int ret;
+
+    if (len > sizeof(sta->ssid))
+        len = sizeof(sta->ssid);
+    nvs->sta_ssid.len = len;
+    memcpy(nvs->sta_ssid.ssid, sta->ssid, sizeof(sta->ssid));
+    memcpy(nvs->sta_password, sta->password, sizeof(sta->password));
+    nvs->sta_password[64] = 0;
+    ret = wifi_nvs_set(1, (uint32_t)&nvs->sta_ssid, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+
+    ret = wifi_nvs_set(3, (uint32_t)nvs->sta_password, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+
+    if (sta->bssid_set) {
+        nvs->sta_bssid_set = 1;
+        memcpy(nvs->sta_bssid, sta->bssid, sizeof(sta->bssid));
+        ret = wifi_nvs_set(7, 1, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+        ret = wifi_nvs_set(8, (uint32_t)nvs->sta_bssid, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    } else {
+        nvs->sta_bssid_set = 0;
+        ret = wifi_nvs_set(7, 0, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    }
+
+    nvs->sta_listen_interval = sta->listen_interval;
+    ret = wifi_nvs_set(9, nvs->sta_listen_interval, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_channel = sta->channel;
+    ret = wifi_nvs_set(WIFI_NVS_STA_CHANNEL, nvs->sta_channel, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_scan_method = sta->scan_method != WIFI_FAST_SCAN;
+    ret = wifi_nvs_set(14, nvs->sta_scan_method, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_sort_method = sta->sort_method != WIFI_CONNECT_AP_BY_SIGNAL;
+    ret = wifi_nvs_set(15, nvs->sta_sort_method, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_minrssi = sta->threshold.rssi;
+    ret = wifi_nvs_set(16, nvs->sta_minrssi, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    if (!sta->owe_enabled && sta->threshold.authmode == WIFI_AUTH_OWE)
+        IOCTL_LOGW(14, LOG_IOCTL, "OWE is not enabled but threshold is set as WIFI_AUTH_OWE");
+    if (sta->threshold.authmode == WIFI_AUTH_DUMMY_1 || sta->threshold.authmode == WIFI_AUTH_DUMMY_2)
+        sta->threshold.authmode = WIFI_AUTH_WPA3_PSK;
+    nvs->sta_minauth = sta->threshold.authmode;
+    ret = wifi_nvs_set(17, nvs->sta_minauth, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_apsw[1] = idx;
+    ret = wifi_nvs_set(12, (uint32_t)nvs->sta_apsw, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_pmf_capable = 1;
+    ret = wifi_nvs_set(18, nvs->sta_pmf_capable, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_pmf_required = sta->pmf_cfg.required;
+    ret = wifi_nvs_set(19, nvs->sta_pmf_required, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_rrm_enabled = sta->rm_enabled;
+    ret = wifi_nvs_set(21, nvs->sta_rrm_enabled, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_btm_enabled = sta->btm_enabled;
+    ret = wifi_nvs_set(20, nvs->sta_btm_enabled, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_mbo_enabled = sta->mbo_enabled;
+    ret = wifi_nvs_set(22, nvs->sta_mbo_enabled, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_ft = sta->ft_enabled;
+    ret = wifi_nvs_set(40, nvs->sta_ft, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_owe = sta->owe_enabled;
+    ret = wifi_nvs_set(41, nvs->sta_owe, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_bss_retry = sta->failure_retry_cnt;
+    ret = wifi_nvs_set(45, nvs->sta_bss_retry, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_transition_disable = sta->transition_disable;
+    ret = wifi_nvs_set(42, nvs->sta_transition_disable, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_wpa3_com_d = sta->disable_wpa3_compatible_mode;
+    ret = wifi_nvs_set(87, nvs->sta_wpa3_com_d, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_sae_h2e = map_wifi_config_sae_pwe_to_supp(sta->sae_pwe_h2e);
+    ret = wifi_nvs_set(43, nvs->sta_sae_h2e, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    nvs->sta_sae_pk_mode = sta->sae_pk_mode;
+    ret = wifi_nvs_set(44, nvs->sta_sae_pk_mode, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+    memcpy(nvs->sta_sae_h2e_id, sta->sae_h2e_identifier, sizeof(nvs->sta_sae_h2e_id));
+    ret = wifi_nvs_set(55, (uint32_t)nvs->sta_sae_h2e_id, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+
+    nvs->sta_he_dcm = sta->he_dcm_set;
+    nvs->byte1098 = sta->he_dcm_max_constellation_tx;
+    nvs->byte1099 = sta->he_dcm_max_constellation_rx;
+    nvs->he_mcs9 = sta->he_mcs9_enabled;
+    nvs->su_bmfmee_disabled = sta->he_su_beamformee_disabled;
+    nvs->byte1102 = sta->he_trig_su_bmforming_feedback_disabled;
+    nvs->byte1103 = sta->he_trig_mu_bmforming_partial_feedback_disabled;
+    nvs->byte1104 = sta->he_trig_cqi_feedback_disabled;
+    if ((ret = wifi_nvs_set(47, nvs->sta_he_dcm, g_ic.ic_storage == WIFI_STORAGE_FLASH)) ||
+        (ret = wifi_nvs_set(48, nvs->byte1098, g_ic.ic_storage == WIFI_STORAGE_FLASH)) ||
+        (ret = wifi_nvs_set(49, nvs->byte1099, g_ic.ic_storage == WIFI_STORAGE_FLASH)) ||
+        (ret = wifi_nvs_set(50, nvs->he_mcs9, g_ic.ic_storage == WIFI_STORAGE_FLASH)) ||
+        (ret = wifi_nvs_set(51, nvs->su_bmfmee_disabled, g_ic.ic_storage == WIFI_STORAGE_FLASH)) ||
+        (ret = wifi_nvs_set(52, nvs->byte1102, g_ic.ic_storage == WIFI_STORAGE_FLASH)) ||
+        (ret = wifi_nvs_set(53, nvs->byte1103, g_ic.ic_storage == WIFI_STORAGE_FLASH)) ||
+        (ret = wifi_nvs_set(54, nvs->byte1104, g_ic.ic_storage == WIFI_STORAGE_FLASH)))
+        return ret;
+
+    if (sta->owe_enabled && sta->threshold.authmode == WIFI_AUTH_OPEN) {
+        nvs->sta_scan_method = 1;
+        ret = wifi_nvs_set(14, nvs->sta_scan_method, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+        if (ret)
+            return ret;
+    }
+
+    rec = &nvs->sta_ap_records[idx];
+    if (rec->ssid.len > 0 &&
+        (rec->ssid.len != nvs->sta_ssid.len || memcmp(rec->ssid.ssid, nvs->sta_ssid.ssid, rec->ssid.len))) {
+        g_ic.rmac_valid[idx] = false;
+        IOCTL_LOGD(15, LOG_IOCTL, "Invalidating rmac at slot %d (SSID changed)", idx);
+    }
+    memcpy(rec->ssid.ssid, nvs->sta_ssid.ssid, sizeof(rec->ssid.ssid));
+    rec->ssid.len = nvs->sta_ssid.len;
+    memcpy(rec->password, nvs->sta_password, sizeof(rec->password));
+    if (nvs->sta_bssid_set) {
+        rec->bssid_set = 1;
+        memcpy(rec->bssid, nvs->sta_bssid, sizeof(rec->bssid));
+    } else {
+        rec->bssid_set = 0;
+    }
+    if (g_ic.sta_reset_nvs_pmk == 1)
+        memset(rec->pmk, 0xff, sizeof(rec->pmk));
+    ret = wifi_nvs_set(13, (uint32_t)nvs->sta_ap_records, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    if (ret)
+        return ret;
+
+    if (commit)
+        return wifi_nvs_commit();
+
+    return 0;
+}
+
 int wifi_sta_change_mac_internal(const uint8_t *mac, bool clear_pmk)
 {
     struct cnx_word5216 *cur;
@@ -1725,7 +1958,7 @@ int wifi_scan_start_process(struct ieee80211_ioctl_req *req)
         return -1;
     }
 
-    config = use_default ? NULL : (void *)&req->extra;
+    config = use_default ? NULL : req->extra.scan_config;
     sta = g_ic.ic_vap[NET80211_IF_STA];
     if (sta && !sta->iv_state)
         sta_idle = sta->byte320 != 1;
@@ -2067,6 +2300,129 @@ int wifi_get_sta_list_process(struct ieee80211_ioctl_req *req)
             break;
     }
 
+    return 0;
+}
+
+int wifi_set_config_process(struct ieee80211_ioctl_req *req)
+{
+    static uint8_t overwrite_save_ap_id;
+    wifi_sta_config_t *sta;
+    struct wifi_nvs *nvs;
+    struct wifi_nvs *cur;
+    wifi_mode_t mode;
+    uint8_t sae_pwe;
+    bool changed = false;
+    uint8_t i;
+    int ret;
+
+    if (req->byte8 == WIFI_IF_STA) {
+        if (g_ic.ic_vap[NET80211_IF_STA] && g_ic.ic_vap[NET80211_IF_STA]->byte320 == 1) {
+            IOCTL_LOGE(121, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(3),
+                       "sta is connecting, cannot set config");
+            return ESP_ERR_WIFI_STATE;
+        }
+
+        cnx_clear_blacklist();
+        sta = &req->extra.config->sta;
+        if (g_ic.ic_mesh && !strnlen((char *)sta->ssid, sizeof(sta->ssid)) && g_ic.ic_vap[NET80211_IF_STA] &&
+            g_ic.ic_vap[NET80211_IF_STA]->iv_state != 5) {
+            cnx_remove_all_rc();
+            g_cnxMgr.word5216 = NULL;
+        }
+
+        mode = g_wifi_nvs->mode;
+        nvs = wifi_nvs_get();
+        if (mode != WIFI_MODE_STA && mode != WIFI_MODE_APSTA)
+            return ESP_ERR_WIFI_MODE;
+
+        wifi_nvs_get();
+        ret = wifi_sta_config_check(sta);
+        if (ret)
+            return ret;
+
+        cur = wifi_nvs_get();
+        sae_pwe = map_wifi_config_sae_pwe_to_supp(sta->sae_pwe_h2e);
+        if (memcmp(cur->sta_ssid.ssid, sta->ssid, sizeof(sta->ssid)) ||
+            memcmp(cur->sta_password, sta->password, sizeof(sta->password)) ||
+            (sta->bssid_set && memcmp(cur->sta_bssid, sta->bssid, sizeof(sta->bssid))) ||
+            cur->sta_bssid_set != sta->bssid_set || (sta->channel && cur->sta_channel != sta->channel) ||
+            cur->sta_scan_method != sta->scan_method || cur->sta_sort_method != sta->sort_method ||
+            cur->sta_minauth != sta->threshold.authmode || cur->sta_minrssi != sta->threshold.rssi ||
+            cur->sta_listen_interval != sta->listen_interval || cur->sta_pmf_capable != sta->pmf_cfg.capable ||
+            cur->sta_pmf_required != sta->pmf_cfg.required || cur->sta_rrm_enabled != sta->rm_enabled ||
+            cur->sta_mbo_enabled != sta->mbo_enabled || cur->sta_ft != sta->ft_enabled ||
+            cur->sta_owe != sta->owe_enabled || cur->sta_transition_disable != sta->transition_disable ||
+            cur->sta_bss_retry != sta->failure_retry_cnt ||
+            cur->sta_sae_h2e != sae_pwe ||
+            cur->sta_sae_pk_mode != sta->sae_pk_mode ||
+            memcmp(cur->sta_sae_h2e_id, sta->sae_h2e_identifier, sizeof(cur->sta_sae_h2e_id)) ||
+            cur->sta_he_dcm != sta->he_dcm_set || cur->byte1098 != sta->he_dcm_max_constellation_tx ||
+            cur->byte1099 != sta->he_dcm_max_constellation_rx || cur->he_mcs9 != sta->he_mcs9_enabled ||
+            cur->su_bmfmee_disabled != sta->he_su_beamformee_disabled ||
+            cur->byte1102 != sta->he_trig_su_bmforming_feedback_disabled ||
+            cur->byte1103 != sta->he_trig_mu_bmforming_partial_feedback_disabled ||
+            cur->byte1104 != sta->he_trig_cqi_feedback_disabled ||
+            cur->sta_wpa3_com_d != sta->disable_wpa3_compatible_mode || cur->sta_btm_enabled != sta->btm_enabled) {
+            g_ic.sta_owe_trans_disabled = 0;
+            g_ic.sta_sae_pk_only = 0;
+            g_ic.sta_wpa2_authmode_disabled = 0;
+            changed = true;
+        }
+
+        for (i = 0; i < 5; i++) {
+            if (!memcmp(nvs->sta_ap_records[i].ssid.ssid, sta->ssid, sizeof(sta->ssid))) {
+                sae_pwe = map_wifi_config_sae_pwe_to_supp(sta->sae_pwe_h2e);
+                if (!memcmp(nvs->sta_ap_records[i].password, sta->password, sizeof(sta->password)) &&
+                    !memcmp(nvs->sta_sae_h2e_id, sta->sae_h2e_identifier, sizeof(nvs->sta_sae_h2e_id)) &&
+                    nvs->sta_sae_h2e == sae_pwe &&
+                    nvs->sta_sae_pk_mode == sta->sae_pk_mode && nvs->sta_ft == sta->ft_enabled &&
+                    nvs->sta_owe == sta->owe_enabled) {
+                    g_ic.byte616 = true;
+                    if (!wifi_pmk_is_valid(nvs->sta_ap_records[i].pmk))
+                        g_ic.sta_reset_nvs_pmk = 1;
+                    else
+                        g_ic.sta_reset_nvs_pmk = 0;
+                } else {
+                    if (g_ic.wpa_cb->wpa_config_reload)
+                        g_ic.wpa_cb->wpa_config_reload();
+                    g_ic.sta_reset_nvs_pmk = 1;
+                    g_ic.byte616 = false;
+                }
+
+                if (changed) {
+                    ret = wifi_station_set_config_local_2(sta, i, true);
+                    goto done;
+                }
+                goto config_done;
+            }
+        }
+
+        g_ic.byte616 = false;
+        g_ic.sta_reset_nvs_pmk = 1;
+        for (i = 0; i < 5; i++) {
+            if (nvs->sta_ap_records[i].ssid.len == 0 || nvs->sta_ap_records[i].ssid.len == -1) {
+                ret = wifi_station_set_config_local_2(sta, i, true);
+                goto done;
+            }
+        }
+
+        if (overwrite_save_ap_id == 5)
+            overwrite_save_ap_id = 0;
+        ret = wifi_station_set_config_local_2(sta, overwrite_save_ap_id, true);
+        overwrite_save_ap_id++;
+    } else {
+        if (req->byte8 != WIFI_IF_AP || !net80211_funcs->_wifi_softap_set_config)
+            return ESP_ERR_INVALID_ARG;
+        ret = net80211_funcs->_wifi_softap_set_config(&req->extra.config->ap, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+    }
+
+done:
+    if (ret)
+        return ret;
+
+config_done:
+    if (g_ic.wpa_cb)
+        g_ic.wpa_cb->wpa_config_done();
     return 0;
 }
 
