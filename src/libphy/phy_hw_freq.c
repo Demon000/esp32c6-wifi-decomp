@@ -264,6 +264,44 @@ void pll_cap_mem_update_new(int16_t correction)
                                 (((delta << 3) & 0x3ff) << 4);
 }
 
+void get_rf_freq_init_new(uint8_t count, uint8_t offset)
+{
+    uint8_t out[8];
+    uint32_t data[3];
+    uint8_t dac;
+    int16_t cap_low;
+    int16_t cap_high;
+    int16_t cap;
+
+    if (phy_param.word164 & 0x20)
+        return;
+
+    write_pll_cap(200);
+    g_phyFuns->i2c_write_reg_mask(98, 1, 2, 7, 7, 0);
+    set_rfpll_freq(phy_param.byte81, 2437, offset, out);
+    dac = g_phyFuns->callback92(98, 1, 6, 3, 0);
+    g_phyFuns->i2c_write_reg_mask(98, 1, 2, 3, 0, dac);
+    g_phyFuns->i2c_write_reg_mask(98, 1, 2, 7, 7, 1);
+
+    set_rfpll_freq(phy_param.byte81, 2400, offset, out);
+    cap_low = read_pll_cap();
+    set_rfpll_freq(phy_param.byte81, 2464, offset, out);
+    cap_high = read_pll_cap();
+
+    for (uint8_t i = 0; i != count; i++) {
+        g_phyFuns->rfpll_set_freq(2400 + i, phy_param.byte81, offset, out);
+        cap = get_data_sat(cap_low + i * (cap_high - cap_low) / 64, 511, 0);
+        uint8_t high = ((cap >> 8) << 4) | dac | 0x80;
+        uint8_t low = cap;
+
+        data[0] = (out[0] << 16) | (high << 8) | low;
+        data[1] = (out[3] << 16) | (out[2] << 8) | out[1];
+        wr_rf_freq_mem_new(i, data);
+    }
+
+    phy_param.word164 |= 0x20;
+}
+
 void set_chan_freq_hw_init(uint8_t arg0, uint8_t arg1)
 {
     freq_reg_init(arg0, arg1);
