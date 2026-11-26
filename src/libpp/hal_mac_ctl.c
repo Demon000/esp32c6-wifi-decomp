@@ -665,6 +665,21 @@ void hal_mac_color_clr_bitmap(void)
     WIFI_MAC_REG_0048 |= WIFI_MAC_COLOR_BITMAP_CLR_M;
 }
 
+void hal_mac_set_csi_cbw(uint32_t cbw)
+{
+    uint8_t bw = cbw;
+
+    if (bw <= 1) {
+        WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_BIT8_M;
+    } else {
+        WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_BIT8_M;
+        if (cbw == 2)
+            WIFI_MAC_CSI_FILTER_REG &= ~WIFI_MAC_CSI_FILTER_BIT7_M;
+        else
+            WIFI_MAC_CSI_FILTER_REG |= WIFI_MAC_CSI_FILTER_BIT7_M;
+    }
+}
+
 void hal_mac_set_csi_filter(const wifi_csi_acquire_config_t *config)
 {
     if (config->enable) {
