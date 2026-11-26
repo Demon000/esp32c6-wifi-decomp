@@ -1417,6 +1417,34 @@ __attribute__((weak)) void cnx_node_remove(struct ieee80211_node *ni)
     }
 }
 
+WIFI_IRAM_SECTION(87) struct ieee80211_node *cnx_node_search(const uint8_t *macaddr)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+    uint8_t aid;
+
+    if (!vap) {
+        CNX_ASSERT_LOGE(88, "%s %d\n", "wl_cnx.c", 2802);
+        while (1)
+            ;
+    }
+
+    for (aid = 0; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (macaddr[0] & 1)
+            return vap->iv_aid_node[0];
+
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = vap->iv_aid_node[aid];
+        else
+            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+
+        if (ni && !memcmp(macaddr, ni->ni_macaddr, IEEE80211_ADDR_LEN))
+            return ni;
+    }
+
+    return NULL;
+}
+
 void cnx_sta_connect_led_timer_cb(void *arg)
 {
     g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
