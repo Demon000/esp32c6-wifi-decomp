@@ -67,7 +67,7 @@ extern int ppRemoveHTC(struct esf_buf *eb);
 void lmacTxFrame(struct esf_buf *eb, uint8_t ac);
 extern bool is_off_channel(void);
 extern bool ic_interface_enabled(uint32_t ifidx);
-extern int ppCalTxopDur(struct esf_buf *eb, uint16_t txop_limit);
+extern uint16_t ppCalTxopDur(struct esf_buf *eb, uint16_t txop_limit);
 extern int hal_mac_tx_config_timeout(struct lmac_txq *txq, int timeout);
 extern int hal_mac_tx_set_ppdu(struct lmac_txq *txq, struct tx_rx_cxt *cxt);
 bool lmacRequestTxopQueue(uint8_t ac);

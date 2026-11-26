@@ -98,6 +98,7 @@ void rcSetBarRate(struct esf_tx_info *txinfo, uint8_t rate);
 void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo);
 bool pm_allow_tx(uint8_t ifidx);
 bool ppMapWaitTxq(uint8_t ifidx);
+uint16_t RC_GetCtsTime(uint8_t rate, uint16_t len, uint16_t extra);
 void esf_buf_setdown(void);
 int roundup2(int x, int n);
 
@@ -940,6 +941,70 @@ void ppDiscardMPDU(struct esf_buf *eb)
     eb->txinfo->byte19 = 4;
     ppEnqueueTxDone(eb);
     pp_post(16, 0);
+}
+
+uint16_t ppCalTxopDur(struct esf_buf *eb, uint16_t txop_limit)
+{
+    uint16_t duration;
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t ac = txinfo->ac;
+    struct esf_buf *next = pTxRx->ac[ac].pending_head;
+    struct esf_buf *last;
+    struct ieee80211_frame *wh;
+    uint16_t count = 0;
+    uint16_t extra;
+    uint16_t cts;
+    uint8_t rate;
+
+    if (!next)
+        return 0;
+
+    rate = txinfo->rate;
+    extra = txinfo->duration;
+    cts = RC_GetCtsTime(rate, eb->payload_len + eb->prefix_len, extra);
+    last = eb;
+    duration = extra;
+    while (1) {
+        uint32_t flags = next->txinfo->flags;
+        struct esf_buf *more;
+        uint16_t total;
+
+        if ((flags & (PP_TXINFO_FLAG_BIT30 | PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19)) == PP_TXINFO_FLAG_AMPDU ||
+            (flags & PP_TXINFO_FLAG_HE) ||
+            (flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18 | PP_TXINFO_FLAG_BIT10 | PP_TXINFO_FLAG_BIT1)) ||
+            !(next->txinfo->flags & BIT(3)) || (next->txinfo->flags & BIT(7)) || pTxRx->ac[ac].blocked)
+            return count;
+
+        total = RC_GetCtsTime(rate, next->payload_len + next->prefix_len, extra) + duration;
+        if (count == 15) {
+            duration = total;
+            break;
+        }
+
+        if (total + cts > txop_limit)
+            break;
+
+        more = next->next;
+        pTxRx->ac[ac].pending_head = pTxRx->ac[ac].pending_head->next;
+        if (!pTxRx->ac[ac].pending_head)
+            pTxRx->ac[ac].pending_tail = &pTxRx->ac[ac].pending_head;
+        next->next = NULL;
+        last->next = next;
+        last = next;
+        count++;
+        if (!more) {
+            duration = total;
+            break;
+        }
+
+        next = more;
+        duration = total;
+    }
+
+    wh = PP_EB_FRAME(eb);
+    wh->i_dur = duration;
+
+    return count;
 }
 
 WIFI_IRAM_SECTION(67) void ppCalFrameTimes(struct esf_buf *eb)
