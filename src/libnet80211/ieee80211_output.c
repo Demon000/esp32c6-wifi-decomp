@@ -260,7 +260,7 @@ uint8_t len_dh_ie;
 void (*s_netstack_ref)(void *netstack_buf);
 struct ieee80211_tx_cacheq {
     struct esf_buf *stqh_first;
-    struct esf_buf **stqh_last;
+    struct esf_buf **volatile stqh_last;
 } s_tx_cacheq;
 
 bool esp_wifi_internal_tx_is_stop(void)
@@ -325,6 +325,41 @@ void ieee80211_recycle_cache_eb(struct esf_buf *eb)
     }
 
     ic_ebuf_recycle_tx(eb);
+}
+
+int ieee80211_empty_txq(uint32_t ifidx)
+{
+    struct ieee80211_tx_cacheq keepq = { NULL, &keepq.stqh_first };
+    struct esf_buf *eb, *next;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    while ((eb = s_tx_cacheq.stqh_first)) {
+        s_tx_cacheq.stqh_first = eb->next;
+        if (!s_tx_cacheq.stqh_first)
+            s_tx_cacheq.stqh_last = &s_tx_cacheq.stqh_first;
+
+        if (eb->txinfo->ifidx == ifidx) {
+            ieee80211_recycle_cache_eb(eb);
+        } else {
+            eb->next = NULL;
+            *keepq.stqh_last = eb;
+            keepq.stqh_last = &eb->next;
+        }
+    }
+
+    eb = keepq.stqh_first;
+    if (eb) {
+        do {
+            next = eb->next;
+            eb->next = NULL;
+            *s_tx_cacheq.stqh_last = eb;
+            s_tx_cacheq.stqh_last = &eb->next;
+            eb = next;
+        } while (eb);
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return 0;
 }
 
 WIFI_EXTRA_IRAM_SECTION(2) int ieee80211_post_hmac_tx(struct esf_buf *eb)
