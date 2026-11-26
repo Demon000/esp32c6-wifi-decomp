@@ -687,6 +687,28 @@ int ftm_get_estimated_dist(int rtt)
     return rtt * 15;
 }
 
+void ftm_initiator_post_event(wifi_ftm_status_t status)
+{
+    struct ftm_initiator *ini;
+    wifi_event_ftm_report_t event;
+
+    memset(&event, 0, sizeof(event));
+    ini = s_ftm_initiator;
+    memcpy(event.peer_mac, ini->peer, sizeof(event.peer_mac));
+    event.status = status;
+    if (status == FTM_STATUS_SUCCESS) {
+        if (ini->report_num_entries) {
+            event.rtt_raw = ini->rtt_raw;
+            event.dist_est = ftm_get_estimated_dist(event.rtt_raw);
+            event.rtt_est = event.dist_est / 15;
+            event.ftm_report_num_entries = ini->report_num_entries;
+            ini->report_num_entries = 0;
+        }
+    }
+    wifi_event_post(WIFI_EVENT_FTM_REPORT, &event, sizeof(event));
+}
+
+
 wifi_ftm_status_t ftm_parse_data(void)
 {
     struct ftm_initiator *ini = s_ftm_initiator;
