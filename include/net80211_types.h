@@ -686,14 +686,9 @@ struct scan_bss {
     uint8_t second;
     int8_t rssi;
     uint8_t authmode;
-    union {
-        uint8_t pad47[5];
-        struct {
-            uint8_t hidden;
-            uint16_t interval;
-            uint16_t half50;
-        } __attribute__((packed));
-    };
+    uint8_t hidden;
+    uint16_t interval;
+    uint16_t half50;
     /* Buffers that free_bss_info() frees with the entry. */
     void *buf52;
     void *buf56;
@@ -707,14 +702,9 @@ struct scan_bss {
     wifi_country_t country;
     uint8_t ant;
     bool ftm_responder;
-    union {
-        uint8_t pad94[8];
-        struct {
-            uint8_t owe_transition_channel;
-            uint8_t owe_transition_op_class;
-            uint8_t pad96[6];
-        };
-    };
+    uint8_t owe_transition_channel;
+    uint8_t owe_transition_op_class;
+    uint8_t pad96[6];
     struct {
         uint16_t bss_color : 6;
         uint16_t partial_bss_color : 1;
@@ -722,6 +712,13 @@ struct scan_bss {
         uint8_t bssid_index;
     } he_ap;
 };
+
+_Static_assert(offsetof(struct scan_bss, hidden) == 47, "scan_bss layout");
+_Static_assert(offsetof(struct scan_bss, interval) == 48, "scan_bss layout");
+_Static_assert(offsetof(struct scan_bss, buf52) == 52, "scan_bss layout");
+_Static_assert(offsetof(struct scan_bss, owe_transition_channel) == 94, "scan_bss layout");
+_Static_assert(offsetof(struct scan_bss, he_ap) == 102, "scan_bss layout");
+_Static_assert(sizeof(struct scan_bss) == 104, "scan_bss layout");
 
 struct scan_bss_queue {
     struct scan_bss *stqh_first;
