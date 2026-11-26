@@ -1689,6 +1689,39 @@ esp_err_t esp_wifi_scan_get_ap_num(uint16_t *number)
     return ESP_OK;
 }
 
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *number, wifi_ap_record_t *ap_records)
+{
+    struct ieee80211_ioctl_req *req;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (g_ic.ic_wifi_state <= WIFI_STATE_INIT)
+        return ESP_ERR_WIFI_NOT_STARTED;
+
+    if (!number || (*number && !ap_records))
+        return ESP_ERR_INVALID_ARG;
+
+    if (g_ic.ic_mesh && !esp_mesh_quick_funcs.fn112())
+        return ESP_ERR_WIFI_BASE + 16;
+
+    req = g_osi_funcs_p->_wifi_zalloc(sizeof(*req));
+    if (req) {
+        req->cmd = WIFI_IOCTL_GET_AP_LIST;
+        req->byte8 = 0;
+        req->byte9 = 0;
+        req->byte10 = 0;
+        req->arg.ptr = number;
+        req->extra.ptr = ap_records;
+        req->process = wifi_get_ap_list_process;
+
+        return ieee80211_ioctl(req);
+    }
+
+    return ESP_ERR_NO_MEM;
+}
+
+
 esp_err_t esp_wifi_scan_get_ap_record(wifi_ap_record_t *ap_record)
 {
     struct ieee80211_ioctl_req *req;
