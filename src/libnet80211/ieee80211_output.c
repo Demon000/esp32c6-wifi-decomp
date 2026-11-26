@@ -1424,7 +1424,7 @@ _Static_assert(sizeof(struct if_ctrl) == 10, "interface state");
 bool hostap_query_mac_in_list(const uint8_t *mac, int type);
 int hostap_add_in_mac_list(const uint8_t *mac, int type);
 
-int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *destination, int reason)
+int ieee80211_send_deauth_no_bss(struct ieee80211_node *ni, const uint8_t *destination, uint16_t reason)
 {
     uint8_t source[6];
     struct esf_buf *eb;

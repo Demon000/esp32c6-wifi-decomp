@@ -757,7 +757,7 @@ int ieee80211_update_twt(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_set_bss_max_idle_period(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_parse_obss_scan_param(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_set_shortslottime(struct ieee80211com *ic, int enabled);
-void ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender);
+void ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, uint8_t subtype, const uint8_t *sender);
 int ieee80211_is_lr_only(struct ieee80211_node *ni);
 void wifi_set_rx_policy(int policy);
 

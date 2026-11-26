@@ -1481,9 +1481,10 @@ void ieee80211_he_updateparams(struct ieee80211_node *ni, const uint8_t *hecap, 
         ieee80211_parse_uora(ni, uora);
 }
 
-void ieee80211_he_updatecaps(struct ieee80211_node *ni, const uint8_t *ie)
+void ieee80211_he_updatecaps(struct ieee80211_node *ni, const uint8_t *hecap, const uint8_t *heopr,
+                             const uint8_t *mu_edca)
 {
-    ieee80211_parse_hecap(ni, ie);
+    ieee80211_parse_hecap(ni, hecap);
 }
 
 void ieee80211_setup_he_rates(void)
@@ -1703,7 +1704,7 @@ esp_err_t esp_wifi_sta_report_bsscolor_inuse(void)
     return ESP_OK;
 }
 
-int ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender)
+int ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, uint8_t subtype, const uint8_t *sender)
 {
     struct ieee80211_he_extcap caps;
     uint8_t len;

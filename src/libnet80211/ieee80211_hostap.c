@@ -33,6 +33,7 @@
 #include "rom/ets_sys.h"
 
 #include "ieee80211.h"
+#include "misc_nvs.h"
 #include "net80211_api.h"
 #include "net80211_types.h"
 #include "pp_types.h"
@@ -40,6 +41,7 @@
 #include "wifi_mac_reg.h"
 #include "wifi_osi.h"
 
+#define LE_READ_2(p) ((p)[0] | ((p)[1] << 8))
 #define LE_READ_4(p) ((uint32_t)((p)[0] | ((p)[1] << 8) | ((p)[2] << 16) | ((p)[3] << 24)))
 
 #define ESP_OUI 0x34fe18
@@ -88,6 +90,43 @@
 #define IEEE80211_REASON_NOT_AUTHED 6
 #define ESF_RX_INFO_AMPDU_MPDU 0x020
 #define RX_STATE_TKIP_ERROR 0xf5
+#define IEEE80211_S_RUN 5
+#define IEEE80211_NWID_LEN 32
+#define IEEE80211_RATE_MAXSIZE 15
+#define IEEE80211_RATE_BASIC 0x80
+#define IEEE80211_RATE_VAL 0x7f
+#define IEEE80211_AUTH_ALG_OPEN 0
+#define IEEE80211_AUTH_ALG_SAE 3
+#define IEEE80211_HTCAP_40INTOLERANT 0x4000
+#define IEEE80211_NODE_QOS 0x0002
+#define IEEE80211_NODE_HT 0x0040
+#define IEEE80211_ELEMID_SSID 0
+#define IEEE80211_ELEMID_RATES 1
+#define IEEE80211_ELEMID_HTCAP 45
+#define IEEE80211_ELEMID_RSN 48
+#define IEEE80211_ELEMID_XRATES 50
+#define IEEE80211_ELEMID_BSS_MAX_IDLE 90
+#define IEEE80211_ELEMID_EXTCAP 127
+#define IEEE80211_ELEMID_RSNXE 244
+#define IEEE80211_ELEMID_EXTENSION 255
+#define IEEE80211_ELEMID_EXT_OWE_DH 32
+#define IEEE80211_ELEMID_EXT_HECAP 35
+#define IEEE80211_ELEMID_EXT_HEOPR 36
+#define IEEE80211_ELEMID_EXT_MU_EDCA 38
+#define WPA_OUI 0xf25000
+#define WPA_SEL(x) (((x) << 24) | WPA_OUI)
+
+struct ieee80211_reason_body {
+    uint16_t reason;
+};
+
+struct ieee80211_auth_frame {
+    struct ieee80211_frame header;
+    uint16_t algorithm;
+    uint16_t sequence;
+    uint16_t status;
+    uint8_t ies[];
+};
 
 /* The head of a vendor specific element. */
 struct vendor_ie_head {
@@ -370,16 +409,32 @@ int ieee80211_decrypt_espnow_pkt(struct esf_buf *eb);
 const uint8_t *ieee80211_find_ie(uint8_t eid, const uint8_t *ies, int len);
 void ieee80211_he_node_cleanup(struct ieee80211_node *ni);
 void ieee80211_he_node_init(struct ieee80211_node *ni);
-void ieee80211_he_updatecaps(struct ieee80211_node *ni, const uint8_t *ie);
+void ieee80211_he_updatecaps(struct ieee80211_node *ni, const uint8_t *hecap, const uint8_t *heopr,
+                             const uint8_t *mu_edca);
 void ieee80211_ht_node_cleanup(struct ieee80211_node *ni);
 void ieee80211_ht_node_init(struct ieee80211_node *ni);
 void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie);
 bool ieee80211_is_lr_only(struct ieee80211_node *ni);
-int ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender);
+int ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, uint8_t subtype, const uint8_t *sender);
 void ieee80211_pwrsave_node_cleanup(struct ieee80211_node *ni);
 int ieee80211_send_proberesp(struct ieee80211_node *ni, const uint8_t *destination, int legacy);
 int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
-bool is_esp_mesh_assoc(const uint8_t *ie);
+int is_esp_mesh_assoc(const uint8_t *ie);
+
+static __inline int iswpaoui(const uint8_t *frm)
+{
+    return frm[1] > 3 && LE_READ_4(frm + 2) == WPA_SEL(1);
+}
+
+static __inline int iswmeinfo(const uint8_t *frm)
+{
+    return frm[1] > 5 && LE_READ_4(frm + 2) == WPA_SEL(2) && frm[6] == 0;
+}
+
+static __inline int iswpsoui(const uint8_t *frm)
+{
+    return frm[1] > 3 && LE_READ_4(frm + 2) == WPA_SEL(4);
+}
 
 __attribute__((weak)) bool hostap_query_mac_in_list(const uint8_t *mac, int type)
 {

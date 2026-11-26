@@ -241,7 +241,7 @@ bool ieee80211_vnd_mesh_fully_associated(int num)
     return count >= num;
 }
 
-bool is_esp_mesh_assoc(const uint8_t *ie)
+int is_esp_mesh_assoc(const uint8_t *ie)
 {
     const struct mesh_ie_head *head = (const struct mesh_ie_head *)ie;
 

@@ -659,7 +659,7 @@ struct ieee80211_beacon_fixed {
     uint16_t capability;
 };
 
-void ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, int subtype, const uint8_t *sender);
+void ieee80211_parse_extcap(struct ieee80211_node *ni, const uint8_t *ie, uint8_t subtype, const uint8_t *sender);
 
 static inline int beacon_is_wme_param(const uint8_t *frm, unsigned int len)
 {
