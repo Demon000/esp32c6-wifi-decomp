@@ -543,7 +543,7 @@ bool ieee80211_set_phy_2nd_chan(wifi_second_chan_t second)
 
     g_wifi_nvs->ap_second_chan = second;
     vap = g_ic.ic_vap[NET80211_IF_AP];
-    vap->byte323 = second == WIFI_SECOND_CHAN_ABOVE ? 1 : 2;
+    vap->iv_channel.second = second == WIFI_SECOND_CHAN_ABOVE ? 1 : 2;
     g_ic.byte540 = 1;
     return true;
 }

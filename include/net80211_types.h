@@ -749,13 +749,7 @@ struct ieee80211vap {
     void *iv_hostap_private;
     uint8_t byte320;
     uint8_t byte321;
-    union {
-        struct {
-            uint8_t byte322;
-            uint8_t byte323;
-        };
-        struct chm_chan iv_channel;
-    };
+    struct chm_chan iv_channel;
     union {
         uint32_t word324;
         uint32_t iv_flags_ht;

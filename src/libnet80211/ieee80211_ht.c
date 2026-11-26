@@ -493,12 +493,12 @@ uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni)
     memset(frm, 0, 22);
     *frm++ = chm_get_home_channel()->chan;
     frm[0] = (ni->ni_vap->iv_flags_ht >> 26) & 8;
-    if (vap->byte323 == 1 && (uint8_t)(vap->byte322 - 1) < 9)
+    if (vap->iv_channel.second == 1 && vap->iv_channel.chan >= 1 && vap->iv_channel.chan <= 9)
         frm[0] |= 1;
-    else if (vap->byte323 == 2 && (uint8_t)(vap->byte322 - 5) < 9)
+    else if (vap->iv_channel.second == 2 && vap->iv_channel.chan >= 5 && vap->iv_channel.chan <= 13)
         frm[0] |= 3;
-    if ((vap->byte323 == 1 && (uint8_t)(vap->byte322 - 1) < 9) ||
-        (vap->byte323 == 2 && (uint8_t)(vap->byte322 - 5) < 9))
+    if ((vap->iv_channel.second == 1 && vap->iv_channel.chan >= 1 && vap->iv_channel.chan <= 9) ||
+        (vap->iv_channel.second == 2 && vap->iv_channel.chan >= 5 && vap->iv_channel.chan <= 13))
         frm[0] |= 4;
     frm[1] = ni->ni_vap->iv_ht_op_mode;
     frm += 5;
@@ -652,7 +652,7 @@ void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
                       "ht40 intolerant sta bss->bss_channel prim %d second %d \n", ni->ni_channel.chan, 0);
             ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW20, band);
         } else if (ni->ni_htcap & IEEE80211_HTCAP_CHWIDTH40) {
-            ni->ni_channel.second = vap->byte323;
+            ni->ni_channel.second = vap->iv_channel.second;
         }
     }
     ieee80211_update_channel(&ni->ni_channel);
