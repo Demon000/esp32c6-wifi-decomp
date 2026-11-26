@@ -502,6 +502,128 @@ uint8_t *ieee80211_add_htinfo_body(uint8_t *frm, struct ieee80211_node *ni)
     return frm + 16;
 }
 
+static bool is_40_allowed(const struct chm_chan *home, int channel)
+{
+    int pri = home->chan;
+    int sec;
+    int affected_start;
+    int affected_end;
+
+    if (home->second == 1 && home->chan >= 1 && home->chan <= 9)
+        sec = pri + 4;
+    else
+        sec = pri - 4;
+
+    affected_start = (pri + sec) / 2 - 5;
+    affected_end = (pri + sec) / 2 + 5;
+    if (channel < affected_start || channel > affected_end)
+        return true;
+
+    return false;
+}
+
+static int public_recv_action_ht2040_coex(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                          const uint8_t *frm, const uint8_t *efrm)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    uint8_t band = chm_get_current_band();
+    const uint8_t *ie;
+    bool ht40_allowed;
+    int ret = -1;
+
+    if (!vap)
+        return ret;
+
+    if (band == 1) {
+        if (g_ic.ap_bandwidth != WIFI_BW40 || (vap->iv_flags_ht & IEEE80211_FHT_USEHT40)) {
+            WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14),
+                      "Ignore 20/40 BSS Coexist management frame, since 40 mhz is not enabled");
+            return 0;
+        }
+    } else if (band == 2) {
+        if (g_ic.ap_bandwidth_5g != WIFI_BW40 || (vap->iv_flags_ht & IEEE80211_FHT_USEHT40)) {
+            WIFI_LOGD(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14),
+                      "Ignore 20/40 BSS Coexist management frame, since 40 mhz is not enabled");
+            return 0;
+        }
+    }
+
+    if (efrm - frm < 5u) {
+        WIFI_LOGD(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14),
+                  "Ignore too short 20/40 BSS Coexist management frame");
+        return 0;
+    }
+
+    if (frm[2] != IEEE80211_ELEMID_HT2040_COEX || !frm[3]) {
+        WIFI_LOGD(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14), "Unexpected 20/40 Coexist IE id=%u, len=%u",
+                  frm[2], frm[3]);
+        return 0;
+    }
+
+    if (frm[3] + 3 >= efrm - frm) {
+        WIFI_LOGD(23, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14), "Truncated 20/40 Coexist IE");
+        return 0;
+    }
+
+    ht40_allowed = true;
+    if (frm[4] & IEEE80211_HT2040_COEX_WIDTH_REQ) {
+        struct ieee80211_node *sta = cnx_node_search(wh->i_addr2);
+
+        if (!sta || !(sta->ni_flags & IEEE80211_NODE_AUTH)) {
+            WIFI_LOGD(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14),
+                      "Ignore 20/40 BSS Coexist frame from non associated station");
+            return 0;
+        }
+
+        WIFI_LOGD(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14),
+                  "20mhz BSS width req is set in BSS coexist information field");
+        ht40_allowed = false;
+    }
+
+    if (frm[4] & IEEE80211_HT2040_COEX_INTOLERANT) {
+        WIFI_LOGI(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14),
+                  "Intolerant bit is set in BSS coexist information field");
+        ht40_allowed = false;
+    }
+
+    ie = frm + 4 + frm[3];
+    while (efrm - ie > 2 && ie[0] == IEEE80211_ELEMID_HT2040_CHAN_REPORT && ie[1]) {
+        int len = ie[1];
+        struct chm_chan *home;
+
+        WIFI_LOGD(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14), "IEEE80211_ELEMID_HT2040_CHAN_REPORT");
+        if (len >= efrm - ie - 1) {
+            WIFI_LOGI(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14), "Truncated 20/40 Intolerant Channel Report IE");
+            break;
+        }
+
+        WIFI_LOGD(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14),
+                  "20/40 Bss Intolerant Channel report: Operating class %u", ie[2]);
+        home = chm_get_home_channel();
+        for (int i = 0; i < len - 1; i++) {
+            uint8_t chan = ie[3 + i];
+
+            if (home->chan == chan)
+                continue;
+
+            if (!is_40_allowed(home, chan)) {
+                WIFI_LOGD(30, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14), "20_40 Intolerant channel %d reported",
+                          chan);
+                ht40_allowed = false;
+            }
+        }
+        ie += len + 2;
+    }
+
+    ret = 0;
+    if (!ht40_allowed) {
+        vap->iv_channel.second = 0;
+        ieee80211_update_channel(&vap->iv_channel);
+    }
+
+    return ret;
+}
+
 void ieee80211_ht_updatehtcap(struct ieee80211_node *ni, const uint8_t *htcapie)
 {
     struct ieee80211vap *vap = ni->ni_vap;
@@ -1401,8 +1523,6 @@ static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const stru
                                            const uint8_t *frm, const uint8_t *efrm);
 static int ht_recv_action_ba_addba_response(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                             const uint8_t *frm, const uint8_t *efrm);
-static int public_recv_action_ht2040_coex(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
-                                          const uint8_t *frm, const uint8_t *efrm);
 
 void ieee80211_ht_attach(struct ieee80211vap *vap)
 {
