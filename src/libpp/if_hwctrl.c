@@ -523,7 +523,7 @@ void *ic_get_pp_hdl(void)
     return ppGetTaskHdl();
 }
 
-bool ic_set_rx_policy_ubssid_check(uint32_t ifidx, bool enable)
+bool ic_set_rx_policy_ubssid_check(uint8_t ifidx, bool enable)
 {
     if (ifidx >= IC_IF_NUM)
         return false;

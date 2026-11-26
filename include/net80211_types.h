@@ -1671,3 +1671,24 @@ enum wifi_init_state {
     WIFI_INIT_STATE_DONE = 3,
     WIFI_INIT_STATE_DEINITIALIZING = 4,
 };
+
+/* The off-channel operation in progress, an action frame transmission or a
+ * remain-on-channel request. */
+struct offchan_ctx {
+    bool tx_in_progress;
+    bool roc_in_progress;
+    uint8_t channel;
+    uint8_t pad3;
+    wifi_action_rx_cb_t rx_cb;
+    wifi_interface_t ifx;
+    uint8_t op_id;
+    uint8_t pad13[3];
+    wifi_action_roc_done_cb_t done_cb;
+    wifi_second_chan_t second;
+    uint8_t type;
+    bool allow_broadcast;
+    uint8_t rx_policy;
+    bool on_home_channel;
+};
+
+extern struct offchan_ctx g_offchan_ctx;

@@ -217,7 +217,7 @@ void pm_modem_state_configure(bool enable);
 void pm_light_sleep_configure(bool enable);
 uint32_t pm_get_null_max_tx_time(bool sleep, uint32_t start);
 
-void wifi_set_rx_policy(uint8_t policy);
+bool wifi_set_rx_policy(uint8_t policy);
 void wifi_nvs_set_sta_listen_interval(uint16_t interval);
 void he_get_min_subframe_len_dcm(uint8_t format, uint8_t gi_ltf, uint8_t rate);
 void he_get_min_subframe_len(uint8_t format, uint8_t gi_ltf, uint8_t rate, uint8_t dcm);

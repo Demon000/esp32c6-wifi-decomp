@@ -20,25 +20,6 @@
 #define OFFCHAN_LOGD(n, format, ...) \
     WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), format, ##__VA_ARGS__)
 
-/* The off-channel operation in progress, an action frame transmission or a
- * remain-on-channel request. */
-struct offchan_ctx {
-    bool tx_in_progress;
-    bool roc_in_progress;
-    uint8_t channel;
-    uint8_t pad3;
-    wifi_action_rx_cb_t rx_cb;
-    wifi_interface_t ifx;
-    uint8_t op_id;
-    uint8_t pad13[3];
-    wifi_action_roc_done_cb_t done_cb;
-    wifi_second_chan_t second;
-    uint8_t type;
-    bool allow_broadcast;
-    uint8_t rx_policy;
-    bool on_home_channel;
-};
-
 struct roc_session {
     uint8_t channel;
     uint32_t wait_time_ms;
@@ -70,7 +51,7 @@ void pm_on_channel(void);
 void pm_wake_done(void);
 void pm_wake_up(void);
 int wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second);
-void wifi_set_rx_policy(uint8_t policy);
+bool wifi_set_rx_policy(uint8_t policy);
 
 struct offchan_ctx g_offchan_ctx;
 static uint8_t g_offchan_current_op_id;

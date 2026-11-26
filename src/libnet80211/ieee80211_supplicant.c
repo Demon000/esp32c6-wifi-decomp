@@ -677,6 +677,99 @@ uint8_t esp_wifi_get_user_init_flag_internal(void)
     return g_ic.ic_wifi_state > 1;
 }
 
+bool wifi_set_rx_policy(uint8_t policy)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_node *bss;
+
+    switch (policy) {
+    case 0:
+        ic_set_mac(0, g_ic.sta_macaddr);
+        ic_set_mac(1, g_ic.ap_macaddr);
+        ic_set_rx_policy(0, 0, 0, 0);
+        ic_set_rx_policy(1, 0, 0, 0);
+        ic_set_rx_policy_ubssid_check(0, false);
+        break;
+    case 1:
+        ic_set_mac(0, g_ic.sta_macaddr);
+        ic_set_bssid(0, g_ic.sta_macaddr);
+        ic_set_rx_policy(0, 0, 1, 1);
+        ic_set_rx_policy_ubssid_check(0, false);
+        break;
+    case 2:
+        ic_set_rx_policy(0, 0, 0, 0);
+        ic_set_rx_policy_ubssid_check(0, false);
+        break;
+    case 7:
+        ic_set_bssid(0, g_ic.sta_macaddr);
+        ic_set_rx_policy(0, 0, 1, 1);
+        ic_set_rx_policy_ubssid_check(0, false);
+        if (vap->byte572) {
+            vap->byte572 = 0;
+            ic_set_bssid(2, g_ic.sta_macaddr);
+            ic_set_rx_policy(2, 0, 1, 1);
+            ic_set_rx_policy_ubssid_check(2, false);
+        }
+        break;
+    case 3:
+        ic_set_rx_policy(0, 2, 1, 1);
+        ic_set_rx_policy_ubssid_check(0, false);
+        break;
+    case 4:
+        if (vap->iv_state != IEEE80211_S_RUN) {
+            ic_set_rx_policy(0, 0, 1, 1);
+            ic_set_rx_policy_ubssid_check(0, false);
+            break;
+        }
+        bss = g_ic.cnx_mgr->current_bss;
+        ic_set_bssid(0, bss->ni_macaddr);
+        if (g_ic.ic_mesh)
+            ic_set_rx_policy(0, 2, 1, 1);
+        else
+            ic_set_rx_policy(0, 1, 1, 1);
+        ic_set_rx_policy_ubssid_check(0, true);
+        break;
+    case 5:
+        ic_set_rx_policy(0, 0, 1, 1);
+        ic_set_rx_policy_ubssid_check(0, false);
+        break;
+    case 6:
+        ic_set_bssid(0, g_ic.cnx_mgr->current_bss->ni_macaddr);
+        if (g_ic.ic_mesh)
+            ic_set_rx_policy(0, 2, 1, 1);
+        else
+            ic_set_rx_policy(0, 1, 1, 1);
+        ic_set_rx_policy_ubssid_check(0, true);
+        if (vap->byte572) {
+            ic_set_mac(2, g_ic.sta_macaddr);
+            ic_set_bssid(2, g_ic.cnx_mgr->current_bss->ni_mbssid_tx_bssid);
+            ic_set_rx_policy(2, 1, 1, 1);
+            ic_set_rx_policy_ubssid_check(2, true);
+        }
+        break;
+    case 8:
+        ic_set_mac(1, g_ic.ap_macaddr);
+        ic_set_bssid(1, g_ic.ap_macaddr);
+        ic_set_rx_policy(1, 0, 1, 1);
+        break;
+    case 9:
+        ic_set_rx_policy(1, 0, 0, 0);
+        break;
+    case 13:
+        g_offchan_ctx.rx_policy = g_ic.byte696;
+        if (g_offchan_ctx.allow_broadcast) {
+            ic_set_rx_policy(g_offchan_ctx.ifx, 1, 2, 1);
+            ic_set_rx_policy_ubssid_check(g_offchan_ctx.ifx, false);
+        }
+        break;
+    default:
+        return false;
+    }
+
+    g_ic.byte696 = policy;
+    return true;
+}
+
 bool ieee80211_espnow_get_init_flag(void)
 {
     return g_ic.espnow_init_flag;

@@ -233,7 +233,7 @@ struct ic_trc_config {
 void ic_set_trc(struct ic_trc_config *config);
 bool ic_tx_is_idle(uint8_t ac);
 void *ic_get_pp_hdl(void);
-bool ic_set_rx_policy_ubssid_check(uint32_t ifidx, bool enable);
+bool ic_set_rx_policy_ubssid_check(uint8_t ifidx, bool enable);
 bool ic_set_rx_policy(uint8_t ifidx, uint8_t type, uint8_t bssid_mode, int bit16);
 void ic_set_interface(uint8_t ifidx, void *vap);
 void ic_trc_set_per_pkt_rate(struct esf_buf *eb, int unused);
