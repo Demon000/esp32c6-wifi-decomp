@@ -919,12 +919,6 @@ ext_key:
     return true;
 }
 
-
-
-
-
-
-
 void free_bss_info(struct scan_bss *bss)
 {
     if (!bss) {
