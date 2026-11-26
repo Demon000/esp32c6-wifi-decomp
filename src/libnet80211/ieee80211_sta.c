@@ -87,6 +87,16 @@ struct dynamic_cs {
 /* Set on a frame that the A-MPDU reorder queue passes up again. */
 #define ESF_RX_INFO_AMPDU_MPDU 0x020
 
+#define IEEE80211_STATUS_TOOMANY 17
+#define IEEE80211_STATUS_INVALID_PMKID 53
+
+#define STA_SET_CONNECT_STATUS(n, status)                                                    \
+    do {                                                                                     \
+        WIFI_LOGD(n, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "connect status %d -> %d", \
+                  g_ic.ic_vap[WIFI_IF_STA]->byte320, status);                                \
+        g_ic.ic_vap[WIFI_IF_STA]->byte320 = status;                                          \
+    } while (0)
+
 int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 int sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int noise);
 void sta_eapol_txdone_cb(struct esf_buf *eb);
@@ -116,6 +126,22 @@ struct ieee80211_key *ieee80211_crypto_decap(struct ieee80211_node *ni, struct e
 struct esf_buf *ieee80211_decap(struct esf_buf *eb, const struct ieee80211_frame *frame, unsigned int len,
                                 size_t hdrlen);
 struct esf_buf *ieee80211_decap_amsdu(struct ieee80211vap *vap, struct esf_buf *eb);
+void cnx_auth_timeout(void *arg);
+void cnx_assoc_timeout(void *arg);
+void cnx_add_to_blacklist(const uint8_t *bssid);
+void cnx_sta_leave(struct ieee80211vap *vap, struct ieee80211_node *ni);
+void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, bool reassoc);
+void cnx_remove_all_rc(void);
+void cnx_connect_next_ap(void);
+void wl_clear_ap_no_lr(void);
+void pm_wake_done(void);
+void pm_wake_up(void);
+void pm_coex_set_reconnect_policy(void);
+int mesh_sta_auth_expire_time(void);
+int wifi_nvs_reset_current_ap_info(void);
+void hal_crypto_enable(uint32_t ifidx, uint8_t alg, uint32_t arg2, bool arg3);
+
+extern volatile bool g_mesh_is_root;
 
 uint8_t esp_test_dump_htc;
 uint8_t in_rssi_adjust;
@@ -966,7 +992,6 @@ int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
     return 1;
 }
 
-void cnx_auth_timeout(void *arg);
 
 void sta_auth_sae(struct ieee80211_node *ni, const uint8_t *frame, size_t length,
                   int sequence, int status)
