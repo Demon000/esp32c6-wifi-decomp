@@ -198,6 +198,47 @@ int sta_sa_query_timeout(void *arg)
     return ieee80211_timer_process(7, 15, NULL);
 }
 
+void sta_eapol_txdone_cb(struct esf_buf *eb)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    struct ieee80211_frame *wh = (struct ieee80211_frame *)eb->desc->buf;
+    struct ieee80211_key *k;
+    uint8_t header = 0;
+    int hdrlen;
+    int len;
+
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+
+    if ((wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) != IEEE80211_FC0_TYPE_DATA || eb->txinfo->ifidx || !vap ||
+        vap->iv_state != IEEE80211_S_RUN)
+        return;
+
+    if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+        k = ieee80211_get_key(4);
+        if (k)
+            header = k->wk_cipher->ic_header;
+    }
+
+    hdrlen = sizeof(struct ieee80211_frame);
+    if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_DSTODS)
+        hdrlen += IEEE80211_ADDR_LEN;
+    if ((wh->i_fc[0] & (IEEE80211_FC0_TYPE_MASK | IEEE80211_FC0_SUBTYPE_QOS)) ==
+        (IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_QOS))
+        hdrlen += 2;
+    if (wh->i_fc[1] & IEEE80211_FC1_ORDER)
+        hdrlen += 4;
+
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_AMPDU)
+        len = eb->payload_len - 8 - header;
+    else
+        len = eb->payload_len - 12 - header;
+
+    if (s_eapol_txdone_cb)
+        s_eapol_txdone_cb((uint8_t *)wh + hdrlen + header + 8, len, eb->txinfo->byte19 != 1);
+}
+
+
 void send_wake_null_timeout_process(void)
 {
     if (is_off_channel())
