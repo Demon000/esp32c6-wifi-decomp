@@ -1604,6 +1604,85 @@ esp_err_t esp_wifi_start(void)
     return ieee80211_ioctl(req);
 }
 
+esp_err_t esp_wifi_stop(void)
+{
+    struct ieee80211_ioctl_req *req;
+    uint32_t tries;
+    int ret = wifi_api_lock();
+
+    if (ret)
+        return ret;
+
+    req = g_osi_funcs_p->_wifi_malloc(sizeof(*req));
+    if (!req) {
+        wifi_api_unlock();
+        WIFI_LOGE(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(1), "wifi stop: out of memory!");
+        return ESP_ERR_NO_MEM;
+    }
+
+    if (s_wifi_stop_in_progress) {
+        g_osi_funcs_p->_free(req);
+        wifi_api_unlock();
+        return ESP_ERR_WIFI_STOP_STATE;
+    }
+
+    s_wifi_stop_in_progress = true;
+    wifi_api_unlock();
+    reset_cs_thres();
+    req->cmd = WIFI_IOCTL_STOP;
+    req->process = wifi_stop_process;
+    req->byte8 = 0;
+    ret = ieee80211_ioctl(req);
+    if (ret != ESP_ERR_WIFI_NOT_INIT) {
+        if (ret == ESP_ERR_WIFI_NOT_STARTED) {
+            ret = ESP_OK;
+        } else {
+            tries = 0;
+            while (1) {
+                req = g_osi_funcs_p->_wifi_malloc(sizeof(*req));
+                if (!req) {
+                    WIFI_LOGE(13, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "wifi stop stage2: out of memory!");
+                    ret = ESP_ERR_NO_MEM;
+                    goto done;
+                }
+                req->cmd = WIFI_IOCTL_STOP;
+                req->byte8 = 1;
+                req->process = wifi_stop_process;
+                ret = ieee80211_ioctl(req);
+                if (!ret)
+                    break;
+                tries++;
+                g_osi_funcs_p->_task_delay(g_osi_funcs_p->_task_ms_to_tick(10));
+                if (tries % 500 == 0)
+                    WIFI_LOGW(14, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                              "TX Q not empty: %d, TXQ_BLOCK=%x", tries, WIFI_MAC_TX_BLOCKS_REG);
+                if (tries == 500) {
+                    WIFI_LOGW(15, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "force witi stop");
+                    break;
+                }
+            }
+
+            req = g_osi_funcs_p->_wifi_malloc(sizeof(*req));
+            if (req) {
+                req->cmd = WIFI_IOCTL_STOP;
+                req->byte8 = 2;
+                req->process = wifi_stop_process;
+                ret = ieee80211_ioctl(req);
+            } else {
+                WIFI_LOGE(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "wifi stop stage3: out of memory!");
+                ret = ESP_ERR_NO_MEM;
+            }
+        }
+    }
+
+done:
+    wifi_api_lock();
+    s_wifi_stop_in_progress = false;
+    wifi_api_unlock();
+
+    return ret;
+}
+
 esp_err_t esp_wifi_connect_internal(void)
 {
     struct ieee80211_ioctl_req *req;
