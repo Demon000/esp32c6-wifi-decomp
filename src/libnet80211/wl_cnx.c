@@ -1779,6 +1779,118 @@ remove:
     cnx_node_remove(ni);
 }
 
+void cnx_node_join(struct ieee80211_node *ni, int subtype)
+{
+    bool spp_capable = false;
+    bool spp_required = false;
+    char phy[8];
+    struct ieee80211vap *vap;
+    uint16_t aid;
+    uint16_t map;
+
+    if (!ni || !ni->ni_vap) {
+        CNX_ASSERT_LOGE(94, "%s %d\n", "wl_cnx.c", 3028);
+        while (1)
+            ;
+    }
+    vap = ni->ni_vap;
+    CNX_LOGD(95, "bss=%p, resp=%d join", ni, subtype);
+    if (!memcmp(ni->ni_macaddr, ieee80211_ethbroadcast, IEEE80211_ADDR_LEN)) {
+        ieee80211_send_mgmt(ni, subtype, 17);
+        CNX_LOGI(96, "max connection!");
+        cnx_node_leave(ni);
+        return;
+    }
+
+    for (aid = 1; aid < g_wifi_nvs->ap_max_connection + 1; aid++) {
+        struct ieee80211_node *node;
+
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            node = vap->iv_aid_node[aid];
+        else
+            node = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+        if (node == ni)
+            break;
+    }
+    if (aid >= g_wifi_nvs->ap_max_connection + 1)
+        goto fail;
+
+    ni->ni_associd = aid | 0xc000;
+    map = g_ic.half436;
+    g_ic.half436 = map | 1 << aid;
+    ic_set_sta(1, ni);
+    ieee80211_phy_mode_show(ni, phy);
+    CNX_LOGI(97, "station: %02x:%02x:%02x:%02x:%02x:%02x join, AID=%d, %s, %s", ni->ni_macaddr[0],
+             ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5],
+             IEEE80211_AID(ni->ni_associd), phy,
+             ni->ni_channel.second == WIFI_SECOND_CHAN_NONE  ? "20"
+             : ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE ? "40U"
+                                                           : "40D");
+    join_deny_flag |= JOIN_DENY_TOOMANY_ENABLE;
+    if (g_ic.ic_mesh) {
+        struct cnx_mesh_child_event event;
+
+        event.sta.is_mesh_child = ni->byte762;
+        event.byte8 = 0;
+        memcpy(event.sta.mac, ni->ni_macaddr, IEEE80211_ADDR_LEN);
+        event.sta.aid = ni->ni_associd;
+        event.byte757 = ni->byte757;
+        event.byte758 = ni->byte758;
+        wifi_mesh_event_post(68, &event, sizeof(event));
+    }
+    if (g_wifi_nvs->ap_authmode <= WIFI_AUTH_WEP) {
+        wifi_event_ap_staconnected_t event;
+
+        event.is_mesh_child = g_ic.ic_mesh ? ni->byte762 : 0;
+        memcpy(event.mac, ni->ni_macaddr, IEEE80211_ADDR_LEN);
+        event.aid = ni->ni_associd;
+        wifi_event_post(WIFI_EVENT_AP_STACONNECTED, &event, sizeof(event));
+    }
+    if (join_deny_flag & JOIN_DENY_TOOMANY) {
+        join_deny_flag = 0;
+        goto fail;
+    }
+
+    if (vap->byte168 != 3)
+        ni->ni_flags |= IEEE80211_NODE_AUTH;
+    else
+        ni->ni_flags &= ~(IEEE80211_NODE_AUTH | IEEE80211_NODE_PWR_MGT);
+    if (vap->iv_hostap_private) {
+        wpa_station_join_param_t join;
+
+        join.bssid = ni->ni_macaddr;
+        join.wpa_ie = ni->ni_rsn_ie;
+        join.rsnxe = ni->ni_rsnxe;
+        join.pmf_enable = &ni->byte764;
+        join.pairwise_cipher = &ni->ni_pairwise_cipher;
+        join.rsn_selection_ie = ni->ni_owe_transition;
+        join.owe_dhie = ni->ni_owe_dh;
+        join.subtype = subtype;
+        join.rsnxe_len = ni->ni_rsnxe_len;
+        join.wpa_ie_len = ni->ni_rsn_ie_len;
+        join.owe_dh_len = ni->ni_owe_dh_len;
+        if (g_ic.wpa_cb->wpa_ap_join(&join))
+            return;
+        ni->byte36 = 1;
+        join_deny_flag = 0;
+        g_ic.wpa_cb->wpa_ap_get_peer_spp_msg(ni->ni_wpa_sm, &spp_capable, &spp_required);
+        ieee80211_amsdu_negotiate(ni, spp_capable, spp_required);
+    } else {
+        CNX_LOGD(98, "join success, ap send assoc response");
+        join_deny_flag = 0;
+        ieee80211_send_mgmt(ni, subtype, 0);
+    }
+    if (ni->ni_flags & 0x01000000)
+        ni->ni_flags &= ~0x01000000;
+    if (g_ic.ic_mesh && !ni->byte762)
+        vap->iv_aid_node[0]->ni_non_mesh_connections--;
+    return;
+
+fail:
+    ieee80211_send_mgmt(ni, subtype, 17);
+    cnx_node_leave(ni);
+}
+
 int cnx_start_obss_scan(void)
 {
     if (cnx_can_do_obss_scan()) {
