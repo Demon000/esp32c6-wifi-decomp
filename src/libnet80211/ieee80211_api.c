@@ -4694,6 +4694,71 @@ esp_err_t esp_mesh_set_ie_crypto_key_internal(const char *key, uint8_t len)
     return ieee80211_ioctl(req);
 }
 
+static void scan_sort_insert(struct scan_bss **list, uint16_t count, struct scan_bss *bss, int topology)
+{
+    uint16_t cur;
+    uint16_t other;
+    uint16_t i;
+    uint16_t j;
+
+    for (i = 0; i < count; i++) {
+        uint8_t *ie = bss->buf52;
+        uint8_t *other_ie = list[i]->buf52;
+
+        if (!topology) {
+            cur = ie ? ie[15] : 0;
+            other = other_ie ? other_ie[15] : 0;
+        } else {
+            cur = ie ? (ie[61] << 8 | ie[60]) : 0;
+            other = other_ie ? (other_ie[61] << 8 | other_ie[60]) : 0;
+        }
+
+        if (cur > other)
+            break;
+    }
+
+    for (j = count; j > i; j--)
+        list[j] = list[j - 1];
+    list[i] = bss;
+}
+
+esp_err_t esp_wifi_scan_sort_ap_records(void)
+{
+    static struct scan_bss **sort_bss;
+    uint16_t num = scan_get_apnum();
+    int topology = g_mesh_topology;
+    struct scan_bss *bss;
+    uint16_t count;
+
+    if (!num) {
+        WIFI_LOGW(65, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(3), "scan number is 0");
+        return ESP_OK;
+    }
+
+    sort_bss = g_osi_funcs_p->_wifi_malloc(num * sizeof(*sort_bss));
+    if (!sort_bss) {
+        WIFI_LOGW(66, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "no memory");
+        return ESP_ERR_NO_MEM;
+    }
+
+    s_mesh_sort_bss = sort_bss;
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    count = 0;
+    while ((bss = g_ic.bss_queue.stqh_first) != NULL) {
+        g_ic.bss_queue.stqh_first = bss->next;
+        if (!bss->next)
+            g_ic.bss_queue.stqh_last = &g_ic.bss_queue.stqh_first;
+
+        scan_sort_insert(sort_bss, count, bss, topology);
+        count++;
+    }
+
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    s_mesh_sort_num = count;
+
+    return ESP_OK;
+}
+
 esp_err_t esp_wifi_scan_sort_get_cur_ap_info(int type, int *length)
 {
     struct scan_bss *bss;
