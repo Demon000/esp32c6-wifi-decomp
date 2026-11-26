@@ -190,6 +190,32 @@ struct chm_chan *chm_get_current_channel(void);
 uint8_t chm_get_band_from_chan(uint8_t chan);
 void chm_set_snd_chan(struct chm_chan *chan);
 static uint16_t ftm_get_phy_comp(uint8_t responder, struct chm_chan *chan, uint8_t bw40);
+bool cnx_is_any_node_connected(void);
+
+extern const uint16_t est_PHY_INIT_FTM_COMP_40_40U_MHZ;
+extern const uint16_t est_PHY_INIT_FTM_COMP_40_40U_MHZ_DIS;
+extern const uint16_t est_PHY_INIT_FTM_COMP_40_40D_MHZ;
+extern const uint16_t est_PHY_INIT_FTM_COMP_40_40D_MHZ_DIS;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_40U_MHZ;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_40U_MHZ_DIS;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_40D_MHZ;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_40D_MHZ_DIS;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_20U_MHZ;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_20U_MHZ_DIS;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_20D_MHZ;
+extern const uint16_t est_PHY_INIT_FTM_COMP_20_20D_MHZ_DIS;
+extern const uint16_t est_PHY_RESP_FTM_COMP_40_40U_MHZ;
+extern const uint16_t est_PHY_RESP_FTM_COMP_40_40U_MHZ_DIS;
+extern const uint16_t est_PHY_RESP_FTM_COMP_40_40D_MHZ;
+extern const uint16_t est_PHY_RESP_FTM_COMP_40_40D_MHZ_DIS;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_40U_MHZ;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_40U_MHZ_DIS;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_40D_MHZ;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_40D_MHZ_DIS;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_20U_MHZ;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_20U_MHZ_DIS;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_20D_MHZ;
+extern const uint16_t est_PHY_RESP_FTM_COMP_20_20D_MHZ_DIS;
 
 void ieee80211_ftm_measurement_txcb(struct esf_buf *eb)
 {
