@@ -10,6 +10,7 @@ void pbus_debugmode(void);
 void pbus_workmode(void);
 void set_channel_rfpll_freq(uint8_t channel, uint8_t xtal, uint8_t arg2);
 void txcal_work_mode(void);
+void dc_iq_est_high(uint32_t mode, int32_t samples, int32_t *result);
 void pwdet_ref_code(uint16_t value);
 void txdc_cal_new(uint16_t *data);
 void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
@@ -76,6 +77,45 @@ void txiq_cal_init_new(void)
     rfcal_txiq_new(0, dco, &phy_param.half230, 128, selected, 2);
     phy_param.word164 |= 0x4000;
 }
+
+void rfcal_txcap_loop(uint8_t print, uint8_t *caps)
+{
+    for (int reg = 0; reg < 2; reg++) {
+        int8_t cap = reg ? 13 : 7;
+        int8_t step = reg ? 2 : 1;
+        int16_t best = 0;
+
+        *caps = cap;
+        do {
+            int32_t result[3];
+            int16_t power;
+
+            if (reg != 1)
+                g_phyFuns->i2c_write_reg_mask(107, 1, 2, 3, 0, cap);
+            else
+                g_phyFuns->i2c_write_reg_mask(107, 1, 2, 7, 4, cap);
+            dc_iq_est_high(1, 2048, result);
+            power = result[2];
+            if (print)
+                phy_printf("%d, %d; ", cap, power);
+            if (power > best) {
+                *caps = cap;
+                best = power;
+            }
+            cap -= step;
+        } while (cap >= 0);
+
+        if (print)
+            phy_printf("reg_i=%d, indata=%d\n", reg, *caps);
+        if (reg != 1)
+            g_phyFuns->i2c_write_reg_mask(107, 1, 2, 3, 0, *caps);
+        else
+            g_phyFuns->i2c_write_reg_mask(107, 1, 2, 7, 4, *caps);
+        caps++;
+    }
+}
+
+
 
 void tx_pwctrl_init_new(uint8_t arg0)
 {
