@@ -487,6 +487,40 @@ int esp_wifi_get_config_channel_local(struct wifi_chan_query *query)
     return ESP_OK;
 }
 
+int esp_wifi_band_get_config_channel_local(struct wifi_band_chan_query *query)
+{
+    wifi_interface_t ifx = query->ifx;
+    uint8_t *primary;
+    uint8_t *second;
+    wifi_band_t band;
+    wifi_mode_t mode;
+
+    if (ifx >= WIFI_IF_MAX)
+        return ESP_ERR_INVALID_ARG;
+
+    primary = query->primary;
+    if (!primary)
+        return ESP_ERR_INVALID_ARG;
+
+    second = query->second;
+    if (!second)
+        return ESP_ERR_INVALID_ARG;
+
+    band = query->band;
+    mode = g_wifi_nvs->mode;
+    if (ifx == WIFI_IF_STA && WIFI_MODE_HAS_STA(mode)) {
+        *primary = g_wifi_nvs->sta_channel;
+        *second = 0;
+    }
+
+    if (ifx == WIFI_IF_AP && WIFI_MODE_HAS_AP(mode)) {
+        *primary = band == WIFI_BAND_2G ? g_wifi_nvs->ap_channel : g_wifi_nvs->ap_channel_5g;
+        *second = band == WIFI_BAND_2G ? g_wifi_nvs->ap_second_chan : g_wifi_nvs->ap_second_chan_5g;
+    }
+
+    return ESP_OK;
+}
+
 int esp_wifi_get_negotiated_channel_local(struct wifi_chan_query *query)
 {
     wifi_interface_t ifx = query->ifx;
