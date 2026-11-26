@@ -741,6 +741,39 @@ WIFI_IRAM_SECTION(5) void lmacProcessTBSuccess(uint32_t ac)
     lmacEndFrameExchangeSequence(txq, true, false);
 }
 
+WIFI_EXTRA_IRAM_SECTION(6) void lmacProcessTxSuccess(uint8_t ac, uint8_t ack_rssi)
+{
+    struct lmac_txq *txq;
+    uint32_t flags;
+
+    WIFI_ASSERT(ac < LMAC_TXQ_NUM, 684);
+    txq = &our_instances[ac];
+    if (txq->txop_index < LMAC_TXOP_QUEUE_NONE)
+        lmacProcessTxopQComplete(txq, ac);
+
+    flags = txq->eb->txinfo->flags;
+    if ((flags & (PP_TXINFO_FLAG_BIT1 | PP_TXINFO_FLAG_BIT10)) ||
+        (flags & (PP_TXINFO_FLAG_BIT30 | PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19)) == PP_TXINFO_FLAG_AMPDU) {
+        if (lmacIsLongFrame(txq->eb))
+            lmacProcessLongFrameSuccess(txq);
+        else
+            lmacProcessShortFrameSuccess(txq);
+        txq->eb->txinfo->ack_rssi = 127;
+    } else {
+        if (!(flags & PP_TXINFO_FLAG_PROTECTION)) {
+            lmacProcessShortFrameSuccess(txq);
+        } else {
+            lmacProcessShortFrameSuccess(txq);
+            lmacProcessLongFrameSuccess(txq);
+        }
+        txq->eb->txinfo->ack_rssi = ack_rssi;
+    }
+
+    txq->state = LMAC_TXQ_DONE;
+    txq->eb->txinfo->byte19 = 1;
+    lmacEndFrameExchangeSequence(txq, true, false);
+}
+
 void lmacProcessCtsTimeout(uint32_t ac, uint32_t arg1)
 {
     struct lmac_txq *txq;
