@@ -76,6 +76,51 @@ struct ieee80211_frame_bar {
     uint16_t i_seq;
 } __attribute__((packed));
 
+/* A Block Ack frame. */
+struct ieee80211_frame_ba {
+    uint8_t i_fc[2];
+    uint16_t i_dur;
+    uint8_t i_ra[6];
+    uint8_t i_ta[6];
+    uint16_t i_ctl;
+    uint16_t i_ssc;
+    uint32_t i_bitmap_low;
+    uint32_t i_bitmap_high;
+} __attribute__((packed));
+
+/* One Per AID TID Info field of a Multi-STA Block Ack frame. An entry for
+ * AID 2045 carries an RA, an entry with ack_type clear a 64-bit bitmap.
+ * The vendor tests the AID through the whole AID TID word. */
+struct ieee80211_ba_aid_tid_info {
+    union {
+        uint16_t aid_tid;
+        struct {
+            uint16_t aid11 : 11;
+            uint16_t ack_type : 1;
+            uint16_t tid : 4;
+        } __attribute__((packed));
+    };
+    union {
+        struct {
+            uint16_t ssc;
+            uint32_t bitmap_low;
+            uint32_t bitmap_high;
+        } __attribute__((packed));
+        struct {
+            uint8_t reserved[4];
+            uint8_t ra[6];
+        } __attribute__((packed));
+    };
+} __attribute__((packed));
+
+#define IEEE80211_BA_ACK_POLICY 0x0001
+#define IEEE80211_BA_TYPE_M 0x001e
+#define IEEE80211_BA_TYPE_S 1
+#define IEEE80211_BA_TID_S 12
+#define IEEE80211_BA_AID_M 0x07ff
+#define IEEE80211_BA_TYPE_COMPRESSED 0x0004
+#define IEEE80211_BA_TYPE_MULTI_STA 0x0016
+
 #define IEEE80211_BAR_COMP 0x0004
 #define IEEE80211_BAR_TID_S 12
 #define IEEE80211_BAR_SEQ_START_S 4

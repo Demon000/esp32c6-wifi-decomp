@@ -1,6 +1,8 @@
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "esp_private/esp_wifi_he_types_private.h"
 #include "esp_private/esp_wifi_he_private.h"
@@ -11,6 +13,7 @@
 #include "he_frame_types.h"
 #include "ieee80211.h"
 #include "net80211_api.h"
+#include "wdev_types.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
 #include "wifi_phy_rate.h"
@@ -51,6 +54,7 @@ int ets_printf(const char *format, ...);
 const char *txformat2str(int format);
 bool is_use_muedca(uint32_t ac);
 void esp_test_clr_hw_statistics(void);
+uint32_t hal_he_get_aid(void);
 
 void dbg_read_tx_sig(uint32_t queue)
 {
