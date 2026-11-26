@@ -6,6 +6,7 @@
 #include "esp_wifi.h"
 #include "esp_wifi_he_types.h"
 
+#include "ieee80211.h"
 #include "pp_api.h"
 #include "wifi_log.h"
 #include "wifi_mac_reg.h"
@@ -31,6 +32,7 @@ extern esp_test_tx_tb_statistics_t *esp_test_tx_tb_statistics[ESP_WIFI_ACI_MAX];
 extern struct esp_test_tx_fail_statistics_ac esp_test_tx_fail_statistics[ESP_WIFI_ACI_MAX];
 
 struct lmac_txq *GetAccess(uint8_t queue);
+bool is_use_muedca(uint8_t ac);
 int hal_mac_get_txq_complete(struct lmac_txq *txq, uint8_t queue, struct hal_txq_complete *result,
                              struct hal_txq_end *end);
 int esp_test_tx_process_complete(esp_wifi_aci_t aci, const struct test_txq_result *res, const struct hal_txq_end *end);
