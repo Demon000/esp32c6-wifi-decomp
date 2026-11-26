@@ -110,7 +110,7 @@ extern struct scan_ctx *g_scan;
 void scan_add_bssid(const uint8_t *bssid);
 int scan_bitmap_to_channel_list(uint32_t ghz_2_channels, uint32_t ghz_5_channels);
 bool chm_check_channel_is_valid(uint8_t chan);
-void scan_set_current_scan_times(const wifi_scan_time_t *time, uint8_t home_chan_dwell_time);
+void scan_set_current_scan_times(wifi_scan_time_t time, uint8_t home_chan_dwell_time);
 int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie);
 void ieee80211_wme_updateparams(void *arg, const void *wme);
 int ieee80211_setup_rates(struct ieee80211_node *ni, const uint8_t *rates, const uint8_t *xrates, int flags);
@@ -293,6 +293,114 @@ void cnx_obss_scan_timeout(void *arg)
         WIFI_LOGI(105, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "obss scan timeout: scan begin");
         cnx_obss_scan();
     }
+}
+
+int cnx_sta_scan_cmd(const wifi_scan_config_t *config, void (*callback)(void *, int), void *arg)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    uint32_t flags;
+    uint8_t chan;
+
+    if (vap) {
+        if (vap->byte320 == 1) {
+            WIFI_LOGW(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "sta_scan: STA is connecting, scan are not allowed!");
+            return ESP_ERR_WIFI_STATE;
+        }
+    } else {
+        WIFI_LOGE(18, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "sta_scan: STA not exist!");
+        return -1;
+    }
+
+    scan_cancel();
+    gScanStruct.byte71 = 1;
+    scan_remove_probe_ssid(0);
+    if (!config) {
+        scan_add_probe_ssid(1, NULL, 0, 2);
+        scan_remove_bssid();
+        g_scan->byte163 = 0;
+        WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "sta_scan: default parameters, hidden=0, type=active, dur=<0,%d>", 120);
+        chan = scan_prefer_chan(NULL);
+        if (!ieee80211_regdomain_chan_in_range(chan) && (g_wifi_nvs->band_mode & WIFI_BAND_MODE_2G_ONLY))
+            chan = ieee80211_regdomain_min_chan(WIFI_BAND_2G);
+        scan_build_chan_list(0x20000, chan);
+
+        return scan_start(0x10f, 3, callback, arg);
+    }
+
+    WIFI_LOGD(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+              "ssid=%s, channel=%d, hidden=%d, type=%s, active=<%d,%d>, passive=%d",
+              config->ssid ? (const char *)config->ssid : "", config->channel, config->show_hidden,
+              config->scan_type == WIFI_SCAN_TYPE_ACTIVE ? "active" : "passive",
+              config->scan_time.active.min, config->scan_time.active.max, config->scan_time.passive);
+    WIFI_LOGD(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "home_channel_dwell_time=%d",
+              config->home_chan_dwell_time);
+    if (config->ssid)
+        scan_add_probe_ssid(1, config->ssid, strlen((const char *)config->ssid), 1);
+    else
+        scan_add_probe_ssid(1, NULL, 0, 2);
+    if (config->bssid) {
+        WIFI_LOGD(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "sta_scan: add bssid=%02x:%02x:%02x:%02x:%02x:%02x", config->bssid[0], config->bssid[1],
+                  config->bssid[2], config->bssid[3], config->bssid[4], config->bssid[5]);
+        scan_add_bssid(config->bssid);
+    } else {
+        scan_remove_bssid();
+    }
+
+    if (config->channel && chm_check_channel_is_valid(config->channel)) {
+        scan_set_desChan(config->channel);
+        flags = 0x8000;
+    } else if (!config->channel &&
+               (config->channel_bitmap.ghz_2_channels || config->channel_bitmap.ghz_5_channels)) {
+        if (scan_bitmap_to_channel_list(config->channel_bitmap.ghz_2_channels,
+                                        config->channel_bitmap.ghz_5_channels))
+            flags = 0x10f;
+        else
+            flags = 0x40000;
+    } else {
+        if (config->channel)
+            WIFI_LOGD(23, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "Scan Bitmap & channel not set. Initiating all channel scan");
+        flags = 0x10f;
+    }
+
+    g_scan->byte163 = config->show_hidden;
+    g_scan->byte281 = config->coex_background_scan;
+    if (!g_ic.ic_mesh && g_osi_funcs_p->_coex_status_get()) {
+        if (config->scan_type == WIFI_SCAN_TYPE_ACTIVE &&
+            (config->scan_time.active.min ||
+             (config->scan_time.active.max && config->scan_time.active.max != 120)))
+            WIFI_LOGW(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "Error! Should use default active scan time parameter for WiFi scan "
+                      "when Bluetooth is enabled!!!!!!\n");
+        if (config->scan_type == WIFI_SCAN_TYPE_PASSIVE && config->scan_time.passive &&
+            config->scan_time.passive != 360)
+            WIFI_LOGW(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "Error! Should use default passive scan time parameter for WiFi scan "
+                      "when Bluetooth is enabled!!!!!!\n");
+    }
+
+    scan_set_current_scan_times(config->scan_time, config->home_chan_dwell_time);
+    switch (config->scan_type) {
+    case WIFI_SCAN_TYPE_ACTIVE:
+        break;
+    case WIFI_SCAN_TYPE_PASSIVE:
+        flags |= 0x4000;
+        break;
+    default:
+        WIFI_LOGW(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "invalid type");
+        break;
+    }
+    if (!(flags & 0x48000)) {
+        chan = scan_prefer_chan((const char *)config->ssid);
+        if (!ieee80211_regdomain_chan_in_range(chan) && (g_wifi_nvs->band_mode & WIFI_BAND_MODE_2G_ONLY))
+            chan = ieee80211_regdomain_min_chan(WIFI_BAND_2G);
+        scan_build_chan_list(0x20000, chan);
+    }
+
+    return scan_start(flags, 3, callback, arg);
 }
 
 void cnx_auth_timeout(void *arg)

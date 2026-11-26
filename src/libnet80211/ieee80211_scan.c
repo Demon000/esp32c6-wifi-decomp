@@ -97,11 +97,11 @@ uint16_t scan_get_apnum(void)
     return scannum;
 }
 
-void scan_set_current_scan_times(const wifi_scan_time_t *time, uint8_t home_chan_dwell_time)
+void scan_set_current_scan_times(wifi_scan_time_t time, uint8_t home_chan_dwell_time)
 {
-    uint32_t act_max = time->active.max;
-    uint32_t act_min = time->active.min;
-    uint32_t passive = time->passive;
+    uint32_t act_max = time.active.max;
+    uint32_t act_min = time.active.min;
+    uint32_t passive = time.passive;
     uint32_t max = app_scan_params.scan_time.active.max;
     uint32_t min = app_scan_params.scan_time.active.min;
 
