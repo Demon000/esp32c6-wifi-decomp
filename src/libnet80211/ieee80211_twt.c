@@ -68,6 +68,7 @@ int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
 void he_twt_information_resume(struct ieee80211_node *ni, uint32_t flow_id, int all, uint64_t next_twt);
 void pm_wake_done(void);
+void he_twt_setup_event_post(esp_err_t status, const struct itwt_element *elem, uint16_t twt_id, uint8_t reason);
 void pm_twt_wake_up(void);
 int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, void *arg);
 
