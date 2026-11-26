@@ -639,7 +639,7 @@ uint8_t *ieee80211_add_csa(uint8_t *frm)
     *frm++ = IEEE80211_ELEMID_CSA;
     *frm++ = 3;
     *frm++ = 1;
-    *frm++ = g_ic.ic_csa_channel;
+    *frm++ = g_ic.ic_csa_chan.chan;
     *frm++ = g_ic.ic_csa_count;
 
     return frm;

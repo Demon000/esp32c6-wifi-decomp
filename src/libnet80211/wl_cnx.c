@@ -75,6 +75,7 @@ int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 struct chm_chan_info *chm_get_chan_info(uint8_t chan);
 bool scan_update_scan_history(const uint8_t *ssid, uint8_t channel, uint8_t ssid_len, bool ftm_responder);
 static int cnx_do_handoff(void);
+static int cnx_connect_to_bss(struct ieee80211_node *ni);
 static struct ieee80211_node *cnx_choose_rc(void);
 void cnx_remove_all_rc(void);
 void cnx_add_to_blacklist(const uint8_t *bssid);
@@ -506,6 +507,52 @@ int cnx_softap_csa(const struct chm_chan *chan, struct ieee80211_node *ni)
     g_osi_funcs_p->_timer_setfn(&cnx_csa_timer, cnx_csa_fn, NULL);
     g_osi_funcs_p->_timer_arm(&cnx_csa_timer, g_wifi_nvs->beacon_interval * count + ic_get_next_bcnoffset(), false);
     CNX_LOGD(51, "softap switch channel, csa_count:%d, bcnoffset:%lu", count, ic_get_next_bcnoffset());
+
+    return 0;
+}
+
+uint32_t cnx_csa_fn_process(void)
+{
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    int ret;
+
+    CNX_LOGI(46, "switch to channel %d", g_ic.ic_csa_chan.chan);
+    if (sta && sta->iv_bss) {
+        sta->iv_bss->ni_channel.second = g_ic.ic_csa_chan.second;
+        sta->iv_channel.second = g_ic.ic_csa_chan.second;
+        sta->iv_bss->ni_channel.chan = g_ic.ic_csa_chan.chan;
+        sta->iv_channel.chan = g_ic.ic_csa_chan.chan;
+        WIFI_LOGD(47, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14) | WIFI_LOG_SUBMODULE(15),
+                  "sta switch to chan=%d width=%d", g_ic.ic_csa_chan.chan, g_ic.ic_csa_chan.second);
+    }
+
+    if (ap && (ap->byte321 & BIT(0)))
+        WIFI_LOGD(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14) | WIFI_LOG_SUBMODULE(15),
+                  "ap switch to chan=%d width=%d", ap->iv_channel.chan, ap->iv_channel.second);
+
+    ieee80211_update_channel(&g_ic.ic_csa_chan);
+    if (s_csa_timer_bss) {
+        cnx_connect_to_bss(s_csa_timer_bss);
+        s_csa_timer_bss = NULL;
+    }
+
+    g_ic.byte495 = 0;
+    if (g_ic.ic_mesh) {
+        wifi_station_save_ap_channel(g_ic.ic_csa_chan.chan);
+        if (g_wifi_nvs->mode == WIFI_MODE_APSTA) {
+            wifi_nvs_get()->ap_channel = g_ic.ic_csa_chan.chan;
+            ret = wifi_nvs_set(WIFI_NVS_AP_CHANNEL, g_ic.ic_csa_chan.chan, g_ic.ic_storage == WIFI_STORAGE_FLASH);
+            if (ret)
+                return ret;
+
+            ieee80211_adjust_2nd_chan();
+            g_ic.byte540 = 1;
+            ret = wifi_nvs_commit();
+            if (ret)
+                return ret;
+        }
+    }
 
     return 0;
 }
@@ -1042,8 +1089,6 @@ void sta_twt_null_data_max_retry_times_reached(void)
         ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 1024);
     }
 }
-
-int cnx_connect_to_bss(struct ieee80211_node *ni);
 
 struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
 

@@ -27,7 +27,7 @@ struct ieee80211_timer_info {
 
 void ieee80211_ampdu_age_all(void *arg);
 void addba_timeout_process(void *arg);
-void cnx_csa_fn_process(void);
+uint32_t cnx_csa_fn_process(void);
 void ieee80211_ftm_sess_timeout_process(void *arg);
 void ieee80211_ftm_req_timeout_process(void *arg);
 void ieee80211_tx_ftm_msmt_process(void *arg);

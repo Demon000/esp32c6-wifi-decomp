@@ -935,13 +935,7 @@ struct ieee80211com {
     uint8_t ic_rx_ba_index[8];
     uint8_t pad486[6];
     /* The new channel and the count of the Channel Switch Announcement. */
-    union {
-        struct {
-            uint8_t ic_csa_channel;
-            uint8_t byte493;
-        };
-        struct chm_chan ic_csa_chan;
-    };
+    struct chm_chan ic_csa_chan;
     uint8_t byte494;
     uint8_t byte495;
     uint8_t ic_csa_count;
