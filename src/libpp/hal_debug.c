@@ -121,6 +121,98 @@ void dbg_read_tx_sig(uint32_t queue)
               (WIFI_TXQ_PLCP2_REG(queue) >> 1) & 1, WIFI_TXQ_PLCP2_REG(queue) & 1);
 }
 
+void dbg_read_tx_ppdu(struct lmac_txq *txq, uint32_t queue)
+{
+    struct esf_buf *eb;
+    struct esf_dma_desc *desc;
+    struct esf_tx_info *txinfo;
+    struct ieee80211_frame *wh;
+    struct esf_tx_head *head;
+    uint8_t *entry;
+    uint32_t qid;
+    uint16_t duration;
+    int retry;
+    uint8_t count;
+    int i;
+
+    if (!txq)
+        return;
+
+    eb = txq->eb;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + sizeof(struct esf_tx_head));
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+    duration = wh->i_dur;
+    retry = (wh->i_fc[1] & IEEE80211_FC1_RETRY) >> 3;
+
+    WIFI_LOGW(105, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(6),
+              "(eb)%p, eb->head(lldesc):%p, eb->ds_head->buf:%p, eb->ds_tail:%p, s-mpdu:%d, ampdu_count:%d, "
+              "proto:%d(%s), omc:%d, dcm:%d, msdu_len:%d, state:%d, ac:%d",
+              eb, eb->desc, eb->desc->buf, eb->last_desc, (eb->txinfo->flags >> 30) & 1, eb->ampdu_count,
+              eb->txinfo->tx_format_word, txformat2str(eb->txinfo->tx_format_word), eb->txinfo->he_flags.omc,
+              eb->txinfo->dcm, eb->msdu_len, txq->state, txq->queue);
+    WIFI_LOGW(106, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(6),
+              "(eb)seqno:%d, rate:0x%x(%s), i_dur:%d, retry:%d, rts:%d, ampdu:%d, bar:%d, he:%d, vht:%d, lrc:%d, "
+              "src:%d, rrc:%d",
+              eb->seqno, eb->txinfo->rate, rate2str(eb->txinfo->rate), duration, retry,
+              ((int)eb->txinfo->flags >> 8) & 1, ((int)eb->txinfo->flags >> 22) & 1,
+              ((int)eb->txinfo->flags >> 21) & 1, eb->txinfo->flags >> 31, ((int)eb->txinfo->flags >> 24) & 1,
+              eb->txinfo->byte7, eb->txinfo->byte6, eb->txinfo->tries);
+
+    printf("head :%p, 0x%lx, WDEV_TXQ_LINK_ADDR:0x%lx\n", eb->desc, eb->desc->ctrl,
+           WIFI_TXQ_PLCP0_REG(txq->queue) & 0xfffff);
+    printf("tail :%p, 0x%lx, eof:%d\n", eb->last_desc, eb->last_desc->ctrl, eb->last_desc->eof);
+
+    entry = (uint8_t *)eb->desc->buf;
+    printf("entry:%p, ", entry);
+    for (i = 0; i < 8; i++)
+        printf("%02x ", entry[i]);
+    putchar('\n');
+
+    desc = eb->desc;
+    count = eb->ampdu_count;
+    if (!count)
+        count = 1;
+    i = 0;
+    do {
+        int j;
+
+        printf("[%d/%d]%p, 0x%lx, buf:%p, next:0x%08lx, entry(0x%08lx, 0x%08lx)\n", i, count, desc, desc->ctrl,
+               desc->buf, desc->empty, desc->buf->word, ((uint32_t *)desc->buf)[1]);
+        printf("(dump)link->length:%d\n", desc->length);
+        entry = (uint8_t *)desc->buf;
+        for (j = 0; j < desc->length; j++)
+            printf("%02x ", entry[j]);
+        putchar('\n');
+        desc = desc->next;
+        printf("[%d/%d]link:%p\n", i, count, desc);
+        i++;
+    } while (i < count);
+
+    desc = eb->desc;
+    printf("(link )size:%d, length:%d, sosf:%d, eof:%d, owner:%d, buf:%p\n", desc->size, desc->length, desc->sosf,
+           desc->eof, desc->owner, desc->buf);
+
+    head = (struct esf_tx_head *)eb->desc->buf;
+    printf("(entry)mpdu_len:%d, htc:%d, seq:%d, single:%d, null_byte:%d\n(entry)deli_num:%d, cbw40_deli_num:%d, "
+           "cbw80_deli_num:%d\n",
+           head->head.len, head->omc, head->head.seqno, head->head.single, head->head.word >> 29, head->delimiters,
+           head->byte5, head->byte6);
+
+    txinfo = eb->txinfo;
+    qid = txinfo->ac;
+    printf("(eb   )len(entry:%d, header:%d, data:%d, tot:%d, qid:%d, ht20_len:%ld), ac:%d/%d, tid:%d, "
+           "PHY_SIG_MODE:%d, WDEV_TXQ_HE_LEN(apep_init_len):%ld\n",
+           8, eb->prefix_len - 8, eb->payload_len, eb->prefix_len + eb->payload_len, qid, pTxRx->ac[qid].ht20_len,
+           txq->queue, txinfo->lmac_ac, txinfo->tid,
+           txinfo->rate >= WIFI_PHY_RATE_MCS0_LGI && txinfo->rate <= WIFI_PHY_RATE_MCS9_SGI,
+           (WIFI_TXQ_HESIG_A2_REG(txq->queue) & 0xfffffff) >> 11);
+    printf("(eb   )seqno:%d, ampdu_count:%d(cbw20:%d, cbw40:%d), ch_num:%d\n", eb->seqno, eb->ampdu_count,
+           eb->txinfo->byte42, eb->txinfo->byte46, wDevCtrl.channel);
+    puts("=================== end ===================\n");
+}
+
 void dbg_read_tx_mplen(const void *arg, uint8_t queue)
 {
     const struct lmac_txq *txq = arg;
