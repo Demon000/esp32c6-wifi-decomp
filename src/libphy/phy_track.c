@@ -98,6 +98,68 @@ void phy_param_track(uint8_t update, uint8_t print)
     g_phyFuns->callback4(saved);
 }
 
+void phy_cal_param_track(uint8_t print)
+{
+    uint8_t threshold;
+
+    threshold = 30;
+    if (phy_param.byte421 & 2)
+        threshold = phy_param.byte422;
+    if (abs_temp(phy_param.half408 - phy_param.half0) >= threshold) {
+        uint32_t saved;
+        uint32_t enable;
+        uint16_t channel;
+        int8_t bandwidth;
+
+        phy_dis_hw_set_freq_new();
+        force_txrx_off(1);
+        pbus_clear_reg();
+        channel = phy_param.half284;
+        bandwidth = phy_param.byte287;
+        if (print)
+            phy_printf("cal:%d,%d\n", phy_param.half408, phy_param.half0);
+        saved = WIFI_PHY_WIFI_ENABLE_REG;
+        WIFI_PHY_WIFI_ENABLE_REG &= ~WIFI_PHY_WIFI_ENABLE_M;
+        phy_param.word164 &= ~0x280;
+        set_rx_gain_table(0x985, 0);
+        chip_v7_set_chan(channel, bandwidth);
+        enable = WIFI_REG_GET_FIELD(saved, WIFI_PHY_WIFI_ENABLE);
+        enable |= WIFI_REG_GET_FIELD(WIFI_PHY_WIFI_ENABLE_REG, WIFI_PHY_WIFI_ENABLE);
+        WIFI_REG_SET_FIELD(WIFI_PHY_WIFI_ENABLE_REG, WIFI_PHY_WIFI_ENABLE, enable);
+        force_txrx_off(0);
+        phy_en_hw_set_freq_new();
+        phy_param.half408 = phy_param.half0;
+    }
+
+    threshold = 40;
+    if (phy_param.byte421 & 2)
+        threshold = phy_param.byte422;
+    if (abs_temp(phy_param.half72 - phy_param.half0) < threshold)
+        return;
+
+    phy_dis_hw_set_freq_new();
+    force_txrx_off(1);
+    pbus_clear_reg();
+
+    uint32_t enable = WIFI_REG_GET_FIELD(WIFI_PHY_WIFI_ENABLE_REG, WIFI_PHY_WIFI_ENABLE);
+    uint16_t channel = phy_param.half284;
+    int8_t bandwidth = phy_param.byte287;
+
+    WIFI_PHY_WIFI_ENABLE_REG &= ~WIFI_PHY_WIFI_ENABLE_M;
+    if (print)
+        phy_printf("cal:%d,%d\n", phy_param.half72, phy_param.half0);
+    g_phyFuns->bb_bss_cbw40(0);
+    txiq_cal_init_new();
+    txdc_cal_pwdet_init(0, 0);
+    wifi_set_tx_gain(channel, 0);
+    phy_param.half72 = phy_param.half0;
+    g_phyFuns->bb_bss_cbw40(bandwidth);
+    enable |= WIFI_REG_GET_FIELD(WIFI_PHY_WIFI_ENABLE_REG, WIFI_PHY_WIFI_ENABLE);
+    WIFI_REG_SET_FIELD(WIFI_PHY_WIFI_ENABLE_REG, WIFI_PHY_WIFI_ENABLE, enable);
+    force_txrx_off(0);
+    phy_en_hw_set_freq_new();
+}
+
 void phy_param_track_tot(uint8_t wifi, uint8_t bt)
 {
     uint32_t saved = g_phyFuns->callback0();

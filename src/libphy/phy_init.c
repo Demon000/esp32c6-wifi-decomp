@@ -112,17 +112,20 @@ void esp_phy_efuse_get_mac(uint32_t *output) __attribute__((weak));
 struct phy_functions *g_phyFuns = 0;
 
 struct phy_params phy_param = {
-    .words = {
-        [0] = 0x20bf0000,
-        [1] = 0x00540000,
-        [2] = 0x01010000,
-        [3] = 0x016a0000,
-        [4] = 0x17160000,
-        [5] = 0x00024001,
-        [6] = 0x00000050,
-        [9] = 0x00000030,
-        [104] = 1,
-    },
+    .byte2 = 191,
+    .byte3 = 32,
+    .byte6 = 84,
+    .byte10 = 1,
+    .byte11 = 1,
+    .half14 = 362,
+    .byte18 = 22,
+    .byte19 = 23,
+    .byte20 = 1,
+    .byte21 = 64,
+    .byte22 = 2,
+    .byte24 = 80,
+    .byte36 = 48,
+    .byte416 = 1,
 };
 
 PHY_IRAM void reg_set_new(void)
@@ -196,7 +199,7 @@ PHY_IRAM void phy_wakeup_init_(void)
     phy_i2c_init2();
     freq_i2c_data_write_new();
     filter_dcap_set();
-    write_chan_freq(phy_param.byte284);
+    write_chan_freq(phy_param.half284);
     set_pbus_reg();
     phy_reg_init();
     set_chan_reg(1);

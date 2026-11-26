@@ -111,7 +111,8 @@ void rxiq_cal_init(uint8_t mode, uint8_t arg1, uint8_t keep)
 
 void phy_rx_table_init(void)
 {
-    phy_param.half288 = 0x4f4f;
+    phy_param.byte288 = 79;
+    phy_param.byte289 = 79;
     for (uint32_t i = 0; i < 79; i++)
         write_gain_mem_new(0x40200000, 0x10080, 0, i);
     phy_reg_init();
