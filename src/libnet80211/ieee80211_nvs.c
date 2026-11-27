@@ -741,6 +741,144 @@ int wifi_nvs_validate_lr_info(void)
     return 0;
 }
 
+static int wifi_nvs_load(int restore)
+{
+    uint8_t u8;
+    int8_t i8;
+    uint16_t u16;
+    size_t len;
+    uint32_t value;
+    uint8_t *buf = g_osi_funcs_p->_malloc_internal(1024);
+
+    if (!buf) {
+        WIFI_LOGW(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0) | WIFI_LOG_SUBMODULE(8), "wifi_nvs_load: no mem");
+        return ESP_ERR_NO_MEM;
+    }
+    memset(buf, 0xff, 1024);
+
+    for (unsigned i = 0; i < 89; i++) {
+        struct wifi_nvs_cfg_item *item = &g_wifi_nvs_cfg[i];
+
+        if (item->index != i) {
+            WIFI_LOGW(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(8),
+                      "wifi_nvs_load: index mismatch, i=%d index=%d\n", i, item->index);
+            g_osi_funcs_p->_free(buf);
+
+            return -1;
+        }
+
+        switch (item->type) {
+        case 1:
+            if (g_wifi_menuconfig.nvs_enable && !restore &&
+                g_osi_funcs_p->_nvs_get_i8(g_wifi_nvs->nvs_handle, item->key, &i8) == ESP_OK) {
+                *item->data_i8 = i8;
+                if (i8 >= item->min && i8 <= item->max)
+                    continue;
+            }
+
+            if (restore) {
+                value = item->default_value;
+                if (g_wifi_menuconfig.nvs_enable && g_osi_funcs_p->_nvs_set_i8(g_wifi_nvs->nvs_handle, item->key, value)) {
+                    g_osi_funcs_p->_free(buf);
+
+                    return -1;
+                }
+            }
+
+            *item->data_i8 = item->default_value;
+            break;
+        case 0:
+            if (g_wifi_menuconfig.nvs_enable && !restore &&
+                g_osi_funcs_p->_nvs_get_u8(g_wifi_nvs->nvs_handle, item->key, &u8) == ESP_OK) {
+                *item->data_u8 = u8;
+                if (u8 >= item->min && u8 <= item->max)
+                    continue;
+            }
+
+            if (restore) {
+                value = item->default_value;
+                if (g_wifi_menuconfig.nvs_enable && g_osi_funcs_p->_nvs_set_u8(g_wifi_nvs->nvs_handle, item->key, value)) {
+                    g_osi_funcs_p->_free(buf);
+
+                    return -1;
+                }
+            }
+
+            *item->data_u8 = item->default_value;
+            break;
+        case 2:
+            if (g_wifi_menuconfig.nvs_enable && !restore &&
+                g_osi_funcs_p->_nvs_get_u16(g_wifi_nvs->nvs_handle, item->key, &u16) == ESP_OK) {
+                *item->data_u16 = u16;
+                if (u16 >= item->min && u16 <= item->max)
+                    continue;
+            }
+
+            if (restore) {
+                value = item->default_value;
+                if (g_wifi_menuconfig.nvs_enable && g_osi_funcs_p->_nvs_set_u16(g_wifi_nvs->nvs_handle, item->key, value)) {
+                    g_osi_funcs_p->_free(buf);
+
+                    return -1;
+                }
+            }
+
+            *item->data_u16 = item->default_value;
+            break;
+        case 6:
+        case 7:
+            len = item->len;
+            if (g_wifi_menuconfig.nvs_enable && !restore &&
+                g_osi_funcs_p->_nvs_get_blob(g_wifi_nvs->nvs_handle, item->key, item->data, &len) == ESP_OK)
+                continue;
+
+            if (restore && g_wifi_menuconfig.nvs_enable &&
+                g_osi_funcs_p->_nvs_set_blob(g_wifi_nvs->nvs_handle, item->key, buf, len)) {
+                g_osi_funcs_p->_free(buf);
+
+                return -1;
+            }
+
+            memcpy(item->data, buf, item->len);
+            break;
+        }
+    }
+
+    wifi_nvs_validate_sta_sae_identifier();
+    wifi_nvs_validate_sta_password();
+    wifi_nvs_validate_sta_listen_interval();
+    wifi_nvs_validate_country();
+    wifi_nvs_validate_phymode();
+    wifi_nvs_validate_ap_ssid();
+    wifi_nvs_validate_ap_password();
+    wifi_nvs_validate_ap_chan();
+    wifi_nvs_validate_ap_num();
+
+    struct wifi_nvs *nvs = g_wifi_nvs;
+
+    if (nvs->sta_minauth == WIFI_AUTH_DUMMY_1 || nvs->sta_minauth == WIFI_AUTH_DUMMY_2)
+        nvs->sta_minauth = WIFI_AUTH_WPA3_PSK;
+
+    if (nvs->ap_authmode == WIFI_AUTH_DUMMY_1 || nvs->ap_authmode == WIFI_AUTH_DUMMY_2)
+        nvs->ap_authmode = WIFI_AUTH_WPA3_PSK;
+
+    if (nvs->ap_authmode > WIFI_AUTH_WEP) {
+        if (!(nvs->ap_pairwise_cipher >= WIFI_CIPHER_TYPE_TKIP && nvs->ap_pairwise_cipher <= WIFI_CIPHER_TYPE_TKIP_CCMP) &&
+               nvs->ap_pairwise_cipher != WIFI_CIPHER_TYPE_GCMP && nvs->ap_pairwise_cipher != WIFI_CIPHER_TYPE_GCMP256)
+            nvs->ap_pairwise_cipher = WIFI_CIPHER_TYPE_TKIP_CCMP;
+    } else {
+        nvs->ap_pairwise_cipher = WIFI_CIPHER_TYPE_NONE;
+    }
+
+    ieee80211_adjust_2nd_chan();
+    wifi_nvs_validate_lr_info();
+    if (g_wifi_menuconfig.nvs_enable)
+        wifi_nvs_commit();
+    g_osi_funcs_p->_free(buf);
+
+    return 0;
+}
+
 int wifi_nvs_restore(void)
 {
     wifi_nvs_load(1);
