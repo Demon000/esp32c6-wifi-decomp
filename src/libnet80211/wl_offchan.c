@@ -66,7 +66,7 @@ void pm_offchan_execute_ready_cb(int status);
 void pm_on_channel(void);
 void pm_wake_done(void);
 void pm_wake_up(void);
-bool wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second);
+int wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second);
 bool wifi_set_rx_policy(uint8_t policy);
 struct mt_peer_info *mt_get_peer_info(const uint8_t *addr);
 int ieee80211_construct_action_vendor_spec(wifi_interface_t ifx, const uint8_t *da, const uint8_t *data, uint16_t len,

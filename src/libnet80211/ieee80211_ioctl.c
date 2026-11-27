@@ -198,7 +198,7 @@ int cnx_softap_csa(struct chm_chan *chan, int arg);
 extern struct scan_ctx gScanStruct;
 void chm_set_snd_chan(struct chm_chan *chan);
 uint8_t chm_get_current_band(void);
-bool wifi_check_chan_param(uint8_t primary, wifi_second_chan_t second);
+int wifi_check_chan_param(uint8_t primary, wifi_second_chan_t second);
 int ieee80211_ifattach(void);
 void ieee80211_output_init(void);
 void ieee80211_cnx_attach(void);
