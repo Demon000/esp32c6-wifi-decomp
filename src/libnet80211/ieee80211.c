@@ -183,10 +183,6 @@ static int ieee80211_recv_sa_query_resp(struct ieee80211_node *ni, const struct 
     return 0;
 }
 
-
-
-
-
 const char *band2str(int band)
 {
     if (band == WIFI_BAND_2G)
