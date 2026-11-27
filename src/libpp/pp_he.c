@@ -345,6 +345,33 @@ WIFI_IRAM_SECTION(15) void ppCertSetRate(struct esf_buf *eb)
     }
 }
 
+WIFI_IRAM_SECTION(20) void ppSelectTxFormat(struct esf_buf *eb, bool single)
+{
+    struct esf_tx_info *txinfo = eb->txinfo;
+
+    if (!(txinfo->flags & PP_TXINFO_FLAG_BIT14))
+        rcGetAmpduSched(eb->trc, txinfo);
+
+    txinfo = eb->txinfo;
+    if (single) {
+        txinfo->flags |= PP_TXINFO_FLAG_BIT30;
+        rcGetSMPDURate(txinfo);
+    } else {
+        txinfo->he_dcm.dcm = 0;
+        txinfo->byte47 = (txinfo->byte47 & ~(PP_TXINFO_BYTE47_BIT3 | PP_TXINFO_BYTE47_FORMAT_M)) |
+                         (PP_TXINFO_FORMAT_HE_TB << PP_TXINFO_BYTE47_FORMAT_S);
+    }
+
+    txinfo = eb->txinfo;
+    if (txinfo->gi_ltf != 3) {
+        uint8_t gi_ltf = 1;
+
+        if (txinfo->rate < 26)
+            gi_ltf = 2;
+        txinfo->gi_ltf = gi_ltf;
+    }
+}
+
 uint16_t ppCalTxHESMPDULength(struct esf_buf *eb)
 {
     struct esf_tx_head *head = (struct esf_tx_head *)eb->desc->buf;
@@ -491,31 +518,4 @@ bool pp_check_pending_data(void)
         return false;
 
     return !(eb->txinfo->flags & PP_TXINFO_FLAG_BIT1);
-}
-
-WIFI_IRAM_SECTION(20) void ppSelectTxFormat(struct esf_buf *eb, bool single)
-{
-    struct esf_tx_info *txinfo = eb->txinfo;
-
-    if (!(txinfo->flags & PP_TXINFO_FLAG_BIT14))
-        rcGetAmpduSched(eb->trc, txinfo);
-
-    txinfo = eb->txinfo;
-    if (single) {
-        txinfo->flags |= PP_TXINFO_FLAG_BIT30;
-        rcGetSMPDURate(txinfo);
-    } else {
-        txinfo->he_dcm.dcm = 0;
-        txinfo->byte47 = (txinfo->byte47 & ~(PP_TXINFO_BYTE47_BIT3 | PP_TXINFO_BYTE47_FORMAT_M)) |
-                         (PP_TXINFO_FORMAT_HE_TB << PP_TXINFO_BYTE47_FORMAT_S);
-    }
-
-    txinfo = eb->txinfo;
-    if (txinfo->gi_ltf != 3) {
-        uint8_t gi_ltf = 1;
-
-        if (txinfo->rate < 26)
-            gi_ltf = 2;
-        txinfo->gi_ltf = gi_ltf;
-    }
 }
