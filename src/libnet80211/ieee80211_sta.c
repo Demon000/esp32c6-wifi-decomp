@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "esp_mesh_decls.h"
+#include "esp_private/esp_wifi_he_types_private.h"
 #include "esp_wifi.h"
 #include "rom/ets_sys.h"
 
@@ -1547,6 +1548,294 @@ void sta_recv_mgmt(struct ieee80211vap *vap, struct esf_buf *eb, int subtype, in
         WIFI_LOGD(91, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "recv other mgmt packet type=0x%x, discard", subtype);
         return;
     }
+}
+
+int WIFI_RX_IRAM_SECTION(56) sta_input(struct ieee80211vap *vap, struct esf_buf *eb, int rssi, int nf)
+{
+    struct wdev_rx_ctrl *rx_ctrl = eb->buf;
+    int len = rx_ctrl->sig_len;
+    struct ieee80211_node *ni;
+    struct ieee80211_frame *wh;
+    const esp_wifi_htc_omc_t *omc;
+    struct ieee80211_key *key;
+    const uint8_t *bssid;
+    uint8_t *frm;
+    uint8_t *data;
+    uint8_t dir;
+    uint8_t type = 0xff;
+    uint8_t subtype;
+    uint8_t qos;
+    uint16_t rxseq;
+    bool to_self;
+    bool check_dup;
+    bool mesh_beacon;
+    int hdrspace;
+    int tid;
+    int ret;
+    int rate;
+
+    g_hmac_cnt.sta_rx.all++;
+    if (!vap)
+        goto out;
+
+    ni = vap->iv_bss;
+    if (!ni)
+        ni = vap->node232;
+    NET80211_ASSERT(57, ni, "ieee80211_sta.c", 1070);
+
+    ni->ni_ant = rx_ctrl->ant;
+    if (esp_test_dump_htc)
+        ieee80211_parse_htc(ni, eb);
+
+    if (eb->rxinfo->flags & ESF_RX_INFO_AMPDU_MPDU) {
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+        if (eb->bit13)
+            wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+        dir = wh->i_fc[1] & IEEE80211_FC1_DIR_MASK;
+        hdrspace = sizeof(struct ieee80211_frame);
+        if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_DSTODS)
+            hdrspace += IEEE80211_ADDR_LEN;
+        if (IEEE80211_QOS_HAS_SEQ(wh))
+            hdrspace += sizeof(uint16_t);
+        if (wh->i_fc[1] & IEEE80211_FC1_ORDER)
+            hdrspace += 4;
+        type = IEEE80211_FC0_TYPE_DATA;
+        subtype = IEEE80211_FC0_SUBTYPE_QOS;
+        to_self = false;
+        goto resubmit_ampdu;
+    }
+
+    if (len < sizeof(struct ieee80211_frame_min))
+        goto out;
+
+    wh = (struct ieee80211_frame *)eb->desc->buf;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+
+    if (wh->i_fc[0] & IEEE80211_FC0_VERSION_MASK)
+        goto out;
+
+    dir = wh->i_fc[1] & IEEE80211_FC1_DIR_MASK;
+    type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+        if (type == IEEE80211_FC0_TYPE_MGT) {
+            if (subtype != IEEE80211_FC0_SUBTYPE_DEAUTH && subtype != IEEE80211_FC0_SUBTYPE_ACTION &&
+                subtype != IEEE80211_FC0_SUBTYPE_DISASSOC)
+                goto out;
+        } else if (type == IEEE80211_FC0_TYPE_DATA && (subtype & 0x70) == IEEE80211_FC0_SUBTYPE_NODATA) {
+            wh->i_fc[1] &= ~IEEE80211_FC1_PROTECTED;
+        }
+    }
+
+    if ((wh->i_fc[1] & IEEE80211_FC1_ORDER) && dir == IEEE80211_FC1_DIR_FROMDS &&
+        (type == IEEE80211_FC0_TYPE_MGT ||
+         (type == IEEE80211_FC0_TYPE_DATA && (subtype & 0xb0) == IEEE80211_FC0_SUBTYPE_QOS))) {
+        omc = (const void *)((uint8_t *)wh + sizeof(struct ieee80211_qosframe));
+        if (!(((struct ieee80211_qosframe *)wh)->i_qos[0] & IEEE80211_QOS_ACKPOLICY) && omc->id == 3 &&
+            omc->ctrl_id == 1 && ni->ni_er_su_disable != omc->er_su_disable) {
+            ni->ni_er_su_disable = omc->er_su_disable;
+            hal_he_set_ersu(omc->er_su_disable);
+        }
+    }
+
+    if (!ni->byte1267 && vap->iv_bss == ni && rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_ERSU)
+        ni->byte1267 = 1;
+
+    bssid = wh->i_addr2;
+    to_self = false;
+    if (dir == IEEE80211_FC1_DIR_FROMDS)
+        to_self = IEEE80211_ADDR_EQ(wh->i_addr1, wh->i_addr3);
+
+    if (g_ic.ic_mesh && type == IEEE80211_FC0_TYPE_MGT && subtype == IEEE80211_FC0_SUBTYPE_BEACON) {
+        ret = esp_mesh_quick_funcs.callback28(bssid, 0, rssi);
+        if (ret == 2 || ret == 4)
+            goto accept;
+    }
+
+    if (!IEEE80211_ADDR_EQ(bssid, ni->ni_macaddr)) {
+        if (type == IEEE80211_FC0_TYPE_MGT) {
+            if (subtype == IEEE80211_FC0_SUBTYPE_ACTION)
+                goto accept;
+
+            if ((subtype == IEEE80211_FC0_SUBTYPE_BEACON || subtype == IEEE80211_FC0_SUBTYPE_PROBE_RESP) &&
+                ni->ni_mbssid_index && IEEE80211_ADDR_EQ(bssid, ni->ni_mbssid_tx_bssid))
+                goto accept;
+        } else if (type == IEEE80211_FC0_TYPE_CTL && subtype == IEEE80211_FC0_SUBTYPE_NDPA) {
+            goto accept;
+        }
+
+        if ((gScanStruct.byte70 & 1) && type == IEEE80211_FC0_TYPE_MGT &&
+            (subtype == IEEE80211_FC0_SUBTYPE_BEACON || subtype == IEEE80211_FC0_SUBTYPE_PROBE_RESP))
+            goto accept;
+
+        mesh_beacon = g_ic.ic_mesh && type == IEEE80211_FC0_TYPE_MGT && subtype == IEEE80211_FC0_SUBTYPE_BEACON;
+        if (!mesh_beacon)
+            goto out;
+    }
+
+accept:
+    vap->iv_noise = nf;
+    if (IEEE80211_HAS_SEQ(type) && !IEEE80211_IS_MULTICAST(wh->i_addr1)) {
+        tid = ieee80211_gettid(wh);
+        rxseq = wh->i_seq;
+        eb->half28 = rxseq >> IEEE80211_SEQ_SEQ_SHIFT;
+        check_dup = true;
+        if (type == IEEE80211_FC0_TYPE_MGT) {
+            if (subtype == IEEE80211_FC0_SUBTYPE_ACTION) {
+                if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED)
+                    frm = (uint8_t *)&wh[1] + 8;
+                else
+                    frm = (uint8_t *)&wh[1];
+                if (frm[0] == IEEE80211_ACTION_CAT_VENDOR && !memcmp(frm + 1, "\x18\xfe\x34", 3)) {
+                    if (len >= frm + 8 - (uint8_t *)wh)
+                        goto hdr;
+                    goto out;
+                }
+            } else if (subtype == IEEE80211_FC0_SUBTYPE_PROBE_RESP) {
+                if (check_bss_queue(bssid)) {
+                    WIFI_LOGV(58, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5),
+                              "probe ap already in q: %02x:%02x:%02x:%02x:%02x:%02x, discard", bssid[0], bssid[1],
+                              bssid[2], bssid[3], bssid[4], bssid[5]);
+                    goto out;
+                }
+            } else {
+                check_dup = subtype != IEEE80211_FC0_SUBTYPE_AUTH;
+            }
+            tid = IEEE80211_MGMT_TID;
+        } else if (type == IEEE80211_FC0_TYPE_DATA &&
+                   (subtype & IEEE80211_FC0_SUBTYPE_QOS_NULL) == IEEE80211_FC0_SUBTYPE_QOS_NULL) {
+            goto hdr;
+        }
+
+        if (ni->ni_rxseq_reset[tid]) {
+            ni->ni_rxseq_reset[tid] = 0;
+        } else if (check_dup && (wh->i_fc[1] & IEEE80211_FC1_RETRY) && ni->ni_rxseqs[tid] == rxseq &&
+                   vap->node232 != ni) {
+            WIFI_LOGV(59, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5),
+                      "sta recv dup seq=%d tid=%d, discard", rxseq, tid);
+            goto out;
+        }
+        ni->ni_rxseqs[tid] = rxseq;
+    }
+
+hdr:
+    hdrspace = sizeof(struct ieee80211_frame);
+    if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) == IEEE80211_FC1_DIR_DSTODS)
+        hdrspace += IEEE80211_ADDR_LEN;
+    if (IEEE80211_QOS_HAS_SEQ(wh))
+        hdrspace += sizeof(uint16_t);
+    if (wh->i_fc[1] & IEEE80211_FC1_ORDER)
+        hdrspace += 4;
+    eb->prefix_len = hdrspace;
+    eb->payload_len = len - IEEE80211_CRC_LEN - hdrspace;
+    switch (type) {
+    case IEEE80211_FC0_TYPE_DATA:
+        g_hmac_cnt.sta_rx.data++;
+        if (!vap->iv_bss || len < hdrspace || (dir != IEEE80211_FC1_DIR_FROMDS && dir != IEEE80211_FC1_DIR_DSTODS))
+            goto out;
+
+        if (ieee80211_ampdu_reorder(ni, eb)) {
+            eb = NULL;
+            goto out;
+        }
+resubmit_ampdu:
+        if (dir != IEEE80211_FC1_DIR_FROMDS)
+            goto out;
+
+        if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+            key = ieee80211_crypto_decap(ni, eb, hdrspace);
+            if (!key)
+                goto out;
+        } else {
+            key = NULL;
+            eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf + eb->prefix_len);
+        }
+
+        qos = 0;
+        if (subtype == IEEE80211_FC0_SUBTYPE_QOS)
+            qos = ((struct ieee80211_qosframe *)wh)->i_qos[0];
+
+        eb = ieee80211_decap(eb, wh, len, hdrspace);
+        if (!eb)
+            goto out;
+
+        if (sta_rx_eapol(vap, ni, eb) == 1)
+            goto out;
+
+        if (!key && g_ic.sta_authmode != NONE_AUTH)
+            goto out;
+
+        if (qos & IEEE80211_QOS_AMSDU) {
+            g_hmac_cnt.sta_rx.amsdu++;
+            eb = ieee80211_decap_amsdu(vap, eb);
+            if (!eb)
+                return IEEE80211_FC0_TYPE_DATA;
+        }
+
+        if (g_ic.ic_mesh && eb->word28_bit16) {
+            if (vap->iv_state == IEEE80211_S_RUN) {
+                int timeout = esp_mesh_quick_funcs.callback40() * 1000;
+
+                g_osi_funcs_p->_timer_arm(vap->timer24, timeout, false);
+            }
+
+            data = (uint8_t *)eb->desc->buf;
+            frm = data;
+            if (eb->bit13)
+                frm += 8;
+            rx_ctrl = eb->buf;
+            rate = rx_ctrl->rate;
+            if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HT) {
+                const esp_wifi_htsig_t *ht_sig = (const esp_wifi_htsig_t *)&rx_ctrl->he_siga1;
+
+                rate = ht_sig->mcs + (ht_sig->sgi ? 26 : 16);
+            }
+            if (mesh_rxcb)
+                mesh_rxcb(0, data, eb->payload_len, frm + 6, eb->half28, rate);
+            ic_ebuf_recycle_rx(eb);
+            return IEEE80211_FC0_TYPE_DATA;
+        }
+
+        if (!sta_rxcb)
+            goto out;
+
+        pm_hmac_rx_data_process(eb->desc->buf, eb->payload_len);
+        if (to_self)
+            goto out;
+
+        sta_rxcb(eb->desc->buf, eb->payload_len, eb);
+        return IEEE80211_FC0_TYPE_DATA;
+    case IEEE80211_FC0_TYPE_MGT:
+        g_hmac_cnt.sta_rx.mgmt++;
+        if (to_self)
+            goto out;
+
+        if (dir != IEEE80211_FC1_DIR_NODS) {
+            WIFI_LOGV(60, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(5), "mgmt dir=%d not NODS",
+                      dir);
+            goto out;
+        }
+
+        if (len < sizeof(struct ieee80211_frame))
+            goto out;
+
+        if (g_ic.sta_pmf_enabled && IEEE80211_IS_MULTICAST(wh->i_addr1) && sta_bip_check(eb))
+            goto out;
+
+        sta_recv_mgmt(vap, eb, subtype, rssi, nf);
+        goto out;
+    case IEEE80211_FC0_TYPE_CTL:
+        sta_recv_ctl(ni, eb, subtype);
+        goto out;
+    default:
+        goto out;
+    }
+
+out:
+    if (eb)
+        ic_ebuf_recycle_rx(eb);
+    return type;
 }
 
 int wifi_station_start(uint8_t *mac)
