@@ -266,6 +266,67 @@ void txiq_cal_init_new(void)
     phy_param.word164 |= 0x4000;
 }
 
+void rfcal_pwrctrl_new(uint8_t gain, uint8_t *base, uint8_t count, int8_t offset, int8_t *output, uint16_t tone,
+                       int8_t attenuation, uint8_t print)
+{
+    int16_t servo = 0;
+
+    for (int8_t i = count - 1; i >= 0; i--) {
+        uint16_t target = base[i];
+        int16_t att;
+        int16_t err_last = 2;
+
+        if (i < count - 1)
+            servo = servo + base[i + 1] - target;
+        for (uint8_t iter = 0; iter < 10; iter++) {
+            int8_t correction = -servo;
+            int16_t want = attenuation - correction;
+            int16_t power;
+            int16_t err;
+
+            att = want < 0 ? 0 : want;
+            att = att > 100 ? 100 : att;
+            g_phyFuns->callback152(1, gain, att, 0, 0, 0);
+            power = get_power_db(tone) + get_power_db(tone);
+            power = (power + 4) >> 3;
+            if (power < 0)
+                power = 0;
+            err = power - target;
+            if (err > 24)
+                err = 24;
+            else if (err < -24)
+                err = -24;
+            if (print)
+                phy_printf("i=%02d  acc=%03d  tgt=%03d  err=%03d  ser=%03d att=%03d\n", iter, power, target, err,
+                           servo, att);
+            bool done = (err == 0 && iter != 0) || (err == -1 && err_last == 1) || err_last == 0;
+
+            if (done)
+                break;
+            if (want <= 0 && err < 0) {
+                att = 0;
+                break;
+            }
+            if (want >= 100 && err > 0) {
+                att = 100;
+                break;
+            }
+            if (err >= -2 && err <= 2)
+                servo += err;
+            else
+                servo += err - (err >> 2);
+            err_last = err;
+        }
+        int8_t result = att - offset;
+
+        if (result >= -24)
+            output[i] = result;
+        else
+            output[i] = -24;
+    }
+    g_phyFuns->callback156(1);
+}
+
 void rfcal_txcap_loop(uint8_t print, uint8_t *caps)
 {
     for (int reg = 0; reg < 2; reg++) {
