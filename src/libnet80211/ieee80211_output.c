@@ -626,6 +626,23 @@ uint8_t *ieee80211_add_rates(uint8_t *frm, const struct ieee80211_rateset *rs)
     return frm;
 }
 
+static uint8_t *add_appie(uint8_t *frm, const struct wifi_appie *ie)
+{
+    memcpy(frm, ie->ie_data, ie->ie_len);
+
+    return frm + ie->ie_len;
+}
+
+static uint8_t *ieee80211_add_ssid(uint8_t *frm, const uint8_t *ssid, unsigned int len)
+{
+    *frm++ = IEEE80211_ELEMID_SSID;
+    *frm++ = len;
+    if (len)
+        memcpy(frm, ssid, len);
+
+    return frm + len;
+}
+
 uint8_t *ieee80211_add_dsparams(uint8_t *frm, const struct ieee80211_channel *chan)
 {
     if (chan && (chan->ic_flags & IEEE80211_CHAN_2GHZ)) {
@@ -2174,6 +2191,88 @@ struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep)
     return eb;
 }
 
+static int ieee80211_rates_space(uint8_t nrates)
+{
+    if (nrates < IEEE80211_RATE_SIZE) {
+        uint8_t ie_len = nrates + 2;
+
+        return ie_len;
+    }
+    return IEEE80211_RATE_SIZE + 2;
+}
+
+int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source, const uint8_t *destination,
+                            const uint8_t *bssid, const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id,
+                            uint32_t arg7)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    const struct ieee80211_channel *chan;
+    const struct ieee80211_rateset *rs;
+    struct esf_dma_desc *desc;
+    struct esf_buf *eb;
+    uint8_t *frm;
+    int dsparams_len = 0;
+    int lora_len;
+    int vnd_len;
+    int ie_len;
+    int mesh_len;
+    int user_len;
+
+    reset_cs_thres();
+    chan = chm_get_chan_info(chm_get_current_channel()->chan);
+    if (chan && (chan->ic_flags & 0x80))
+        dsparams_len = 3;
+
+    lora_len = ieee80211_vnd_lora_ie_size(WIFI_VND_IE_TYPE_PROBE_REQ);
+    vnd_len = ieee80211_vnd_ie_size(WIFI_VND_IE_TYPE_PROBE_REQ);
+    ie_len = 2 + IEEE80211_NWID_LEN + dsparams_len +
+              ieee80211_rates_space(vap->iv_nrates) +
+              (vap->iv_nrates > IEEE80211_RATE_SIZE ? vap->iv_nrates - IEEE80211_RATE_SIZE + 2 : 0) +
+              (g_ic.ic_appie96 ? g_ic.ic_appie96->ie_len : 0) + (g_ic.ic_appie[5] ? g_ic.ic_appie[5]->ie_len : 0) +
+              (g_ic.ic_appie[0] ? g_ic.ic_appie[0]->ie_len : 0);
+    mesh_len = g_ic.ic_mesh ? 71 : 0;
+    user_len = g_ic.ic_user_ie[1] && g_ic.ic_user_ie[1]->data ? g_ic.ic_user_ie[1]->len + 10 : 0;
+    eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), lora_len + vnd_len + ie_len + mesh_len + user_len);
+    if (!eb) {
+        WIFI_LOGW(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f probe req l=%d\n",
+                  g_ic.ic_appie96 ? g_ic.ic_appie96->ie_len : 0);
+        return 1;
+    }
+
+    eb->prefix_len = sizeof(struct ieee80211_frame);
+    rs = &vap->iv_rateset;
+    frm = ieee80211_add_ssid(frm, ssid, ssid_len);
+    frm = ieee80211_add_rates(frm, rs);
+    frm = ieee80211_add_xrates(frm, rs);
+    frm = ieee80211_add_probe_req_ies(frm, &g_ic);
+    if (g_ic.ic_appie96)
+        frm = add_appie(frm, g_ic.ic_appie96);
+    if (g_ic.ic_appie[5])
+        frm = add_appie(frm, g_ic.ic_appie[5]);
+    frm = ieee80211_add_dsparams(frm, chan);
+    if (g_ic.ic_mesh)
+        frm = esp_mesh_quick_funcs.callback60(frm, source);
+    if (g_ic.ic_user_ie[1] && g_ic.ic_user_ie[1]->data)
+        frm = ieee80211_add_ie_vendor_esp_manufacturer(frm, g_ic.ic_user_ie[1]->oui, g_ic.ic_user_ie[1]->data,
+                                                       g_ic.ic_user_ie[1]->len);
+    frm = ieee80211_vnd_lora_ie_set(frm, WIFI_VND_IE_TYPE_PROBE_REQ);
+    frm = ieee80211_vnd_ie_set(frm, WIFI_VND_IE_TYPE_PROBE_REQ);
+
+    desc = eb->desc;
+    eb->payload_len = frm - ((uint8_t *)desc->buf + eb->prefix_len);
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = eb->prefix_len + eb->payload_len;
+    ieee80211_send_setup(ni, eb, IEEE80211_FC0_SUBTYPE_PROBE_REQ, 16, source, destination, bssid);
+    ieee80211_set_tx_desc(ni, eb, 7, 0x30, arg7);
+    ieee80211_set_tx_pti(eb, 5);
+    eb->txinfo->word16_bit17 = arg7;
+    eb->txinfo->tx_cb_bitmap = 1 << tx_cb_id;
+
+    return ic_tx_pkt(eb);
+}
+
 int ieee80211_send_mgmt(struct ieee80211_node *ni, int type, int arg)
 {
     struct esf_buf *eb;
@@ -2997,13 +3096,6 @@ uint8_t *ieee80211_add_bss_max_idle(uint8_t *frm, struct ieee80211_node *ni)
     }
 
     return frm;
-}
-
-static uint8_t *add_appie(uint8_t *frm, const struct wifi_appie *ie)
-{
-    memcpy(frm, ie->ie_data, ie->ie_len);
-
-    return frm + ie->ie_len;
 }
 
 static uint8_t *ieee80211_add_erp(uint8_t *frm, struct ieee80211com *ic)
