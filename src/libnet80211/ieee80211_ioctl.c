@@ -457,7 +457,6 @@ static bool wifi_phy_bw_is_valid(uint8_t ifx, wifi_bandwidth_t bw, wifi_band_t b
     return true;
 }
 
-
 int wifi_ioctl_ht2040_set(const bool *cfg)
 {
     bool enable = *cfg;
