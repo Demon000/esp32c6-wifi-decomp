@@ -53,6 +53,72 @@ uint32_t hal_crypto_get_using_key_idx(void)
     return WIFI_CRYPTO_KEY_CONF_REG(1) >> WIFI_CRYPTO_KEY_IDX_S;
 }
 
+static union hal_crypto_key_conf hal_crypto_make_key_conf(int slot, uint8_t keylen,
+                                                        const struct hal_crypto_key_entry *entry)
+{
+    uint8_t alg = entry->alg;
+    union hal_crypto_key_conf conf = {0};
+    uint16_t addr_hi;
+
+    addr_hi = (entry->addr[5] << 8) + entry->addr[4];
+    conf.addr_hi = addr_hi;
+    if (alg == 5) {
+        conf.bit16 = 1;
+        conf.cipher = 1;
+    } else if (alg == 9) {
+        conf.cipher = 5;
+        if (keylen == 32)
+            conf.bit26 = 1;
+    } else {
+        conf.cipher = alg;
+    }
+
+    if ((conf.val & WIFI_CRYPTO_KEY_CIPHER_M) == (1u << WIFI_CRYPTO_KEY_CIPHER_S))
+        conf.bits21 = 7;
+    else if (slot >= 4)
+        conf.bits21 = 3;
+    else
+        conf.bits21 = 6;
+    conf.ifidx = entry->ifidx;
+    conf.bit27 = entry->keyidx != 3;
+    conf.keyidx = entry->keyidx;
+
+    return conf;
+}
+
+void hal_crypto_set_key_entry(int slot, const void *key, uint8_t keylen, const struct hal_crypto_key_entry *entry)
+{
+    uint32_t len = (keylen + 3) & ~3;
+    void *buf;
+
+    if ((uint32_t)key & 3) {
+        buf = g_osi_funcs_p->_wifi_malloc(len);
+        if (buf) {
+            memset(buf, 0, len);
+            memcpy(buf, key, keylen);
+        } else {
+            WIFI_IPENCIL(2, 129);
+        }
+    } else {
+        buf = (void *)key;
+    }
+
+    if ((uint32_t)buf & 3)
+        WIFI_IPENCIL(3, 133);
+
+    uint32_t addr_lo = (entry->addr[3] << 24) + (entry->addr[2] << 16) +
+                       (entry->addr[1] << 8) + entry->addr[0];
+    union hal_crypto_key_conf conf = hal_crypto_make_key_conf(slot, keylen, entry);
+
+    WIFI_CRYPTO_KEY_ADDR_REG(slot) = addr_lo;
+    WIFI_CRYPTO_KEY_CONF_REG(slot) = conf.val;
+    WIFI_CRYPTO_KEY_VALID_REG |= BIT(slot);
+    memcpy(WIFI_CRYPTO_KEY_DATA(slot), buf, len);
+
+    if (buf != key)
+        free(buf);
+}
+
 int hal_crypto_is_key_valid(uint32_t slot)
 {
     return (WIFI_CRYPTO_KEY_VALID_REG & BIT(slot)) != 0;
