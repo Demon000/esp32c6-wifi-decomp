@@ -1910,6 +1910,57 @@ esp_err_t esp_wifi_promiscuous_scan_start(const wifi_scan_config_t *config, bool
     }
 }
 
+int get_total_scan_time(const wifi_scan_config_t *config)
+{
+    wifi_country_policy_t policy = ieee80211_regdomain_policy();
+    uint8_t band = g_ic.ic_band_mode;
+    int channels = ieee80211_regdomain_chan_num(band);
+    int passive_channels;
+    int active_channels;
+    int active = 120;
+    int passive = 360;
+    int total;
+    bool passive_scan = false;
+
+    if (band == WIFI_BAND_MODE_2G_ONLY) {
+        active_channels = 11;
+        passive_channels = 3;
+    } else if (band == WIFI_BAND_MODE_5G_ONLY) {
+        active_channels = 12;
+        passive_channels = 16;
+    } else {
+        active_channels = 23;
+        passive_channels = 19;
+    }
+
+    if (config) {
+        if (config->scan_time.active.max)
+            active = config->scan_time.active.max > 1500 ? 1500 : config->scan_time.active.max;
+        if (config->scan_time.passive)
+            passive = config->scan_time.passive > 1500 ? 1500 : config->scan_time.passive;
+        if (config->scan_type == WIFI_SCAN_TYPE_PASSIVE)
+            passive_scan = true;
+    }
+
+    if (passive_scan)
+        total = passive * channels;
+    else if (policy == WIFI_COUNTRY_POLICY_AUTO)
+        total = active_channels * active + passive_channels * passive;
+    else
+        total = channels * active;
+
+    if (g_ic.ic_vap[WIFI_IF_AP] || (g_ic.ic_vap[WIFI_IF_STA] && g_ic.ic_vap[WIFI_IF_STA]->iv_bss)) {
+        if (!config) {
+            total += g_ic.ic_scan->home_chan_dwell_time * channels;
+        } else if ((config->scan_type == WIFI_SCAN_TYPE_ACTIVE && g_ic.ic_scan->home_chan_dwell_time < active) ||
+                   (config->scan_type == WIFI_SCAN_TYPE_PASSIVE && g_ic.ic_scan->home_chan_dwell_time < passive)) {
+            total += g_ic.ic_scan->home_chan_dwell_time * channels;
+        }
+    }
+
+    return (total + 200 + channels * 500) / 100;
+}
+
 esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *config, bool block)
 {
     static uint8_t old_scan_id;
