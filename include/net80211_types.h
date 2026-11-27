@@ -504,8 +504,8 @@ struct ieee80211_node {
     uint8_t ni_connect_retry_count;
     uint8_t ni_sta_rsn_ie_len;
     uint8_t ni_sta_rsn_ie[64];
-    uint8_t ni_sta_sae_h2e;
-    uint8_t ni_sta_sae_pk;
+    bool ni_sta_sae_h2e;
+    bool ni_sta_sae_pk;
     uint8_t ni_ssid[32];
     /* hal_now() when the SA Query of ni_sa_query_pending started. */
     uint32_t ni_sa_query_start;
