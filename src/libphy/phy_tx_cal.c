@@ -406,6 +406,55 @@ void tx_cap_init_loop(void)
     }
 }
 
+void tx_pwctrl_init_cal_new(uint8_t bt, int8_t *attenuation, int8_t *power, int8_t *calibration)
+{
+    uint8_t base = 56 - phy_param.byte43;
+    int8_t high = bt ? 40 : 34;
+    int8_t low = bt ? 20 : 18;
+    uint8_t gain = bt ? phy_param.byte3 : 128;
+    int8_t offset = bt ? 18 : 40;
+    uint8_t print = phy_param.half16 & 1;
+
+    if (bt)
+        g_phyFuns->callback100(phy_param.data220, 6);
+
+    phy_param.byte417 = 1;
+    for (int i = 0; i < 3; i++) {
+        uint8_t channel = 0;
+
+        switch (i) {
+        case 0:
+            channel = 1;
+            break;
+        case 1:
+            channel = 6;
+            break;
+        case 2:
+            channel = 11;
+            break;
+        }
+        set_channel_rfpll_freq(channel, phy_param.byte81, 0);
+        if (!bt)
+            g_phyFuns->callback100(phy_param.data220, channel);
+        rfcal_pwrctrl_new(gain, &base, 1, offset, &calibration[i], phy_param.half14, phy_param.byte24, print);
+        attenuation[i] = calibration[i];
+        phy_param.byte24 = calibration[i] + offset;
+    }
+
+    if (attenuation[0] < 12 || attenuation[0] > high) {
+        int8_t excess = attenuation[0] - low;
+        int8_t delta = get_data_sat(excess, 40, -40);
+
+        *power = base + delta;
+        attenuation[0] -= delta;
+        attenuation[1] -= delta;
+        attenuation[2] -= delta;
+    } else {
+        *power = base;
+    }
+    phy_param.byte417 = 0;
+}
+
 void tx_pwctrl_init_new(uint8_t arg0)
 {
     if (phy_param.word164 & 0x100000)
