@@ -1032,7 +1032,7 @@ int ieee80211_send_action(struct ieee80211_node *ni, int category, int action, v
 void hal_enable_sta_tsf(void);
 void hal_disable_sta_tsf(void);
 void ieee80211_update_bandwidth(struct ieee80211vap *vap);
-void ftm_initiator_cleanup(void);
+__attribute__((weak)) void ftm_initiator_cleanup(void);
 void wifi_disconnect_process(int reason);
 void clear_bss_queue(void);
 
