@@ -1567,6 +1567,92 @@ nodes:
     }
 }
 
+static void htcap_update_mimo_ps(struct ieee80211_node *ni)
+{
+    switch (ni->ni_htcap & IEEE80211_HTCAP_SMPS) {
+    case IEEE80211_HTCAP_SMPS_DYNAMIC:
+        ni->ni_flags |= IEEE80211_NODE_MIMO_PS;
+        ni->ni_flags |= IEEE80211_NODE_MIMO_RTS;
+        break;
+
+    case IEEE80211_HTCAP_SMPS_ENA:
+        ni->ni_flags |= IEEE80211_NODE_MIMO_PS;
+        ni->ni_flags &= ~IEEE80211_NODE_MIMO_RTS;
+        break;
+
+    default:
+        ni->ni_flags &= ~(IEEE80211_NODE_MIMO_PS | IEEE80211_NODE_MIMO_RTS);
+        break;
+    }
+}
+
+struct ieee80211_htinfo_word {
+    uint8_t id;
+    uint8_t len;
+    uint8_t control_channel;
+    uint32_t info;
+} __attribute__((packed));
+
+static uint32_t htinfo_parse(struct ieee80211_node *ni, const struct ieee80211_ie_htinfo *htinfo)
+{
+    ni->ni_htctlchan = htinfo->hi_ctrlchannel;
+    const struct ieee80211_htinfo_word *operation = (const struct ieee80211_htinfo_word *)htinfo;
+    uint32_t info = operation->info;
+
+    ni->ni_ht2ndchan = htinfo->hi_byte1 & IEEE80211_HTINFO_2NDCHAN;
+    ni->ni_htopmode = htinfo->hi_byte2 & IEEE80211_HTINFO_OPMODE;
+    ni->ni_htstbc = htinfo->hi_byte45 & IEEE80211_HTINFO_BASIC_STBCMCS;
+    return info;
+}
+
+void ieee80211_ht_updateparams(struct ieee80211_node *ni, const uint8_t *htcapie, const uint8_t *htinfoie)
+{
+    struct chm_chan *home = chm_get_home_channel();
+    const struct ieee80211_ie_htinfo *htinfo;
+    struct ieee80211vap *vap;
+    wifi_second_chan_t second;
+
+    NET80211_ASSERT(69, ni && ni->ni_vap, "ieee80211_ht.c", 2506);
+
+    vap = ni->ni_vap;
+    ieee80211_parse_htcap(ni, htcapie);
+    if (vap->iv_htcaps & IEEE80211_HTCAP_SMPS)
+        htcap_update_mimo_ps(ni);
+
+    if (htinfoie[0] == IEEE80211_ELEMID_VENDOR)
+        htinfoie += 4;
+    htinfo = (const struct ieee80211_ie_htinfo *)htinfoie;
+    ni->ni_flags |= IEEE80211_NODE_HT | IEEE80211_NODE_HTCOMPAT;
+    uint32_t info = htinfo_parse(ni, htinfo);
+
+    second = WIFI_SECOND_CHAN_NONE;
+    if ((info & IEEE80211_HTINFO_TXWIDTH_2040) && (vap->iv_flags_ht & IEEE80211_FHT_USEHT40)) {
+        if (ni->ni_ht2ndchan == IEEE80211_HTINFO_2NDCHAN_ABOVE)
+            second = WIFI_SECOND_CHAN_ABOVE;
+        else if (ni->ni_ht2ndchan == IEEE80211_HTINFO_2NDCHAN_BELOW)
+            second = WIFI_SECOND_CHAN_BELOW;
+    }
+
+    if ((htinfo->hi_byte1 & IEEE80211_HTINFO_RIFSMODE_PERM) && (vap->iv_flags_ht & IEEE80211_FHT_RIFS))
+        ni->ni_flags |= IEEE80211_NODE_RIFS;
+    else
+        ni->ni_flags &= ~IEEE80211_NODE_RIFS;
+
+    if (ni->ni_channel.second != second) {
+        ni->ni_channel.second = second;
+        if (vap->iv_bss == ni) {
+            WIFI_LOGV(70, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "update channel");
+            vap->iv_channel.second = second;
+            ieee80211_update_channel(&ni->ni_channel);
+            ic_set_sta(1, ni);
+        }
+    }
+
+    if (home->second != second && second)
+        WIFI_LOGV(71, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "home channel=%d, new channel=%d", home->second,
+                  second);
+}
+
 extern void *sta_rxcb;
 extern void *ap_rxcb;
 int ieee80211_output(uint8_t ifx, void *buffer, uint16_t len);
