@@ -1277,6 +1277,115 @@ out:
     return ret;
 }
 
+esp_err_t ieee80211_raw_frame_sanity_check(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq)
+{
+    const struct ieee80211_frame *wh = buffer;
+    struct ieee80211vap *vap;
+    uint8_t mac[IEEE80211_ADDR_LEN];
+    uint8_t type;
+    uint8_t subtype;
+    esp_err_t ret;
+    int mismatch;
+
+    if (!buffer) {
+        WIFI_LOGE(53, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "invalid buffer");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (len < sizeof(*wh) || len > 1500) {
+        WIFI_LOGE(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "invalid buffer length: %d", len);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    if (ifx == WIFI_IF_STA)
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+    else if (ifx == WIFI_IF_AP)
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+    else
+        vap = NULL;
+    if (!vap) {
+        WIFI_LOGE(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "invalid interface %d", ifx);
+        ret = ESP_ERR_WIFI_IF;
+        goto out;
+    }
+
+    type = wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK;
+    subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    if (wh->i_fc[1] & IEEE80211_FC1_PROTECTED) {
+        WIFI_LOGE(56, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "invalid frame control, unsupport crypto frame");
+        goto invalid;
+    }
+
+    if (type != IEEE80211_FC0_TYPE_DATA) {
+        if (type != IEEE80211_FC0_TYPE_MGT ||
+            (subtype != IEEE80211_FC0_SUBTYPE_BEACON && (wh->i_fc[0] & 0xe0) != IEEE80211_FC0_SUBTYPE_PROBE_REQ &&
+             subtype != IEEE80211_FC0_SUBTYPE_ACTION)) {
+            WIFI_LOGE(57, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "unsupport frame type: %x%x", type, subtype);
+            goto invalid;
+        }
+    } else if (subtype & IEEE80211_FC0_SUBTYPE_QOS) {
+        WIFI_LOGE(58, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "unsupport QoS frame type: %x%x", type, subtype);
+        goto invalid;
+    }
+
+    wifi_get_macaddr(ifx, mac);
+    mismatch = memcmp(mac, wh->i_addr2, IEEE80211_ADDR_LEN);
+    if (ifx == WIFI_IF_STA) {
+        if (!vap->iv_bss || memcmp(vap->iv_bss->ni_macaddr, wh->i_addr1, IEEE80211_ADDR_LEN)) {
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+            return ESP_OK;
+        }
+
+        if (mismatch)
+            goto ok;
+    } else if (!cnx_node_search(wh->i_addr1) || mismatch) {
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+        return ESP_OK;
+    }
+
+    if (!en_sys_seq) {
+        WIFI_LOGE(59, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "en_sys_seq should be true to avoid side-effect to WiFi connection");
+        goto invalid;
+    }
+
+    if (wh->i_fc[1] & (IEEE80211_FC1_RETRY | IEEE80211_FC1_PWR_MGT | IEEE80211_FC1_MORE_FRAG | IEEE80211_FC1_MORE_DATA)) {
+        WIFI_LOGE(60, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                  "invalid frame control, retry/power/frag/more data bit should not set");
+        goto invalid;
+    }
+
+    if ((wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) == IEEE80211_FC0_TYPE_DATA) {
+        if (ifx == WIFI_IF_STA) {
+            if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) != IEEE80211_FC1_DIR_TODS) {
+                WIFI_LOGE(61, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                          "invalid frame control, sta->ap ToDS should be 1, FromDS should be 0");
+                goto invalid;
+            }
+        } else if ((wh->i_fc[1] & IEEE80211_FC1_DIR_MASK) != IEEE80211_FC1_DIR_FROMDS) {
+            WIFI_LOGE(62, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6),
+                      "invalid frame control, ap->sta ToDS should be 0, FromDS should be 1");
+            goto invalid;
+        }
+    }
+
+ok:
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ESP_OK;
+
+invalid:
+    ret = ESP_ERR_INVALID_ARG;
+out:
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    return ret;
+}
+
+
 esp_err_t esp_wifi_80211_tx(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq)
 {
     wifi_tx_rate_config_t config;
