@@ -465,7 +465,7 @@ struct ieee80211_node {
     uint8_t pad909[3];
     uint64_t dword912;
     /* Per individual TWT flow ID, cleared when the flow is torn down. */
-    uint8_t byte920[8];
+    bool byte920[8];
     /* Per individual TWT flow ID. */
     uint64_t dword928[8];
     uint8_t ni_itwt_probe_pending;

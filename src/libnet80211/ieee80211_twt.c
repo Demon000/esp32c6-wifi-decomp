@@ -699,6 +699,77 @@ int twt_update_inactive_time_secs(struct ieee80211_node *ni, int enable, int flo
     return 0;
 }
 
+void he_twt_teardown_txcb(struct esf_buf *eb)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+
+    pm_twt_wake_done();
+
+    if (!s_itwt_flow_id_bitmap && !s_btwt_id_bitmap)
+        return;
+
+    if (eb->txinfo->byte19 != 1) {
+        if (eb->byte40)
+            he_twt_teardown_post_event(eb->txinfo->byte57, ITWT_TEARDOWN_FAIL);
+        if (eb->byte58)
+            ieee80211_btwt_teardown_txcb(ni, eb);
+    } else if (eb->byte40) {
+        uint8_t flow_id = eb->txinfo->byte57;
+
+        g_itwt_fid = 0;
+        if (flow_id == FLOW_ID_ALL) {
+            for (int i = 0; i < FLOW_ID_ALL; i++) {
+                ni->dword928[i] = 0;
+                ni->byte920[i] = 0;
+                if (itwt_information_timer[i].timer_arg) {
+                    g_osi_funcs_p->_timer_disarm(&itwt_information_timer[i]);
+                    g_osi_funcs_p->_timer_done(&itwt_information_timer[i]);
+                }
+            }
+
+            ni->byte908 = 0;
+            ni->dword912 = 0;
+            s_itwt_flow_id_bitmap = 0;
+            s_itwt_suspend_flow_id_bitmap = 0;
+            s_itwt_resume_flow_id_bitmap = 0;
+            memset(s_itwt_id, -1, sizeof(s_itwt_id));
+            memset(s_tmp_itwt_id, -1, sizeof(s_tmp_itwt_id));
+        } else {
+            ni->dword928[flow_id] = 0;
+            ni->byte920[flow_id] = 0;
+            s_itwt_flow_id_bitmap &= ~BIT(flow_id);
+            s_itwt_suspend_flow_id_bitmap &= ~BIT(flow_id);
+            s_itwt_resume_flow_id_bitmap &= ~BIT(flow_id);
+            s_itwt_id[flow_id] = -1;
+            s_tmp_itwt_id[flow_id] = -1;
+            if (itwt_information_timer[flow_id].timer_arg) {
+                g_osi_funcs_p->_timer_disarm(&itwt_information_timer[flow_id]);
+                g_osi_funcs_p->_timer_done(&itwt_information_timer[eb->txinfo->byte57]);
+            }
+
+            flow_id = eb->txinfo->byte57;
+            if (s_itwt_flow_id_bitmap) {
+                if (ni->dword912 == ni->dword928[flow_id]) {
+                    for (uint8_t i = 0; i < FLOW_ID_ALL; i++) {
+                        if (i == flow_id)
+                            continue;
+
+                        ni->dword912 = ni->dword912 > ni->dword928[i] ? ni->dword912 : ni->dword928[i];
+                    }
+                }
+            } else {
+                ni->byte908 = 0;
+                ni->dword912 = 0;
+            }
+        }
+
+        he_twt_teardown_post_event(eb->txinfo->byte57, ITWT_TEARDOWN_SUCCESS);
+        twt_update_inactive_time_secs(ni, 0, eb->txinfo->byte57, 0, 0, 0);
+    } else if (eb->byte58) {
+        ieee80211_btwt_teardown_txcb(ni, eb);
+    }
+}
+
 void ieee80211_twt_teardown_all(void)
 {
     struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
