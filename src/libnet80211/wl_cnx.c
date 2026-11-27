@@ -75,8 +75,9 @@ int ieee80211_timer_process(uint32_t sig, uint8_t type, void *arg);
 struct chm_chan_info *chm_get_chan_info(uint8_t chan);
 bool scan_update_scan_history(const uint8_t *ssid, uint8_t channel, uint8_t ssid_len, bool ftm_responder);
 static int cnx_do_handoff(void);
-static int cnx_connect_to_bss(struct ieee80211_node *ni);
+static uint32_t cnx_connect_to_bss(struct ieee80211_node *ni);
 static struct ieee80211_node *cnx_choose_rc(void);
+int cnx_softap_csa(const struct chm_chan *chan, struct ieee80211_node *ni);
 void cnx_remove_all_rc(void);
 void cnx_add_to_blacklist(const uint8_t *bssid);
 uint8_t *wifi_sta_get_prof_password(void);
@@ -238,6 +239,133 @@ static void mgd_probe_send_timeout(void *arg)
 static void cnx_beacon_timeout(void *arg)
 {
     ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_BEACON, NULL);
+}
+
+static inline bool cnx_is_zero_addr(const uint8_t *addr)
+{
+    return *(const uint32_t *)addr == 0 && *(const uint16_t *)(addr + 4) == 0;
+}
+
+static void cnx_connect_op(void *arg, int status)
+{
+    struct ieee80211_node *ni = arg;
+    uint8_t seq[8] = {0};
+    bool reconnect = false;
+
+    chm_release_lock();
+    CNX_LOGD(58, "connect_op: status=%d, auth=%d, cipher=%d ", status, g_ic.sta_authmode, g_ic.sta_pairwise_cipher);
+    if (status)
+        return;
+
+    ic_del_key(0);
+    ic_del_key(1);
+    ic_del_key(4);
+    ic_del_key(5);
+    ic_del_ptk_and_gtk_alg(0);
+    clear_ic_key(ni->ni_ucastkey_idx);
+    clear_ic_key(0);
+    clear_ic_key(1);
+    clear_ic_key(5);
+    CNX_LOGI(59, "(connect)dot11_authmode:0x%x, pairwise_cipher:0x%x, group_cipher:0x%x",
+             ni->ni_sta_dot11_authmode, ni->ni_sta_pairwise_cipher, ni->ni_sta_group_cipher);
+    if (g_ic.sta_authmode != NONE_AUTH) {
+        CNX_LOGD(60, "auth mode is not none");
+        if (g_ic.wapi_ops && g_ic.wapi_ops->callback16)
+            g_ic.wapi_ops->callback16(ni->ni_macaddr);
+        ni->ni_gtk_idx = 0xff;
+        for (int i = 0; i < 4; i++)
+            ni->ni_gtk_idx_by_keyid[i] = 0xff;
+    } else {
+        if (g_ic.sta_pairwise_cipher == 7) {
+            ppInstallKey(1, ni->ni_macaddr, 0, 1, seq, sizeof(seq), g_ic.ic_wep_key, 5, 4);
+            ppInstallKey(1, ni->ni_macaddr, 1, 1, seq, sizeof(seq), g_ic.ic_wep_key, 5, 5);
+            ni->ni_gtk_idx = 4;
+        } else if (g_ic.sta_pairwise_cipher == 8) {
+            ppInstallKey(5, ni->ni_macaddr, 0, 1, seq, sizeof(seq), g_ic.ic_wep_key, 13, 4);
+            ppInstallKey(5, ni->ni_macaddr, 1, 1, seq, sizeof(seq), g_ic.ic_wep_key, 13, 5);
+            ni->ni_gtk_idx = 4;
+        }
+    }
+
+    scan_get_type();
+    if (g_cnxMgr.node5220 && !cnx_is_zero_addr(g_cnxMgr.node5220->ni_macaddr))
+        reconnect = true;
+    if (!reconnect || !g_cnxMgr.byte5232)
+        ieee80211_mlme_connect_bss(ni, reconnect, 1);
+    else
+        ieee80211_mlme_connect_bss(ni, 1, 0);
+}
+
+static uint32_t cnx_connect_to_bss(struct ieee80211_node *ni)
+{
+    struct ieee80211_node *cur = g_cnxMgr.current_bss;
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct chm_chan *chan = chm_get_current_channel();
+    struct chm_chan *vap_chan;
+    struct chm_chan *target;
+
+    if (g_ic.ic_mesh && !g_mesh_is_root && g_mesh_self_organized)
+        cur = NULL;
+    CNX_LOGD(52, "new_bss=%p, cur_bss=%p, new_chan=<%d,%d>, cur_chan=%d", ni, cur,
+             ni ? ni->ni_channel.chan : 0xff, ni ? ni->ni_channel.second : 0xff, chan->chan);
+    if (cur && cur == ni) {
+        if (cur->ni_channel.chan == chan->chan) {
+            g_cnxMgr.word5228 |= 0x140;
+            CNX_LOGD(53, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 5);
+            g_ic.ic_vap[NET80211_IF_STA]->byte320 = 5;
+            pm_wake_done();
+            return 0;
+        }
+    } else if (__predict_true(ni == NULL)) {
+        return 1;
+    }
+
+    WIFI_LOGD(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 5);
+    wifi_set_rx_policy(5);
+    if ((sta->word552 & 1) && (ni->ni_flags & IEEE80211_NODE_HE) && ieee80211_is_he_cipher()) {
+        hal_he_bssid_init(0);
+        hal_mac_color_clr_bitmap();
+        hal_he_set_bss_color(0, !(ni->ni_heopr_bss_color & 0x80), ni->ni_heopr_bss_color & 0x3f,
+                             (ni->ni_heopr_bss_color >> 6) & 1);
+    } else {
+        hal_he_bssid_deinit(0);
+        hal_mac_color_clr_bitmap();
+        hal_he_set_bss_color(0, false, 0, false);
+    }
+
+    if (!cnx_softap_csa(&ni->ni_channel, ni))
+        return 0;
+
+    ni->ni_ucastkey_idx = 4;
+    ni->ni_associd = 0;
+    vap_chan = &ni->ni_vap->iv_channel;
+    vap_chan->second = ni->ni_channel.second;
+    vap_chan->chan = ni->ni_channel.chan;
+    NET80211_ASSERT(55, ni->ni_vap == sta, "wl_cnx.c", 1147);
+    target = &ni->ni_channel;
+    if (ap && ni->ni_channel.chan == ap->iv_channel.chan && !vap_chan->second &&
+        ((ap->iv_channel.second == 1 && ap->iv_channel.chan >= 1 && ap->iv_channel.chan <= 9) ||
+         (ap->iv_channel.second == 2 && ap->iv_channel.chan >= 5 && ap->iv_channel.chan <= 13)) &&
+        ni->ni_phymode != IEEE80211_PHYMODE_11AC && ni->ni_phymode != IEEE80211_PHYMODE_11AX) {
+        CNX_LOGD(56, "sta/ap in the same channel, but ap is ht40, use ht40");
+        target = &ap->iv_channel;
+    }
+
+    ieee80211_update_channel(target);
+    g_cnxMgr.word5224 = hal_now();
+    if (ni->ni_channel.chan != chan->chan) {
+        if (chm_acquire_lock(3, cnx_connect_op, ni)) {
+            CNX_LOGD(57, "fail to get chan lock");
+            return 1;
+        }
+
+        chm_start_op(&ni->ni_channel, 0, 0, cnx_connect_op, NULL, ni);
+    } else {
+        cnx_connect_op(ni, 0);
+    }
+
+    return 2;
 }
 
 static void cnx_probe_rc(void *arg, int status)
