@@ -115,9 +115,9 @@ WIFI_EXTRA_IRAM_SECTION(4) struct esf_buf *esf_buf_alloc_dynamic(struct esf_buf_
     if (storage) {
         memset(storage, 0, sizeof(*storage));
         eb = &storage->eb;
-        dma = (struct esf_dma_desc *)(eb + 1);
-        eb->txinfo = (struct esf_tx_info *)(dma + 1);
-        buf = (uint8_t *)(eb->txinfo + 1);
+        dma = &storage->dma;
+        eb->txinfo = &storage->txinfo;
+        buf = storage->payload;
         eb->buf = buf;
         eb->desc = dma;
         memset(buf, 0, prefix_len);
