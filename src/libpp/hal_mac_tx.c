@@ -804,6 +804,122 @@ WIFI_IRAM_SECTION(41) int hal_mac_clr_txq_state(enum hal_txq_state_kind kind, ui
     return 0;
 }
 
+WIFI_IRAM_SECTION(42) int hal_mac_get_txq_complete(struct lmac_txq *txq, uint8_t queue,
+                                                  struct hal_txq_complete *complete, struct hal_txq_end *end)
+{
+    memset(complete, 0, sizeof(*complete));
+    if (end) {
+        memset(end, 0, sizeof(*end));
+        end->ba = WIFI_TXQ_TB_ACK(queue).ba;
+        end->ack = WIFI_TXQ_TB_ACK(queue).ack;
+        end->bits28 = WIFI_TXQ_TB_ACK(queue).bits16;
+        end->tb_sent = WIFI_TXQ_TB_STATUS(queue).tb_sent;
+        end->last_tb = WIFI_TXQ_TB_STATUS(queue).last_tb;
+        end->tb_sent_last = WIFI_TXQ_TB_LAST(queue).tb_sent_last;
+        end->tb_times = WIFI_TXQ_TB_STATUS(queue).tb_times;
+    }
+
+    volatile uint32_t *pmd = &WIFI_TXQ_PMD_REG(queue);
+    volatile uint32_t *result = &WIFI_TXQ_RESULT_REG(queue);
+    complete->byte2 = *pmd >> WIFI_TXQ_PMD_BITS16_S;
+    complete->cbw = (*pmd >> WIFI_TXQ_PMD_CBW_S) & 3;
+    struct esf_buf *eb = txq ? txq->eb : NULL;
+
+    if (txq && end && end->last_tb) {
+        complete->state = *result >> WIFI_TXQ_RESULT_STATE_S;
+        if (!end->tb_sent && !txq->muedca && complete->state && is_use_muedca(txq->queue)) {
+            WIFI_LOGW(43, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(tb)(txq:%d)complete, state:0x%x, match:0x%x, error:0x%x, timer(reach:%d, reset:%d), "
+                      "last_tb:%d, tb_sent:%d, is_mutimer_started:%d",
+                      queue, complete->state, complete->match, complete->error,
+                      (WIFI_TB_REG_4DB8(txq->queue & 3) >> WIFI_TB_REG_4DB8_REACH_S) & 1,
+                      (WIFI_TB_REG_4DB8(txq->queue & 3) >> WIFI_TB_REG_4DB8_RESET_S) & 1, end->last_tb,
+                      end->tb_sent, txq->muedca);
+            dbg_read_muedca_timer(txq->queue & 3);
+            WIFI_LOGW(44, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(tb)(txq:%d)complete_ena_tb(seqno:%d-%d, ampdu_count:%d), eb(seqno:%d, ampdu_count:%d)",
+                      queue, complete_ena_tb_seqno, complete_ena_tb_final, complete_ena_tb_count, eb->seqno,
+                      eb->ampdu_count);
+            HAL_IPENCIL(45, 1436);
+        }
+        complete->match = *result >> WIFI_TXQ_RESULT_MATCH_S;
+        complete->error = *result;
+
+        complete->byte4 = (*result >> WIFI_TXQ_RESULT_BITS24_S) & WIFI_TXQ_RESULT_BITS24_M;
+        if (complete->byte4 & 0x40)
+            complete->byte4 -= 0x80;
+    } else {
+        complete->state = *pmd >> WIFI_TXQ_RESULT_STATE_S;
+        complete->match = *pmd >> WIFI_TXQ_RESULT_MATCH_S;
+        complete->error = *pmd;
+    }
+    complete->byte5 = *result >> WIFI_TXQ_RESULT_BITS16_S;
+
+    if (txq && txq->bit2)
+        return 0;
+
+    if (txq && eb) {
+        uint8_t *frame = (uint8_t *)eb->desc->buf;
+
+        if (eb->bit13)
+            frame += 8;
+
+        uint8_t rate = eb->txinfo->rate;
+        uint8_t mcs = rate - WIFI_PHY_RATE_MCS0_LGI;
+
+        if (mcs >= WIFI_PHY_RATE_MCS_COUNT && (frame[1] & IEEE80211_FC1_ORDER)) {
+            WIFI_LOGW(46, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(complete)unexpected +htc in non-he, ac:%d, seqno:%d-%d, %s, state:0x%x, match:0x%x, error:0x%x, "
+                      "rts:%d",
+                      queue, eb->seqno, txq->tb_final, rate2str(rate), complete->state, complete->match, complete->error,
+                      (eb->txinfo->flags & PP_TXINFO_FLAG_PROTECTION) != 0);
+            HAL_IPENCIL(47, 1528);
+        }
+
+        volatile union wifi_txq_plcp1 *plcp1 = &WIFI_TXQ_PLCP1(queue);
+
+        if ((eb->txinfo->flags & PP_TXINFO_FLAG_BIT30) && !complete->state && !((end->ack && !end->ba) || (!end->ack && end->ba))) {
+            union wifi_txq_plcp0 plcp0 = WIFI_TXQ_PLCP0(queue);
+
+            WIFI_LOGW(48, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(ipencil)idx:%d, seqno:%d, ampdu_count:%d, single:%d, ack_type:%d, bsr:%d/%d, msdu_len:%d, "
+                      "end->ack:%d, end->ba:%d",
+                      queue, eb->seqno, eb->ampdu_count, eb->desc->buf->single, plcp0.ack_type,
+                      WIFI_TXQ_REG_4D74(queue) & WIFI_TXQ_REG_4D74_BITS0_M,
+                      WIFI_TXQ_REG_4D70(txq->queue) & WIFI_TXQ_REG_4D74_BITS0_M, eb->msdu_len, end->ack, end->ba);
+            WIFI_LOGW(49, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(complete)ac:%d, sigmode:%d, state:0x%x, match:0x%x, error:0x%x", queue, plcp1->sig_mode,
+                      complete->state, complete->match, complete->error);
+            WIFI_LOGW(50, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(complete)ac:%d, seqno:%d-%d, %s, state:0x%x, match:0x%x, error:0x%x, rts:%d, tb_times:%d, "
+                      "last_tb:%d, tb_sent(succ:%d, last:%d)",
+                      queue, eb->seqno, txq->tb_final, rate2str(eb->txinfo->rate), complete->state, complete->match,
+                      complete->error, (eb->txinfo->flags & PP_TXINFO_FLAG_PROTECTION) != 0, end->tb_times,
+                      end->last_tb, end->tb_sent, end->tb_sent_last);
+            if (end->last_tb) {
+                dbg_read_axtb_diag();
+                dbg_read_ax_diag(1);
+            }
+            dbg_read_txq_conf1();
+            dbg_read_tx_ppdu(txq, queue);
+        }
+
+        hal_mac_tx_clr_mplen(eb, queue);
+    } else {
+        WIFI_LOGW(51, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(complete)unexpected return, my:%p, my->tx_frame:%p, ac:%d, sigmode:%d, state:0x%x, match:0x%x, "
+                  "error:0x%x",
+                  txq, txq->eb, queue, WIFI_TXQ_PLCP1(queue).sig_mode, complete->state, complete->match,
+                  complete->error);
+        return 0;
+    }
+
+    if (WIFI_TXQ_PLCP1(queue).sig_mode == WIFI_TXQ_PLCP1_SIG_MODE_HE && end && end->last_tb)
+        (void)*result;
+
+    return 0;
+}
+
 void hal_attenna_init(void)
 {
     for (int queue = 0; queue < WIFI_TXQ_SLOTS; queue++)
