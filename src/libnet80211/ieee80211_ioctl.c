@@ -3476,6 +3476,41 @@ int wifi_internal_ioctl_process(struct ieee80211_ioctl_req *req)
     return ESP_ERR_INVALID_ARG;
 }
 
+int wifi_get_tsf_time_process(struct ieee80211_ioctl_req *req)
+{
+    uint64_t *tsf = req->extra.ptr;
+    wifi_mode_t mode;
+    struct ieee80211vap *vap;
+    uint8_t ifx;
+    int ret;
+
+    if (!tsf)
+        return ESP_ERR_INVALID_ARG;
+
+    ifx = req->byte8;
+    mode = WIFI_MODE_NULL;
+    ret = esp_wifi_get_mode(&mode);
+    if (ret || mode < WIFI_MODE_STA || mode > WIFI_MODE_APSTA)
+        return -1;
+
+    vap = ifx == WIFI_IF_STA ? g_ic.ic_vap[NET80211_IF_STA] : g_ic.ic_vap[NET80211_IF_AP];
+    if (ifx == WIFI_IF_STA) {
+        if (!vap || !vap->iv_bss || !vap->iv_bss->byte759)
+            return -1;
+
+        *tsf = hal_get_tsf_time(0);
+    } else if (ifx == WIFI_IF_AP) {
+        if (!vap)
+            return -1;
+
+        *tsf = hal_get_tsf_time(1);
+    } else {
+        *tsf = hal_get_tsf_time(1);
+    }
+
+    return ret;
+}
+
 int wifi_cert_set_tx_mcs_process(struct ieee80211_ioctl_req *req)
 {
     esp_wifi_cert_tx_mcs = req->byte8;
