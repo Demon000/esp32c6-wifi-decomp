@@ -1644,6 +1644,37 @@ int cnx_do_handoff_internal(const uint8_t *bssid)
     return status;
 }
 
+static int cnx_find_rc_position(struct ieee80211_node *ni, uint8_t count)
+{
+    for (uint8_t i = 0; ; i++) {
+        if (i == count || g_cnxMgr.candidates[i]->ni_channel.chan == ni->ni_channel.chan)
+            return i;
+    }
+}
+
+int cnx_add_rc(struct ieee80211_node *ni)
+{
+    uint8_t count = g_cnxMgr.candidate_count;
+
+    if (count >= 4)
+        return -1;
+    if (count < 2) {
+        g_cnxMgr.candidates[count] = ni;
+    } else {
+        int index = cnx_find_rc_position(ni, count);
+        uint8_t j;
+
+        for (j = count; j > index + 1; j--)
+            g_cnxMgr.candidates[j] = g_cnxMgr.candidates[j - 1];
+        if (index == count)
+            g_cnxMgr.candidates[count] = ni;
+        else
+            g_cnxMgr.candidates[index + 1] = ni;
+    }
+    g_cnxMgr.candidate_count++;
+    return 0;
+}
+
 void cnx_remove_all_rc(void)
 {
     CNX_LOGD(71, "clear rc list");
