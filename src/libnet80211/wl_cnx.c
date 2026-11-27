@@ -2348,6 +2348,80 @@ int cnx_start_obss_scan(void)
     return 0;
 }
 
+static int cnx_obss_report_channel_count(struct ieee80211_node *ni)
+{
+    if (ni->ni_nonht_chan_bitmap || ni->ni_ht_coex_flags) {
+        int nchans = 0;
+
+        ni->ni_ht_coex_flags |= 4;
+        for (int chan = 0; chan < 32; chan++) {
+            if (ni->ni_nonht_chan_bitmap & (1u << chan))
+                nchans++;
+        }
+        return nchans;
+    }
+
+    WIFI_LOGD(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+              "obss scan done: don't need to send 2040 coexist frame");
+    return -1;
+}
+
+void cnx_obss_scan_done_cb(void *arg, int status)
+{
+    clear_bss_queue();
+
+    do {
+        struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
+        uint8_t *frm = NULL;
+        struct esf_buf *eb;
+        int nchans;
+        int len;
+
+        if (!cnx_can_do_obss_scan()) {
+            WIFI_LOGD(9, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "send ht2040 coex frame: ignore");
+            break;
+        }
+
+        WIFI_LOGD(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "obss scan done: send ht2040 coexist frame");
+        nchans = cnx_obss_report_channel_count(ni);
+        if (nchans < 0)
+            break;
+
+        len = nchans + 8;
+        eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), len);
+        if (!eb) {
+            WIFI_LOGE(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "ht2040 coex frame alloc fail");
+            break;
+        }
+
+        uint8_t *act = frm;
+
+        act[0] = IEEE80211_ACTION_CAT_PUBLIC;
+        act[1] = 0;
+        act[2] = 72;
+        act[3] = 1;
+        act[4] = ni->ni_ht_coex_flags;
+        act[5] = 73;
+        act[6] = nchans + 1;
+        act[7] = 0;
+        uint32_t bitmap = ni->ni_nonht_chan_bitmap;
+
+        for (int chan = 0, i = 0; chan < 32; chan++) {
+            if (bitmap & (1u << chan))
+                act[8 + i++] = chan;
+        }
+
+        eb->prefix_len = sizeof(struct ieee80211_frame);
+        eb->payload_len = len;
+        WIFI_LOGI(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "tx ht2040 coex frame: hdr=%d len=%d chan_num=%d", eb->prefix_len, eb->payload_len, nchans);
+        ieee80211_set_tx_desc(ni, eb, 7, 0, 0);
+        ieee80211_mgmt_output(ni, eb, IEEE80211_FC0_SUBTYPE_ACTION);
+    } while (0);
+
+    cnx_start_obss_scan();
+}
+
 struct ieee80211_node *cnx_rc_search(const uint8_t *bssid)
 {
     size_t count = g_cnxMgr.candidate_count;
