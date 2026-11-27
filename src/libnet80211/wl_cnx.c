@@ -1221,6 +1221,219 @@ int cnx_stop_obss_scan(void)
     return 0;
 }
 
+static int cnx_event_authmode(uint8_t cipher, uint8_t authmode, struct ieee80211_node *ni)
+{
+    switch (cipher) {
+    case 6:
+    case 7:
+    case 8:
+        return WIFI_AUTH_WEP;
+    default:
+        switch (authmode) {
+        case NONE_AUTH:
+            return WIFI_AUTH_OPEN;
+        case WPA_AUTH_PSK:
+            return WIFI_AUTH_WPA_PSK;
+        case WPA2_AUTH_ENT:
+        case WPA2_AUTH_ENT_SHA256:
+            if (ni->byte651 == WIFI_AUTH_WPA3_ENTERPRISE ||
+                ni->byte651 == WIFI_AUTH_WPA2_WPA3_ENTERPRISE)
+                return WIFI_AUTH_WPA3_ENTERPRISE;
+            else if (cipher != 1)
+                return WIFI_AUTH_WPA2_ENTERPRISE;
+            else
+                return WIFI_AUTH_WPA_ENTERPRISE;
+        case WPA2_AUTH_ENT_SHA384_SUITE_B:
+            return WIFI_AUTH_WPA3_ENT_192;
+        case WPA2_AUTH_PSK:
+        case WPA2_AUTH_PSK_SHA256:
+        case WPA2_AUTH_FT_PSK:
+            return cipher != 1 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_WPA_PSK;
+        case WPA3_AUTH_PSK:
+        case WPA3_AUTH_PSK_EXT_KEY:
+        case WPA3_AUTH_FT_SAE:
+            return WIFI_AUTH_WPA3_PSK;
+        case WAPI_AUTH_PSK:
+            return WIFI_AUTH_WAPI_PSK;
+        case WPA3_AUTH_OWE:
+            return WIFI_AUTH_OWE;
+        case WPA3_AUTH_DPP:
+            return WIFI_AUTH_DPP;
+        default:
+            return WIFI_AUTH_MAX;
+        }
+    }
+}
+
+static const char *cnx_security_str(struct ieee80211_node *ni)
+{
+    switch (g_ic.sta_pairwise_cipher) {
+    case 6:
+        return "WEP";
+    case 7:
+        return "WEP-40";
+    case 8:
+        return "WEP-104";
+    default:
+        switch (g_ic.sta_authmode) {
+        case NONE_AUTH:
+            return "Open Auth";
+        case WPA_AUTH_PSK:
+            return "WPA-PSK";
+        case WPA2_AUTH_ENT:
+            if (ni->byte651 == WIFI_AUTH_WPA_ENTERPRISE)
+                return "WPA-ENT";
+            if (ni->byte651 == WIFI_AUTH_WPA2_ENTERPRISE)
+                return "WPA2-ENT";
+            /* fall through */
+        case WPA2_AUTH_ENT_SHA256:
+            if (ni->byte651 == WIFI_AUTH_WPA3_ENTERPRISE || ni->byte651 == WIFI_AUTH_WPA2_WPA3_ENTERPRISE)
+                return "WPA3-ENT-SHA256";
+            if (ni->byte651 == WIFI_AUTH_WPA2_ENTERPRISE)
+                return "WPA2-ENT-SHA256";
+            if (ni->byte651 == WIFI_AUTH_WPA_ENTERPRISE)
+                return "WPA-ENT-SHA256";
+            /* fall through */
+        case WPA2_AUTH_ENT_SHA384_SUITE_B:
+            return "WPA3-ENT-192";
+        case WPA2_AUTH_CCKM:
+            return "WPA2-CCKM";
+        case WPA2_AUTH_PSK:
+            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK" : "WPA-PSK";
+        case WPA2_AUTH_PSK_SHA256:
+            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK-SHA256" : "WPA-PSK-SHA256";
+        case WPA2_AUTH_FT_PSK:
+            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK-FT" : "WPA-PSK-FT";
+        case WPA3_AUTH_PSK:
+            return "WPA3-SAE";
+        case WAPI_AUTH_PSK:
+            return "WAPI-PSK";
+        case WAPI_AUTH_CERT:
+            return "WAPI-CERT";
+        case WPA3_AUTH_OWE:
+            return "WPA3-OWE";
+        case WPA3_AUTH_PSK_EXT_KEY:
+            return "WPA3-SAE-EXT";
+        case WPA3_AUTH_DPP:
+            return "WPA3-DPP";
+        case WPA3_AUTH_FT_SAE:
+            return "WPA3-SAE-FT";
+        default:
+            return "Unknown";
+        }
+    }
+}
+
+bool cnx_auth_done(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211_node *bss = g_cnxMgr.current_bss;
+    const struct wifi_ssid *ssid = &g_wifi_nvs->sta_ssid;
+    struct wifi_owe_data *owe = sta_get_owe_data();
+    struct ieee80211_node *ni = vap->iv_bss;
+    char phy[8];
+    char ssid_str[33];
+    const char *security;
+    const char *sae;
+    wifi_event_sta_connected_t event;
+
+    if (g_wifi_nvs->sta_owe && !g_wifi_nvs->sta_minauth && !memcmp(owe->bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN))
+        ssid = &owe->ssid;
+    if (!ni) {
+        WIFI_LOGW(109, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "auth is done, but sta is disconnected");
+        return false;
+    }
+    if (ni->ni_flags & IEEE80211_NODE_AUTH)
+        goto done;
+
+    ieee80211_phy_mode_show(ni, phy);
+    if (vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AX)
+        WIFI_LOGI(110, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "(extcap)mbssid:%d, enhanced_mbssid_advertise:%d, complete_nontxbssid_profiles:%d, "
+                  "twt_responder: %d",
+                  vap->iv_bss->ni_he_extcap.mbssid, vap->iv_bss->ni_he_extcap.ema,
+                  vap->iv_bss->ni_he_extcap.complete_nontx_bssid, vap->iv_bss->ni_he_extcap.twt_responder);
+
+    ssid_str[32] = '\0';
+    memcpy(ssid_str, ssid->ssid, sizeof(ssid->ssid));
+    ni = vap->iv_bss;
+    CNX_LOGI(111, "connected with %s, aid = %d, channel %d, %s, bssid = %02x:%02x:%02x:%02x:%02x:%02x", ssid_str,
+             IEEE80211_AID(ni->ni_associd), ni->ni_channel.chan,
+             ni->ni_channel.second == WIFI_SECOND_CHAN_NONE  ? "BW20"
+             : ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE ? "40U"
+                                                           : "40D",
+             ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4],
+             ni->ni_macaddr[5]);
+
+    security = cnx_security_str(bss);
+    if (g_ic.byte516 == 6)
+        sae = g_ic.byte664 ? " H2E" : " HUNT_AND_PECK";
+    else
+        sae = "";
+    CNX_LOGI(112, "security: %s%s, phy: %s, rssi: %d, cipher(pairwise:0x%x, group:0x%x), pmf:%d", security, sae,
+             phy, bss->ni_rc_rssi, g_ic.sta_pairwise_cipher, g_ic.sta_group_cipher, g_ic.sta_pmf_enabled);
+
+    cnx_remove_rc_except(bss);
+    cnx_clear_blacklist();
+    if (!g_misc_nvs->wps_type || g_misc_nvs->wps_status != 2) {
+        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+        pm_on_coex_schm_status_config(0);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+    }
+    if (!g_wifi_nvs->sta_bssid_set)
+        memcpy(g_wifi_nvs->sta_bssid, vap->iv_bss->ni_macaddr, IEEE80211_ADDR_LEN);
+    wifi_station_save_ap_channel(vap->iv_bss->ni_channel.chan);
+    g_ic.byte616 = true;
+    vap->iv_bss->byte36 = 0;
+    vap->iv_bss->ni_flags |= IEEE80211_NODE_AUTH;
+    bool mesh = g_ic.ic_mesh != NULL;
+
+    g_sta_connected_flag = 1;
+    if (!mesh || !g_mesh_init_ps_type)
+        cnx_sta_pm(1, bss);
+    pm_wake_done();
+
+    memcpy(event.ssid, ssid->ssid, sizeof(event.ssid));
+    event.ssid_len = ssid->len;
+    memcpy(event.bssid, vap->iv_bssid, sizeof(event.bssid));
+    event.channel = vap->iv_bss->ni_channel.chan;
+    event.authmode = cnx_event_authmode(g_ic.sta_pairwise_cipher, g_ic.sta_authmode, vap->iv_bss);
+    memcpy(vap->iv_bss->ni_ssid, ssid->ssid, sizeof(vap->iv_bss->ni_ssid));
+    event.aid = IEEE80211_AID(vap->iv_bss->ni_associd);
+    g_ic.wpa_cb->wpa_sta_connected_cb(bss->ni_macaddr);
+    CNX_LOGD(113, "Send sta connected event");
+    wifi_event_post(WIFI_EVENT_STA_CONNECTED, &event, sizeof(event));
+    CNX_LOGD(114, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 5);
+    g_ic.ic_vap[NET80211_IF_STA]->byte320 = 5;
+    bss->ni_connect_retry_count = 0;
+    g_ic.ic_sta_ip = 0;
+    ni = vap->iv_bss;
+    ni->dword912 = 0;
+    ni->ni_htc_omc.ul_mu_disable = 0;
+    ni->ni_htc_omc.er_su_disable = 0;
+    ni->ni_htc_omc.dl_mu_mimo_resounding_recommendation = 0;
+    ni->ni_htc_omc.ul_mu_data_disable = 0;
+    ni->ni_itwt_target_wake_time_offset = 0;
+    ni->byte908 = 0;
+    if (g_ic.ic_mesh) {
+        esp_test_tx_addba_request = 0;
+    } else if (esp_test_tx_addba_request && ieee80211_is_ht_cipher() && g_wifi_menuconfig.ampdu_tx_enable &&
+               (vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AC ||
+                vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AX ||
+                vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11BGN)) {
+        ieee80211_ampdu_request(vap->iv_bss, 0);
+        ieee80211_ampdu_request(vap->iv_bss, 7);
+        ieee80211_ampdu_request(vap->iv_bss, 5);
+    }
+
+done:
+    cnx_start_obss_scan();
+
+    return true;
+}
+
 WIFI_SLP_RX_IRAM_SECTION(115) void sta_reset_beacon_timeout(void)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
