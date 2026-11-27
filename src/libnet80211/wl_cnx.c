@@ -1836,6 +1836,220 @@ void cnx_remove_rc_except(struct ieee80211_node *ni)
     g_cnxMgr.candidates[0] = ni;
 }
 
+static struct ieee80211_node *cnx_choose_rc(void)
+{
+    struct ieee80211_node *best;
+    uint8_t sort_method;
+    bool open;
+
+    if (*wifi_sta_get_prof_password() || wifi_wpa2_is_started())
+        open = false;
+    else
+        open = !wifi_wps_is_started();
+
+    sort_method = g_wifi_nvs->sta_sort_method;
+    do {
+        int best_util = -1920;
+
+        best = NULL;
+        for (int i = 0; i < g_cnxMgr.candidate_count; i++) {
+            struct ieee80211_node *ni = g_cnxMgr.candidates[i];
+            int util = cnx_cal_rc_util(ni);
+
+            if (ni->byte1280 || util < -1919 || !cnx_validate_owe_bss(ni))
+                continue;
+
+            if (open && ni->byte651 && ni->byte651 != WIFI_AUTH_OWE && ni->byte651 != WIFI_AUTH_DPP) {
+                if (g_ic.ic_mesh && g_wifi_nvs->sta_bssid_set &&
+                    !memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN))
+                    return ni;
+                continue;
+            }
+
+            if (g_wifi_nvs->sta_bssid_set && !memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN))
+                return ni;
+
+            if (best) {
+                if (sort_method && !open) {
+                    int best_strength = cnx_get_authtype_strength(best->byte651);
+                    int strength = cnx_get_authtype_strength(ni->byte651);
+
+                    if (best_strength >= strength && (best_strength != strength || best_util >= util))
+                        continue;
+                } else if (best_util >= util) {
+                    continue;
+                }
+            }
+
+            best_util = util;
+            best = ni;
+        }
+
+        if (best)
+            continue;
+
+        if (!g_cnxMgr.blacklist_count || !g_cnxMgr.candidate_count)
+            return NULL;
+
+        CNX_LOGD(61, "no ap found,connect to ap in blacklist");
+        if (g_wifi_nvs->sta_scan_method) {
+            for (int i = 0; i < g_cnxMgr.candidate_count; i++) {
+                struct ieee80211_node *ni = g_cnxMgr.candidates[i];
+
+                ni->byte1280 = 0;
+                ni->byte10 |= 4;
+                scan_update_scan_history(g_wifi_nvs->sta_ssid.ssid, ni->ni_channel.chan, g_wifi_nvs->sta_ssid.len,
+                                         ni->ni_ftm_responder);
+            }
+        } else {
+            struct ieee80211_node *ni = g_cnxMgr.candidates[0];
+
+            ni->byte1280 = 0;
+            ni->byte10 |= 4;
+            scan_update_scan_history(g_wifi_nvs->sta_ssid.ssid, ni->ni_channel.chan, g_wifi_nvs->sta_ssid.len, ni->ni_ftm_responder);
+            cnx_remove_rc_except(g_cnxMgr.candidates[0]);
+        }
+        cnx_clear_blacklist();
+    } while (!best);
+
+    WIFI_LOGV(62, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "best bss has set.");
+
+    return best;
+}
+
+static void update_ic_params_using_bss(struct ieee80211_node *ni)
+{
+    if (ni) {
+        uint8_t dot11_authmode = ni->ni_sta_dot11_authmode;
+        uint8_t authmode = ni->ni_sta_authmode;
+
+        g_ic.byte527 = 0;
+        g_ic.sta_pairwise_cipher = ni->ni_sta_pairwise_cipher;
+        ni->ni_pairwise_cipher = ni->ni_sta_pairwise_cipher;
+        ni->ni_auth_alg = 0;
+        g_ic.byte516 = dot11_authmode;
+        g_ic.sta_authmode = authmode;
+        g_ic.sta_group_cipher = ni->ni_sta_group_cipher;
+        g_ic.sta_pmf_enabled = ni->ni_sta_pmf_enabled;
+        g_ic.byte664 = ni->ni_sta_sae_h2e;
+        g_ic.sta_sae_pk = ni->ni_sta_sae_pk;
+        g_ic.sta_mgmt_group_cipher = ni->ni_sta_mgmt_group_cipher;
+    } else {
+        g_ic.byte516 = 0;
+        g_ic.sta_authmode = 0;
+        g_ic.sta_pairwise_cipher = 0;
+        g_ic.sta_group_cipher = 0;
+        g_ic.byte664 = 0;
+        g_ic.sta_sae_pk = 0;
+        g_ic.sta_pmf_enabled = 0;
+        g_ic.sta_mgmt_group_cipher = 0;
+        g_ic.byte527 = 0;
+    }
+}
+
+static int cnx_connect_rc_list(struct ieee80211_node *ni)
+{
+    while (ni) {
+        WIFI_LOGD(36, WIFI_LOG_MODULE_WIFI, 5, "ap found, mac=%02x:%02x:%02x:%02x:%02x:%02x",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+        update_ic_params_using_bss(ni);
+        if (g_ic.ic_vap[NET80211_IF_STA]->byte320 == 3) {
+            CNX_LOGD(37, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
+            g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
+        }
+        WIFI_LOGV(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "bssid=%02x:%02x:%02x:%02x:%02x:%02x, LR=%d",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5], ni->ni_lr);
+        if (ni->ni_lr)
+            ap_no_lr = false;
+        else
+            ap_no_lr = true;
+        if (g_ic.wpa_cb && !g_ic.wpa_cb->wpa_sta_connect(ni->ni_macaddr))
+            return 0;
+        cnx_add_to_blacklist(ni->ni_macaddr);
+        cnx_remove_rc(ni);
+        CNX_LOGD(39, "get next bss");
+        ni = cnx_choose_rc();
+    }
+
+    return -1;
+}
+
+static int cnx_do_handoff(void)
+{
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    int reason;
+
+    g_cnxMgr.flags |= 0x10;
+    vap = g_ic.ic_vap[NET80211_IF_STA];
+    ni = cnx_choose_rc();
+    if (g_ic.ic_mesh && ni) {
+        bool encrypted_without_password = !wifi_sta_get_prof_password()[0] && ni->byte651;
+
+        if ((wifi_sta_get_prof_password()[0] && !ni->byte651) || encrypted_without_password) {
+            reason = ni->byte651 ? 110 : 111;
+            cnx_add_to_blacklist(ni->ni_macaddr);
+            cnx_remove_rc(ni);
+            goto disconnect;
+        }
+    }
+
+    if (!cnx_connect_rc_list(ni))
+        return 0;
+
+    cnx_remove_all_rc();
+    reason = WIFI_REASON_NO_AP_FOUND;
+    cnx_clear_blacklist();
+    ni = NULL;
+
+disconnect:
+    update_ic_params_using_bss(NULL);
+    CNX_LOGD(40, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 3);
+    g_ic.ic_vap[NET80211_IF_STA]->byte320 = 3;
+    if (!ni) {
+        if (g_in_blacklist_flag)
+            reason = WIFI_REASON_CONNECTION_FAIL;
+        else if (g_rssi_threshold_failure)
+            reason = WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD;
+        else if (g_authmode_threshold_failure)
+            reason = WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD;
+        else if (g_authmode_incompatible)
+            reason = WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY;
+        else
+            reason = WIFI_REASON_NO_AP_FOUND;
+    }
+    g_ic.wpa_cb->wpa_sta_disconnected_cb(reason);
+
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    wifi_event_sta_disconnected_t event;
+
+    event.rssi = -128;
+    memset(event.bssid, 0, sizeof(event.bssid));
+    memcpy(event.ssid, nvs->sta_ssid.ssid, sizeof(event.ssid));
+    event.ssid_len = nvs->sta_ssid.len;
+    event.reason = reason;
+    WIFI_LOGD(35, WIFI_LOG_MODULE_WIFI, 5, "Send disconnect event, reason=%d", reason);
+    wifi_event_post(WIFI_EVENT_STA_DISCONNECTED, &event, sizeof(event));
+    pm_coex_set_reconnect_policy();
+    if (!g_ic.ic_vap[NET80211_IF_STA]->byte320) {
+        WIFI_LOGD(41, WIFI_LOG_MODULE_WIFI, 5, "sta status is idle");
+    } else {
+        if (g_ic.ic_vap[NET80211_IF_STA]->byte320 == 2)
+            WIFI_LOGD(42, WIFI_LOG_MODULE_WIFI, 5, "sta status is wrong password");
+        CNX_LOGD(43, "disable connect timer");
+        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+        pm_on_coex_schm_status_config(0);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+        pm_wake_done();
+    }
+
+    return 0;
+}
+
 void pm_send_probe_start(void);
 
 void send_ap_probe(void)
