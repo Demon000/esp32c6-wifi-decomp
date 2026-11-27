@@ -27,6 +27,125 @@ int test_rx_parse_mumimo(const struct wdev_rx_ctrl *rx_ctrl);
 int test_rx_parse_nonmumimo(const struct wdev_rx_ctrl *rx_ctrl);
 void esp_test_disable_rx_mu_statistics(void);
 
+int get_user_num(uint8_t ru_allocation, int8_t position, uint8_t *ru_type, uint8_t *multiplexed)
+{
+    uint8_t users1;
+    uint8_t users2;
+
+    if (position >= 0 && (!ru_type || !multiplexed))
+        return 0;
+
+    if (ru_allocation <= 15) {
+        if (ru_type)
+            *ru_type = sigb_common_ru_allocation[ru_allocation][position] != 26;
+        return sigb_ru_allocation_user_num[ru_allocation];
+    } else if (ru_allocation >= 16 && ru_allocation <= 23) {
+        if (ru_type)
+            *ru_type = (position > 1) + 1;
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 3;
+    } else if (ru_allocation >= 24 && ru_allocation <= 31) {
+        if (ru_type)
+            *ru_type = (position < 1) + 1;
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 3;
+    } else if ((ru_allocation >= 32 && ru_allocation <= 39) || (ru_allocation >= 64 && ru_allocation <= 71)) {
+        if (ru_type) {
+            if (ru_allocation >= 32 && ru_allocation <= 39)
+                *ru_type = position == 5 ? 2 : 0;
+            else
+                *ru_type = position == 0 ? 2 : 0;
+        }
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 6;
+    } else if ((ru_allocation >= 40 && ru_allocation <= 47) || (ru_allocation >= 72 && ru_allocation <= 79)) {
+        if (ru_type) {
+            if (ru_allocation >= 40 && ru_allocation <= 47)
+                *ru_type = position == 2 ? 1 : position == 4 ? 2 : 0;
+            else
+                *ru_type = position == 4 ? 1 : position == 0 ? 2 : 0;
+        }
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 5;
+    } else if ((ru_allocation >= 48 && ru_allocation <= 55) || (ru_allocation >= 80 && ru_allocation <= 87)) {
+        if (ru_type) {
+            if (ru_allocation >= 48 && ru_allocation <= 55)
+                *ru_type = position == 0 ? 1 : position == 4 ? 2 : 0;
+            else
+                *ru_type = position == 2 ? 1 : position == 0 ? 2 : 0;
+        }
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 5;
+    } else if ((ru_allocation >= 56 && ru_allocation <= 63) || (ru_allocation >= 88 && ru_allocation <= 95)) {
+        if (ru_type) {
+            if (ru_allocation >= 56 && ru_allocation <= 63)
+                *ru_type = position <= 1 ? 1 : position == 3 ? 2 : 0;
+            else
+                *ru_type = position > 1 ? 1 : position == 0 ? 2 : 0;
+        }
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 4;
+    } else if (ru_allocation >= 96 && ru_allocation <= 111) {
+        if (ru_type)
+            *ru_type = 2;
+        users1 = ((ru_allocation & 0xc) >> 2) + 1;
+        users2 = (ru_allocation & 3) + 1;
+        if (multiplexed)
+            *multiplexed = (position < users1 ? users1 : users2) > 1;
+        return users1 + users2;
+    } else if (ru_allocation == 112) {
+        if (ru_type)
+            *ru_type = 1;
+        if (multiplexed)
+            *multiplexed = 0;
+        return 4;
+    } else if (ru_allocation >= 113 && ru_allocation <= 127) {
+        return 0;
+    } else if (ru_allocation >= 128 && ru_allocation <= 191) {
+        if (ru_type)
+            *ru_type = 2;
+        users1 = ((ru_allocation & 0x8) >> 3) + 1;
+        users2 = (ru_allocation & 7) + 1;
+        if (multiplexed)
+            *multiplexed = (position < users1 ? users1 : users2) > 1;
+        return users1 + users2 + 1;
+    } else if (ru_allocation >= 192 && ru_allocation <= 199) {
+        if (ru_type)
+            *ru_type = 3;
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 1;
+    } else if (ru_allocation >= 200 && ru_allocation <= 207) {
+        if (ru_type)
+            *ru_type = 4;
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 1;
+    } else if (ru_allocation >= 208 && ru_allocation <= 216) {
+        if (ru_type)
+            *ru_type = 5;
+        if (multiplexed)
+            *multiplexed = ru_allocation & 7;
+        return (ru_allocation & 7) + 1;
+    }
+
+    if (ru_type && multiplexed)
+        WIFI_LOGW(2, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14),
+                  "[%d]unexpected ru_allocation:0x%x, ru_size:%d(%s), multiplexed:%d", position, ru_allocation,
+                  *ru_type, rutype2str(*ru_type), *multiplexed);
+    else
+        WIFI_LOGW(3, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(14), "[%d]unexpected ru_allocation:0x%x", position,
+                  ru_allocation);
+
+    return 0;
+}
+
 uint8_t mumimo_spatial_cfg_get_nsts(uint8_t user_num, uint8_t spatial_config, uint8_t user_idx)
 {
     switch (user_num) {
