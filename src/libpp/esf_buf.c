@@ -66,6 +66,93 @@ void *esf_buf_alloc_dynamic_default_handler(uint8_t type)
     return NULL;
 }
 
+WIFI_EXTRA_IRAM_SECTION(4) struct esf_buf *esf_buf_alloc_dynamic(struct esf_buf_list_desc *desc, uint32_t len, void *data)
+{
+    struct esf_dynamic_storage {
+        struct esf_buf eb;
+        struct esf_dma_desc dma;
+        struct esf_tx_info txinfo;
+        uint8_t payload[];
+    } *storage;
+    uint8_t type = desc->type;
+    uint8_t prefix_len = desc->prefix_len;
+    struct esf_buf *eb;
+    struct esf_dma_desc *dma;
+    struct esf_buf_guard *guard;
+    uint8_t *buf;
+    uint16_t size;
+
+    if (desc->max) {
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        if (desc->alloc >= desc->max) {
+            g_lmac_cnt.eb[type].fail_fc++;
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+            return NULL;
+        }
+        desc->alloc++;
+        g_lmac_cnt.eb[type].total_alloc++;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    }
+
+    switch (type) {
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 10:
+        storage = g_osi_funcs_p->_malloc_internal(len + sizeof(*storage) + 4 + prefix_len);
+        break;
+    case 7:
+    case 8:
+    case 9:
+        storage = g_osi_funcs_p->_wifi_malloc(len + sizeof(*storage) + 4 + prefix_len);
+        break;
+    default:
+        storage = esf_buf_alloc_dynamic_default_handler(type);
+        break;
+    }
+
+    if (storage) {
+        memset(storage, 0, sizeof(*storage));
+        eb = &storage->eb;
+        dma = (struct esf_dma_desc *)(eb + 1);
+        eb->txinfo = (struct esf_tx_info *)(dma + 1);
+        buf = (uint8_t *)(eb->txinfo + 1);
+        eb->buf = buf;
+        eb->desc = dma;
+        memset(buf, 0, prefix_len);
+        eb->desc_count = 1;
+        eb->txinfo->flags = desc->txinfo_flags;
+        eb->last_desc = dma;
+        eb->txinfo->tid = 15;
+        dma->buf = (union esf_buf_head *)(buf + prefix_len);
+        if (prefix_len + len >= 0xffc) {
+            dma->size = 0xffc;
+        } else {
+            guard = (struct esf_buf_guard *)(buf + prefix_len + len);
+            guard->magic = ESF_BUF_GUARD_MAGIC;
+            size = prefix_len + len;
+            dma->size = size;
+        }
+        eb->payload_len = len;
+        eb->type = type;
+        if (data)
+            memcpy(dma->buf, data, len);
+        return eb;
+    }
+
+    if (desc->max) {
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        if (desc->alloc) {
+            desc->alloc--;
+            g_lmac_cnt.eb[type].total_alloc++;
+        }
+        g_lmac_cnt.eb[type].fail_oom++;
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    }
+    return NULL;
+}
+
 int esf_buf_alloc_default_handler(uint32_t type)
 {
     ESF_BUF_LOGE(5, "esf_buf_alloc: invalid type=%d", type);
