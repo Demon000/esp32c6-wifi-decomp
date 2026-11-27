@@ -1093,6 +1093,66 @@ void he_twt_setup_event_post(esp_err_t status, const struct itwt_element *elem, 
     wifi_event_post(WIFI_EVENT_ITWT_SETUP, &evt, sizeof(evt));
 }
 
+int he_recv_action_twt_setup(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                             const uint8_t *efrm)
+{
+    const struct twt_setup_frame *frame = (const void *)frm;
+
+    if (frame->elem.negotiation_type == 3)
+        return ieee80211_process_btwt_setup_action(ni, frm);
+
+    uint32_t bitmap = setup_timer_param.timer_index_bitmap;
+    ETSTimer *timer;
+    uint32_t mask;
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        if (((bitmap >> i) & 1) && frame->dialog_token == setup_timer_param.dialog_token[i])
+            goto found;
+    }
+
+    return -1;
+
+found:
+    timer = &setup_timer_param.timer[i];
+    mask = BIT(i);
+
+    g_osi_funcs_p->_timer_disarm(timer);
+    g_osi_funcs_p->_timer_done(timer);
+    setup_timer_param.timer_index_bitmap &= ~mask;
+
+    if (frame->elem.setup_cmd != TWT_ACCEPT) {
+        he_twt_setup_event_post(ESP_ERR_WIFI_TWT_SETUP_REJECT, &frame->elem, setup_timer_param.twt_id[i], 0);
+        WIFI_LOGW(18, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)rx response, unexpected setup command:%d(%s)",
+                  frame->elem.setup_cmd, twtsetupcmd_str(frame->elem.setup_cmd));
+        return -1;
+    }
+
+    int wake_duration = frame->elem.min_wake_dura << (frame->elem.wake_duration_unit ? 10 : 8);
+    uint64_t wake_interval = (uint64_t)frame->elem.wake_invl_mant * (1 << frame->elem.wake_invl_expn);
+
+    if (wake_interval < wake_duration) {
+        WIFI_LOGE(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                  "(itwt)recv invalid iTWT parameters SP: %lld < WD: %d", wake_interval, wake_duration);
+        s_itwt_flow_id_bitmap |= BIT(frame->elem.flow_id);
+        he_twt_setup_event_post(ESP_ERR_INVALID_ARG, &frame->elem, setup_timer_param.twt_id[i], 0);
+        return -1;
+    }
+
+    uint64_t tsf = hal_get_tsf_time(0);
+
+    setup_timer_param.timer_index_bitmap |= mask;
+    setup_timer_param.state[i] = 2;
+    memcpy(&setup_timer_param.setup[i], &frame->elem, sizeof(frame->elem));
+    g_osi_funcs_p->_timer_setfn(timer, itwt_setup_dwell_timeout_fn, &setup_timer_param.dialog_token[i]);
+
+    uint64_t delay = (frame->elem.target_wake_time - tsf) / 2;
+
+    g_osi_funcs_p->_timer_arm_us(timer, delay > 20000 ? 20000 : delay, false);
+    return 0;
+}
+
+
 void he_twt_setup_txcb(struct esf_buf *eb)
 {
     uint8_t *frm;
