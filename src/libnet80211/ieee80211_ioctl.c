@@ -62,6 +62,8 @@
 #define WIFI_NVS_BAND_MODE 62
 #define WIFI_NVS_STA_PHYMODE_5G 63
 #define WIFI_NVS_AP_PHYMODE_5G 64
+#define WIFI_NVS_STA_BW_5G 65
+#define WIFI_NVS_AP_BW_5G 66
 
 #define IEEE80211_NODE_AUTH 0x0001
 
@@ -401,7 +403,6 @@ void wifi_set_rmac_timer(uint8_t hours)
 
 static bool wifi_phy_bw_is_valid(uint8_t ifx, wifi_bandwidth_t bw, wifi_band_t band)
 {
-    uint8_t phymode;
     bool valid;
 
     if (ifx > WIFI_IF_AP)
@@ -413,15 +414,36 @@ static bool wifi_phy_bw_is_valid(uint8_t ifx, wifi_bandwidth_t bw, wifi_band_t b
     if (ifx == WIFI_IF_STA) {
         if (g_wifi_nvs->mode != WIFI_MODE_STA && g_wifi_nvs->mode != WIFI_MODE_APSTA)
             return false;
-        phymode = band == WIFI_BAND_2G ? g_wifi_nvs->sta_phymode : g_wifi_nvs->sta_phymode_5g;
-    } else {
-        if (g_wifi_nvs->mode != WIFI_MODE_AP && g_wifi_nvs->mode != WIFI_MODE_APSTA)
-            return false;
-        phymode = band == WIFI_BAND_2G ? g_wifi_nvs->ap_phymode : g_wifi_nvs->ap_phymode_5g;
+    } else if (g_wifi_nvs->mode != WIFI_MODE_AP && g_wifi_nvs->mode != WIFI_MODE_APSTA) {
+        return false;
     }
 
-    if (phymode != WIFI_NVS_PHYMODE_11BGN && bw != WIFI_BW20)
-        return false;
+    switch (band) {
+    case WIFI_BAND_2G:
+        switch (ifx) {
+        case WIFI_IF_AP:
+            if (g_wifi_nvs->ap_phymode != WIFI_NVS_PHYMODE_11BGN && bw != WIFI_BW20)
+                return false;
+            break;
+        default:
+            if (g_wifi_nvs->sta_phymode != WIFI_NVS_PHYMODE_11BGN && bw != WIFI_BW20)
+                return false;
+            break;
+        }
+        break;
+    default:
+        switch (ifx) {
+        case WIFI_IF_AP:
+            if (g_wifi_nvs->ap_phymode_5g != WIFI_NVS_PHYMODE_11BGN && bw != WIFI_BW20)
+                return false;
+            break;
+        default:
+            if (g_wifi_nvs->sta_phymode_5g != WIFI_NVS_PHYMODE_11BGN && bw != WIFI_BW20)
+                return false;
+            break;
+        }
+        break;
+    }
 
     valid = ieee80211_is_40mhz_valid_bw(1);
     if (valid)
@@ -434,6 +456,7 @@ static bool wifi_phy_bw_is_valid(uint8_t ifx, wifi_bandwidth_t bw, wifi_band_t b
 
     return true;
 }
+
 
 int wifi_ioctl_ht2040_set(const bool *cfg)
 {
@@ -3274,6 +3297,69 @@ int wifi_set_bw_nvs(uint8_t ifx, wifi_bandwidth_t bw, wifi_band_t band)
     }
 
     return wifi_nvs_commit();
+}
+
+static bool wifi_phy_bw_is_modified(uint8_t ifx, uint32_t bw, wifi_band_t band)
+{
+    uint32_t current;
+
+    if (band == WIFI_BAND_2G)
+        current = ifx == WIFI_IF_AP ? g_wifi_nvs->ap_bandwidth : g_wifi_nvs->sta_bandwidth;
+    else
+        current = ifx == WIFI_IF_AP ? g_wifi_nvs->ap_bandwidth_5g : g_wifi_nvs->sta_bandwidth_5g;
+
+    if (bw != current)
+        return true;
+
+    if (ifx == WIFI_IF_STA) {
+        if (wifi_nvs_compare_cfg_diff(band != WIFI_BAND_5G ? WIFI_NVS_STA_BW : WIFI_NVS_STA_BW_5G, &bw))
+            return true;
+    }
+
+    if (ifx == WIFI_IF_AP) {
+        if (wifi_nvs_compare_cfg_diff(band == WIFI_BAND_5G ? WIFI_NVS_AP_BW_5G : WIFI_NVS_AP_BW, &bw))
+            return true;
+    }
+
+    return false;
+}
+
+int wifi_set_bw_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t ifx = req->byte8;
+    uint8_t bw = req->byte9;
+    uint8_t bw_5g = req->byte10;
+    uint8_t mode = ifx == WIFI_IF_STA ? WIFI_MODE_STA : WIFI_MODE_AP;
+    bool modified = false;
+    bool modified_5g = false;
+
+    if (bw) {
+        if (!wifi_phy_bw_is_valid(ifx, bw, WIFI_BAND_2G))
+            return ESP_ERR_INVALID_ARG;
+
+        if (wifi_phy_bw_is_modified(ifx, bw, WIFI_BAND_2G))
+            modified = true;
+    }
+
+    if (bw_5g) {
+        if (!wifi_phy_bw_is_valid(ifx, bw_5g, WIFI_BAND_5G))
+            return ESP_ERR_INVALID_ARG;
+
+        if (wifi_phy_bw_is_modified(ifx, bw_5g, WIFI_BAND_5G))
+            modified_5g = true;
+    }
+
+    if (!modified && !modified_5g)
+        return 0;
+
+    _do_wifi_stop(mode);
+    if (modified) {
+        if (!wifi_set_bw_nvs(ifx, bw, WIFI_BAND_2G))
+            ieee80211_set_phy_bw(ifx, bw, WIFI_BAND_2G);
+    }
+    _do_wifi_start(mode);
+
+    return 0;
 }
 
 int wifi_get_bw_process(struct ieee80211_ioctl_req *req)
