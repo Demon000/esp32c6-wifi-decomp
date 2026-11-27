@@ -2144,7 +2144,7 @@ comeback_failed:
         if (g_ic.word580 & 1)
             ieee80211_parse_obss_scan_param(ni, obss_scan);
         ieee80211_set_shortslottime(&g_ic, ni->ni_capinfo & 0x400);
-        if ((uint8_t)(ni->ni_phymode - 2) < 2 && (ni->ni_erp & 2))
+        if ((ni->ni_phymode == 2 || ni->ni_phymode == 3) && (ni->ni_erp & 2))
             g_ic.ic_flags |= 0x100000;
         else
             g_ic.ic_flags &= ~0x100000;
@@ -2185,7 +2185,7 @@ int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie)
     node[16] = qosinfo >> 7;
     ac = ie + 10;
     for (int i = 0; i < 4; i++, ac += 4) {
-        uint8_t *parameters = node + ieee80211_wme_standard_ac_to_esp_ac((uint8_t)i) * 7;
+        uint8_t *parameters = node + ieee80211_wme_standard_ac_to_esp_ac(i) * 7;
         int aci_aifsn = ac[0];
 
         parameters[137] = (aci_aifsn >> 4) & 1;
