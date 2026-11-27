@@ -1385,7 +1385,6 @@ out:
     return ret;
 }
 
-
 esp_err_t esp_wifi_80211_tx(wifi_interface_t ifx, const void *buffer, int len, bool en_sys_seq)
 {
     wifi_tx_rate_config_t config;
