@@ -152,6 +152,41 @@ static int ieee80211_recv_sa_query_req(struct ieee80211_node *ni, const struct i
                                  (void *)(frm + 2));
 }
 
+static int ieee80211_recv_sa_query_resp(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                        const uint8_t *frm)
+{
+    if (!ni->byte764 || !(ni->ni_flags & IEEE80211_NODE_AUTH))
+        return -1;
+
+    if (!ni->ni_sa_query_pending)
+        return 0;
+
+    int tid = frm[3] << 8 | frm[2];
+    uint32_t trans_id = ni->ni_sa_query_trans_id;
+    int diff = ni->ni_sa_query_count + tid - trans_id;
+
+    if (diff > 0 && tid <= ni->ni_sa_query_trans_id) {
+        SA_QUERY_LOGI(9, "Rxd SA Query resp with matching transaction id %x", tid);
+        g_osi_funcs_p->_timer_disarm(ni->timer776);
+        g_osi_funcs_p->_timer_done(ni->timer776);
+        g_osi_funcs_p->_timer_disarm(ni->timer796);
+        g_osi_funcs_p->_timer_done(ni->timer796);
+        SA_QUERY_LOGW(10, "This was attack!!! <%02x:%02x:%02x:%02x:%02x:%02x> responded within %d SA Query attempts.",
+                      ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4],
+                      ni->ni_macaddr[5], ni->ni_sa_query_count);
+        ni->ni_sa_query_pending = false;
+        ni->ni_sa_query_count = 0;
+        if (hostap_query_mac_in_list(ni->ni_macaddr, 1))
+            hostap_del_mac_info_from_list(ni->ni_macaddr, 1);
+    }
+
+    return 0;
+}
+
+
+
+
+
 const char *band2str(int band)
 {
     if (band == WIFI_BAND_2G)
