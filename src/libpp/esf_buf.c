@@ -32,6 +32,14 @@ struct esf_buf_list_desc {
     uint16_t max;
 };
 
+/* The word after the payload of a dynamic buffer, set to
+ * ESF_BUF_GUARD_MAGIC when the buffer is allocated. */
+struct esf_buf_guard {
+    uint32_t magic;
+};
+
+#define ESF_BUF_GUARD_MAGIC 0xdeadbeef
+
 extern void *g_wifi_global_lock;
 
 struct esf_buf *esf_buf_alloc_dynamic(struct esf_buf_list_desc *desc, uint32_t len, void *data);
