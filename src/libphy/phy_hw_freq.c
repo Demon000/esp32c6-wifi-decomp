@@ -26,65 +26,6 @@ PHY_IRAM void freq_reg_init(uint8_t arg0, uint8_t arg1)
     WIFI_PHY_FREQ_STATUS_REG = 0x25824e50;
 }
 
-PHY_IRAM void phy_dis_hw_set_freq_reg(void)
-{
-    WIFI_PHY_FREQ_MEM_CTRL_REG |= WIFI_PHY_FREQ_DISABLE_M;
-    ets_delay_us(2);
-}
-
-PHY_IRAM void phy_en_hw_set_freq_new(void)
-{
-    WIFI_PHY_FREQ_MEM_CTRL_REG &= ~WIFI_PHY_FREQ_CTRL_M;
-}
-
-PHY_IRAM bool phy_wait_freq_set_busy_new(void)
-{
-    uint32_t start = WIFI_PWR_NOW_REG;
-    bool waited = false;
-
-    while (!(WIFI_PHY_FREQ_STATUS_REG & WIFI_PHY_FREQ_READY_M)) {
-        waited = true;
-        if (WIFI_PWR_NOW_REG - start > 1000) {
-            freq_module_resetn();
-            phy_printf("phy wait timeout\n");
-            break;
-        }
-    }
-    return waited;
-}
-
-PHY_IRAM void phy_dis_hw_set_freq_new(void)
-{
-    WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG &
-                                 ~WIFI_PHY_FREQ_CTRL_M) |
-                                 WIFI_PHY_FREQ_DISABLE_NEW_M;
-    ets_delay_us(2);
-    if (phy_wait_freq_set_busy_new())
-        ets_delay_us(20);
-}
-
-PHY_IRAM bool phy_wait_freq_set_busy(void)
-{
-    uint32_t start = WIFI_PWR_NOW_REG;
-    bool waited = false;
-
-    while (!(WIFI_PHY_FREQ_STATUS_REG & WIFI_PHY_FREQ_READY_M)) {
-        waited = true;
-        if (WIFI_PWR_NOW_REG - start > 1000) {
-            freq_module_resetn();
-            phy_printf("phy wait timeout\n");
-            break;
-        }
-    }
-    return waited;
-}
-
-PHY_IRAM void phy_dis_hw_set_freq_1(void)
-{
-    phy_wait_freq_set_busy();
-    phy_dis_hw_set_freq_reg();
-}
-
 PHY_IRAM void freq_get_i2c_data(uint8_t *blocks, uint8_t *registers, uint8_t *types, uint32_t *data, uint8_t count)
 {
     uint8_t value98;
@@ -171,6 +112,65 @@ PHY_IRAM void freq_get_i2c_data(uint8_t *blocks, uint8_t *registers, uint8_t *ty
             break;
         }
     }
+}
+
+PHY_IRAM void phy_dis_hw_set_freq_reg(void)
+{
+    WIFI_PHY_FREQ_MEM_CTRL_REG |= WIFI_PHY_FREQ_DISABLE_M;
+    ets_delay_us(2);
+}
+
+PHY_IRAM void phy_en_hw_set_freq_new(void)
+{
+    WIFI_PHY_FREQ_MEM_CTRL_REG &= ~WIFI_PHY_FREQ_CTRL_M;
+}
+
+PHY_IRAM bool phy_wait_freq_set_busy_new(void)
+{
+    uint32_t start = WIFI_PWR_NOW_REG;
+    bool waited = false;
+
+    while (!(WIFI_PHY_FREQ_STATUS_REG & WIFI_PHY_FREQ_READY_M)) {
+        waited = true;
+        if (WIFI_PWR_NOW_REG - start > 1000) {
+            freq_module_resetn();
+            phy_printf("phy wait timeout\n");
+            break;
+        }
+    }
+    return waited;
+}
+
+PHY_IRAM void phy_dis_hw_set_freq_new(void)
+{
+    WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG &
+                                 ~WIFI_PHY_FREQ_CTRL_M) |
+                                 WIFI_PHY_FREQ_DISABLE_NEW_M;
+    ets_delay_us(2);
+    if (phy_wait_freq_set_busy_new())
+        ets_delay_us(20);
+}
+
+PHY_IRAM bool phy_wait_freq_set_busy(void)
+{
+    uint32_t start = WIFI_PWR_NOW_REG;
+    bool waited = false;
+
+    while (!(WIFI_PHY_FREQ_STATUS_REG & WIFI_PHY_FREQ_READY_M)) {
+        waited = true;
+        if (WIFI_PWR_NOW_REG - start > 1000) {
+            freq_module_resetn();
+            phy_printf("phy wait timeout\n");
+            break;
+        }
+    }
+    return waited;
+}
+
+PHY_IRAM void phy_dis_hw_set_freq_1(void)
+{
+    phy_wait_freq_set_busy();
+    phy_dis_hw_set_freq_reg();
 }
 
 PHY_IRAM void freq_i2c_data_write_new(void)
