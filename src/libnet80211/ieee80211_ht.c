@@ -1393,6 +1393,180 @@ ap:
     return 0;
 }
 
+void ieee80211_update_channel(struct chm_chan *channel)
+{
+    struct chm_chan *home = chm_get_home_channel();
+    struct ieee80211vap *ap = g_ic.ic_vap[WIFI_IF_AP];
+    struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
+    struct chm_chan new_chan = { 0 };
+
+    if (channel && channel->second && !ieee80211_is_40mhz_valid_bw(channel->chan)) {
+        WIFI_LOGW(65, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "40Mhz not supported, updated bw to 20Mhz");
+        channel->second = 0;
+    }
+
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
+    struct ieee80211vap *sta_vap = g_ic.ic_vap[WIFI_IF_STA];
+
+    if (vap) {
+        struct chm_chan *chan = channel;
+
+        if (!chan) {
+            if (!sta_vap || !sta_vap->iv_bss || !sta_vap->iv_state)
+                goto nodes;
+            chan = &sta_vap->iv_bss->ni_channel;
+        }
+
+        struct chm_chan *ap_chan = &vap->iv_channel;
+        uint8_t phymode = g_ic.ap_phymode;
+
+        NET80211_ASSERT(62, chan->chan >= 1 && chan->chan <= 14, "ieee80211_ht.c", 2212);
+
+        uint8_t old_chan = ap_chan->chan;
+        uint8_t old_second = ap_chan->second;
+        bool changed = false;
+
+        if (chan->chan != old_chan) {
+            ap_chan->chan = chan->chan;
+            changed = true;
+        }
+        uint8_t second;
+
+        if (__predict_true(old_second && (second = chan->second))) {
+            if (old_second != second) {
+                ap_chan->second = second;
+                changed = true;
+            }
+        } else if (old_second && changed) {
+            chm_set_snd_chan(ap_chan);
+        }
+        if (!changed)
+            goto nodes;
+
+        WIFI_LOGI(63, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(14), "ap channel adjust o:%u,%u n:%u,%u", old_chan,
+                  old_second, ap_chan->chan, ap_chan->second);
+        if (ap_chan->chan == 14) {
+            vap->iv_phymode = IEEE80211_PHYMODE_11B;
+            ap_chan->second = 0;
+            ieee80211_phy_init(vap, WIFI_BAND_2G, IEEE80211_PHYMODE_11B);
+            ieee80211_ht_deattach(vap);
+            ieee80211_he_deattach(vap);
+            ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW20, WIFI_BAND_2G);
+        }
+        if (old_chan == 14 && phymode != IEEE80211_PHYMODE_11B) {
+            uint8_t band = ap_chan->chan > 14 ? WIFI_BAND_5G : WIFI_BAND_2G;
+
+            vap->iv_phymode = phymode;
+            ieee80211_phy_init(vap, band, phymode);
+            if (phymode == IEEE80211_PHYMODE_11BGN) {
+                ieee80211_ht_attach(vap);
+            } else if (phymode == IEEE80211_PHYMODE_11AX) {
+                ieee80211_ht_attach(vap);
+                ieee80211_he_attach(vap);
+            }
+            if (chan->second) {
+                ap_chan->second = chan->second;
+                ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW40, band);
+            }
+        }
+        if (!ieee80211_is_40mhz_valid_bw(ap_chan->chan)) {
+            WIFI_LOGI(64, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "40Mhz not supported, updated bw to 20Mhz");
+            ap_chan->second = 0;
+        }
+
+        for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+            struct ieee80211_node *ni;
+
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                ni = vap->iv_aid_node[aid];
+            else
+                ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+            if (!ni || !ni->ni_associd)
+                continue;
+
+            ni->ni_channel.chan = ap_chan->chan;
+            if (!ap_chan->second) {
+                if ((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && ni->ni_channel.chan >= 1 && ni->ni_channel.chan <= 9) ||
+                    (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW && ni->ni_channel.chan >= 5 && ni->ni_channel.chan <= 13)) {
+                    ni->ni_channel.second = 0;
+
+                    uint8_t phy_type = ieee80211_phy_type_get(ni);
+
+                    ic_update_trc_params(WIFI_IF_AP, ni->ni_associd, phy_type, ni->ni_htparam);
+                }
+            } else if ((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && ni->ni_channel.chan >= 1 && ni->ni_channel.chan <= 9) ||
+                       (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW && ni->ni_channel.chan >= 5 && ni->ni_channel.chan <= 13)) {
+                ni->ni_channel.second = ap_chan->second;
+            }
+        }
+    }
+
+nodes:
+    if (ap) {
+        for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+            struct ieee80211_node *ni;
+
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                ni = ap->iv_aid_node[aid];
+            else
+                ni = ap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+            if (!ni || !ni->ni_associd)
+                continue;
+            if (((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && ni->ni_channel.chan >= 1 && ni->ni_channel.chan <= 9) ||
+                 (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW && ni->ni_channel.chan >= 5 && ni->ni_channel.chan <= 13)) &&
+                !ap->iv_channel.second) {
+                ni->ni_channel.second = 0;
+            } else if ((ni->ni_htcap & IEEE80211_HTCAP_CHWIDTH40) && !ni->ni_channel.second) {
+                if ((ap->iv_channel.second == WIFI_SECOND_CHAN_ABOVE && ap->iv_channel.chan >= 1 && ap->iv_channel.chan <= 9) ||
+                    (ap->iv_channel.second == WIFI_SECOND_CHAN_BELOW && ap->iv_channel.chan >= 5 && ap->iv_channel.chan <= 13))
+                    ni->ni_channel.second = ap->iv_channel.second;
+            }
+        }
+    }
+
+    uint8_t coex_chan;
+
+    new_chan.second = 0;
+    if (ap) {
+        new_chan.chan = ap->iv_channel.chan;
+        coex_chan = new_chan.chan;
+    } else if (sta) {
+        new_chan.chan = sta->iv_channel.chan;
+        coex_chan = channel ? new_chan.chan : 0;
+    } else {
+        return;
+    }
+
+    if (ieee80211_has_ht40_bss()) {
+        if (ap && ((ap->iv_channel.second == WIFI_SECOND_CHAN_ABOVE && ap->iv_channel.chan >= 1 && ap->iv_channel.chan <= 9) ||
+                   (ap->iv_channel.second == WIFI_SECOND_CHAN_BELOW && ap->iv_channel.chan >= 5 && ap->iv_channel.chan <= 13)))
+            new_chan.second = ap->iv_channel.second;
+        else if (sta && sta->iv_bss)
+            new_chan.second = sta->iv_bss->ni_channel.second;
+    } else if (channel && ((channel->second == WIFI_SECOND_CHAN_ABOVE && channel->chan >= 1 && channel->chan <= 9) ||
+                           (channel->second == WIFI_SECOND_CHAN_BELOW && channel->chan >= 5 && channel->chan <= 13))) {
+        new_chan.second = channel->second;
+    }
+
+    uint8_t coex_second = coex_chan ? new_chan.second : 0;
+
+    g_osi_funcs_p->_coex_wifi_channel_set(coex_chan, coex_second);
+    if (new_chan.chan != home->chan || new_chan.second != home->second) {
+        WIFI_LOGI(66, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "new:<%d,%d>, old:<%d,%d>, ap:<%d,%d>, sta:<%d,%d>, prof:%d, snd_ch_cfg:0x%x", new_chan.chan,
+                  new_chan.second, home->chan, home->second, ap ? ap->iv_channel.chan : 255,
+                  ap ? ap->iv_channel.second : 255, sta ? sta->iv_channel.chan : 255,
+                  sta ? sta->iv_channel.second : 255, g_wifi_nvs->ap_channel, 0);
+        chm_set_home_channel(&new_chan);
+        if (gScanStruct.byte70 & 1) {
+            WIFI_LOGI(67, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "scan in process, ignore set current channel");
+        } else {
+            chm_set_current_channel(&new_chan);
+            hal_init_tx_pwr();
+        }
+    }
+}
+
 extern void *sta_rxcb;
 extern void *ap_rxcb;
 int ieee80211_output(uint8_t ifx, void *buffer, uint16_t len);
