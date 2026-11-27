@@ -243,7 +243,7 @@ static void cnx_beacon_timeout(void *arg)
 
 static inline bool cnx_is_zero_addr(const uint8_t *addr)
 {
-    return *(const uint32_t *)addr == 0 && *(const uint16_t *)(addr + 4) == 0;
+    return *(const uint32_t *)addr == 0 && (*(const uint32_t *)(addr + 4) & 0xffff) == 0;
 }
 
 static void cnx_connect_op(void *arg, int status)
