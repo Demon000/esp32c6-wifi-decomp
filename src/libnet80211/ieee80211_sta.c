@@ -515,7 +515,7 @@ int sta_update_power_off_reset_flag(int state)
 
 int ieee80211_sta_new_state(struct ieee80211com *ic, enum ieee80211_state nstate, int arg)
 {
-    static const char *const state_desc[] = { "init", "scan", "auth", "assoc", "cac", "run", "csa", "sleep" };
+    static const char *const state_desc[] = { "init", "scan", "auth", "assoc", "cac", "run", "csa", "sleep", "unknown" };
     struct wifi_nvs *nvs = g_wifi_nvs;
     struct ieee80211vap *vap = ic->ic_vap[WIFI_IF_STA];
     uint8_t reason = arg >> 8;
