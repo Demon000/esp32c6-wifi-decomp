@@ -60,6 +60,8 @@
 #define WIFI_NVS_AP_LOWRATE 72
 #define WIFI_NVS_COUNTRY 38
 #define WIFI_NVS_BAND_MODE 62
+#define WIFI_NVS_STA_PHYMODE_5G 63
+#define WIFI_NVS_AP_PHYMODE_5G 64
 
 #define IEEE80211_NODE_AUTH 0x0001
 
@@ -3088,6 +3090,83 @@ config_done:
     if (g_ic.wpa_cb)
         g_ic.wpa_cb->wpa_config_done();
     return 0;
+}
+
+static bool wifi_phy_mode_is_valid(uint8_t ifx, uint32_t phymode, wifi_band_t band)
+{
+    wifi_mode_t mode;
+
+    if (band == WIFI_BAND_2G) {
+        if (phymode < WIFI_NVS_PHYMODE_11B || phymode > WIFI_NVS_PHYMODE_11BGNAX)
+            return false;
+    } else if (phymode < WIFI_NVS_PHYMODE_11BGN || phymode > WIFI_NVS_PHYMODE_11BGNAX) {
+        return false;
+    }
+
+    mode = g_wifi_nvs->mode;
+    if (ifx == WIFI_IF_AP)
+        return mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA;
+    if (ifx == WIFI_IF_STA)
+        return mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA;
+
+    return false;
+}
+
+static bool wifi_phy_mode_is_modified(uint8_t ifx, uint32_t phymode, uint8_t lowrate, wifi_band_t band)
+{
+    uint32_t current;
+
+    if (band == WIFI_BAND_2G)
+        current = ifx == WIFI_IF_AP ? g_wifi_nvs->ap_phymode : g_wifi_nvs->sta_phymode;
+    else
+        current = ifx == WIFI_IF_AP ? g_wifi_nvs->ap_phymode_5g : g_wifi_nvs->sta_phymode_5g;
+
+    if (phymode != current)
+        return true;
+
+    if (ifx == WIFI_IF_STA) {
+        if (g_wifi_nvs->sta_lowrate != lowrate)
+            return true;
+        if (wifi_nvs_compare_cfg_diff(band != WIFI_BAND_5G ? WIFI_NVS_STA_PHYMODE : WIFI_NVS_STA_PHYMODE_5G, &phymode) ||
+            wifi_nvs_compare_cfg_diff(WIFI_NVS_STA_LOWRATE, &lowrate))
+            return true;
+    }
+
+    if (ifx == WIFI_IF_AP) {
+        if (g_wifi_nvs->ap_lowrate != lowrate)
+            return true;
+        if (wifi_nvs_compare_cfg_diff(band == WIFI_BAND_5G ? WIFI_NVS_AP_PHYMODE_5G : WIFI_NVS_AP_PHYMODE, &phymode) ||
+            wifi_nvs_compare_cfg_diff(WIFI_NVS_AP_LOWRATE, &lowrate))
+            return true;
+    }
+
+    return false;
+}
+
+int wifi_set_protocol_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t ifx = req->byte8;
+    uint8_t phymode = req->byte9;
+    uint8_t lowrate = req->byte10;
+    uint8_t mode = ifx == WIFI_IF_STA ? WIFI_MODE_STA : WIFI_MODE_AP;
+    bool modified = false;
+    int ret;
+
+    if (phymode) {
+        if (!wifi_phy_mode_is_valid(ifx, phymode, WIFI_BAND_2G))
+            return ESP_ERR_INVALID_ARG;
+
+        modified = wifi_phy_mode_is_modified(ifx, phymode, lowrate, WIFI_BAND_2G);
+    }
+
+    if (!modified)
+        return 0;
+
+    _do_wifi_stop(mode);
+    ret = ieee80211_set_phy_mode(ifx, WIFI_BAND_2G, phymode, lowrate);
+    _do_wifi_start(mode);
+
+    return ret != 0;
 }
 
 int wifi_get_protocol_process(struct ieee80211_ioctl_req *req)
