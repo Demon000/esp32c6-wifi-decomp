@@ -287,6 +287,87 @@ int test_tx_fail_statistics(const struct test_txq_result *result, esp_test_tx_fa
     return 0;
 }
 
+WIFI_IRAM_SECTION(3) int test_tx_succ_statistics(bool success, esp_wifi_aci_t aci, esp_test_tx_statistics_t *stats,
+                                                 const struct hal_txq_end *end)
+{
+    union esf_buf_head *head;
+    struct esf_dma_desc *desc;
+    struct esf_tx_info *txinfo;
+    struct lmac_txq *txq;
+    struct esf_buf *eb;
+    uint8_t received = 0;
+    uint8_t mcs;
+    uint8_t i;
+    int count;
+
+    txq = GetAccess(aci);
+    if (!txq)
+        return 0;
+
+    eb = txq->eb;
+    if (!eb)
+        return 0;
+
+    txinfo = eb->txinfo;
+    mcs = txinfo->rate - WIFI_PHY_RATE_MCS0_LGI;
+    if (mcs >= 20) {
+        stats->rx_ack++;
+        stats->tx_succ++;
+        return 0;
+    }
+
+    desc = eb->desc;
+    head = desc->buf;
+    if (end->tb_times) {
+        received = end->tb_times;
+        if (!success)
+            received -= end->last_tb;
+        stats->tb_rx_ba += received;
+        if (end->ack) {
+            stats->tx_succ++;
+            return 0;
+        }
+    } else {
+        if (head->single || !(txinfo->flags & PP_TXINFO_FLAG_BIT19)) {
+            stats->rx_ack++;
+            stats->tx_succ++;
+            return 0;
+        }
+
+        stats->rx_ba++;
+    }
+
+    if (!success && !received)
+        return 0;
+
+    struct hal_mac_tx_blockack ba = { 0 };
+
+    hal_mac_tx_get_blockack(aci, &ba);
+    count = 0;
+    for (i = 0; i != eb->ampdu_count; i++) {
+        uint8_t offset = desc->buf->seqno - ba.ssn;
+
+        if (offset < 64) {
+            if (offset < 32) {
+                if (ba.bitmap1 >> offset & 1)
+                    count++;
+            } else {
+                if (ba.bitmap0 >> (offset - 32) & 1)
+                    count++;
+            }
+        }
+        desc = desc->next;
+    }
+
+    stats->rx_max_bitmap = stats->rx_max_bitmap < count ? count : stats->rx_max_bitmap;
+    stats->rx_min_bitmap = !stats->rx_min_bitmap ? count :
+                           stats->rx_min_bitmap < count ? stats->rx_min_bitmap : count;
+    stats->rx_tot_bitmap += count;
+    stats->tx_succ += count;
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(4) int esp_test_tx_process_complete(esp_wifi_aci_t aci, const struct test_txq_result *result,
                                                    const struct hal_txq_end *end)
 {
