@@ -89,9 +89,9 @@ int ieee80211_phy_deinit(void);
 
 extern void *g_wifi_global_lock;
 
-const char *libnet80211_reversion_remote = "0c344e0-remote";
-
 const char *libnet80211_reversion_git = "0c344e0";
+
+const char *libnet80211_reversion_remote = "0c344e0-remote";
 
 struct ieee80211com g_ic;
 
