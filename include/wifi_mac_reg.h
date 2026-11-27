@@ -198,6 +198,14 @@ union wifi_txq_mplen {
 #define WIFI_MPLEN_ENTRY_NEXT_M 0x7f
 #define WIFI_MPLEN_ENTRY_NONE 0x7f
 
+union wifi_mplen_entry {
+    struct {
+        uint32_t len : 14;
+        uint32_t next : 7;
+    };
+    uint32_t val;
+};
+
 #define WIFI_TXQ_PLCP0_REG(q) WIFI_MAC_REG(0x600a4d6c - (q) * 16)
 #define WIFI_TXQ_PLCP0_START_M 0xc0000000
 #define WIFI_TXQ_PLCP0_ENABLED_M 0x80000000

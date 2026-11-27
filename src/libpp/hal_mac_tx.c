@@ -314,6 +314,75 @@ WIFI_IRAM_SECTION(13) void hal_mac_tx_clr_mplen(struct esf_buf *eb, uint32_t que
     dbg_hal_check_clr_mplen_bitmap(eb, queue, s_mplen_txq_bitmap, s_mplen_be_high_bitmap);
 }
 
+WIFI_IRAM_SECTION(16) int mac_tx_set_mplen(struct esf_buf *eb, uint32_t queue, int first)
+{
+    union wifi_mplen_entry entry = { .len = eb->desc->buf->len };
+    int start = hal_he_get_mplen_addr_start(queue);
+    int8_t first_index = start;
+    int end = hal_he_get_mplen_addr_end(queue, eb->winsize);
+    int8_t last_index = end;
+    uint8_t index = start;
+    uint32_t *bitmap;
+    uint32_t used;
+    int slot;
+
+    if (queue == 2)
+        slot = 0;
+    else if (queue == 1)
+        slot = 2;
+    else if (queue == 0)
+        slot = 1;
+    else
+        slot = 3;
+
+    bitmap = &s_mplen_txq_bitmap[slot];
+    used = __builtin_popcount(*bitmap);
+    dbg_hal_check_set_mplen_bitmap(eb, queue, s_mplen_txq_bitmap, s_mplen_be_high_bitmap);
+
+    if (used != 32) {
+        uint32_t bits = *bitmap;
+        uint8_t bit = __builtin_ffs(~bits) - 1;
+
+        *bitmap = 1 << bit | bits;
+        index = bit;
+    } else if (wifi_he_get_hetb_tid_bitmap() == 1) {
+        uint32_t bits = s_mplen_be_high_bitmap;
+        uint8_t bit = __builtin_ffs(~bits) - 1;
+
+        s_mplen_be_high_bitmap = 1 << bit | bits;
+        index = bit + 32;
+    } else {
+        HAL_IPENCIL(17, 714);
+    }
+
+    index += start;
+
+    if (index < first_index || index > last_index) {
+        WIFI_LOGW(18, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(set)ac:%d, idx:%d[%d, %d], winsize:%d, ampdu_count:%d, seqno:%d, bitmap_idx:%d, "
+                  "be_high:0x%x(%d), be:0x%x(%d), vo:0x%x(%d), vi:0x%x(%d), bk:0x%x(%d), is_qosnull:%d, eof:%d",
+                  queue, index, first_index, last_index, eb->winsize, eb->ampdu_count, eb->seqno, index,
+                  s_mplen_be_high_bitmap, __builtin_popcount(s_mplen_be_high_bitmap),
+                  s_mplen_txq_bitmap[0], __builtin_popcount(s_mplen_txq_bitmap[0]),
+                  s_mplen_txq_bitmap[1], __builtin_popcount(s_mplen_txq_bitmap[1]),
+                  s_mplen_txq_bitmap[2], __builtin_popcount(s_mplen_txq_bitmap[2]),
+                  s_mplen_txq_bitmap[3], __builtin_popcount(s_mplen_txq_bitmap[3]),
+                  eb->txinfo->is_qosnull, eb->last_desc->eof);
+    }
+    if (index < first_index || index > last_index)
+        HAL_IPENCIL(19, 731);
+
+    if (eb->last_desc->eof) {
+        WIFI_SET_FIELD(WIFI_TXQ_REG_54A8(queue), WIFI_TXQ_REG_54A8_BITS0, index);
+        entry.next = WIFI_MPLEN_ENTRY_NONE;
+    } else {
+        entry.next = index + 1;
+    }
+    WIFI_MPLEN_ENTRY_REG(index) = entry.val;
+
+    return index;
+}
+
 WIFI_IRAM_SECTION(20) int mac_tx_set_tb(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
 {
     struct esf_buf *eb = txq->eb;
