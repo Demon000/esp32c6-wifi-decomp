@@ -548,6 +548,39 @@ bool ieee80211_set_phy_2nd_chan(wifi_second_chan_t second)
     return true;
 }
 
+int ieee80211_phy_2nd_chan_is_valid(wifi_second_chan_t second)
+{
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+
+    if (second != WIFI_SECOND_CHAN_ABOVE && second != WIFI_SECOND_CHAN_BELOW)
+        return false;
+
+    if (g_wifi_nvs->mode == WIFI_MODE_STA)
+        return false;
+
+    if (g_ic.ap_phymode != 3 || g_ic.ap_bandwidth == 1)
+        return false;
+
+    if (g_wifi_nvs->mode == WIFI_MODE_APSTA) {
+        vap = g_ic.ic_vap[NET80211_IF_STA];
+        if (vap && (ni = vap->iv_bss)) {
+            if ((ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && ni->ni_channel.chan >= 1 &&
+                 ni->ni_channel.chan <= 9) ||
+                (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW && ni->ni_channel.chan >= 5 &&
+                 ni->ni_channel.chan <= 13)) {
+                if (ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE && second == WIFI_SECOND_CHAN_BELOW)
+                    return false;
+
+                if (ni->ni_channel.second == WIFI_SECOND_CHAN_BELOW && second == WIFI_SECOND_CHAN_ABOVE)
+                    return false;
+            }
+        }
+    }
+
+    return wifi_check_chan_param(g_wifi_nvs->ap_channel, second);
+}
+
 int ieee80211_set_phy_bw(uint8_t ifx, wifi_bandwidth_t bw, int band)
 {
     struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
