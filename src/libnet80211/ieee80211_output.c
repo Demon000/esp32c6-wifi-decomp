@@ -2562,13 +2562,6 @@ struct esf_buf *ieee80211_encap_null_data(bool sleep, bool qos_req, uint32_t arg
     return eb;
 }
 
-
-
-
-
-
-
-
 int hostap_del_mac_info_from_list(const uint8_t *mac, int type);
 void create_new_bss_for_sa_query_failed_sta(const uint8_t *mac);
 void clear_ic_key(uint32_t idx);
