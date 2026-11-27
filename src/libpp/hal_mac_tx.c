@@ -164,6 +164,48 @@ WIFI_IRAM_SECTION(6) int mac_tx_set_plcp1(struct lmac_txq *txq)
     return 0;
 }
 
+WIFI_IRAM_SECTION(7) int mac_tx_get_rts_rate(int rate)
+{
+    if (rate >= WIFI_PHY_RATE_MCS0_LGI && rate <= WIFI_PHY_RATE_MCS9_SGI) {
+        if ((rate > WIFI_PHY_RATE_MCS9_LGI ? rate - WIFI_PHY_RATE_MCS0_SGI : rate - WIFI_PHY_RATE_MCS0_LGI) == 0)
+            return WIFI_PHY_RATE_6M;
+        if ((rate > WIFI_PHY_RATE_MCS9_LGI ? rate - WIFI_PHY_RATE_MCS0_SGI : rate - WIFI_PHY_RATE_MCS0_LGI) <= 2)
+            return WIFI_PHY_RATE_12M;
+        if ((rate > WIFI_PHY_RATE_MCS9_LGI ? rate - WIFI_PHY_RATE_MCS0_SGI : rate - WIFI_PHY_RATE_MCS0_LGI) >= 3)
+            return WIFI_PHY_RATE_24M;
+    }
+
+    if (rate >= WIFI_PHY_RATE_48M) {
+        switch (rate) {
+        case WIFI_PHY_RATE_48M:
+        case WIFI_PHY_RATE_24M:
+        case WIFI_PHY_RATE_54M:
+        case WIFI_PHY_RATE_36M:
+            return WIFI_PHY_RATE_24M;
+
+        case WIFI_PHY_RATE_6M:
+        case WIFI_PHY_RATE_9M:
+            return WIFI_PHY_RATE_6M;
+
+        case WIFI_PHY_RATE_12M:
+        case WIFI_PHY_RATE_18M:
+            return WIFI_PHY_RATE_12M;
+
+        default:
+            break;
+        }
+    } else if (rate == WIFI_PHY_RATE_1M_L) {
+        return WIFI_PHY_RATE_1M_L;
+    }
+
+    if (rate >= WIFI_PHY_RATE_2M_L && rate <= WIFI_PHY_RATE_11M_L)
+        return WIFI_PHY_RATE_2M_L;
+    if (rate >= WIFI_PHY_RATE_2M_S && rate <= WIFI_PHY_RATE_11M_S)
+        return WIFI_PHY_RATE_2M_S;
+
+    return WIFI_PHY_RATE_1M_L;
+}
+
 WIFI_IRAM_SECTION(8) int mac_tx_set_len(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
 {
     struct esf_buf *eb = txq->eb;
