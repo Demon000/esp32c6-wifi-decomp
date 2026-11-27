@@ -45,8 +45,6 @@ struct wifi_nvs *g_wifi_nvs = &s_wifi_nvs;
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_regdomain_check_ap_channel(uint8_t chan);
 uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band);
-static int wifi_nvs_load(int restore);
-int wifi_nvs_validate_ap_ssid(void);
 
 int wifi_nvs_cfg_item_init(const char *key, unsigned index, unsigned type, unsigned len,
                           int min, int max, uint32_t default_value, void *data)
@@ -584,6 +582,56 @@ int ieee80211_adjust_2nd_chan(void)
     return wifi_nvs_set(WIFI_NVS_AP_SNDCHAN, nvs->ap_second_chan, g_ic.ic_storage == WIFI_STORAGE_FLASH);
 }
 
+bool wifi_nvs_compare_cfg_diff(unsigned index, const void *value)
+{
+    struct wifi_nvs_cfg_item *item;
+    uint8_t *buffer;
+    bool different = false;
+
+    if (g_ic.ic_storage != WIFI_STORAGE_FLASH)
+        return 0;
+
+    item = &g_wifi_nvs_cfg[index];
+    uint16_t u16 = 0;
+    uint8_t u8 = 0;
+    int8_t i8 = 0;
+    size_t len = 0;
+
+    switch (item->type) {
+    case 1:
+        if (g_osi_funcs_p->_nvs_get_i8(g_wifi_nvs->nvs_handle, item->key, &i8) || i8 < item->min || i8 > item->max)
+            i8 = item->default_value;
+        return *(const int8_t *)value != i8;
+    case 0:
+        if (g_osi_funcs_p->_nvs_get_u8(g_wifi_nvs->nvs_handle, item->key, &u8) || u8 < item->min || u8 > item->max)
+            u8 = item->default_value;
+        return *(const uint8_t *)value != u8;
+    case 2:
+        if (g_osi_funcs_p->_nvs_get_u16(g_wifi_nvs->nvs_handle, item->key, &u16) || u16 < item->min || u16 > item->max)
+            u16 = item->default_value;
+        return *(const uint16_t *)value != u16;
+    case 6:
+    case 7:
+        len = item->len;
+        different = true;
+        buffer = g_osi_funcs_p->_wifi_zalloc(len);
+        if (!buffer)
+            break;
+
+        if (g_osi_funcs_p->_nvs_get_blob(g_wifi_nvs->nvs_handle, item->key, buffer, &len))
+            memcpy(buffer, &item->default_value, len);
+
+        different = memcmp(buffer, value, len) != 0;
+        g_osi_funcs_p->_free(buffer);
+        break;
+    default:
+        different = true;
+        break;
+    }
+
+    return different;
+}
+
 void wifi_set_default_ssid(void)
 {
     struct wifi_nvs *nvs = g_wifi_nvs;
@@ -592,6 +640,14 @@ void wifi_set_default_ssid(void)
     sprintf((char *)nvs->ap_ssid.ssid, "ESP_%02X%02X%02X", g_ic.ap_macaddr[3], g_ic.ap_macaddr[4],
             g_ic.ap_macaddr[5]);
     g_wifi_nvs->ap_ssid.len = WIFI_NVS_DEFAULT_SSID_LEN;
+}
+
+int wifi_nvs_validate_ap_ssid(void)
+{
+    if (g_wifi_nvs->ap_ssid.len == 0 || g_wifi_nvs->ap_ssid.len == UINT32_MAX)
+        wifi_set_default_ssid();
+
+    return 0;
 }
 
 int wifi_nvs_validate_ap_password(void)
@@ -928,62 +984,4 @@ fail:
     wifi_nvs_deinit();
 
     return ret;
-}
-
-bool wifi_nvs_compare_cfg_diff(unsigned index, const void *value)
-{
-    struct wifi_nvs_cfg_item *item;
-    uint8_t *buffer;
-    bool different = false;
-
-    if (g_ic.ic_storage != WIFI_STORAGE_FLASH)
-        return 0;
-
-    item = &g_wifi_nvs_cfg[index];
-    uint16_t u16 = 0;
-    uint8_t u8 = 0;
-    int8_t i8 = 0;
-    size_t len = 0;
-
-    switch (item->type) {
-    case 1:
-        if (g_osi_funcs_p->_nvs_get_i8(g_wifi_nvs->nvs_handle, item->key, &i8) || i8 < item->min || i8 > item->max)
-            i8 = item->default_value;
-        return *(const int8_t *)value != i8;
-    case 0:
-        if (g_osi_funcs_p->_nvs_get_u8(g_wifi_nvs->nvs_handle, item->key, &u8) || u8 < item->min || u8 > item->max)
-            u8 = item->default_value;
-        return *(const uint8_t *)value != u8;
-    case 2:
-        if (g_osi_funcs_p->_nvs_get_u16(g_wifi_nvs->nvs_handle, item->key, &u16) || u16 < item->min || u16 > item->max)
-            u16 = item->default_value;
-        return *(const uint16_t *)value != u16;
-    case 6:
-    case 7:
-        len = item->len;
-        different = true;
-        buffer = g_osi_funcs_p->_wifi_zalloc(len);
-        if (!buffer)
-            break;
-
-        if (g_osi_funcs_p->_nvs_get_blob(g_wifi_nvs->nvs_handle, item->key, buffer, &len))
-            memcpy(buffer, &item->default_value, len);
-
-        different = memcmp(buffer, value, len) != 0;
-        g_osi_funcs_p->_free(buffer);
-        break;
-    default:
-        different = true;
-        break;
-    }
-
-    return different;
-}
-
-int wifi_nvs_validate_ap_ssid(void)
-{
-    if (g_wifi_nvs->ap_ssid.len == 0 || g_wifi_nvs->ap_ssid.len == UINT32_MAX)
-        wifi_set_default_ssid();
-
-    return 0;
 }
