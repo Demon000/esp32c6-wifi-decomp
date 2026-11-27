@@ -472,6 +472,90 @@ int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8
     return ieee80211_send_action(ni, IEEE80211_ACTION_CAT_S1G, IEEE80211_ACTION_S1G_TWT_INFORMATION, &frame);
 }
 
+int he_recv_action_twt_information(struct ieee80211_node *ni, const struct ieee80211_frame *wh, const uint8_t *frm,
+                                   const uint8_t *efrm)
+{
+    const struct itwt_information *info = (const void *)(frm + 2);
+    uint8_t flow_id = info->flow_id;
+    int all = info->all;
+    uint64_t tsf = hal_get_tsf_time(0);
+    uint32_t suspend_time_ms[FLOW_ID_ALL] = { 0 };
+
+    if (info->next_twt_size) {
+        uint64_t next_twt = 0;
+
+        if (info->next_twt_size == 1)
+            next_twt = (tsf & 0xffffffff00000000ULL) | info->next_twt;
+        else if (info->next_twt_size == 2)
+            next_twt = (tsf & 0xffff000000000000ULL) | info->next_twt;
+        else if (info->next_twt_size == 3)
+            next_twt = info->next_twt;
+
+        if (next_twt <= tsf) {
+            WIFI_LOGE(40, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(19),
+                      "(itwt)flow_id:%d, unexpected next target wake time, delta:%d ms", info->info & 7,
+                      (int)(info->next_twt - tsf) >> 10);
+            he_twt_information_event_post(ESP_ERR_INVALID_ARG, 0, suspend_time_ms);
+            return -1;
+        }
+
+        struct itwt_information *arg = g_osi_funcs_p->_wifi_malloc(sizeof(*arg));
+
+        if (!arg) {
+            WIFI_LOGE(41, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "no mem\n");
+            he_twt_information_event_post(ESP_ERR_NO_MEM, 0, suspend_time_ms);
+            return ESP_ERR_NO_MEM;
+        }
+
+        memcpy(arg, info, sizeof(*arg));
+        arg->next_twt = next_twt;
+
+        ETSTimer *timer = &itwt_information_timer[flow_id];
+
+        g_osi_funcs_p->_timer_disarm(timer);
+        g_osi_funcs_p->_timer_done(timer);
+        g_osi_funcs_p->_timer_setfn(timer, itwt_information_timeout_fn, arg);
+        g_osi_funcs_p->_timer_arm(timer, (info->next_twt - 15360 - tsf) >> 10, false);
+
+        if (all) {
+            uint32_t bitmap = s_itwt_flow_id_bitmap;
+            uint32_t delta_ms = (next_twt - tsf) >> 10;
+
+            for (uint8_t i = 0; i < FLOW_ID_ALL; i++) {
+                if (!((bitmap >> i) & 1))
+                    continue;
+
+                s_itwt_resume_flow_id_bitmap |= BIT(i);
+                if (ni->ni_hecap_word4 & BIT(22))
+                    suspend_time_ms[i] = delta_ms;
+                else
+                    suspend_time_ms[i] = get_suspend_sp_number(ni, i, next_twt) * ni->dword928[i];
+            }
+        } else {
+            s_itwt_resume_flow_id_bitmap = 1U << flow_id;
+            s_itwt_suspend_flow_id_bitmap &= ~(1U << flow_id);
+        }
+
+        he_twt_information_event_post(ESP_OK, s_itwt_resume_flow_id_bitmap, suspend_time_ms);
+    } else {
+        if (!all && is_fid_suspended(flow_id)) {
+            WIFI_LOGE(42, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)flow_id:%d already suspended", flow_id);
+            return -1;
+        }
+
+        if (all)
+            s_itwt_suspend_flow_id_bitmap = s_itwt_flow_id_bitmap;
+        else
+            s_itwt_suspend_flow_id_bitmap |= BIT(flow_id);
+
+        he_twt_information_event_post(ESP_OK, s_itwt_suspend_flow_id_bitmap, suspend_time_ms);
+    }
+
+    he_twt_information_suspend(ni, flow_id, all);
+
+    return 0;
+}
+
 void itwt_setup_timeout_fn_process(void *arg)
 {
     const uint8_t *token = arg;
