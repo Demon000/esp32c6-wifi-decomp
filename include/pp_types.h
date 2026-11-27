@@ -511,7 +511,11 @@ struct ic_trc_config {
     uint8_t phymode;
     uint8_t he_packet_padding;
     int8_t noise;
-    uint32_t ht_ampdu_factor : 2;
-    uint32_t ht_mpdu_density : 3;
-    uint32_t : 11;
+    union {
+        struct {
+            uint16_t ht_ampdu_factor : 2;
+            uint16_t ht_mpdu_density : 3;
+        };
+        uint16_t ht_ampdu_params : 5;
+    };
 };
