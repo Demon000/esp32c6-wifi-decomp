@@ -184,6 +184,44 @@ PHY_IRAM void freq_i2c_data_write_new(void)
     freq_i2c_write_set_new(blocks, registers, types, data, 10);
 }
 
+PHY_IRAM void freq_i2c_write_set_new(const uint8_t *blocks, const uint8_t *registers,
+                                    const uint8_t *types, const uint32_t *data, uint8_t count)
+{
+    uint8_t addresses[20] = {0};
+
+    for (uint32_t i = 0; i != count; i++) {
+        uint32_t header = (registers[i] << 8) | blocks[i];
+        uint32_t first = ((data[i] << 16) & 0xff0000) | header;
+        uint8_t index = types[i] & 15;
+        uint8_t type = types[i] >> 4;
+        uint8_t address = index;
+
+        if (type)
+            address = type == 1 ? index + 1 : index + 4;
+        addresses[i] = address;
+
+        uint32_t parameters = get_freq_mem_param(type);
+        uint8_t base = parameters;
+
+        if (type == 0) {
+            uint8_t stride = parameters >> 8;
+            uint16_t target = index * 3 + base;
+            uint16_t next;
+
+            freq_i2c_mem_write_new(target, first, 7);
+            next = stride + index;
+            freq_i2c_mem_write_new(next * 3 + base, ((data[i] << 8) & 0xff0000) | header, 7);
+            freq_i2c_mem_write_new(target + stride * 6, (data[i] & 0xff0000) | header, 7);
+        } else if (type == 1) {
+            freq_i2c_mem_write_new(index * 3 + base, first, 7);
+        } else {
+            freq_i2c_mem_write_new(index * 2 + base, header, 3);
+        }
+    }
+
+    freq_i2c_num_addr(addresses, count);
+}
+
 uint32_t read_rf_freq_mem_new(uint16_t addr, uint8_t bank)
 {
     WIFI_PHY_FREQ_MEM_CTRL_REG = (WIFI_PHY_FREQ_MEM_CTRL_REG & ~WIFI_PHY_FREQ_MEM_ADDR_M) |
