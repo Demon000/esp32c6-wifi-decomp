@@ -327,7 +327,13 @@ struct ieee80211_node {
     uint32_t ni_rc_rssi_time;
     uint8_t pad344[4];
     uint16_t ni_htcap;
-    uint8_t ni_htparam;
+    union {
+        uint8_t ni_htparam;
+        struct {
+            uint8_t ni_ht_ampdu_factor : 2;
+            uint8_t ni_ht_mpdu_density : 3;
+        };
+    };
     uint8_t ni_htctlchan;
     uint8_t ni_ht2ndchan;
     uint8_t ni_htopmode;

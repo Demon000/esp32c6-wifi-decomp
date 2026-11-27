@@ -1137,6 +1137,99 @@ void cnx_beacon_timeout_process(void)
     send_ap_probe();
 }
 
+void ic_set_sta(unsigned int enable, struct ieee80211_node *ni)
+{
+    if (!ni || !ni->ni_vap)
+        return;
+
+    struct ieee80211vap *vap = ni->ni_vap;
+    uint16_t aid = ni->ni_associd & 0xfff;
+    const uint8_t *addr = ni->ni_macaddr;
+    bool ap;
+    uint8_t index;
+
+    if (vap->iv_ifidx == WIFI_IF_STA) {
+        ap = false;
+        index = 0;
+    } else {
+        ap = true;
+        index = aid;
+    }
+
+    int phy_type = ieee80211_phy_type_get(ni);
+    struct ic_trc_config config;
+
+    memset(&config, 0, sizeof(config));
+    config.enable = enable;
+    config.addr = addr;
+    config.ifidx = ap;
+    config.index = index;
+    config.aid = aid;
+    config.phy_type = phy_type;
+    config.rssi = ni->ni_rc_rssi;
+    config.lr_rateset = &ni->ni_lr_rateset;
+    config.max_rate = ni->ni_max_rate;
+    config.rate_sig = ni->ni_rate_sig;
+    config.ampdu_param = ni->ni_htparam;
+    if (enable) {
+        config.phymode = ni->ni_phymode;
+        config.noise = vap->iv_noise;
+        config.ht_ampdu_factor = ni->ni_ht_ampdu_factor;
+        config.ht_mpdu_density = ni->ni_ht_mpdu_density;
+        if (ni->ni_phymode == IEEE80211_PHYMODE_11AX) {
+            config.he_packet_padding = ni->byte852;
+            WIFI_LOGI(99, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(he)ppe_thresholds_present:%d, nominal_packet_padding(rx:%d, cfg:%d)",
+                      ni->ni_he_ppe_thresholds_present, ni->ni_he_nominal_packet_padding, ni->byte852);
+            if (ni->ni_max_rate == 172)
+                config.phymode = IEEE80211_PHYMODE_11BGN;
+            config.he_packet_padding = ap ? 2 : config.he_packet_padding;
+        } else if (ni->ni_phymode == IEEE80211_PHYMODE_11AC && config.max_rate == 144) {
+            config.phymode = IEEE80211_PHYMODE_11BGN;
+        }
+    }
+    ic_set_trc(&config);
+
+    if (config.enable) {
+        if (ni->ni_phymode == IEEE80211_PHYMODE_11AX) {
+            hal_he_set_mmss_and_aid(ap, config.ht_mpdu_density, config.aid, ni->ni_mbssid_index);
+            hal_he_set_packet_padding_us(config.he_packet_padding << 3);
+            if (!ap)
+                hal_he_bsr_init();
+            ic_set_he_min_subframe_len_tab(config.ht_mpdu_density);
+            ic_set_he_rts_threshold_bytes_tab(ni->ni_txop_rts_threshold, config.he_packet_padding);
+        } else {
+            hal_he_disable_rts_threshold();
+        }
+
+        bool ht = (ni->ni_flags & IEEE80211_NODE_HT) && (vap->iv_flags_ht & IEEE80211_FHT_HT);
+        bool he = (ni->ni_flags & IEEE80211_NODE_HE) && (vap->word552 & 1);
+
+        WIFI_LOGI(100, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "ifidx:%d, rssi:%d, nf:%d, phytype(0x%x, %s), phymode(0x%x, %s), max_rate:%d, he:%d, vht:%d, ht:%d",
+                  ap, ni->ni_rc_rssi, vap->iv_noise, phy_type, phytype2str(phy_type), ni->ni_phymode,
+                  phymode2str(ni->ni_phymode, 1), config.max_rate, he, 0, ht);
+        if (ht) {
+            uint8_t factor = ni->ni_htparam & 3;
+            uint8_t density = (ni->ni_htparam >> 2) & 7;
+
+            WIFI_LOGI(101, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(ht)max.RxAMPDULenExponent:%d(%d bytes), MMSS:%d(%s)", factor, (1 << (factor + 13)) - 1,
+                      density, spacing2str(density));
+        }
+    }
+
+    if (ap) {
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        if (enable) {
+            g_ic.byte494++;
+        } else if (g_ic.byte494) {
+            g_ic.byte494--;
+        }
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    }
+}
+
 void cnx_sta_leave(struct ieee80211vap *vap, struct ieee80211_node *ni)
 {
     if (ni->ni_associd) {
