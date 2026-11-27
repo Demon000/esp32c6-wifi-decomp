@@ -164,6 +164,44 @@ WIFI_IRAM_SECTION(6) int mac_tx_set_plcp1(struct lmac_txq *txq)
     return 0;
 }
 
+WIFI_IRAM_SECTION(8) int mac_tx_set_len(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
+{
+    struct esf_buf *eb = txq->eb;
+    union esf_buf_head *head = eb->desc->buf;
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t rate = txinfo->rate;
+    uint32_t ac = txinfo->ac;
+    bool bit1 = txinfo->bits12 == 1;
+    uint8_t rts_rate = mac_tx_get_rts_rate(rate);
+    uint8_t mcs_rate = rate - WIFI_PHY_RATE_MCS0_LGI;
+    uint32_t bits22 = 1;
+
+    if (mcs_rate < WIFI_PHY_RATE_MCS_COUNT)
+        bits22 = cxt->ac[ac].ht20_eof_num & 3;
+
+    uint32_t plcp2 = bits22 << WIFI_TXQ_PLCP2_BITS22_S | bit1 << WIFI_TXQ_PLCP2_BIT1_S |
+                     rts_rate << WIFI_TXQ_PLCP2_RTS_RATE_S | WIFI_TXQ_PLCP2_BIT2_M;
+
+    WIFI_TXQ_PLCP2_REG(txq->queue) = plcp2;
+
+    if (!(txinfo->flags & PP_TXINFO_FLAG_HE)) {
+        rate = txinfo->rate;
+        mcs_rate = rate - WIFI_PHY_RATE_MCS0_LGI;
+        if (mcs_rate < WIFI_PHY_RATE_MCS_COUNT) {
+            union wifi_txq_txlen_reg txlen;
+
+            txlen = (union wifi_txq_txlen_reg){
+                .len = txinfo->flags & PP_TXINFO_FLAG_AMPDU ? eb->payload_len + eb->prefix_len : head->len,
+                .eof_num = cxt->ac[ac].ht40_eof_num & 3,
+                .mcs = rate > WIFI_PHY_RATE_MCS9_LGI ? rate - WIFI_PHY_RATE_MCS0_SGI : mcs_rate,
+            };
+            WIFI_TXQ_TXLEN_REG(txq->queue) = txlen.val;
+        }
+    }
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
 {
     struct esf_buf *eb = txq->eb;

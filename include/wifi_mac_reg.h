@@ -386,10 +386,18 @@ union wifi_txq_tb_last {
 #define WIFI_TXQ_PLCP2_TXOP_INDEX_M 0x30000000
 #define WIFI_TXQ_PLCP2_TXOP_INDEX_S 28
 #define WIFI_TXQ_TXLEN_REG(q) WIFI_TXQ_SLOT_REG(0x600a54b8, q)
-#define WIFI_TXQ_TXLEN_LEN_M 0x00003fff
-#define WIFI_TXQ_TXLEN_BITS22_S 22
-#define WIFI_TXQ_TXLEN_MCS_M 0xf
-#define WIFI_TXQ_TXLEN_MCS_S 28
+
+/* dbg_read_tx_sig() prints bits 22 and 23 as the EOF number and bits 24 to
+ * 27 as the TXOP number. mac_tx_set_len() writes them as one field. */
+union wifi_txq_txlen_reg {
+    struct {
+        uint32_t len : 22;
+        uint32_t eof_num : 6;
+        uint32_t mcs : 4;
+    };
+    uint32_t val;
+};
+
 #define WIFI_TXQ_PLCP2_ANT_M 0x00000007
 #define WIFI_TXQ_PLCP2_BIT3_M 0x00000008
 #define WIFI_TXQ_PLCP2_BIT4_M 0x00000010
