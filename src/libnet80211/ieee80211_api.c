@@ -145,7 +145,7 @@ extern void *mac_list_lock;
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
 int wifi_station_get_config_local(wifi_sta_config_t *config);
 esp_err_t wifi_softap_get_config(wifi_ap_config_t *config);
-int ieee80211_regdomain_check_channel(uint8_t chan);
+bool ieee80211_regdomain_check_channel(uint8_t chan);
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
 int ieee80211_ioctl_init(void);
 void ieee80211_ioctl_deinit(void);
@@ -1155,9 +1155,9 @@ struct wifi_user_ie *wifi_get_user_ie(int type)
     }
 }
 
-int wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second)
+bool wifi_check_chan_param(uint8_t chan, wifi_second_chan_t second)
 {
-    int valid = ieee80211_regdomain_check_channel(chan);
+    bool valid = ieee80211_regdomain_check_channel(chan);
     uint8_t mode;
 
     if (!valid || second > WIFI_SECOND_CHAN_BELOW)
