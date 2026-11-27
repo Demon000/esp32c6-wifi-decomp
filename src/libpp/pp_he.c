@@ -134,6 +134,42 @@ WIFI_IRAM_SECTION(6) void ppRemoveHEAMPDUflags(struct esf_buf *eb)
     ppResumeTxAMPDU(txinfo->ac);
 }
 
+WIFI_IRAM_SECTION(7) int ppRemoveHTC(struct esf_buf *eb)
+{
+    struct esf_dma_desc *desc;
+    struct esf_tx_head *head;
+    struct esf_tx_head saved;
+    uint8_t *frm;
+    uint8_t wh[30];
+
+    ppRemoveHEAMPDUflags(eb);
+    desc = eb->desc;
+    if (eb->bit13)
+        frm = (uint8_t *)((struct esf_tx_head *)desc->buf + 1);
+    else
+        frm = (uint8_t *)desc->data;
+    if (!(frm[1] & IEEE80211_FC1_ORDER))
+        return 0;
+
+    head = (struct esf_tx_head *)desc->buf;
+    frm[1] &= ~IEEE80211_FC1_ORDER;
+    memcpy(wh, frm, sizeof(wh));
+    saved = *head;
+    desc->buf = (union esf_buf_head *)((uint8_t *)head + 12);
+    memcpy(desc->buf, wh, sizeof(wh) - 4);
+    eb->desc->buf = (union esf_buf_head *)((uint8_t *)eb->desc->buf - 8);
+    memcpy(eb->desc->buf, &saved, sizeof(saved));
+
+    desc = eb->desc;
+    desc->buf->len -= 4;
+    desc->buf->single = 0;
+    eb->prefix_len -= 4;
+    desc->size -= 4;
+    desc->length -= 4;
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(8) void ppHEAMPDU2Normal(struct esf_buf *eb)
 {
     struct esf_dma_desc *desc = eb->desc;
