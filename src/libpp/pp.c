@@ -860,6 +860,40 @@ struct esf_buf *ppGetTxQFirstAvail_Locked(uint8_t q)
     return eb;
 }
 
+struct esf_buf *ppFetchTxQFirstAvail(uint8_t q)
+{
+    struct tx_rx_ac *ac;
+    struct esf_buf *eb;
+    uint32_t flags;
+
+    if (q >= PP_TXQ_NUM)
+        return NULL;
+
+    ac = &pTxRx->ac[q];
+    if (ac->blocked)
+        return NULL;
+
+    eb = ac->pending_head;
+    if (!eb)
+        return NULL;
+
+    flags = eb->txinfo->flags;
+    if (flags & PP_TXINFO_FLAG_HE)
+        return NULL;
+
+    if (!(flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18))) {
+        ac->pending_head = eb->next;
+        if (!ac->pending_head)
+            ac->pending_tail = &ac->pending_head;
+        eb->next = NULL;
+    }
+
+    if (__builtin_expect(flags & (PP_TXINFO_FLAG_BIT24 | PP_TXINFO_FLAG_BIT18), 0) == 0)
+        return eb;
+
+    return NULL;
+}
+
 struct esf_buf *ppDequeueTxQ(uint8_t q)
 {
     struct tx_rx_ac *ac;
