@@ -1152,7 +1152,6 @@ found:
     return 0;
 }
 
-
 void he_twt_setup_txcb(struct esf_buf *eb)
 {
     uint8_t *frm;
