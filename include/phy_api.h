@@ -17,7 +17,7 @@ uint32_t get_freq_mem_param(uint8_t type);
 uint16_t get_freq_mem_addr(uint8_t arg0, uint8_t arg1, uint8_t channel, uint8_t word);
 void freq_i2c_mem_write_new(uint16_t addr, uint32_t data, uint8_t mask);
 uint8_t get_rc_dout(void);
-void phy_set_tsens_power(uint8_t power);
+void phy_set_tsens_power(uint8_t power) __attribute__((weak));
 void ant_dft_cfg_rom(bool ant1);
 void ant_wifitx_cfg_rom(uint8_t ant0, uint8_t ant1);
 void ant_wifirx_cfg_rom(bool enable_auto, uint8_t ant0, uint8_t ant1);

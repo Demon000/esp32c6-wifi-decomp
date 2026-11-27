@@ -8,7 +8,7 @@ struct tsens_attribute {
     int16_t high;
 };
 
-static const struct tsens_attribute phy_tsens_attribute[] = {
+const struct tsens_attribute phy_tsens_attribute[] = {
     {-2, 5, 50, 125},
     {-1, 7, 20, 100},
     {0, 15, -10, 80},
@@ -18,7 +18,7 @@ static const struct tsens_attribute phy_tsens_attribute[] = {
 
 int16_t ram_tsens_temp_read_new(void);
 
-void phy_set_tsens_power(uint8_t power)
+__attribute__((weak)) void phy_set_tsens_power(uint8_t power)
 {
     WIFI_PHY_TSENS_POWER_REG = (WIFI_PHY_TSENS_POWER_REG & ~WIFI_PHY_TSENS_POWER_M) |
                               ((power << WIFI_PHY_TSENS_POWER_S) & WIFI_PHY_TSENS_POWER_M);
@@ -73,7 +73,7 @@ uint8_t tsens_dac_cal_new(int16_t temperature, uint8_t index)
     return dac;
 }
 
-void phy_set_tsens_range(int32_t temperature)
+__attribute__((weak)) void phy_set_tsens_range(int32_t temperature)
 {
     tsens_dac_cal_new(temperature, phy_param.byte22);
 }
