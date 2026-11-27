@@ -292,8 +292,6 @@ int ieee80211_set_phy_mode(uint8_t ifx, wifi_band_t band, uint32_t phymode, uint
 void wDev_Set_Beacon_Int(uint32_t interval);
 static int wifi_station_set_config_local_2(wifi_sta_config_t *sta, uint8_t idx, bool commit);
 static int wifi_sta_config_check(wifi_sta_config_t *sta);
-static bool wifi_sta_find_rmac_slot(const struct wifi_ssid *ssid, uint8_t *idx);
-static int wifi_sta_get_rmac(uint8_t idx, const struct wifi_ssid *ssid, uint8_t *mac);
 
 static bool s_wps_start;
 static bool s_wpa2_start;
@@ -2517,6 +2515,116 @@ int wifi_stop_process(struct ieee80211_ioctl_req *req)
 
     IOCTL_LOGE(93, LOG_IOCTL, "wifi stop stage error, stage=%d\n", stage);
     return -1;
+}
+
+static int wifi_sta_set_rmac(uint8_t idx, const struct wifi_ssid *ssid, const uint8_t *mac)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+
+    if (ssid->len == 0 || ssid->len > 32 || !is_valid_sta_mac(mac))
+        return ESP_ERR_INVALID_ARG;
+
+    memcpy(&nvs->sta_ap_records[idx].ssid, ssid, sizeof(*ssid));
+    memcpy(g_ic.rmac_macaddr[idx], mac, 6);
+    g_ic.rmac_valid[idx] = true;
+    IOCTL_LOGD(21, LOG_CONN, "Stored MAC %02x:%02x:%02x:%02x:%02x:%02x for SSID (index %d)", mac[0], mac[1], mac[2],
+               mac[3], mac[4], mac[5], idx);
+    return 0;
+}
+
+static bool wifi_sta_find_rmac_slot(const struct wifi_ssid *ssid, uint8_t *idx)
+{
+    struct wifi_nvs *nvs = wifi_nvs_get();
+    int i;
+
+    if (!g_wifi_menuconfig.privacy_enhancements || g_ic.ic_mesh)
+        return false;
+
+    if (ssid->len == 0 || ssid->len > 32)
+        return false;
+
+    for (i = 0; i < 5; i++) {
+        if (ssid->len == nvs->sta_ap_records[i].ssid.len && ssid->len > 0 &&
+            !memcmp(nvs->sta_ap_records[i].ssid.ssid, ssid->ssid, ssid->len)) {
+            *idx = i;
+            return true;
+        }
+    }
+
+    IOCTL_LOGW(22, LOG_CONN, "SSID not in save_ap_info (set_config not called?), searching for empty slot");
+    for (i = 0; i < 5; i++) {
+        if (nvs->sta_ap_records[i].ssid.len == 0)
+            break;
+    }
+
+    if (i == 5) {
+        IOCTL_LOGE(23, LOG_CONN, "Cannot allocate rmac: cache full and SSID not in save_ap_info");
+        return false;
+    }
+
+    *idx = i;
+    return true;
+}
+
+static int wifi_sta_get_rmac(uint8_t idx, const struct wifi_ssid *ssid, uint8_t *mac)
+{
+    int ret;
+
+    if (g_ic.rmac_valid[idx] && is_valid_sta_mac(g_ic.rmac_macaddr[idx])) {
+        memcpy(mac, g_ic.rmac_macaddr[idx], 6);
+        IOCTL_LOGD(24, LOG_CONN, "Reusing rmac for SSID at slot %d: %02x:%02x:%02x:%02x:%02x:%02x", idx, mac[0],
+                   mac[1], mac[2], mac[3], mac[4], mac[5]);
+        return 0;
+    }
+
+    wifi_get_rand_macaddr(mac);
+    ret = wifi_sta_set_rmac(idx, ssid, mac);
+    IOCTL_LOGD(25, LOG_CONN, "Created new rmac for SSID at slot %d: %02x:%02x:%02x:%02x:%02x:%02x", idx, mac[0],
+               mac[1], mac[2], mac[3], mac[4], mac[5]);
+    return ret;
+}
+
+int wifi_connect_process(struct ieee80211_ioctl_req *req)
+{
+    struct wifi_nvs *cfg = g_wifi_nvs;
+
+    if (cfg->mode == WIFI_MODE_STA || cfg->mode == WIFI_MODE_APSTA) {
+        if (g_wifi_menuconfig.privacy_enhancements && !g_ic.ic_mesh && !s_wps_start) {
+            if (ieee80211_espnow_get_init_flag()) {
+                IOCTL_LOGW(95, LOG_CONN, "ESP-NOW active, disabling random MAC to preserve peer communication");
+            } else {
+                uint8_t mac[6];
+                uint8_t idx;
+
+                wifi_check_and_handle_rmac_timer_pending();
+                if (g_rmac_scan_saved) {
+                    IOCTL_LOGD(96, LOG_CONN, "Clearing scan MAC state before connect (connect takes priority)");
+                    g_rmac_scan_saved = false;
+                }
+
+                if (cfg->sta_ssid.len != 0 && cfg->sta_ssid.len != -1 && wifi_sta_find_rmac_slot(&cfg->sta_ssid, &idx) &&
+                    !wifi_sta_get_rmac(idx, &cfg->sta_ssid, mac)) {
+                    wifi_sta_change_mac_internal(mac, false);
+                    IOCTL_LOGI(97, LOG_CONN, "Using per-SSID MAC [idx:%d]: %02x:%02x:%02x:%02x:%02x:%02x", idx, mac[0],
+                               mac[1], mac[2], mac[3], mac[4], mac[5]);
+                    wifi_nvs_get()->sta_apsw[1] = idx;
+                } else {
+                    wifi_sta_set_random_macaddr();
+                    IOCTL_LOGI(98, LOG_CONN, "Using fallback random MAC: %02x:%02x:%02x:%02x:%02x:%02x",
+                               g_ic.sta_macaddr[0], g_ic.sta_macaddr[1], g_ic.sta_macaddr[2], g_ic.sta_macaddr[3],
+                               g_ic.sta_macaddr[4], g_ic.sta_macaddr[5]);
+                }
+                wifi_set_rmac_timer(g_wifi_menuconfig.rmac_auto_reset_int);
+            }
+        }
+
+        IOCTL_LOGD(99, LOG_CONN, "Start wifi connect");
+        return ieee80211_sta_connect();
+    }
+
+    IOCTL_LOGD(94, WIFI_LOG_SUBMODULE(1) | WIFI_LOG_SUBMODULE(2), "not in right mode, opmode=%d sniffer=%d",
+               cfg->mode, g_ic.ic_promis);
+    return ESP_ERR_WIFI_MODE;
 }
 
 int wifi_sta_disconnect(void)
