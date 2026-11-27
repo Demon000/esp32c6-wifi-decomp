@@ -374,7 +374,7 @@ struct tx_rx_ac {
     struct esf_buf *pending_head;
     struct esf_buf **pending_tail;
     uint8_t bar_rrc;
-    bool ampdu_paused;
+    uint8_t ampdu_paused;
     uint16_t half10;
     uint8_t tid;
     uint8_t byte13;
