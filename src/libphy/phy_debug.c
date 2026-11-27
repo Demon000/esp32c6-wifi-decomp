@@ -214,9 +214,9 @@ void phy_cal_print(void)
     phy_printf("\n");
 
     phy_printf("TXIQ, ");
-    get_iq_value(iq, phy_param.half208);
+    get_iq_value(iq, phy_param.txiq[0]);
     phy_printf("%d, %d; ", iq[0], iq[1]);
-    get_iq_value(iq, phy_param.half210);
+    get_iq_value(iq, phy_param.txiq[1]);
     phy_printf("%d, %d; ", iq[0], iq[1]);
     phy_printf("\n");
     phy_printf("LB_TXIQ, ");

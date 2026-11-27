@@ -59,8 +59,7 @@ struct phy_params {
     uint8_t pad163;
     uint32_t word164;
     uint16_t data168[20];
-    uint16_t half208;
-    uint16_t half210;
+    uint16_t txiq[2];
     uint16_t data212[4];
     uint8_t data220[9];
     uint8_t pad229;
@@ -195,6 +194,7 @@ extern struct phy_functions *g_phyFuns;
 _Static_assert(sizeof(struct phy_params) == 424, "PHY parameters");
 _Static_assert(offsetof(struct phy_params, byte22) == 22, "PHY temperature range");
 _Static_assert(offsetof(struct phy_params, word164) == 164, "PHY calibration flags");
+_Static_assert(offsetof(struct phy_params, txiq) == 208, "PHY TX IQ calibration");
 _Static_assert(offsetof(struct phy_params, half284) == 284, "PHY channel");
 _Static_assert(offsetof(struct phy_functions, rfpll_set_freq) == 48, "PHY RF PLL frequency");
 _Static_assert(offsetof(struct phy_functions, get_i2c_mst0_mask) == 64, "PHY I2C master mask");

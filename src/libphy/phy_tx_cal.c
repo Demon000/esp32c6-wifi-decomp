@@ -258,7 +258,7 @@ void txiq_cal_init_new(void)
     int8_t selected = attenuation < 0 ? 0 : attenuation;
     uint16_t dco[4];
 
-    rfcal_txiq_new(0, &phy_param.data168[0], &phy_param.half208, 128, selected, 0);
+    rfcal_txiq_new(0, &phy_param.data168[0], phy_param.txiq, 128, selected, 0);
     if (attenuation < 0)
         attenuation = 0;
     selected = get_data_sat((int16_t)(attenuation - 20), 120, 0);

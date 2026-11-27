@@ -404,7 +404,7 @@ void set_rx_gain_cal_iq_new(uint8_t bt, uint16_t gain, uint16_t *output, uint8_t
     dco[0] = 256;
     dco[1] = 256;
     g_phyFuns->set_loopback_gain(0, 67, bb_gain);
-    set_lb_txiq_new(phy_param.half208);
+    set_lb_txiq_new(phy_param.txiq[0]);
     pbus_rx_dco_cal(4000, dco, 10, 0, debug);
 
     for (int i = 0; i < 2; i++) {

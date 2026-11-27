@@ -227,7 +227,7 @@ void wifi_set_tx_gain(uint16_t channel, uint8_t print)
 
     wifi_get_tx_tab(channel, power, bb_gain, rf_gain, print);
     if (!phy_param.byte7)
-        set_tx_gain_mem(0, 32, rf_gain, bb_gain, power, dc, &phy_param.half208);
+        set_tx_gain_mem(0, 32, rf_gain, bb_gain, power, dc, phy_param.txiq);
 }
 
 void bt_get_tx_tab(uint16_t *rf_gain, uint16_t *bb_gain, int8_t *power, uint8_t print)
@@ -247,7 +247,7 @@ void bt_set_tx_gain(uint8_t print)
     uint16_t bb_gain[16];
 
     bt_get_tx_tab(rf_gain, bb_gain, power, print);
-    set_tx_gain_mem(1, 16, rf_gain, bb_gain, power, phy_param.data260, &phy_param.half208);
+    set_tx_gain_mem(1, 16, rf_gain, bb_gain, power, phy_param.data260, phy_param.txiq);
 }
 
 void bt_tx_gain_init(void)
