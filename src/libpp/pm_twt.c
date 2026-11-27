@@ -58,7 +58,7 @@ void hal_disable_tsf_timer_wakeup(uint32_t timer);
 void hal_disable_tsf_timer(uint32_t timer);
 void hal_clr_itwt_pti(uint32_t timer);
 void hal_enable_sta_btwt_tsf(bool enable);
-void hal_mac_tsf_set_time(uint32_t n, uint32_t lo, uint32_t hi);
+void hal_mac_tsf_set_time(uint32_t n, uint64_t tsf);
 void hal_disable_sta_tbtt(void);
 void hal_enable_tsf_timer_wakeup(uint32_t timer);
 void hal_set_itwt_pti(uint8_t enable, uint32_t pti);
@@ -306,6 +306,196 @@ void pm_stop_twt(int index)
     } else {
         pm_set_sleep_type(WIFI_PS_NONE);
     }
+}
+
+int pm_start_twt(int enable, const struct pm_twt_start_flow *flow, uint64_t target_wake_time,
+                 uint32_t wake_duration, int64_t wake_interval, bool was_enabled, int action)
+{
+    uint32_t btwt_bitmap;
+    struct pm_twt_flow *twt_flow;
+    uint32_t flow_id;
+    uint32_t bitmap;
+    int id;
+    uint64_t start;
+    int64_t tsf;
+    uint8_t trigger;
+    uint8_t flow_type;
+    int index;
+    bool wake_null;
+    bool sleep_null;
+
+    if (!g_pm.byte14)
+        return -1;
+
+    index = flow->type;
+    trigger = flow->trigger;
+    flow_type = flow->flow_type;
+    flow_id = flow->flow_id;
+    btwt_bitmap = g_pm.twt[1].word12;
+
+    if (enable) {
+        tsf = hal_get_tsf_time(0);
+        while (target_wake_time < tsf + 15360)
+            target_wake_time += wake_interval;
+
+        if (action == TWT_ACTION_SETUP) {
+            s_twt_id_bitmap[index] |= BIT(flow_id);
+        } else if (action == TWT_ACTION_RESUME) {
+            if (!((s_twt_suspend_id_bitmap[index] >> flow_id) & 1)) {
+                WIFI_LOGW(5, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
+                          "(twt)twt_id_bitmap:%d, id:%d, bitmap:0x%x, not suspended, no need to resume",
+                          s_twt_id_bitmap, flow_id, g_pm.twt[index].word12);
+                return ESP_ERR_INVALID_ARG;
+            }
+            s_twt_suspend_id_bitmap[index] &= ~BIT(flow_id);
+        }
+
+        g_pm.twt[index].flows[flow_id] = g_osi_funcs_p->_wifi_malloc(sizeof(struct pm_twt_flow));
+        if (!g_pm.twt[index].flows[flow_id]) {
+            WIFI_LOGE(6, WIFI_LOG_MODULE_WIFI, PM_LOG_SUBMODULE, "no mem\n");
+            return ESP_ERR_INVALID_ARG;
+        }
+
+        if (!index) {
+            g_pm.byte450 = true;
+        } else {
+            g_pm.byte740 = true;
+            if (!btwt_bitmap) {
+                tsf = hal_get_tsf_time(0);
+                hal_enable_sta_btwt_tsf(true);
+                hal_mac_tsf_set_time(2, tsf);
+            }
+        }
+        s_pm_twt_already_stopped = false;
+        if (!g_pm.twt[0].word12 && !g_pm.twt[1].word12) {
+            s_legacy_ps_started = was_enabled;
+            pm_enable_keep_alive_timer();
+        }
+        g_pm.twt[index].word12 |= BIT(flow_id);
+        g_pm.word732 = g_pm_cfg.word80 + 100 + (g_pm_cfg.modem_state_enable ? 0 : 140);
+        g_pm.word736 = tsf;
+    } else {
+        if (!g_pm.byte450 && !g_pm.byte740 && !s_twt_suspend_id_bitmap[index])
+            return 0;
+
+        if ((index == 0 && flow_id == 8) || (index == 1 && flow_id == 32)) {
+            if (action == TWT_ACTION_TEARDOWN) {
+                s_twt_id_bitmap[index] = 0;
+                s_twt_suspend_id_bitmap[index] = 0;
+            } else if (action == TWT_ACTION_SUSPEND) {
+                s_twt_suspend_id_bitmap[index] = s_twt_id_bitmap[index];
+            }
+            for (bitmap = g_pm.twt[index].word12; bitmap; bitmap &= ~BIT(id)) {
+                id = __builtin_ctz(bitmap);
+                if (g_pm.twt[index].flows[id]) {
+                    g_osi_funcs_p->_free(g_pm.twt[index].flows[id]);
+                    g_pm.twt[index].flows[id] = NULL;
+                }
+            }
+            g_pm.twt[index].word12 = 0;
+            g_pm.twt[index].awake_bitmap = 0;
+            g_pm.twt[index].flow_bitmap = 0;
+            g_pm.twt[index].word0 = 0;
+            if (!index)
+                g_pm.byte450 = false;
+            else
+                g_pm.byte740 = false;
+        } else {
+            if (action == TWT_ACTION_TEARDOWN) {
+                s_twt_id_bitmap[index] &= ~BIT(flow_id);
+                s_twt_suspend_id_bitmap[index] &= ~BIT(flow_id);
+            } else if (action == TWT_ACTION_SUSPEND) {
+                if ((s_twt_suspend_id_bitmap[index] >> flow_id) & 1)
+                    return 0;
+                s_twt_suspend_id_bitmap[index] |= BIT(flow_id);
+            }
+            g_pm.twt[index].word12 &= ~BIT(flow_id);
+            g_pm.twt[index].awake_bitmap &= ~BIT(flow_id);
+            g_pm.twt[index].flow_bitmap &= ~BIT(flow_id);
+            g_pm.twt[index].word0 &= ~BIT(flow_id);
+            if (s_twt_id_bitmap[index] && (s_twt_id_bitmap[index] & ~s_twt_suspend_id_bitmap[index])) {
+                if (!index)
+                    g_pm.byte450 = true;
+                else
+                    g_pm.byte740 = true;
+            } else {
+                if (!index)
+                    g_pm.byte450 = false;
+                else
+                    g_pm.byte740 = false;
+            }
+            if (g_pm.twt[index].flows[flow_id]) {
+                g_osi_funcs_p->_free(g_pm.twt[index].flows[flow_id]);
+                g_pm.twt[index].flows[flow_id] = NULL;
+            }
+        }
+    }
+
+    if (!index)
+        g_pm.byte451 = !g_pm.byte450;
+    else
+        g_pm.byte741 = !g_pm.byte740;
+
+    if (!enable) {
+        if ((!index && g_pm.byte451) || (index == 1 && g_pm.byte741))
+            pm_stop_twt(index);
+        return 0;
+    }
+
+    hal_disable_sta_tbtt();
+    tsf = hal_get_tsf_time(0);
+    start = target_wake_time - g_pm.word732;
+    twt_flow = g_pm.twt[index].flows[flow_id];
+    twt_flow->byte0 = trigger;
+    twt_flow->wake_duration = wake_duration;
+    twt_flow->wake_interval = wake_interval;
+    twt_flow->target_wake_time = target_wake_time;
+    twt_flow->byte1 = flow_type;
+    if (start < tsf) {
+        WIFI_LOGE(7, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
+                  "(itwt)itwt:%s, unexpected target_wake_time, flow_id:%d, delta:%lld us", "start", flow_id,
+                  start - tsf);
+        WIFI_LOGW(8, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil\n");
+    }
+
+    pm_twt_set_target_tsf(index);
+    hal_set_sta_light_sleep_wake_ahead_time(g_pm.word48);
+    hal_enable_tsf_timer_wakeup(g_pm_twt.timer[index]);
+    hal_set_itwt_pti(wake_duration, 14);
+    pm_mac_try_enable_modem_state(&g_pm);
+    pm_clear_wakeup_signal();
+    if (pm_is_twt_awake())
+        return 0;
+
+    if (!pm_is_sleeping()) {
+        g_pm.on_channel = true;
+        g_pm.sending_probe = false;
+        g_pm.byte17 = 1;
+        g_pm.byte19 = false;
+        g_pm.byte20 = false;
+        g_pm.sending_wake_null = false;
+        g_pm.sending_sleep_null = false;
+        g_pm.byte692 = false;
+        g_pm.byte693 = false;
+        g_pm.byte694 = false;
+        pm_sleep();
+        if (!pm_is_sleeping()) {
+            WIFI_LOGW(9, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "awake:%d, dream:%d, sleep:%d", pm_is_waked(),
+                      pm_is_dream(), pm_is_sleeping());
+        }
+    }
+    wake_null = g_pm.sending_wake_null;
+    sleep_null = g_pm.sending_sleep_null;
+    if (wake_null || sleep_null) {
+        WIFI_LOGW(10, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE,
+                  "sending_wake_null:%d, sending_sleep_null:%d, awake:%d, dream:%d, sleep:%d", wake_null,
+                  sleep_null, pm_is_waked(), pm_is_dream(), pm_is_sleeping());
+        WIFI_LOGW(11, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil\n");
+    }
+    g_pm.time88 = g_osi_funcs_p->_esp_timer_get_time();
+    g_pm.rx_trigger_cnt = hal_he_get_rx_trigger_cnt();
+
+    return 0;
 }
 
 void pm_twt_wake_up(void)

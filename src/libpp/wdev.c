@@ -118,7 +118,7 @@ extern void hal_ba_session_store(uint32_t *session0, uint32_t *session1, uint32_
 extern struct esf_dma_desc *hal_mac_rx_get_last_dscr(void);
 extern uint64_t hal_get_tsf_time(uint32_t n);
 extern void hal_mac_tsf_reset(uint32_t n);
-extern void hal_mac_tsf_set_time(uint32_t n, uint32_t lo, uint32_t hi);
+extern void hal_mac_tsf_set_time(uint32_t n, uint64_t tsf);
 extern void hal_sniffer_enable(void);
 extern void hal_sniffer_disable(void);
 extern void hal_sniffer_set_promis_misc_pkt(uint32_t enable, uint32_t filter);
@@ -466,9 +466,9 @@ void wDev_Mesh_Enable_Tsf(void)
     hal_mac_tsf_reset(1);
 }
 
-void wDev_Mesh_Set_TBTT(uint32_t lo, uint32_t hi)
+void wDev_Mesh_Set_TBTT(uint64_t tbtt)
 {
-    hal_mac_tsf_set_time(1, lo, hi);
+    hal_mac_tsf_set_time(1, tbtt);
 }
 
 uint32_t wDev_Get_Next_TBTT(void)

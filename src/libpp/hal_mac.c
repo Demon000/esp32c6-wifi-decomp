@@ -400,17 +400,17 @@ IRAM_SECTION(12) uint64_t hal_get_tsf_time(uint32_t n)
     return (uint64_t)hi << 32 | lo;
 }
 
-void hal_mac_tsf_set_time(uint32_t n, uint32_t lo, uint32_t hi)
+void hal_mac_tsf_set_time(uint32_t n, uint64_t tsf)
 {
     switch (n) {
     case 1:
-        WIFI_PWR_TSF_LOAD_LO_REG = lo;
-        WIFI_PWR_TSF_LOAD_HI_REG = hi;
+        WIFI_PWR_TSF_LOAD_LO_REG = tsf;
+        WIFI_PWR_TSF_LOAD_HI_REG = tsf >> 32;
         WIFI_PWR_TSF_CTRL_REG |= WIFI_PWR_TSF_LOAD_M(1);
         /* fall through */
     case 2:
-        WIFI_PWR_TSF_LOAD_LO_REG = lo;
-        WIFI_PWR_TSF_LOAD_HI_REG = hi;
+        WIFI_PWR_TSF_LOAD_LO_REG = tsf;
+        WIFI_PWR_TSF_LOAD_HI_REG = tsf >> 32;
         WIFI_PWR_TSF_CTRL_REG |= WIFI_PWR_TSF_LOAD_M(3);
         break;
     }
