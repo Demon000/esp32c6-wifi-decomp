@@ -899,6 +899,80 @@ void ieee80211_close_all_twt_sessions(void)
     twt_update_inactive_time_secs(ni, 0, FLOW_ID_ALL, 0, 0, 0);
 }
 
+void itwt_setup_dwell_timeout_fn_process(const uint8_t *dialog_token)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+
+    if (!dialog_token || !ni)
+        return;
+
+    uint32_t pending = setup_timer_param.timer_index_bitmap;
+    const struct itwt_element *elem;
+    int i;
+
+    while (pending) {
+        i = __builtin_ctz(pending);
+
+        if (*dialog_token == setup_timer_param.dialog_token[i])
+            goto found;
+
+        pending &= ~(1U << i);
+    }
+
+    WIFI_LOGE(44, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19),
+              "(twt) internal error, can not find twt setup timer index, should nerver reach here");
+    return;
+
+found:
+    elem = &setup_timer_param.setup[i];
+
+    setup_timer_param.state[i] = 0;
+    ni->byte1112 = elem->info_frame_disabled;
+
+    uint8_t flow_id = elem->flow_id;
+    uint8_t min_wake_dura = elem->min_wake_dura;
+
+    g_itwt_fid = flow_id;
+    uint8_t wake_duration_unit = elem->wake_duration_unit;
+    uint8_t wake_invl_expn = elem->wake_invl_expn;
+    uint8_t trigger = elem->trigger;
+    uint8_t flow_type = elem->flow_type;
+    uint16_t wake_invl_mant = elem->wake_invl_mant;
+
+    s_itwt_id[flow_id] = setup_timer_param.twt_id[i];
+    s_itwt_flow_id_bitmap |= 1U << flow_id;
+
+    int was_enabled = pm_get_sleep_type() != 0;
+
+    he_twt_setup_event_post(1, elem, s_itwt_id[flow_id], 0);
+    if (!was_enabled)
+        pm_set_sleep_type(1);
+
+    uint32_t wake_duration = min_wake_dura << (wake_duration_unit ? 10 : 8);
+    int64_t wake_interval = wake_invl_mant << wake_invl_expn;
+    struct pm_twt_start_flow flow = {
+        .type = TWT_TYPE_INDIVIDUAL,
+        .flow_id = flow_id,
+        .trigger = trigger,
+        .flow_type = flow_type,
+    };
+
+    pm_start_twt(1, &flow, elem->target_wake_time, wake_duration, wake_interval, was_enabled, 0);
+    twt_update_inactive_time_secs(ni, 1, flow_id, elem->target_wake_time, wake_duration, wake_interval);
+
+    ni->byte920[flow_id] = 1;
+    ni->dword928[flow_id] = wake_interval;
+    ni->dword1000[flow_id] = elem->target_wake_time;
+    ni->ni_itwt_wake_duration[flow_id] = wake_duration;
+    ni->ni_itwt_flow_type[flow_id] = flow_type;
+    ni->ni_itwt_trigger[flow_id] = trigger;
+    ni->byte908 = 1;
+    ni->dword912 = (int64_t)ni->dword912 > wake_interval ? ni->dword912 : wake_interval;
+
+    g_osi_funcs_p->_timer_done(&setup_timer_param.timer[i]);
+    setup_timer_param.timer_index_bitmap &= ~(1 << i);
+}
+
 int he_send_action_twt_information(struct ieee80211_node *ni, int category, int action, uint8_t *request)
 {
     NET80211_ASSERT(45, ni, TWT_FILE, 1354);
