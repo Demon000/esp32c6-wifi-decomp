@@ -512,10 +512,10 @@ WIFI_EXTRA_IRAM_SECTION(3) uint32_t rx11AXRate2AMPDULimit(uint8_t format, uint8_
 
 void trcAmpduSetState(struct trc *trc, uint8_t state)
 {
-    uint32_t bitmap = trc->ampdu_tid_bitmap;
+    uint8_t bitmap = trc->ampdu_tid_bitmap;
 
     for (int tid = 0; tid < TRC_TID_NUM; tid++) {
-        if (bitmap >> tid & 1)
+        if ((unsigned)bitmap >> tid & 1)
             trc->tid_ampdu_state[tid] = state;
     }
 }
@@ -1220,7 +1220,9 @@ void rcAmpduLowerRate(struct trc *trc, uint8_t sched_idx, uint8_t tid)
             trc->ampdu_state = 3;
             trc->sched = &trc->sched_tbl[(uint8_t)(max - 1)];
             rcClearCurSched(trc);
-            if ((unsigned)trc->ampdu_tid_bitmap >> tid & 1)
+            uint8_t bitmap = trc->ampdu_tid_bitmap;
+
+            if ((unsigned)bitmap >> tid & 1)
                 trc_onAmpduOp(trc, 3, tid);
 
             return;
@@ -2287,7 +2289,9 @@ WIFI_EXTRA_IRAM_SECTION(22) void trc_onPPTxDone(struct trc *trc, struct esf_buf 
     trc->ampdu_state = 4;
     rcClearCurAMPDUSched(trc);
     for (uint8_t tid = 0; tid < TRC_TID_NUM; tid++) {
-        if ((unsigned)trc->ampdu_tid_bitmap >> tid & 1)
+        uint8_t bitmap = trc->ampdu_tid_bitmap;
+
+        if ((unsigned)bitmap >> tid & 1)
             trc_onAmpduOp(trc, 2, tid);
     }
 }

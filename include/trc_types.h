@@ -60,7 +60,7 @@ struct trc {
     uint8_t ampdu_rate;
     uint8_t ampdu_state;
     uint8_t byte17;
-    uint8_t ampdu_tid_bitmap;
+    int8_t ampdu_tid_bitmap;
     uint8_t tid_ampdu_state[TRC_TID_NUM];
     union {
         struct {
@@ -80,7 +80,7 @@ struct trc {
     uint8_t byte32;
     uint8_t addr[6];
     uint8_t byte39;
-    int8_t byte40;
+    uint8_t byte40;
     uint8_t byte41;
     uint8_t pad42[2];
     uint32_t tx_tries;
