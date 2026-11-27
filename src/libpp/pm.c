@@ -3246,6 +3246,42 @@ WIFI_SLP_RX_IRAM_SECTION(59) void pm_rx_beacon_process(const struct ieee80211_ti
     pm_incr_twt_active_cnt();
 }
 
+void pm_coex_tbtt_process(uint64_t tbtt)
+{
+    g_osi_funcs_p->_timer_disarm(&g_pm.wifi_slice_timer);
+    g_pm.in_wifi_slice = true;
+
+    if (g_osi_funcs_p->_coex_status_get()) {
+        if (g_pm.on_channel)
+            g_pm.wifi_slice_sleep_time = tbtt + pm_coex_schm_overall_period_get() * g_pm.beacon_interval;
+        else
+            g_pm.wifi_slice_sleep_time = tbtt + g_pm.beacon_interval;
+        if (g_pm.on_channel) {
+            g_osi_funcs_p->_coex_schm_interval_set(g_pm.beacon_interval / 100);
+            pm_coex_schm_process_restart();
+            g_osi_funcs_p->_coex_wifi_request(0, 0, g_pm.word60);
+        }
+    } else {
+        if (pm_is_sleeping())
+            return;
+
+        if (!g_pm.byte14 || (g_pm.on_channel && !g_pm.byte1130)) {
+            hal_pm_unblock_txq();
+            if (ppCheckTxConnTrafficIdle(1) && g_pm.on_channel)
+                pm_go_to_wake(0, 1);
+        }
+        return;
+    }
+
+    g_pm.coex_active_cnt = 0;
+    if (!pm_is_sleeping() && (!g_pm.byte14 || (g_pm.on_channel && !g_pm.byte1130)))
+        hal_pm_unblock_txq();
+    if ((!g_pm.sleep_type || g_pm.byte27) && g_pm.on_channel) {
+        g_pm.byte27 = false;
+        pm_go_to_wake(1, 0);
+    }
+}
+
 void pm_keep_alive_timeout_process(void)
 {
     pm_enable_keep_alive_timer();
