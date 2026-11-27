@@ -344,6 +344,80 @@ void test_parse_rx_mu_nonmimo(uint8_t ru_allocation, uint32_t position, esp_wifi
                                   user.dcm);
 }
 
+int test_rx_parse_mumimo(const struct wdev_rx_ctrl *rx_ctrl)
+{
+    const esp_wifi_mu_siga1_t *siga1 = (const esp_wifi_mu_siga1_t *)&rx_ctrl->he_siga1;
+    const esp_wifi_mu_siga2_t *siga2 = (const esp_wifi_mu_siga2_t *)&rx_ctrl->he_siga2;
+    union {
+        uint32_t value;
+        esp_wifi_mu_sigb_user_mimo_t user;
+    } user0, user1, user2, user3;
+    uint8_t spatial_config[8] = { 0 };
+    uint8_t user_num;
+    esp_test_rx_mu_statistics_t *stats = esp_test_rx_mu_statistics;
+    uint8_t sigb_len = rx_ctrl->he_sigb_len;
+    uint8_t nsts_tot;
+    int nltf;
+    int last;
+
+    if (!siga1->sigb_sym_num_or_mu_mimo_users) {
+        WIFI_LOGW(19, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(mimo)unexpected mu_mimo_users:%d, sigb_len:%d",
+                  siga1->sigb_sym_num_or_mu_mimo_users, sigb_len);
+        WIFI_IPENCIL(20, 692);
+        return -1;
+    }
+
+    user_num = siga1->sigb_sym_num_or_mu_mimo_users + 1;
+    stats->mimo_sigb_mcs[siga1->sigb_mcs]++;
+    stats->mimo_user_num_occu[user_num - 2]++;
+
+    user0.value = rx_ctrl->he_sigb0 & 0x1fffff;
+    spatial_config[0] = user0.user.spatial_config;
+    test_parse_rx_mu_mimo(user_num, 0, &user0.user);
+    if (user_num == 1)
+        goto check;
+
+    user1.value = rx_ctrl->he_sigb0 >> 21 | (rx_ctrl->he_sigb1 & 0x3ff) << 11;
+    spatial_config[1] = user1.user.spatial_config;
+    test_parse_rx_mu_mimo(user_num, 1, &user1.user);
+    if (user_num == 2)
+        goto check;
+
+    user2.value = rx_ctrl->he_sigb1 >> 20 | (rx_ctrl->he_sigb2 & 0x1ff) << 12;
+    spatial_config[2] = user2.user.spatial_config;
+    test_parse_rx_mu_mimo(user_num, 2, &user2.user);
+    if (user_num == 3)
+        goto check;
+
+    user3.value = (rx_ctrl->he_sigb3 >> 9) & 0x1fffff;
+    spatial_config[3] = user3.user.spatial_config;
+    test_parse_rx_mu_mimo(user_num, 3, &user3.user);
+
+check:
+    last = spatial_config[0];
+    for (int i = 1; i < user_num; i++) {
+        if (spatial_config[i] != last) {
+            WIFI_LOGW(21, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                      "(mimo)spatial_config should be same, mu_users_num:%d, user[0]:%d, user[1]:%d, user[2]:%d, "
+                      "user[3]:%d", user_num, spatial_config[0], spatial_config[1], spatial_config[2],
+                      spatial_config[3]);
+            WIFI_IPENCIL(22, 755);
+        }
+        last = spatial_config[i - 1];
+    }
+
+    nsts_tot = mumimo_spatial_cfg_get_nsts_tot(user_num, spatial_config[0]);
+    nltf = siga2->nltf_and_midamble_periodicity ? siga2->nltf_and_midamble_periodicity * 2 : 1;
+    if (nltf < nsts_tot) {
+        WIFI_LOGW(23, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(mimo)unexpected, nltf:%d, spatial_config_tot_nsts:%d, spatial_config:%d", nltf, nsts_tot,
+                  spatial_config[0]);
+        WIFI_IPENCIL(24, 763);
+    }
+
+    return 0;
+}
+
 int test_rx_parse_nonmumimo(const struct wdev_rx_ctrl *rx_ctrl)
 {
     esp_test_rx_mu_statistics_t *stats = esp_test_rx_mu_statistics;
