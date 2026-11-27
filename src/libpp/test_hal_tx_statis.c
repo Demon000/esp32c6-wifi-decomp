@@ -29,111 +29,6 @@ int hal_mac_get_txq_complete(struct lmac_txq *txq, uint8_t queue, struct hal_txq
 int esp_test_tx_process_complete(esp_wifi_aci_t aci, const struct test_txq_result *res, const struct hal_txq_end *end);
 int test_tx_succ_statistics(bool succ, esp_wifi_aci_t aci, esp_test_tx_statistics_t *st, const struct hal_txq_end *end);
 
-WIFI_IRAM_SECTION(5) int esp_test_tx_process_txq_state(uint32_t arg, const uint32_t *state)
-{
-    struct hal_txq_end end = { 0 };
-    struct hal_txq_complete result = { 0 };
-    uint32_t queue;
-
-    for (uint32_t pending = *state & 15; pending; pending &= ~(1u << queue)) {
-        queue = __builtin_ctz(pending);
-
-        GetAccess((uint8_t)queue)->bit2 = 1;
-        hal_mac_get_txq_complete(GetAccess((uint8_t)queue), queue, &result, &end);
-        GetAccess((uint8_t)queue)->bit2 = 0;
-        esp_test_tx_process_complete(queue, (const struct test_txq_result *)&result, &end);
-    }
-    return 0;
-}
-
-int esp_test_tx_enab_statistics(esp_wifi_aci_t aci)
-{
-    esp_test_tx_statistics_t *stats;
-    struct ieee80211_frame *wh;
-    struct esf_buf *eb;
-    uint32_t bitmap;
-    int64_t now;
-
-    if (!esp_test_tx_statistics[aci])
-        return 0;
-
-    eb = GetAccess(aci)->eb;
-    if (eb->bit13)
-        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + 8);
-    else
-        wh = (struct ieee80211_frame *)eb->desc->buf;
-
-    stats = esp_test_tx_statistics[aci];
-    stats->tx_enable++;
-    now = g_osi_funcs_p->_esp_timer_get_time();
-    if (!(wh->i_fc[1] & IEEE80211_FC1_RETRY))
-        stats->tx_seqno_time = now;
-    stats->tx_start_time = now;
-
-    if (eb->txinfo->format != PP_TXINFO_FORMAT_HE_TB)
-        return 0;
-
-    bitmap = wifi_he_get_hetb_tid_bitmap();
-    if (!(bitmap >> eb->txinfo->tid & 1))
-        return 0;
-
-    if (is_use_muedca(aci)) {
-        stats->tx_muedca_enable++;
-        if (!stats->tx_muedca_time) {
-            stats->tx_muedca_time = now;
-            stats->muedca_times++;
-        }
-    } else if (stats->tx_muedca_time) {
-        int time = g_osi_funcs_p->_esp_timer_get_time() - stats->tx_muedca_time;
-
-        stats->tx_max_muedca_time = stats->tx_max_muedca_time < time ? time : stats->tx_max_muedca_time;
-        stats->tx_min_muedca_time = stats->tx_min_muedca_time && stats->tx_min_muedca_time < time ?
-                                    stats->tx_min_muedca_time : time;
-        stats->tx_tot_muedca_time += time;
-        stats->tx_muedca_time = 0;
-    }
-
-    return 0;
-}
-
-WIFI_IRAM_SECTION(6) void esp_test_tx_tb_complete(esp_wifi_aci_t aci, const struct test_txq_result *result,
-                                               const struct hal_txq_end *end)
-{
-    esp_test_tx_statistics_t *stats = esp_test_tx_statistics[aci];
-    esp_test_tx_tb_statistics_t *tb;
-    uint8_t count;
-
-    if (!stats)
-        return;
-
-    tb = esp_test_tx_tb_statistics[aci];
-    stats->tb_last += end->last_tb;
-    count = end->tb_sent;
-    if (result->state)
-        count += end->last_tb ? end->tb_sent_last : 0;
-
-    tb->complete_tb_tot_count += count;
-    tb->complete_tb_pack_sent = tb->complete_tb_pack_sent < count ? count : tb->complete_tb_pack_sent;
-
-    switch (result->state) {
-    case TEST_TX_SUCCESS:
-        if (end->last_tb)
-            tb->complete_suc_tb++;
-        tb->complete_tb_suc_count += count;
-        break;
-    case TEST_TX_WAIT_ACK:
-        if (end->last_tb)
-            tb->complete_ack_tb++;
-        tb->complete_tb_ack_count += count;
-        break;
-    case TEST_TX_FAIL_DATA:
-        if (end->last_tb)
-            tb->complete_err_tb++;
-        tb->complete_tb_err_count += count;
-        break;
-    }
-}
-
 static inline bool test_tx_statistics_enabled(esp_wifi_aci_t aci)
 {
     uint32_t bitmap = esp_test_tx_statistics_aci_bitmap;
@@ -406,6 +301,111 @@ WIFI_IRAM_SECTION(4) int esp_test_tx_process_complete(esp_wifi_aci_t aci, const 
         stats->tx_error_a0++;
 
     return 0;
+}
+
+WIFI_IRAM_SECTION(5) int esp_test_tx_process_txq_state(uint32_t arg, const uint32_t *state)
+{
+    struct hal_txq_end end = { 0 };
+    struct hal_txq_complete result = { 0 };
+    uint32_t queue;
+
+    for (uint32_t pending = *state & 15; pending; pending &= ~(1u << queue)) {
+        queue = __builtin_ctz(pending);
+
+        GetAccess(queue)->bit2 = 1;
+        hal_mac_get_txq_complete(GetAccess(queue), queue, &result, &end);
+        GetAccess(queue)->bit2 = 0;
+        esp_test_tx_process_complete(queue, (const struct test_txq_result *)&result, &end);
+    }
+    return 0;
+}
+
+int esp_test_tx_enab_statistics(esp_wifi_aci_t aci)
+{
+    esp_test_tx_statistics_t *stats;
+    struct ieee80211_frame *wh;
+    struct esf_buf *eb;
+    uint32_t bitmap;
+    int64_t now;
+
+    if (!esp_test_tx_statistics[aci])
+        return 0;
+
+    eb = GetAccess(aci)->eb;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + 8);
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+
+    stats = esp_test_tx_statistics[aci];
+    stats->tx_enable++;
+    now = g_osi_funcs_p->_esp_timer_get_time();
+    if (!(wh->i_fc[1] & IEEE80211_FC1_RETRY))
+        stats->tx_seqno_time = now;
+    stats->tx_start_time = now;
+
+    if (eb->txinfo->format != PP_TXINFO_FORMAT_HE_TB)
+        return 0;
+
+    bitmap = wifi_he_get_hetb_tid_bitmap();
+    if (!(bitmap >> eb->txinfo->tid & 1))
+        return 0;
+
+    if (is_use_muedca(aci)) {
+        stats->tx_muedca_enable++;
+        if (!stats->tx_muedca_time) {
+            stats->tx_muedca_time = now;
+            stats->muedca_times++;
+        }
+    } else if (stats->tx_muedca_time) {
+        int time = g_osi_funcs_p->_esp_timer_get_time() - stats->tx_muedca_time;
+
+        stats->tx_max_muedca_time = stats->tx_max_muedca_time < time ? time : stats->tx_max_muedca_time;
+        stats->tx_min_muedca_time = stats->tx_min_muedca_time && stats->tx_min_muedca_time < time ?
+                                    stats->tx_min_muedca_time : time;
+        stats->tx_tot_muedca_time += time;
+        stats->tx_muedca_time = 0;
+    }
+
+    return 0;
+}
+
+WIFI_IRAM_SECTION(6) void esp_test_tx_tb_complete(esp_wifi_aci_t aci, const struct test_txq_result *result,
+                                               const struct hal_txq_end *end)
+{
+    esp_test_tx_statistics_t *stats = esp_test_tx_statistics[aci];
+    esp_test_tx_tb_statistics_t *tb;
+    uint8_t count;
+
+    if (!stats)
+        return;
+
+    tb = esp_test_tx_tb_statistics[aci];
+    stats->tb_last += end->last_tb;
+    count = end->tb_sent;
+    if (result->state)
+        count += end->last_tb ? end->tb_sent_last : 0;
+
+    tb->complete_tb_tot_count += count;
+    tb->complete_tb_pack_sent = tb->complete_tb_pack_sent < count ? count : tb->complete_tb_pack_sent;
+
+    switch (result->state) {
+    case TEST_TX_SUCCESS:
+        if (end->last_tb)
+            tb->complete_suc_tb++;
+        tb->complete_tb_suc_count += count;
+        break;
+    case TEST_TX_WAIT_ACK:
+        if (end->last_tb)
+            tb->complete_ack_tb++;
+        tb->complete_tb_ack_count += count;
+        break;
+    case TEST_TX_FAIL_DATA:
+        if (end->last_tb)
+            tb->complete_err_tb++;
+        tb->complete_tb_err_count += count;
+        break;
+    }
 }
 
 WIFI_IRAM_SECTION(7) void esp_test_tx_count_retry(esp_wifi_aci_t aci, bool tb, uint32_t count)
