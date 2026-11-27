@@ -199,7 +199,7 @@ int ieee80211_pwrsave(struct ieee80211_node *ni, struct esf_buf *eb);
 void ieee80211_encap_amsdu(struct esf_buf **ebp);
 bool ieee80211_amsdu_send_check(struct esf_buf *eb);
 struct esf_buf *ieee80211_encap_keep_alive_data(bool sleep);
-struct esf_buf *ieee80211_encap_null_data(bool sleep, uint32_t qos, uint32_t arg2, int htc);
+struct esf_buf *ieee80211_encap_null_data(bool sleep, bool qos_req, uint32_t arg2, int htc_req);
 bool ftm_is_initiator_supported(void);
 bool ftm_is_responder_supported(void);
 bool ieee80211_is_he_cipher(void);
@@ -2461,6 +2461,113 @@ struct esf_buf *ieee80211_beacon_alloc(struct ieee80211_node *ni,
 
     return eb;
 }
+
+struct esf_buf *ieee80211_encap_null_data(bool sleep, bool qos_req, uint32_t arg2, int htc_req)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_STA];
+    uint8_t *frm = NULL;
+    struct ieee80211_node *ni;
+    struct esf_buf *eb;
+    size_t len = sizeof(struct ieee80211_frame);
+    bool qos = false;
+    int htc = 0;
+
+    if (!vap)
+        return NULL;
+
+    ni = vap->iv_bss;
+    if (!ni)
+        return NULL;
+
+    if (ni->ni_vap != vap) {
+        WIFI_LOGW(66, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "tx null, bss_conn is null");
+        return NULL;
+    }
+
+    if ((ni->ni_flags & BIT(21)) || !(ni->ni_vap->word552 & 1)) {
+        qos = qos_req;
+        htc = htc_req;
+        if (qos) {
+            if (ni->ni_htc_uph) {
+                len = sizeof(struct ieee80211_frame) + 2 + 4;
+            } else {
+                len = sizeof(struct ieee80211_frame) + 2;
+            }
+        }
+    }
+
+    eb = ieee80211_getmgtframe(&frm, len, 0);
+    if (!eb) {
+        WIFI_LOGW(67, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f null\n");
+        return NULL;
+    }
+
+    uint8_t *buf = (uint8_t *)eb->desc->buf;
+
+    memset(buf, 0, len);
+
+    struct esf_dma_desc *desc = eb->desc;
+
+    eb->prefix_len = len;
+    eb->payload_len = 0;
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = len;
+
+    int type = qos ? IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_QOS_NULL
+                   : IEEE80211_FC0_TYPE_DATA | IEEE80211_FC0_SUBTYPE_NODATA;
+    int tid = qos ? 7 : 16;
+
+    ieee80211_send_setup(ni, eb, type, tid, ic_get_addr(WIFI_IF_STA)->addr, ni->ni_macaddr, ni->ni_macaddr);
+
+    struct esf_tx_info *txinfo = eb->txinfo;
+
+    if (qos) {
+        txinfo->flags |= PP_TXINFO_FLAG_HE;
+        txinfo->tx_format = 6;
+        if (!eb->bit13) {
+            struct esf_dma_desc *head = eb->desc;
+
+            head->buf = (void *)((uint8_t *)head->buf - 8);
+            eb->prefix_len += 8;
+            eb->bit13 = 1;
+            head->length += 8;
+        }
+        txinfo->he_flags.qos_null = 1;
+        txinfo->he_flags.smpdu = 1;
+
+        struct ieee80211_tx_ampdu *tap = ni->ni_tx_ampdu[7];
+
+        if (tap && (tap->txa_flags & IEEE80211_AGGR_RUNNING) && ((ni->ni_tx_ampdu_bitmap >> 7) & 1))
+            eb->winsize = tap->txa_wnd;
+        buf[24] = 7;
+        buf[25] = 0;
+        if (htc)
+            ieee80211_encap_esfbuf_htc(ni, eb, buf + 24);
+    } else {
+        txinfo->he_flags.qos_null = 0;
+    }
+
+    ieee80211_set_tx_desc(ni, eb, 7, 8, 0);
+    ieee80211_set_tx_pti(eb, 9);
+
+    if (sleep) {
+        buf[1] |= IEEE80211_FC1_PWR_MGT;
+        eb->txinfo->tx_cb_bitmap = htc ? eb->txinfo->tx_cb_bitmap : 32;
+    } else {
+        eb->txinfo->tx_cb_bitmap = htc ? eb->txinfo->tx_cb_bitmap : 64;
+    }
+
+    return eb;
+}
+
+
+
+
+
+
+
 
 int hostap_del_mac_info_from_list(const uint8_t *mac, int type);
 void create_new_bss_for_sa_query_failed_sta(const uint8_t *mac);
