@@ -1745,6 +1745,66 @@ void cnx_remove_rc(struct ieee80211_node *ni)
     }
 }
 
+struct ieee80211_node *cnx_bss_alloc(const uint8_t *bssid, int rssi, uint8_t authmode)
+{
+    struct ieee80211_node *worst = &g_cnxMgr.nodes[0];
+    struct ieee80211_node *ni;
+    int min_util = INT32_MAX;
+    uint32_t worst_age;
+    uint32_t now;
+    uint32_t age;
+    uint32_t last_rx;
+    int i;
+
+    sta_get_owe_data();
+    worst_age = hal_now() - g_cnxMgr.nodes[0].ni_last_rx_time;
+    for (i = 0; i < 4; i++) {
+        ni = &g_cnxMgr.nodes[i];
+        now = hal_now();
+        last_rx = ni->ni_last_rx_time;
+        if (!g_cnxMgr.slots[i].macaddr_words[0] && !(g_cnxMgr.slots[i].macaddr_words[1] & 0xffff)) {
+            worst = ni;
+            break;
+        }
+        if (ni == g_cnxMgr.current_bss)
+            continue;
+
+        age = now - last_rx;
+        if (age >= 30000000) {
+            worst_age = age;
+            worst = ni;
+            break;
+        }
+        if (!g_wifi_nvs->sta_sort_method) {
+            int util = cnx_cal_rc_util(ni);
+
+            if (util < min_util) {
+                min_util = util;
+                worst = ni;
+                worst_age = age;
+            }
+        } else if (cnx_get_authtype_strength(ni->byte651) < cnx_get_authtype_strength(worst->byte651)) {
+            worst = ni;
+            worst_age = age;
+        }
+    }
+
+    if (cnx_is_zero_addr(worst->ni_macaddr))
+        return worst;
+
+    if (worst_age >= 30000000 || (worst->ni_rssi < rssi && !g_wifi_nvs->sta_sort_method) ||
+        (cnx_get_authtype_strength(authmode) > cnx_get_authtype_strength(worst->byte651) &&
+         g_wifi_nvs->sta_sort_method) ||
+        (g_wifi_nvs->sta_bssid_set && !memcmp(g_wifi_nvs->sta_bssid, bssid, IEEE80211_ADDR_LEN))) {
+        cnx_remove_rc(worst);
+        return worst;
+    }
+
+    CNX_LOGD(65, "Not found worse bss to replace");
+
+    return NULL;
+}
+
 void cnx_remove_rc_except(struct ieee80211_node *ni)
 {
     CNX_LOGD(73, "remove all except %02x:%02x:%02x:%02x:%02x:%02x from rc list",

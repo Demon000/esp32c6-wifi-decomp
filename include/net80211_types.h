@@ -1095,11 +1095,21 @@ struct cnx_blacklist {
     struct cnx_blacklist *next;
 };
 
+/* The start of a node slot as cnx_bss_alloc() reads it to find a free slot. */
+struct cnx_node_slot {
+    struct ieee80211vap *vap;
+    volatile uint32_t macaddr_words[2];
+    uint8_t pad12[sizeof(struct ieee80211_node) - 12];
+};
+
 /* The connection manager, g_cnxMgr in wl_cnx.o, 5256 bytes. */
 struct cnx_mgr {
     uint32_t flags;
     uint32_t word4;
-    struct ieee80211_node nodes[4];
+    union {
+        struct ieee80211_node nodes[4];
+        struct cnx_node_slot slots[4];
+    };
     struct ieee80211_node *candidates[4];
     struct cnx_blacklist *blacklist;
     uint8_t blacklist_count;
