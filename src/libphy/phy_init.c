@@ -376,6 +376,21 @@ void esp_phy_efuse_get_mac(uint32_t *output)
     output[1] = WIFI_PHY_REG_B0848;
 }
 
+void phy_get_mac_addr(uint8_t *output)
+{
+    uint32_t words[2];
+    uint8_t *bytes = (uint8_t *)words;
+
+    memset(bytes, 0, 6);
+    esp_phy_efuse_get_mac(words);
+    output[0] = bytes[5];
+    output[1] = bytes[4];
+    output[2] = bytes[3];
+    output[3] = bytes[2];
+    output[4] = bytes[1];
+    output[5] = bytes[0];
+}
+
 void phy_set_mac_data(uint8_t *output, uint32_t data)
 {
     uint8_t mac[8] = {0};
@@ -508,19 +523,4 @@ uint32_t register_chipv7_phy(const uint8_t *init_data, struct phy_cal_data *cal_
     force_txrx_off(0);
     WIFI_PHY_REG_9814 = clock;
     return result;
-}
-
-void phy_get_mac_addr(uint8_t *output)
-{
-    uint32_t words[2];
-    uint8_t *bytes = (uint8_t *)words;
-
-    memset(bytes, 0, 6);
-    esp_phy_efuse_get_mac(words);
-    output[0] = bytes[5];
-    output[1] = bytes[4];
-    output[2] = bytes[3];
-    output[3] = bytes[2];
-    output[4] = bytes[1];
-    output[5] = bytes[0];
 }
