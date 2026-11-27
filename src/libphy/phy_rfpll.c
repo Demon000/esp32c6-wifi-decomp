@@ -99,6 +99,49 @@ int16_t rfpll_cap_correct_new(bool print)
     return correction;
 }
 
+int16_t phy_rfpll_cap_init_cal_new(void)
+{
+    uint16_t cap_init = read_pll_cap();
+    uint16_t cap;
+    uint16_t sum = 0;
+    uint8_t up;
+    uint8_t count = 0;
+
+    g_phyFuns->i2c_write_reg_mask(98, 1, 11, 6, 6, 1);
+
+    for (up = 0; up < 2; up++) {
+        int edges = 0;
+
+        for (int i = 0; i < 10; i++) {
+            uint8_t state;
+
+            cap = cap_init - i;
+            if (up)
+                cap = cap_init + 1 + i;
+            write_pll_cap(cap);
+            ets_delay_us(5);
+            state = (g_phyFuns->i2c_read_reg(98, 1, 12) >> 2) & 3;
+            if (state == 0) {
+                sum += cap;
+                count++;
+                continue;
+            }
+            if (state == 1 && up == 0)
+                edges++;
+            if (state == 2 && up == 1)
+                edges++;
+
+            if (edges >= 2)
+                break;
+        }
+    }
+
+    cap = count ? sum / count : cap_init;
+    write_pll_cap(cap);
+
+    return cap - cap_init;
+}
+
 int16_t phy_rfpll_cap_correct_new(uint8_t print)
 {
     int16_t correction = phy_rfpll_cap_init_cal_new();
