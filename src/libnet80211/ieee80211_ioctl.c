@@ -3372,6 +3372,108 @@ int wifi_get_country(struct ieee80211_ioctl_req *req)
     return 0;
 }
 
+static uint8_t wifi_ap_band_channel(uint8_t band)
+{
+    if (band == WIFI_BAND_2G)
+        return g_wifi_nvs->ap_channel;
+    return g_wifi_nvs->ap_channel_5g;
+}
+
+static void wifi_ap_band_second(struct chm_chan *chan, uint8_t band)
+{
+    if (band == WIFI_BAND_2G) {
+        if (g_wifi_nvs->ap_phymode != WIFI_NVS_PHYMODE_11BGN)
+            goto no_secondary;
+        if (g_wifi_nvs->ap_bandwidth != WIFI_BW40)
+            goto no_secondary;
+        chan->second = g_wifi_nvs->ap_second_chan;
+        return;
+    }
+    if (g_wifi_nvs->ap_phymode_5g != WIFI_NVS_PHYMODE_11BGN)
+        goto no_secondary;
+    if (g_wifi_nvs->ap_bandwidth_5g != WIFI_BW40)
+        goto no_secondary;
+    chan->second = g_wifi_nvs->ap_second_chan_5g;
+    return;
+
+no_secondary:
+    chan->second = WIFI_SECOND_CHAN_NONE;
+}
+
+int wifi_set_band_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t band = req->byte8;
+    wifi_mode_t mode = g_wifi_nvs->mode;
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    uint8_t scan_state = gScanStruct.byte70;
+    bool sta_idle = false;
+    bool ap_idle;
+    bool allowed;
+    int i;
+
+    if (chm_get_current_band() == band)
+        return 0;
+
+    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
+        if (!sta)
+            sta_idle = true;
+        else if (!sta->iv_state)
+            sta_idle = !(scan_state & 1);
+    }
+
+    if (mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) {
+        int busy = 0;
+
+        for (i = 1; i <= g_wifi_nvs->ap_max_connection; i++) {
+            if (ap && (i <= IEEE80211_AID_NODE_MAX ? ap->iv_aid_node[i] :
+                                                    ap->iv_aid_node_ext[i - IEEE80211_AID_NODE_MAX - 1]))
+                busy = true;
+        }
+        ap_idle = !busy;
+    } else {
+        ap_idle = false;
+    }
+
+    if (mode == WIFI_MODE_STA)
+        allowed = sta_idle;
+    else if (mode == WIFI_MODE_AP)
+        allowed = ap_idle;
+    else if (mode == WIFI_MODE_APSTA)
+        allowed = sta_idle && ap_idle;
+    else
+        allowed = mode == WIFI_MODE_NULL;
+
+    if (!allowed) {
+        IOCTL_LOGW(128, LOG_IOCTL,
+                   "STA is scanning or connecting, or AP has connected with external STAs, cannot set band\n");
+        return -1;
+    }
+
+    {
+        struct chm_chan chan;
+
+        chan.chan = 0;
+        chan.second = 0;
+        IOCTL_LOGI(127, LOG_IOCTL, "wifi set band, new band %d, old band %d", band, chm_get_current_band());
+        if (mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) {
+            chan.chan = wifi_ap_band_channel(band);
+            wifi_ap_band_second(&chan, band);
+        } else if (band == WIFI_BAND_5G) {
+            chan.chan = 36;
+        } else {
+            chan.chan = 1;
+        }
+
+        chm_set_home_channel(&chan);
+        chm_set_current_channel(&chan);
+        if (ap)
+            ap->iv_channel = chan;
+    }
+
+    return 0;
+}
+
 int wifi_set_band_mode_process(struct ieee80211_ioctl_req *req)
 {
     wifi_band_mode_t band_mode = req->byte8;
