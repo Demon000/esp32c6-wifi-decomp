@@ -2389,6 +2389,127 @@ esp_err_t esp_wifi_config_80211_tx_rate(wifi_interface_t ifx, wifi_phy_rate_t ra
     return ESP_OK;
 }
 
+esp_err_t esp_wifi_config_80211_tx(wifi_interface_t ifx, wifi_tx_rate_config_t *config)
+{
+    struct ieee80211vap *vap;
+    uint8_t band;
+    bool ht40;
+
+    if (!wifi_init_completed())
+        return ESP_ERR_WIFI_NOT_INIT;
+
+    if (!config)
+        return ESP_FAIL;
+
+    if (ifx > WIFI_IF_AP) {
+        WIFI_LOGW(43, WIFI_LOG_MODULE_WIFI, 3, "invalid interface");
+        return ESP_FAIL;
+    }
+
+    if (config->rate >= WIFI_PHY_RATE_MAX) {
+        WIFI_LOGW(44, WIFI_LOG_MODULE_WIFI, 3, "invalid rate");
+        return ESP_FAIL;
+    }
+
+    if (config->phymode > WIFI_PHY_MODE_VHT20) {
+        WIFI_LOGW(45, WIFI_LOG_MODULE_WIFI, 3, "invalid phymode");
+        return ESP_FAIL;
+    }
+
+    if (ifx == WIFI_IF_AP)
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+    else
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap)
+        return ESP_FAIL;
+
+    band = chm_get_current_band();
+    if (band == WIFI_BAND_2G) {
+        if (vap->iv_phymode == IEEE80211_PHYMODE_LR && config->phymode != WIFI_PHY_MODE_LR) {
+            WIFI_LOGW(46, WIFI_LOG_MODULE_WIFI, 3, "invalid phymode, need to change phy mode");
+            return ESP_FAIL;
+        }
+
+        if ((vap->iv_phymode == IEEE80211_PHYMODE_LR || config->phymode == WIFI_PHY_MODE_LR) &&
+            (config->rate == WIFI_PHY_RATE_LORA_250K || config->rate == WIFI_PHY_RATE_LORA_500K) &&
+            !g_wifi_nvs->lorate) {
+            WIFI_LOGW(47, WIFI_LOG_MODULE_WIFI, 3, "invalid rate, need change phy mode to LR");
+            return ESP_FAIL;
+        }
+
+        if ((vap->iv_phymode <= IEEE80211_PHYMODE_11BG && config->phymode > WIFI_PHY_MODE_11G) ||
+            (vap->iv_phymode > IEEE80211_PHYMODE_11BG &&
+             (config->phymode == WIFI_PHY_MODE_11A || config->phymode == WIFI_PHY_MODE_VHT20))) {
+            WIFI_LOGW(48, WIFI_LOG_MODULE_WIFI, 3, "invalid phymode, need to change phy mode");
+            return ESP_FAIL;
+        }
+
+        if ((config->phymode <= WIFI_PHY_MODE_11G && config->rate > WIFI_PHY_RATE_9M) ||
+            (config->phymode > WIFI_PHY_MODE_11G && config->rate <= WIFI_PHY_RATE_9M)) {
+            WIFI_LOGW(49, WIFI_LOG_MODULE_WIFI, 3, "invalid rate, need change phy mode or rate");
+            return ESP_FAIL;
+        }
+    } else if (band == WIFI_BAND_5G) {
+        if (vap->iv_phymode > IEEE80211_PHYMODE_LR && config->phymode <= WIFI_PHY_MODE_11G) {
+            WIFI_LOGW(50, WIFI_LOG_MODULE_WIFI, 3, "invalid phymode, need to change phy mode");
+            return ESP_FAIL;
+        }
+
+        if ((config->phymode == WIFI_PHY_MODE_11A &&
+             (config->rate < WIFI_PHY_RATE_48M || config->rate > WIFI_PHY_RATE_9M)) ||
+            (config->phymode > WIFI_PHY_MODE_11A && config->rate <= WIFI_PHY_RATE_9M)) {
+            WIFI_LOGW(51, WIFI_LOG_MODULE_WIFI, 3, "invalid rate, need change phy mode or rate");
+            return ESP_FAIL;
+        }
+    }
+
+    if (vap->iv_phymode == IEEE80211_PHYMODE_11BGN && config->phymode > WIFI_PHY_MODE_HT40) {
+        WIFI_LOGW(52, WIFI_LOG_MODULE_WIFI, 3, "invalid phymode, need to change phy mode");
+        return ESP_FAIL;
+    }
+
+    if (config->phymode == WIFI_PHY_MODE_HT40) {
+        if (band == WIFI_BAND_2G) {
+            ht40 = (ifx == WIFI_IF_AP ? g_wifi_nvs->ap_bandwidth : g_wifi_nvs->sta_bandwidth) == WIFI_BW40;
+        } else {
+            int bw20;
+
+            if (ifx == WIFI_IF_AP)
+                bw20 = g_wifi_nvs->ap_bandwidth_5g != WIFI_BW40;
+            else
+                bw20 = g_wifi_nvs->sta_bandwidth_5g != WIFI_BW40;
+            ht40 = !bw20;
+        }
+        if (!ht40) {
+            WIFI_LOGW(53, WIFI_LOG_MODULE_WIFI, 3, "invalid phymode, need change bandwidth to 40");
+            return ESP_FAIL;
+        }
+
+        if (!g_chm->home.second) {
+            WIFI_LOGW(54, WIFI_LOG_MODULE_WIFI, 3, "invalid chanel info, need change second channel");
+            return ESP_FAIL;
+        }
+    } else if (config->phymode == WIFI_PHY_MODE_HE20) {
+        if (config->ersu && ((config->rate >= WIFI_PHY_RATE_MCS3_LGI && config->rate <= WIFI_PHY_RATE_MCS9_LGI) ||
+                             config->rate > WIFI_PHY_RATE_MCS2_SGI)) {
+            WIFI_LOGW(55, WIFI_LOG_MODULE_WIFI, 3, "invalid rate, ersu only support mcs 0~2");
+            return ESP_FAIL;
+        }
+
+        if (config->dcm &&
+            (config->rate < WIFI_PHY_RATE_MCS0_LGI || config->rate == WIFI_PHY_RATE_MCS2_LGI ||
+             (config->rate > WIFI_PHY_RATE_MCS4_LGI && config->rate < WIFI_PHY_RATE_MCS0_SGI) ||
+             config->rate == WIFI_PHY_RATE_MCS2_SGI || config->rate > WIFI_PHY_RATE_MCS4_SGI)) {
+            WIFI_LOGW(56, WIFI_LOG_MODULE_WIFI, 3, "invalid rate, dcm only support mcs 0 1 3 4");
+            return ESP_ERR_ESPNOW_ARG;
+        }
+    }
+
+    ic_set_80211_tx_rate_config(ifx, config);
+
+    return ESP_OK;
+}
+
 esp_err_t esp_wifi_set_bandwidth(wifi_interface_t ifx, wifi_bandwidth_t bw)
 {
     struct ieee80211_ioctl_req *req;
