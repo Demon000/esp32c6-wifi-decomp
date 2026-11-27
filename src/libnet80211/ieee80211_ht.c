@@ -1528,12 +1528,86 @@ static uint8_t *ieee80211_add_htcap_body(uint8_t *frm, struct ieee80211_node *ni
     return frm + 26;
 }
 
+static int ht_recv_action_ba_addba_response(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                            const uint8_t *frm, const uint8_t *efrm)
+{
+    struct ieee80211_tx_ampdu *tap;
+    uint8_t dialogtoken = frm[2];
+    int code = frm[3] | frm[4] << 8;
+    int baparamset = frm[5] | frm[6] << 8;
+    int tid = (baparamset & IEEE80211_BAPS_TID) >> IEEE80211_BAPS_TID_S;
+    uint8_t policy = (baparamset >> 1) & 1;
+    int batimeout = frm[7] | frm[8] << 8;
+    int bufsiz;
+    uint8_t wnd;
+    uint32_t bitmap;
+    uint8_t aid;
+
+    tap = ni->ni_tx_ampdu[tid];
+    if (!tap) {
+        WIFI_LOGW(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "[ADDBA]RX addba response, tid:%d, ba not setup",
+                  tid);
+        return 0;
+    }
+
+    addba_stop_timeout(tap);
+    if (!(tap->txa_flags & IEEE80211_AGGR_XCHGPEND)) {
+        WIFI_LOGW(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "[ADDBA]RX addba response, tid:%d, txa_attempts:%d, state wrong txa_flags:0x%x", tid,
+                  tap->txa_attempts, tap->txa_flags);
+        return 0;
+    }
+
+    if (dialogtoken != tap->txa_token) {
+        WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "[ADDBA]RX addba response, tid:%d, txa_attempts:%d, token mismatch, expect:%d(rx:%d), status:%d%s",
+                  tid, tap->txa_attempts, tap->txa_token, dialogtoken, code, code == 37 ? "(declined)" : "");
+        return 0;
+    }
+
+    if (policy != (tap->txa_flags & IEEE80211_AGGR_IMMEDIATE))
+        return 0;
+
+    if (code == IEEE80211_STATUS_SUCCESS) {
+        wnd = tap->txa_wnd;
+        bufsiz = baparamset >> IEEE80211_BAPS_BUFSIZ_S;
+        tap->txa_wnd = bufsiz == 0 ? wnd : MIN(bufsiz, wnd);
+        if (!g_wifi_menuconfig.tx_buf_type && g_wifi_menuconfig.static_tx_buf_num > 5 &&
+            tap->txa_wnd > g_wifi_menuconfig.static_tx_buf_num / 2)
+            tap->txa_wnd = g_wifi_menuconfig.static_tx_buf_num / 2;
+
+        struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
+
+        if (ni->ni_vap == g_ic.ic_vap[WIFI_IF_AP])
+            aid = ni->ni_associd;
+        else if (ni->ni_vap == g_ic.vap668)
+            aid = ni->ni_associd;
+        else
+            aid = 0;
+        ic_ampdu_op(ni->ni_vap != sta, aid, tid, 1, ni->ni_macaddr);
+        tap->txa_attempts = 0;
+        tap->txa_flags |= IEEE80211_AGGR_RUNNING;
+        ni->ni_tx_ampdu_bitmap |= 1 << tid;
+        if ((ni->ni_flags & IEEE80211_NODE_AMSDU_TX) && (baparamset & IEEE80211_BAPS_AMSDU))
+            tap->txa_flags |= IEEE80211_AGGR_AMSDU;
+        if (wifi_he_get_hetb_tid_bitmap() & (1UL << tid))
+            hal_he_set_tid_bitmap(tid);
+        bitmap = wifi_he_get_hetb_tid_bitmap();
+        WIFI_LOGI(37, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "[ADDBA]RX addba response, status:%d, tid:%d/tb:%d(0x%x), bufsize:%d, batimeout:%d, txa_wnd:%d", code,
+                  tid, (bitmap >> tid) & 1, wifi_he_get_hetb_tid_bitmap(), bufsiz, batimeout, tap->txa_wnd);
+    } else {
+        tap->txa_flags |= IEEE80211_AGGR_NAK;
+        WIFI_LOGI(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "[ADDBA]RX addba response, status:%d", code);
+    }
+
+    return 0;
+}
+
 int ieee80211_recv_action_register(int category, int action, void *func);
 int ieee80211_send_action_register(int category, int action, void *func);
 static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                            const uint8_t *frm, const uint8_t *efrm);
-static int ht_recv_action_ba_addba_response(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
-                                            const uint8_t *frm, const uint8_t *efrm);
 
 void ieee80211_ht_attach(struct ieee80211vap *vap)
 {
