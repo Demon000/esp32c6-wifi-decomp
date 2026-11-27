@@ -383,7 +383,7 @@ int he_send_action_twt_setup(struct ieee80211_node *ni, int category, int action
     return ht_action_output(ni, eb);
 }
 
-bool is_fid_setup(int flow_id)
+bool is_fid_setup(uint8_t flow_id)
 {
     uint32_t bitmap = s_itwt_flow_id_bitmap;
 
