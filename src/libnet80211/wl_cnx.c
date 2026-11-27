@@ -115,7 +115,7 @@ int scan_build_chan_list(uint32_t flags, uint8_t channel);
 uint8_t scan_prefer_chan(const char *ssid);
 extern struct scan_ctx *g_scan;
 void scan_add_bssid(const uint8_t *bssid);
-int scan_bitmap_to_channel_list(uint32_t ghz_2_channels, uint32_t ghz_5_channels);
+int scan_bitmap_to_channel_list(uint16_t ghz_2_channels, uint32_t ghz_5_channels);
 bool chm_check_channel_is_valid(uint8_t chan);
 void scan_set_current_scan_times(wifi_scan_time_t time, uint8_t home_chan_dwell_time);
 int ieee80211_parse_wmeparams(struct ieee80211_node *ni, const uint8_t *ie);

@@ -536,6 +536,88 @@ void scan_enter_oper_channel_process(void *arg)
     }
 }
 
+int scan_bitmap_to_channel_list(uint16_t ghz_2_channels, uint32_t ghz_5_channels)
+{
+    uint8_t *chan_list;
+    uint8_t num = 0;
+    uint8_t i;
+
+    if (g_ic.ic_band_mode == WIFI_BAND_MODE_2G_ONLY) {
+        if (!ghz_2_channels) {
+            WIFI_LOGW(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "2G channel bitmap is 0 in 2G band,  channel bitmap does not take effect");
+            return -1;
+        }
+        if (ghz_5_channels) {
+            WIFI_LOGW(56, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "In 2G band, 5G channel bitmap does not take effect");
+            ghz_5_channels = 0;
+        }
+    } else if (g_ic.ic_band_mode == WIFI_BAND_MODE_5G_ONLY) {
+        if (!ghz_5_channels) {
+            WIFI_LOGW(57, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "5G channel bitmap is 0 in 5G band,  channel bitmap does not take effect");
+            return -1;
+        }
+        if (ghz_2_channels) {
+            WIFI_LOGW(58, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "In 5G band, 2G channel bitmap does not take effect");
+            ghz_2_channels = 0;
+        }
+    } else {
+        if (!ghz_2_channels)
+            ghz_2_channels = 0x7ffe;
+        if (!ghz_5_channels)
+            ghz_5_channels = 0x1ffffffe;
+        if (ghz_2_channels & BIT(0)) {
+            WIFI_LOGW(59, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "skip all 2G channels in bandmode Auto when scanning");
+            ghz_2_channels = 0;
+        }
+        if (ghz_5_channels & BIT(0)) {
+            WIFI_LOGW(60, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                      "skip all 5G channels in bandmode Auto when scanning");
+            ghz_5_channels = 0;
+        }
+    }
+
+    if (ghz_2_channels && (ghz_2_channels & ~0x7ffe)) {
+        WIFI_LOGE(61, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "2g bitmap contains only invalid channels= 0x%x",
+                  ghz_2_channels);
+        return -1;
+    }
+
+    if (ghz_5_channels && (ghz_5_channels & ~0x1ffffffe)) {
+        WIFI_LOGE(62, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "5g bitmap contains only invalid channels= 0x%lx",
+                  ghz_5_channels);
+        return -1;
+    }
+
+    chan_list = g_scan->chan_list;
+    ghz_2_channels &= ~BIT(0);
+    ghz_5_channels &= ~BIT(0);
+    for (i = 1; i < 15 && ghz_2_channels; i++) {
+        if (ghz_2_channels & BIT(i)) {
+            chan_list[num++] = BIT_NUMBER_TO_CHANNEL(i, WIFI_BAND_2G);
+            ghz_2_channels &= ~BIT(i);
+        }
+    }
+
+    i = 1;
+    while (ghz_5_channels) {
+        if (ghz_5_channels & BIT(i)) {
+            chan_list[num++] = BIT_NUMBER_TO_CHANNEL(i, WIFI_BAND_5G);
+            ghz_5_channels &= ~BIT(i);
+        }
+        if (++i > 28)
+            break;
+    }
+
+    g_scan->chan_num = num;
+
+    return 0;
+}
+
 void scan_set_desChan(uint8_t chan)
 {
     g_scan->des_chan = chan;
