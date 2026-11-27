@@ -357,6 +357,28 @@ void pbus_rx_dco_cal_1step_new(uint8_t bt, uint8_t step, uint32_t samples, int16
     g_phyFuns->callback116(3, stage + 1, dco[1]);
 }
 
+void get_iq_value(int8_t *iq, uint32_t word)
+{
+    int8_t high = word >> 7;
+    int8_t low;
+    int i = high;
+    int q;
+    int value = i & 0x3f;
+
+    if (!(i & 0x20))
+        iq[0] = value;
+    else
+        iq[0] = value - 0x40;
+
+    low = word;
+    q = low;
+    value = q & 0x7f;
+    if (!(q & 0x40))
+        iq[1] = value;
+    else
+        iq[1] = value - 0x80;
+}
+
 void set_lb_txiq_new(uint32_t word)
 {
     int8_t iq[2];
