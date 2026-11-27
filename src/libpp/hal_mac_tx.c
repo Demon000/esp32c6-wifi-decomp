@@ -244,6 +244,18 @@ WIFI_IRAM_SECTION(8) int mac_tx_set_len(struct lmac_txq *txq, struct tx_rx_cxt *
     return 0;
 }
 
+int mac_tx_set_plcp2(struct lmac_txq *txq)
+{
+    volatile uint32_t *plcp2 = &WIFI_TXQ_PLCP2_REG(txq->queue);
+
+    if (txq->eb->txinfo->bits12 == 1)
+        *plcp2 |= WIFI_TXQ_PLCP2_BIT4_M;
+    else
+        *plcp2 &= ~WIFI_TXQ_PLCP2_BIT4_M;
+
+    return 0;
+}
+
 WIFI_IRAM_SECTION(9) int mac_tx_set_htsig(struct lmac_txq *txq, struct tx_rx_cxt *cxt)
 {
     struct esf_buf *eb = txq->eb;
@@ -464,18 +476,6 @@ WIFI_IRAM_SECTION(20) int mac_tx_set_tb(struct lmac_txq *txq, struct tx_rx_cxt *
 
     WIFI_SET_FIELD(WIFI_TXQ_REG_4D74(txq->queue), WIFI_TXQ_REG_4D74_BITS0, len);
     WIFI_TB_QUEUES_REG |= 1 << txq->queue;
-
-    return 0;
-}
-
-int mac_tx_set_plcp2(struct lmac_txq *txq)
-{
-    volatile uint32_t *plcp2 = &WIFI_TXQ_PLCP2_REG(txq->queue);
-
-    if (txq->eb->txinfo->bits12 == 1)
-        *plcp2 |= WIFI_TXQ_PLCP2_BIT4_M;
-    else
-        *plcp2 &= ~WIFI_TXQ_PLCP2_BIT4_M;
 
     return 0;
 }
