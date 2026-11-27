@@ -1490,6 +1490,87 @@ bool ieee80211_amsdu_encap_check(struct esf_buf *head, struct esf_buf *next)
     return head->txinfo->tid == tid;
 }
 
+void ieee80211_encap_amsdu(struct esf_buf **ebp)
+{
+    if (!g_wifi_menuconfig.amsdu_tx_enable)
+        return;
+
+    struct esf_buf *eb = *ebp;
+
+    if (!ieee80211_amsdu_send_check(eb))
+        return;
+
+    struct ieee80211_tx_cacheq amsdu = { NULL, &amsdu.stqh_first };
+    uint16_t len = roundup2(eb->payload_len + 8, 4);
+    uint16_t last_len = 0;
+    uint16_t count = 1;
+    struct esf_buf *next;
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    next = s_tx_cacheq.stqh_first;
+    while (next) {
+        if (count == 3 || !ieee80211_amsdu_length_check(next, len))
+            break;
+
+        struct esf_buf *following;
+
+        if (!ieee80211_amsdu_encap_check(eb, next)) {
+            following = next->next;
+        } else {
+            last_len = next->payload_len;
+            count++;
+            len += roundup2(last_len + 8, 4);
+            following = next->next;
+
+            struct esf_buf *prev = s_tx_cacheq.stqh_first;
+
+            if (prev == next) {
+                if (!(s_tx_cacheq.stqh_first = s_tx_cacheq.stqh_first->next))
+                    s_tx_cacheq.stqh_last = &s_tx_cacheq.stqh_first;
+            } else {
+                struct esf_buf *cur;
+
+                while ((cur = prev->next) != next)
+                    prev = cur;
+                if (!(prev->next = cur->next))
+                    s_tx_cacheq.stqh_last = &prev->next;
+            }
+            next->next = NULL;
+            *amsdu.stqh_last = next;
+            amsdu.stqh_last = &next->next;
+            if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT15)) {
+                ieee80211_amsdu_adjust_head((uint8_t *)eb->desc->buf - 8, eb);
+                eb->txinfo->flags |= PP_TXINFO_FLAG_BIT15;
+            }
+        }
+        next = following;
+    }
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+    if (!(eb->txinfo->flags & PP_TXINFO_FLAG_BIT15))
+        return;
+
+    memmove((uint8_t *)eb->desc->buf + sizeof(struct ether_header), eb->desc->buf, eb->payload_len);
+
+    uint16_t offset = eb->payload_len;
+
+    eb->desc->buf = (void *)((uint8_t *)eb->desc->buf + sizeof(struct ether_header));
+    while ((next = amsdu.stqh_first)) {
+        ieee80211_amsdu_adjust_head((uint8_t *)eb->desc->buf + offset, next);
+        memcpy((uint8_t *)eb->desc->buf + offset + 22, (uint8_t *)next->desc->buf + 22, next->payload_len - 22);
+        offset += next->payload_len;
+        amsdu.stqh_first = next->next;
+        if (!amsdu.stqh_first)
+            amsdu.stqh_last = &amsdu.stqh_first;
+        ieee80211_recycle_cache_eb(next);
+    }
+
+    len -= roundup2(last_len, 4) - last_len;
+    eb->payload_len = len;
+    if (eb->desc)
+        eb->desc->size = len + 46;
+}
+
 static void ieee80211_check_beacon_probe_head(struct ieee80211com *ic)
 {
     struct wifi_appie *head = ic->ic_appie_beacon_probe_head;
