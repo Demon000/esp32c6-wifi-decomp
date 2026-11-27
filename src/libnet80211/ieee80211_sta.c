@@ -179,7 +179,7 @@ struct dynamic_cs g_dynamic_cs = {
 };
 uint8_t send_deauth = 1;
 
-bool ieee80211_is_action_category_robust(int category)
+static bool ieee80211_is_action_category_robust(int category)
 {
     switch (category) {
     case IEEE80211_ACTION_CAT_PUBLIC:
@@ -201,7 +201,7 @@ int send_wake_null_timeout(void *arg)
     return ieee80211_timer_process(7, 33, NULL);
 }
 
-int sta_assoc_comeback(void *arg)
+static int sta_assoc_comeback(void *arg)
 {
     return ieee80211_timer_process(7, 16, NULL);
 }
@@ -211,7 +211,7 @@ static int sta_try_sa_query(void *arg)
     return ieee80211_timer_process(7, 14, NULL);
 }
 
-int sta_sa_query_timeout(void *arg)
+static int sta_sa_query_timeout(void *arg)
 {
     return ieee80211_timer_process(7, 15, NULL);
 }
