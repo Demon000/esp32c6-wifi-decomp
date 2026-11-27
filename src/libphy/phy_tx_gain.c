@@ -41,6 +41,43 @@ uint8_t wifi_11g_rate_chg_new(uint8_t rate)
     }
 }
 
+void set_tx_gain_mem(uint8_t bt, uint8_t count, const uint16_t *rf_gain,
+                     const uint16_t *bb_gain, const int8_t *power,
+                     const uint16_t *dc, const uint16_t *iq)
+{
+    uint8_t base = (bt ? 32 : 0) + (WIFI_PHY_REG_0410 >> 24);
+
+    force_txrx_off(1);
+    for (uint8_t i = 0; i < count; i++) {
+        uint16_t dco[4];
+        uint16_t gain;
+        uint16_t index;
+        uint16_t rf;
+
+        if (bt) {
+            gain = bb_gain[0];
+            index = bt_bb_to_index(gain);
+        } else {
+            gain = bb_gain[i];
+            index = txbbgain_to_index(gain);
+        }
+        for (int j = 0; j < 4; j++)
+            dco[j] = dc[index * 4 + j];
+
+        rf = rf_gain[i];
+        uint8_t rf_low = rf & 7;
+        uint8_t gain_high = gain >> 6;
+        uint8_t gain_low = gain & 0x3f;
+        uint32_t word2 = (power[i] << 7) | (rf_low >> 1);
+        uint32_t word1 = (dco[0] << 8) | (dco[1] >> 1) | (gain_high << 17);
+        uint32_t word0 = (dco[2] << 22) | (dco[1] << 31) | (dco[3] << 13);
+
+        write_gain_mem_new((*iq & 0x1fff) | word0, word1 | (rf_low << 31) | (gain_low << 20) | 0x10000000,
+                           word2 | ((rf >> 1) & 0x1c), base + i);
+    }
+    force_txrx_off(0);
+}
+
 void get_chan_target_power_new(uint16_t channel, int8_t power, int8_t *output, const int8_t *targets,
                               uint8_t fcc, const int8_t *arg5, const int8_t *arg6)
 {
