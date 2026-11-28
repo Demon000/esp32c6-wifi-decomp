@@ -951,6 +951,202 @@ int ampdu_alloc_rx_ba_index(struct ieee80211vap *vap)
     return -1;
 }
 
+static int ampdu_rx_start(struct ieee80211_node *ni, int baparamset, int batimeout, int baseqctl, uint8_t token)
+{
+    uint8_t bawmax = g_wifi_menuconfig.rx_ba_win;
+    struct ieee80211_rx_ampdu *rap;
+    int bufsiz;
+    uint8_t tid;
+    int index;
+
+    NET80211_ASSERT(40, ni, "ieee80211_ht.c", 1211);
+
+    tid = (baparamset & IEEE80211_BAPS_TID) >> IEEE80211_BAPS_TID_S;
+    ampdu_rx_stop(ni, tid, 0);
+    index = ampdu_alloc_rx_ba_index(ni->ni_vap);
+    if (index == -1)
+        return 1;
+
+    rap = g_osi_funcs_p->_wifi_zalloc(sizeof(*rap));
+    if (!rap) {
+        WIFI_LOGE(41, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "rap mem fail tid=%d", tid);
+        return 1;
+    }
+
+    rap->rxa_m = g_osi_funcs_p->_wifi_zalloc(bawmax * sizeof(*rap->rxa_m));
+    if (!rap->rxa_m) {
+        g_osi_funcs_p->_free(rap);
+        WIFI_LOGE(42, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "rxa_eb mem fail tid=%d", tid);
+        return 1;
+    }
+
+    ni->ni_rx_ampdu[tid] = rap;
+    bufsiz = baparamset >> IEEE80211_BAPS_BUFSIZ_S;
+    rap->rxa_ba_index = index;
+    rap->rxa_wnd = bufsiz == 0 ? bawmax : MIN(bufsiz, bawmax);
+    rap->rxa_token = token;
+    rap->rxa_flags |= IEEE80211_AGGR_XCHGPEND;
+    rap->rxa_seqstart = rap->rxa_start = baseqctl >> IEEE80211_BASEQ_START_S;
+    ni->ni_rx_ampdu_bitmap |= 1 << tid;
+
+    return 0;
+}
+
+static void addba_response_cb(uint8_t ifx, const uint8_t *mac, uint8_t tid, uint8_t status)
+{
+    struct ieee80211_rx_ampdu *rap;
+    struct ieee80211_node *ni;
+
+    if (ifx == WIFI_IF_STA) {
+        if (!g_ic.ic_vap[WIFI_IF_STA]) {
+            WIFI_LOGE(7, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: sta conn deleted");
+            return;
+        }
+
+        ni = g_ic.ic_vap[WIFI_IF_STA]->iv_bss;
+        if (!ni) {
+            WIFI_LOGE(8, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: sta bss deleted");
+            return;
+        }
+
+        if (memcmp(mac, ni->ni_macaddr, IEEE80211_ADDR_LEN)) {
+            WIFI_LOGE(9, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                      "addba response cb: bssid change from %02x:%02x:%02x:%02x:%02x:%02x to "
+                      "%02x:%02x:%02x:%02x:%02x:%02x",
+                      mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], ni->ni_macaddr[0], ni->ni_macaddr[1],
+                      ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+            return;
+        }
+
+        rap = ni->ni_rx_ampdu[tid];
+    } else {
+        if (!g_ic.ic_vap[WIFI_IF_AP]) {
+            WIFI_LOGE(10, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: ap conn deleted");
+            return;
+        }
+
+        ni = cnx_node_search(mac);
+        if (!ni) {
+            WIFI_LOGE(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10), "addba response cb: ap bss deleted");
+            return;
+        }
+
+        rap = ni->ni_rx_ampdu[tid];
+    }
+
+    if (!rap || !(rap->rxa_flags & IEEE80211_AGGR_XCHGPEND))
+        return;
+
+    rap->byte37 = status;
+    if (status)
+        return;
+
+    rap->byte36 = 1;
+    rap->rxa_flags &= ~IEEE80211_AGGR_XCHGPEND;
+    rap->rxa_flags |= IEEE80211_AGGR_RUNNING | IEEE80211_AGGR_WAITRX;
+    ic_add_rx_ba(ifx, rap->rxa_ba_index, ni->ni_macaddr, tid, rap->rxa_start, 64);
+}
+
+static int ht_recv_action_ba_addba_request(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
+                                           const uint8_t *frm, const uint8_t *efrm)
+{
+    uint8_t bawmax = g_wifi_menuconfig.rx_ba_win;
+    struct ieee80211_rx_ampdu *rap;
+    uint16_t baparamset;
+    uint16_t baseqctl;
+    uint16_t args[5];
+    uint8_t dialogtoken;
+    const uint8_t *mac;
+    uint16_t bufsiz;
+    uint16_t wnd;
+    int tid;
+    uint8_t ifx;
+    uint8_t tid8;
+    struct ieee80211vap *vap;
+    struct ieee80211_node *bss;
+    int ret;
+
+    NET80211_ASSERT(80, ni, "ieee80211_ht.c", 2935);
+
+    dialogtoken = frm[2];
+    baparamset = frm[3] | frm[4] << 8;
+    baseqctl = frm[7] | frm[8] << 8;
+    tid = (baparamset & IEEE80211_BAPS_TID) >> IEEE80211_BAPS_TID_S;
+    if (tid >= WME_NUM_TID)
+        return 0;
+
+    rap = ni->ni_rx_ampdu[tid];
+    if (rap && (rap->rxa_flags & IEEE80211_AGGR_XCHGPEND))
+        return 0;
+
+    args[0] = dialogtoken;
+    if (ni->ni_vap->iv_flags_ht & IEEE80211_FHT_AMPDU_RX) {
+        ret = ampdu_rx_start(ni, baparamset, 0, baseqctl, dialogtoken);
+        if (ret == 1) {
+            if (ni->ni_vap == g_ic.ic_vap[NET80211_IF_STA] && (BA_PRIORITY_TIDS & (1UL << tid))) {
+                uint16_t bitmap = ni->ni_rx_ampdu_bitmap;
+
+                while (bitmap) {
+                    int other = __builtin_ctz(bitmap);
+
+                    if (!(BA_PRIORITY_TIDS & (1UL << other))) {
+                        uint16_t delba[3];
+
+                        ampdu_rx_stop(ni, other, 0);
+                        delba[0] = other;
+                        delba[1] = 0;
+                        delba[2] = IEEE80211_REASON_UNSPECIFIED;
+                        ieee80211_send_action(ni, IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_DELBA, delba);
+                        break;
+                    }
+                    bitmap &= ~(1UL << other);
+                }
+                ret = ampdu_rx_start(ni, baparamset, 0, baseqctl, dialogtoken);
+                if (ret != 1)
+                    args[1] = IEEE80211_STATUS_SUCCESS;
+                else
+                    args[1] = IEEE80211_STATUS_UNSPECIFIED;
+            } else {
+                args[1] = IEEE80211_STATUS_UNSPECIFIED;
+            }
+        } else {
+            args[1] = IEEE80211_STATUS_SUCCESS;
+        }
+    } else {
+        args[1] = IEEE80211_STATUS_UNSPECIFIED;
+    }
+
+    if (ni->ni_rx_ampdu[tid])
+        ni->ni_rx_ampdu[tid]->byte37 = args[1];
+    bufsiz = baparamset >> IEEE80211_BAPS_BUFSIZ_S;
+    wnd = bufsiz == 0 ? bawmax : MIN(bawmax, bufsiz);
+    args[2] = tid << IEEE80211_BAPS_TID_S | wnd << IEEE80211_BAPS_BUFSIZ_S | IEEE80211_BAPS_POLICY_IMMEDIATE;
+    args[3] = 0;
+    args[4] = 0;
+    if (ni->ni_flags & IEEE80211_NODE_AMSDU_TX)
+        args[2] |= esp_test_baparas_support_amsdu;
+    if (ieee80211_send_action(ni, IEEE80211_ACTION_CAT_BA, IEEE80211_ACTION_BA_ADDBA_RESPONSE, args))
+        return 0;
+
+    vap = ni->ni_vap;
+    if (vap != g_ic.ic_vap[NET80211_IF_STA])
+        ifx = WIFI_IF_AP;
+    else
+        ifx = WIFI_IF_STA;
+
+    tid8 = tid;
+    if (ifx == WIFI_IF_STA) {
+        mac = ni->ni_macaddr;
+    } else {
+        bss = vap->iv_aid_node[0];
+        mac = bss == ni ? vap->iv_bssid : ni->ni_macaddr;
+    }
+
+    addba_response_cb(ifx, mac, tid8, args[1]);
+
+    return 0;
+}
+
 int ieee80211_cal_tx_pps(struct ieee80211vap *vap, int ac)
 {
     uint32_t now = hal_now();

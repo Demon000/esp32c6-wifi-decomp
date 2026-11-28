@@ -193,7 +193,7 @@ uint32_t ic_get_next_tbtt(void);
 uint32_t ic_get_next_bcnoffset(void);
 void ic_del_rx_ba(uint8_t idx);
 void ic_reset_rx_ba(uint8_t idx, uint32_t tid, uint32_t ssn, uint32_t win);
-void ic_add_rx_ba(uint8_t ifidx, uint8_t idx, const uint8_t *ta, uint32_t tid, uint32_t ssn, uint32_t win);
+void ic_add_rx_ba(uint8_t ifidx, uint8_t idx, const uint8_t *ta, uint8_t tid, uint32_t ssn, uint32_t win);
 void ic_reset_tbtt(void);
 void ic_del_key_all(uint32_t ifidx, uint32_t keep);
 void ic_del_key(uint32_t keyslot);
