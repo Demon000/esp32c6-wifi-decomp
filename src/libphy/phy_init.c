@@ -429,6 +429,98 @@ void rf_cal_data_recovery(const struct phy_cal_data *data)
     phy_param.half28 = data->half40;
 }
 
+uint16_t phy_rfcal_data_check_value(struct phy_cal_data *data, struct phy_cal_check *check, uint8_t compare)
+{
+    uint16_t errors = 0;
+    int i;
+    uint8_t j;
+
+    if (!compare) {
+        rf_cal_data_recovery(data);
+        for (i = 0; i < 20; i++)
+            check->txdc[i] = phy_param.data168[i];
+        for (i = 0; i < 12; i++)
+            check->bt_txdc[i] = phy_param.data260[i];
+        for (i = 0; i < 2; i++)
+            check->txiq[i] = phy_param.txiq[i];
+        for (i = 0; i < 4; i++)
+            check->rxiq[i] = phy_param.data212[i];
+        check->bt_txiq = phy_param.half258;
+        for (i = 0; i < 3; i++)
+            check->atten[i] = phy_param.data244[i];
+        for (i = 0; i < 3; i++)
+            check->bt_atten[i] = phy_param.data248[i];
+        for (i = 0; i < 9; i++)
+            check->dcap[i] = phy_param.data220[i];
+        for (i = 0; i < 4; i++)
+            check->pwdet[i] = phy_param.data398[i];
+        return 0;
+    }
+
+    for (i = 0; i < 20; i += 4) {
+        for (j = 0; j < 2; j++) {
+            if (abs_temp(check->txdc[i + j] - phy_param.data168[i + j]) > 4)
+                errors++;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        if (abs_temp(check->pwdet[i] - phy_param.data398[i]) > 4)
+            errors++;
+    }
+    for (i = 0; i < 12; i += 4) {
+        for (j = 0; j < 2; j++) {
+            if (abs_temp(check->bt_txdc[i + j] - phy_param.data260[i + j]) > 4)
+                errors++;
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        int8_t saved_iq[2];
+        int8_t current_iq[2];
+
+        get_iq_value(saved_iq, check->txiq[i]);
+        get_iq_value(current_iq, phy_param.txiq[i]);
+        for (j = 0; j < 2; j++) {
+            if (abs_temp(saved_iq[j] - current_iq[j]) > 4)
+                errors++;
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        int8_t saved_iq[2];
+        int8_t current_iq[2];
+
+        get_iq_value(saved_iq, check->rxiq[i]);
+        get_iq_value(current_iq, phy_param.data212[i]);
+        for (j = 0; j < 2; j++) {
+            if (abs_temp(saved_iq[j] - current_iq[j]) > 4)
+                errors++;
+        }
+    }
+    {
+        int8_t saved_iq[2];
+        int8_t current_iq[2];
+
+        get_iq_value(saved_iq, check->bt_txiq);
+        get_iq_value(current_iq, phy_param.half258);
+        for (j = 0; j < 2; j++) {
+            if (abs_temp(saved_iq[j] - current_iq[j]) > 4)
+                errors++;
+        }
+    }
+    for (i = 0; i < 3; i++) {
+        if (abs_temp(check->atten[i] - phy_param.data244[i]) > 4)
+            errors++;
+    }
+    for (i = 0; i < 3; i++) {
+        if (abs_temp(check->bt_atten[i] - phy_param.data248[i]) > 4)
+            errors++;
+    }
+    for (i = 0; i < 9; i++) {
+        if (abs_temp(check->dcap[i] - phy_param.data220[i]) > 4)
+            errors++;
+    }
+    return errors;
+}
+
 int rf_cal_data_backup(struct phy_cal_data *data)
 {
     phy_rfcal_data_sub(data, 1);
