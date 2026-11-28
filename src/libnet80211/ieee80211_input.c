@@ -388,6 +388,525 @@ bool ieee80211_better_rsn_pairwise_cipher(int cipher)
     return ieee80211_rsn_cipher_priority(cipher) < cur;
 }
 
+static int rsn_keymgmt(const uint8_t *sel)
+{
+    switch (LE_READ_4(sel)) {
+    case RSN_SEL(RSN_ASE_8021X_UNSPEC):
+        return RSN_ASE_8021X_UNSPEC;
+    case RSN_SEL(RSN_ASE_8021X_PSK):
+        return RSN_ASE_8021X_PSK;
+    case RSN_SEL(RSN_ASE_FT_PSK):
+        return RSN_ASE_FT_PSK;
+    case RSN_SEL(RSN_ASE_8021X_SHA256):
+        return RSN_ASE_8021X_SHA256;
+    case RSN_SEL(RSN_ASE_PSK_SHA256):
+        return RSN_ASE_PSK_SHA256;
+    case RSN_SEL(RSN_ASE_SAE):
+        return RSN_ASE_SAE;
+    case RSN_SEL(RSN_ASE_FT_SAE):
+        return RSN_ASE_FT_SAE;
+    case RSN_SEL(RSN_ASE_8021X_SUITE_B_192):
+        return RSN_ASE_8021X_SUITE_B_192;
+    case RSN_SEL(RSN_ASE_OWE):
+        return RSN_ASE_OWE;
+    case RSN_SEL(RSN_ASE_SAE_EXT_KEY):
+        return RSN_ASE_SAE_EXT_KEY;
+    }
+
+    return 0;
+}
+
+static uint32_t rsn_key_mgmt_to_bitfield(const uint8_t *sel)
+{
+    if (LE_READ_4(sel) == DPP_AKM_SEL)
+        return RSN_AKM_DPP;
+
+    switch (rsn_keymgmt(sel)) {
+    case RSN_ASE_8021X_UNSPEC:
+        return RSN_AKM_8021X;
+    case RSN_ASE_8021X_PSK:
+        return RSN_AKM_PSK;
+    case RSN_ASE_FT_PSK:
+        return RSN_AKM_FT_PSK;
+    case RSN_ASE_8021X_SHA256:
+        return RSN_AKM_8021X_SHA256;
+    case RSN_ASE_PSK_SHA256:
+        return RSN_AKM_PSK_SHA256;
+    case RSN_ASE_SAE:
+        return RSN_AKM_SAE;
+    case RSN_ASE_FT_SAE:
+        return RSN_AKM_FT_SAE;
+    case RSN_ASE_8021X_SUITE_B_192:
+        return RSN_AKM_SUITE_B_192;
+    case RSN_ASE_OWE:
+        return RSN_AKM_OWE;
+    case RSN_ASE_SAE_EXT_KEY:
+        return RSN_AKM_SAE_EXT_KEY;
+    }
+
+    return 0;
+}
+
+bool ieee80211_parse_rsn(struct ieee80211_scanparams *scan, const uint8_t *ie)
+{
+    uint8_t keylen = 0;
+    const uint8_t *pos;
+    bool pairwise_incomplete = true;
+    int akm_incomplete = 1;
+    uint16_t caps = 0;
+    uint8_t pmf_capable;
+    bool pmf_required;
+    int cipher;
+    uint16_t n;
+    uint32_t i;
+    uint32_t akm = 0;
+    int left;
+    int min_len;
+
+    if (!ie)
+        return 0;
+
+    g_ic.byte516 = 3;
+    g_ic.sta_group_cipher = IEEE80211_CIPHER_AES_CCM;
+    g_ic.sta_pairwise_cipher = IEEE80211_CIPHER_AES_CCM;
+    g_ic.sta_authmode = WPA2_AUTH_ENT;
+    g_ic.sta_mgmt_group_cipher = IEEE80211_CIPHER_AES_CMAC;
+    pmf_capable = g_wifi_nvs->sta_pmf_capable;
+    pmf_required = g_wifi_nvs->sta_pmf_required || g_ic.sta_wpa2_authmode_disabled;
+
+    left = ie[1];
+    if (left == 1) {
+        WIFI_LOGD(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "version");
+        return 0;
+    }
+
+    if (is_rsne_override_oui(ie)) {
+        pos = ie + 6;
+        left -= 4;
+    } else {
+        pos = ie + 2;
+    }
+
+    if (LE_READ_2(pos) != RSN_VERSION) {
+        WIFI_LOGD(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: invalid version");
+        return 0;
+    }
+
+    pos += 2;
+    left -= 2;
+    if (left == 0) {
+        WIFI_LOGD(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: end version");
+        goto pmf;
+    }
+
+    if (left > 0 && left < 4) {
+        WIFI_LOGD(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "group cipher suite");
+        return 0;
+    }
+
+    cipher = rsn_cipher(pos, &keylen);
+    if (cipher == IEEE80211_CIPHER_NONE || cipher == IEEE80211_CIPHER_INVALID) {
+        scan->incompatible = 1;
+        return 0;
+    }
+
+    g_ic.sta_group_cipher = cipher;
+    pos += 4;
+    left -= 4;
+    if (left == 0) {
+        WIFI_LOGD(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: end gcipher");
+        goto pmf;
+    }
+
+    if (left == 1) {
+        WIFI_LOGD(18, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "pairwise cipher suite count");
+        return 0;
+    }
+
+    n = LE_READ_2(pos);
+    pos += 2;
+    left -= 2;
+    if (n == 0 && left == 0) {
+        WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: end pcipher counter");
+        goto pmf;
+    }
+
+    min_len = n ? 4 : 0;
+    if (left > 0 && left < min_len) {
+        WIFI_LOGD(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "pairwise cipher suite");
+        return 0;
+    }
+
+    if (n != 0) {
+        g_ic.sta_pairwise_cipher = IEEE80211_CIPHER_INVALID;
+        for (i = 0; i < n && left > 0; i++) {
+            cipher = rsn_cipher(pos, &keylen);
+            if (cipher != IEEE80211_CIPHER_INVALID && ieee80211_better_rsn_pairwise_cipher(cipher))
+                g_ic.sta_pairwise_cipher = cipher;
+            left -= 4;
+            pos += 4;
+        }
+        pairwise_incomplete = false;
+    }
+
+    if (g_ic.sta_pairwise_cipher == IEEE80211_CIPHER_INVALID) {
+        WIFI_LOGD(21, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "invalid pcipher");
+        scan->incompatible = 1;
+        return 0;
+    }
+
+    if (left == 0) {
+        WIFI_LOGD(22, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: end pcipher");
+        goto pmf;
+    }
+
+    if (left == 1) {
+        WIFI_LOGD(23, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "AKM suite count");
+        return 0;
+    }
+
+    n = LE_READ_2(pos);
+    pos += 2;
+    left -= 2;
+    if (n == 0 && left == 0) {
+        WIFI_LOGD(24, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: end pcipher counter");
+        goto pmf;
+    }
+
+    min_len = n ? 4 : 0;
+    if (left > 0 && left < min_len) {
+        WIFI_LOGD(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "AKM suite");
+        return 0;
+    }
+
+    if (n != 0) {
+        g_ic.sta_authmode = WPA2_AUTH_INVALID;
+        for (i = 0; left > 0 && i < n; i++) {
+            akm |= rsn_key_mgmt_to_bitfield(pos);
+            pos += 4;
+            left -= 4;
+        }
+        akm_incomplete = 0;
+    }
+
+    scan->akm = akm;
+    if (left == 0)
+        goto pmf;
+
+    if (left == 1) {
+        WIFI_LOGD(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "Cap");
+        return 0;
+    }
+
+    caps = LE_READ_2(pos);
+    pos += 2;
+    left -= 2;
+    if (left == 0)
+        goto pmf;
+
+    if (left == 1) {
+        WIFI_LOGD(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "PMKID count");
+        return 0;
+    }
+
+    n = LE_READ_2(pos);
+    pos += 2;
+    left -= 2;
+    if (left > 0 && left < n * PMKID_LEN) {
+        WIFI_LOGD(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "PMKID list");
+        return 0;
+    }
+
+    pos += n * PMKID_LEN;
+    left -= n * PMKID_LEN;
+    if (left != 0 && pmf_capable) {
+        if (left > 0 && left < 4) {
+            WIFI_LOGD(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "rsn: %s truncated", "Group Mgmt cipher suite");
+            return 0;
+        }
+
+        cipher = rsn_cipher(pos, &keylen);
+        if (cipher != IEEE80211_CIPHER_AES_CMAC && cipher != IEEE80211_CIPHER_AES_GMAC &&
+            cipher != IEEE80211_CIPHER_AES_GMAC_256) {
+            WIFI_LOGW(30, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "Unsupported Group Mgmt cipher %d", cipher);
+            scan->incompatible = 1;
+            return 0;
+        }
+
+        g_ic.sta_mgmt_group_cipher = cipher;
+    }
+
+
+pmf:
+    if (pmf_capable) {
+        if (pmf_required && !(caps & RSN_CAP_MFPC)) {
+            WIFI_LOGI(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                      "AP not PMF Capable when STA requires, reject profile");
+            scan->incompatible = 1;
+            return 0;
+        }
+
+        if (caps & RSN_CAP_MFPC) {
+            if (g_ic.sta_pairwise_cipher != IEEE80211_CIPHER_AES_CCM &&
+                g_ic.sta_pairwise_cipher != IEEE80211_CIPHER_GCMP &&
+                g_ic.sta_pairwise_cipher != IEEE80211_CIPHER_GCMP_256) {
+                if (caps & RSN_CAP_MFPR) {
+                    WIFI_LOGW(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5), "PMF required but TKIP-only pairwise in RSN IE%s",
+                              scan->wpa ? ", will try fallback with WPA IE" : "");
+                    return 0;
+                }
+
+                if (g_ic.sta_group_cipher != IEEE80211_CIPHER_AES_CCM && g_ic.sta_group_cipher != IEEE80211_CIPHER_GCMP &&
+                    g_ic.sta_group_cipher != IEEE80211_CIPHER_GCMP_256 &&
+                    (akm == RSN_AKM_OWE || akm == RSN_AKM_SAE_EXT_KEY || akm == RSN_AKM_SAE || akm == RSN_AKM_FT_SAE ||
+                     akm == RSN_AKM_WPA3_PERSONAL)) {
+                    WIFI_LOGW(33, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                              "Rejecting PMF incapable ciphers for OWE/WPA3-Personal only auth mode");
+                    return 0;
+                }
+
+                WIFI_LOGW(34, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                          "Pairwise cipher must be AES-CCM/GCM for PMF %d,  Disable PMF for this connection.",
+                          g_ic.sta_pairwise_cipher);
+                g_ic.sta_pmf_enabled = 0;
+            } else {
+                g_ic.sta_pmf_enabled = 1;
+            }
+        }
+    } else if (caps & RSN_CAP_MFPR) {
+        scan->incompatible = 1;
+        return 0;
+    }
+
+    if (caps & RSN_CAP_SPP_AMSDU_CAPABLE)
+        scan->spp_capable = 1;
+
+    if (caps & RSN_CAP_SPP_AMSDU_REQUIRED)
+        scan->spp_required = 1;
+
+    if (sta_is_wifi_ent_enabled() && (akm & RSN_AKM_SUITE_B_192) && g_ic.wpa2_cb && g_ic.sta_pmf_enabled &&
+        (caps & RSN_CAP_MFPR)) {
+        g_ic.sta_authmode = WPA2_AUTH_ENT_SHA384_SUITE_B;
+        scan->authmode = WIFI_AUTH_WPA3_ENT_192;
+    } else if ((akm & RSN_AKM_DPP) && pmf_capable && (caps & RSN_CAP_MFPC) && g_ic.sta_dpp_configured) {
+        g_ic.sta_authmode = WPA3_AUTH_DPP;
+        scan->authmode = WIFI_AUTH_DPP;
+    } else if (akm & RSN_AKM_WPA3_PERSONAL) {
+        bool wpa3_selectable = sta_is_wpa3_enabled() && pmf_capable &&
+                               g_ic.sta_group_cipher != IEEE80211_CIPHER_TKIP;
+
+        if (!wpa3_selectable) {
+            WIFI_LOGW(35, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "WPA3 AKM advertised but not selectable: wpa3_en=%d pmf_capable=%d group_cipher=0x%x "
+                      "akm_bitfield=0x%x",
+                      sta_is_wpa3_enabled(), pmf_capable != 0, g_ic.sta_group_cipher, akm);
+        } else if ((caps & RSN_CAP_MFPC) && (akm & (RSN_AKM_FT_PSK | RSN_AKM_PSK_SHA256 | RSN_AKM_PSK))) {
+            if (akm & RSN_AKM_SAE_EXT_KEY) {
+                g_ic.sta_authmode = WPA3_AUTH_PSK_EXT_KEY;
+                g_ic.byte516 = 6;
+                scan->authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+            } else if (akm & RSN_AKM_FT_SAE) {
+                if (g_wifi_nvs->sta_ft && sta_is_11r_enabled()) {
+                    g_ic.sta_authmode = WPA3_AUTH_FT_SAE;
+                    g_ic.byte516 = 6;
+                    scan->authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+                } else if (akm & RSN_AKM_SAE) {
+                    g_ic.sta_authmode = WPA3_AUTH_PSK;
+                    g_ic.byte516 = 6;
+                    scan->authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+                } else {
+                    if (akm & RSN_AKM_PSK_SHA256) {
+                        g_ic.sta_authmode = WPA2_AUTH_PSK_SHA256;
+                    } else if (akm & RSN_AKM_PSK) {
+                        g_ic.sta_authmode = WPA2_AUTH_PSK;
+                    } else {
+                        WIFI_LOGW(36, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                                  "Only FT AKMs present but FT disabled, cannot connect");
+                        goto reject;
+                    }
+                    WIFI_LOGW(37, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "FT-SAE present but FT disabled, falling back to WPA2-PSK");
+                    scan->authmode = WIFI_AUTH_WPA2_PSK;
+                }
+            } else if (akm & RSN_AKM_SAE) {
+                g_ic.sta_authmode = WPA3_AUTH_PSK;
+                g_ic.byte516 = 6;
+                scan->authmode = WIFI_AUTH_WPA2_WPA3_PSK;
+            }
+        } else if (caps & RSN_CAP_MFPR) {
+            if (akm & RSN_AKM_SAE_EXT_KEY) {
+                g_ic.sta_authmode = WPA3_AUTH_PSK_EXT_KEY;
+            } else if (akm & RSN_AKM_FT_SAE) {
+                if (g_wifi_nvs->sta_ft && sta_is_11r_enabled()) {
+                    g_ic.sta_authmode = WPA3_AUTH_FT_SAE;
+                } else if (akm & RSN_AKM_SAE) {
+                    g_ic.sta_authmode = WPA3_AUTH_PSK;
+                } else {
+                    WIFI_LOGW(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                              "FT-SAE present but FT disabled, cannot use WPA3-only profile");
+                    goto reject;
+                }
+            } else if (akm & RSN_AKM_SAE) {
+                g_ic.sta_authmode = WPA3_AUTH_PSK;
+            }
+            g_ic.byte516 = 6;
+            scan->authmode = WIFI_AUTH_WPA3_PSK;
+        } else {
+            WIFI_LOGD(39, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "WPA3 AP does not have PMF-required capability in RSNE");
+            goto reject;
+        }
+
+        if (!wpa3_selectable) {
+            if (akm & RSN_AKM_PSK_SHA256) {
+                WIFI_LOGD(40, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "AP does not fulfill WPA3 requirements. Using auth WPA2_AUTH_PSK_SHA256");
+                g_ic.sta_authmode = WPA2_AUTH_PSK_SHA256;
+            } else if (akm & RSN_AKM_PSK) {
+                WIFI_LOGD(41, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "AP does not fulfill WPA3 requirements. Using auth WPA2_AUTH_PSK");
+                g_ic.sta_authmode = WPA2_AUTH_PSK;
+            } else {
+                WIFI_LOGD(42, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                          "AP does not fulfill WPA3 requirements Invalid AP configuration");
+                goto reject;
+            }
+            scan->authmode = WIFI_AUTH_WPA2_PSK;
+        }
+    } else if ((akm & RSN_AKM_OWE) && pmf_capable) {
+        if (caps & RSN_CAP_MFPR) {
+            g_ic.sta_authmode = WPA3_AUTH_OWE;
+            g_ic.byte516 = 9;
+            scan->authmode = WIFI_AUTH_OWE;
+        } else {
+            WIFI_LOGD(43, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "Rejecting OWE AP as it does not advertise PMF-required RSN capability");
+            goto reject;
+        }
+    } else if (sta_is_wifi_ent_enabled() && g_ic.wpa2_cb && (akm & (RSN_AKM_8021X | RSN_AKM_8021X_SHA256))) {
+        if (g_ic.sta_pmf_enabled && g_ic.sta_group_cipher != IEEE80211_CIPHER_TKIP && (akm & RSN_AKM_8021X_SHA256) &&
+            !scan->wpa) {
+            if (akm == RSN_AKM_8021X_SHA256 && (caps & RSN_CAP_MFPR))
+                scan->authmode = WIFI_AUTH_WPA3_ENTERPRISE;
+            else if (caps & RSN_CAP_MFPC)
+                scan->authmode = WIFI_AUTH_WPA2_WPA3_ENTERPRISE;
+            else
+                scan->authmode = WIFI_AUTH_WPA2_ENTERPRISE;
+            g_ic.sta_authmode = WPA2_AUTH_ENT_SHA256;
+        } else {
+            g_ic.sta_authmode = (akm & RSN_AKM_8021X_SHA256) ? WPA2_AUTH_ENT_SHA256 : WPA2_AUTH_ENT;
+            scan->authmode = WIFI_AUTH_WPA2_ENTERPRISE;
+        }
+    } else if (akm & RSN_AKM_FT_PSK) {
+        if (g_wifi_nvs->sta_ft && sta_is_11r_enabled()) {
+            g_ic.sta_authmode = WPA2_AUTH_FT_PSK;
+            g_ic.byte516 = 8;
+        } else if (akm & RSN_AKM_PSK_SHA256) {
+            WIFI_LOGW(44, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "FT-PSK present but FT disabled, falling back to WPA2-PSK");
+            g_ic.sta_authmode = WPA2_AUTH_PSK_SHA256;
+        } else if (akm & RSN_AKM_PSK) {
+            WIFI_LOGW(45, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "FT-PSK present but FT disabled, falling back to WPA2-PSK");
+            g_ic.sta_authmode = WPA2_AUTH_PSK;
+        } else {
+            WIFI_LOGW(46, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "FT-PSK present but FT disabled, cannot connect");
+            goto reject;
+        }
+        scan->authmode = WIFI_AUTH_WPA2_PSK;
+    } else if (akm & RSN_AKM_PSK_SHA256) {
+        g_ic.sta_authmode = WPA2_AUTH_PSK_SHA256;
+        scan->authmode = WIFI_AUTH_WPA2_PSK;
+    } else if (akm & RSN_AKM_PSK) {
+        g_ic.sta_authmode = WPA2_AUTH_PSK;
+        scan->authmode = WIFI_AUTH_WPA2_PSK;
+    } else if ((akm & RSN_AKM_DPP) && pmf_capable) {
+        if (caps & RSN_CAP_MFPR) {
+            if (!g_ic.sta_dpp_configured) {
+                WIFI_LOGD(47, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "DPP-only AP but no DPP credentials");
+                g_ic.sta_authmode = WPA2_AUTH_INVALID;
+                scan->incompatible = 1;
+                return 0;
+            }
+            g_ic.sta_authmode = WPA3_AUTH_DPP;
+            scan->authmode = WIFI_AUTH_DPP;
+        } else {
+            WIFI_LOGD(48, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                      "Rejecting DPP AP as it does not advertise PMF-required RSN capability");
+            goto reject;
+        }
+    }
+
+    if (g_ic.wpa2_cb) {
+        if (g_ic.sta_authmode != WPA2_AUTH_ENT && g_ic.sta_authmode != WPA2_AUTH_ENT_SHA256 &&
+            g_ic.sta_authmode != WPA2_AUTH_ENT_SHA384_SUITE_B) {
+            WIFI_LOGD(49, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "AKM mismatch: AP is not Enterprise");
+            scan->incompatible = 1;
+            return 0;
+        }
+    } else if (g_ic.sta_authmode == WPA2_AUTH_INVALID) {
+        if (akm & (RSN_AKM_8021X | RSN_AKM_8021X_SHA256 | RSN_AKM_SUITE_B_192))
+            WIFI_LOGD(50, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "AKM mismatch: AP is Enterprise");
+        else
+            WIFI_LOGD(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "invalid akm");
+        scan->incompatible = 1;
+        return 0;
+    }
+
+    if (g_ic.sta_authmode == WPA3_AUTH_OWE) {
+        if (!g_wifi_nvs->sta_owe) {
+            scan->incompatible = 1;
+            WIFI_LOGD(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "OWE beacon received but OWE is not enabled");
+            return 0;
+        }
+    } else if (g_ic.sta_authmode == WPA2_AUTH_INVALID) {
+        scan->incompatible = 1;
+        return 0;
+    }
+
+    if (akm_incomplete || pairwise_incomplete) {
+        WIFI_LOGD(53, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "RSNE no completed: akm=%d pairwise=%d", akm_incomplete,
+                  pairwise_incomplete);
+        g_ic.sta_ap_notify_completed_rsne = 0;
+    } else {
+        g_ic.sta_ap_notify_completed_rsne = 1;
+    }
+
+    if (g_ic.sta_pairwise_cipher == IEEE80211_CIPHER_TKIP) {
+        if (scan->authmode == WIFI_AUTH_WPA2_PSK) {
+            WIFI_LOGW(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                      "TKIP-only pairwise in RSN IE, downgrading WPA2-PSK to WPA-PSK");
+            scan->authmode = WIFI_AUTH_WPA_PSK;
+        } else if (scan->authmode == WIFI_AUTH_WPA2_ENTERPRISE) {
+            WIFI_LOGW(55, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(5),
+                      "TKIP-only pairwise in RSN IE, downgrading WPA2-Enterprise to WPA-Enterprise");
+            scan->authmode = WIFI_AUTH_WPA_ENTERPRISE;
+        }
+    }
+
+    if (!g_ic.sta_wpa2_authmode_disabled)
+        return 1;
+
+    if (g_ic.wpa2_cb && (akm == RSN_AKM_8021X || !(caps & RSN_CAP_MFPR))) {
+        WIFI_LOGD(56, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "Received WPA3-Enterprise disable transition bit, required authmode is greater than WPA2");
+        g_authmode_threshold_failure = true;
+        return 0;
+    }
+
+    if (scan->authmode != WIFI_AUTH_WPA3_PSK && scan->authmode != WIFI_AUTH_WPA2_WPA3_PSK) {
+        WIFI_LOGD(57, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2),
+                  "Received WPA3-Personal disable transition bit, required authmode is greater than WPA2");
+        g_authmode_threshold_failure = true;
+        return 0;
+    }
+
+    return g_ic.sta_wpa2_authmode_disabled;
+
+reject:
+    g_ic.sta_authmode = WPA2_AUTH_INVALID;
+    scan->incompatible = 1;
+    return 0;
+
+}
+
 bool ieee80211_is_ht_cipher(void)
 {
     uint8_t cipher = g_ic.sta_pairwise_cipher;
