@@ -1504,6 +1504,174 @@ out:
     wDev_DiscardFrame(last, nblocks);
 }
 
+WIFI_SLP_RX_IRAM_SECTION(23) void wDev_ProcessRxSucData(struct esf_dma_desc *last, uint16_t nblocks)
+{
+    struct wdev_rx_ctrl *rx_ctrl = wDevCtrl.rx_base->rx_ctrl;
+    uint32_t csi_len;
+    uint8_t rx_state;
+    uint8_t rxend_state;
+    uint8_t *frame;
+    uint32_t timestamp;
+    uint16_t fc;
+    uint16_t duration;
+    bool ampdu;
+    bool sniffer;
+    int discard;
+    bool mgmt;
+    uint8_t more_frag;
+
+    rx_ctrl->channel = wDevCtrl.channel;
+    rx_ctrl->second = wDevCtrl.second_channel;
+    csi_len = rx_ctrl->rx_channel_estimate_len;
+    if (csi_len)
+        rx_state = *((uint8_t *)rx_ctrl + WDEV_RX_CTRL_HEAD_LEN + csi_len + 4);
+    else
+        rx_state = rx_ctrl->rx_state;
+    frame = (uint8_t *)rx_ctrl + WDEV_RX_CTRL_LEN + csi_len;
+
+    if (rx_state != 0 && rx_state != 0xf5 && rx_state != 0xc6) {
+        rxend_state = rx_ctrl->rxend_state;
+        if (!((rxend_state == 0x41 || (rxend_state & 0xf8) == 0x78) && wDevCtrl.sniffer_mode &&
+            (wDevCtrl.promis_filter & 8))) {
+            if (rxend_state < 0x42 || rxend_state > 0x7f) {
+                WIFI_LOGW(24, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                          "(Discard)format:%d(%s), sig_mode:%d, complete_sigb_exsit:%d, rx_channel_estimate(len:%d, "
+                          "vld:%d), rxend_state:0x%x, rx_state:0x%x/0x%x, sig_len:%d/%d, FILTER_MISC:%d, "
+                          "g_sniffer_mode:%d, bb_err_ifc_bitmap:0x%x",
+                          rx_ctrl->cur_bb_format, rxformat2str(rx_ctrl->cur_bb_format), rx_ctrl->sig_mode, 0,
+                          rx_ctrl->rx_channel_estimate_len, rx_ctrl->rx_channel_estimate_info_vld, rx_ctrl->rxend_state,
+                          rx_ctrl->rx_state, rx_state, rx_ctrl->sig_len, 0, (wDevCtrl.promis_filter >> 3) & 1,
+                          wDevCtrl.sniffer_mode, hal_ifc_get_bb_err_bitmap());
+                dbg_dump_rx_ppdu(wDevCtrl.rx_base, rx_ctrl);
+            }
+            wDev_DiscardFrame(last, nblocks);
+            return;
+        }
+        if (rx_ctrl->sig_mode == SIG_MODE_HT)
+            rx_ctrl->sig_len = ((esp_wifi_htsig_t *)&rx_ctrl->he_siga1)->ht_length;
+        wDev_SnifferRxData(last, nblocks, rx_state);
+        wDev_DiscardFrame(last, nblocks);
+        return;
+    }
+
+    if (rx_ctrl->sig_mode == SIG_MODE_HE || rx_ctrl->sig_mode == SIG_MODE_VHT)
+        ampdu = true;
+    else if (rx_ctrl->sig_mode == SIG_MODE_HT)
+        ampdu = ((esp_wifi_htsig_t *)&rx_ctrl->he_siga1)->aggregation;
+    else
+        ampdu = false;
+    fc = *(uint16_t *)frame;
+    timestamp = rx_ctrl->timestamp;
+    if (wDevCtrl.sniffer_mode == 1 && rx_ctrl->rxmatch3)
+        wDev_SnifferRxData(last, nblocks, rx_state);
+    duration = frame[2] | frame[3] << 8;
+    more_frag = frame[1] & IEEE80211_FC1_MORE_FRAG;
+
+    sniffer = false;
+    if (ampdu) {
+        discard = !rx_ctrl->rxmatch0 && !rx_ctrl->rxmatch1;
+        if (wDevCtrl.sniffer_mode == 1 && rx_ctrl->rxmatch3) {
+            sniffer = true;
+            discard = false;
+        }
+        g_lmac_cnt.rx_ampdu++;
+    } else {
+        discard = true;
+    }
+
+    mgmt = false;
+    if (rx_ctrl->rxmatch0 || rx_ctrl->rxmatch1 || rx_ctrl->rxmatch2) {
+        if (rx_ctrl->rxmatch0)
+            hal_get_dump_ctrl_frame_cfg(0);
+        else if (rx_ctrl->rxmatch1)
+            hal_get_dump_ctrl_frame_cfg(1);
+
+        switch (fc & 0xf) {
+        case IEEE80211_FC0_TYPE_MGT: {
+            uint32_t subtype = fc & IEEE80211_FC0_SUBTYPE_MASK;
+
+            if (subtype == IEEE80211_FC0_SUBTYPE_PROBE_REQ) {
+                rx_ctrl->rxmatch0 = 0;
+                rx_ctrl->rxmatch1 = 1;
+                if (ic_interface_enabled(0) && wifi_sta_rx_probe_req)
+                    wifi_sta_rx_probe_req(frame, rx_ctrl->sig_len, rx_ctrl->rssi);
+            } else if (subtype != IEEE80211_FC0_SUBTYPE_BEACON) {
+                if (subtype == IEEE80211_FC0_SUBTYPE_ACTION &&
+                    (g_wifi_menuconfig.feature_caps & CONFIG_FEATURE_FTM_INITIATOR_BIT))
+                    wDev_record_ftm_data(rx_ctrl, frame);
+            } else {
+                rx_ctrl->rxmatch0 = 1;
+                rx_ctrl->rxmatch1 = 0;
+                g_wdev_dbg_rx[0]++;
+            }
+            g_lmac_cnt.rx_mgmt++;
+indicate:
+            mgmt = true;
+            discard = false;
+            break;
+        }
+        case IEEE80211_FC0_TYPE_CTL:
+            g_lmac_cnt.rx_ctrl++;
+            switch (fc & IEEE80211_FC0_SUBTYPE_MASK) {
+            case IEEE80211_FC0_SUBTYPE_BAR:
+                goto indicate;
+            case IEEE80211_FC0_SUBTYPE_BA:
+                goto indicate;
+            case IEEE80211_FC0_SUBTYPE_PS_POLL:
+                goto indicate;
+            case 0x20:
+            case 0x40:
+            case IEEE80211_FC0_SUBTYPE_RTS:
+            case IEEE80211_FC0_SUBTYPE_CTS:
+            case IEEE80211_FC0_SUBTYPE_ACK:
+                discard = false;
+                break;
+            case IEEE80211_FC0_SUBTYPE_NDPA: {
+                bool to_dut = is_ndpa_to_dut(frame, 0);
+
+                discard = !to_dut;
+                WIFI_LOGD(25, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                          "(NDPA)fc:0x%x, dur:%d, RA:%02x:%02x:%02x:%02x:%02x:%02x, "
+                          "TA:%02x:%02x:%02x:%02x:%02x:%02x, sig_len:%d, is_ndpa_to_dut:%d, rxend_state:0x%x",
+                          fc, duration, frame[4], frame[5], frame[6], frame[7], frame[8], frame[9], frame[10],
+                          frame[11], frame[12], frame[13], frame[14], frame[15], 0, to_dut, rx_ctrl->rxend_state);
+                break;
+            }
+            default:
+                discard = wDev_IndicateCtrlFrame(fc, last, nblocks);
+                break;
+            }
+            break;
+        case IEEE80211_FC0_TYPE_DATA:
+            mgmt = true;
+            if ((fc & 0x70) != 0x40) {
+                mgmt = false;
+                if (!g_osi_funcs_p->_env_is_chip())
+                    mgmt = frame[4] & 1;
+            }
+            g_lmac_cnt.rx_mpdu++;
+            discard = false;
+            break;
+        }
+    }
+
+    if (more_frag)
+        mgmt = false;
+
+    if (!sniffer && !(ic_interface_enabled(1) && rx_ctrl->rxmatch1) &&
+        !(ic_interface_enabled(0) && rx_ctrl->rxmatch0))
+        discard = true;
+
+    if (!discard) {
+        WDEV_ASSERT(last->length != 0, 0x937);
+        esp_test_rx_parse_mu(wDevCtrl.rx_base, wDevCtrl.rx_base->rx_ctrl);
+        esp_test_rx_process_complete(wDevCtrl.rx_base, mgmt, last, nblocks, 0);
+        wDev_IndicateFrame(mgmt, ampdu, last, nblocks, timestamp);
+        return;
+    }
+    wDev_DiscardFrame(last, nblocks);
+}
+
 static void wDevProcessDirtyBuf(struct esf_dma_desc *desc)
 {
     uint32_t *buf = (uint32_t *)desc->buf;
