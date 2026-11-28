@@ -315,6 +315,82 @@ void txdc_cal_init_new(uint16_t *dc, uint8_t gain, uint8_t mode, uint8_t loopbac
         phy_printf("\n");
 }
 
+void txiq_cover_new(uint8_t power, int16_t tone, int8_t *mismatch, uint8_t print_history, uint8_t print)
+{
+    int8_t low_power = power - 12;
+    int8_t history[10][2];
+    uint8_t n;
+    int8_t count = 0;
+    int8_t iq_i = 0;
+    int8_t iq_q = 0;
+    int8_t sum_i = 0;
+    int8_t sum_q = 0;
+
+    if (low_power < 0)
+        low_power = 0;
+
+    for (n = 0; n < 7; n++) {
+        int16_t pwr1;
+        int16_t pwr2;
+        int16_t divisor;
+        int32_t diff;
+
+        iq_i = txiq_set_reg(iq_i, 1);
+        iq_q = txiq_set_reg(iq_q, 0);
+
+        txiq_get_mis_pwr(1, low_power, tone, &pwr1, &pwr2);
+        divisor = pwr1 < pwr2 ? pwr1 : pwr2;
+        if (divisor == 0)
+            divisor = 1;
+        diff = (((pwr2 - pwr1) << 11) / divisor + 16) >> 5;
+        mismatch[0] = diff;
+        if (print)
+            phy_printf("sar_code=%d, pwr1=%d, pwr2=%d, diff_pwr=%d, mis_data[0]=%d\n", get_tone_sar_dout(1), pwr1,
+                       pwr2, diff, mismatch[0]);
+
+        txiq_get_mis_pwr(0, power, tone, &pwr1, &pwr2);
+        diff = (pwr1 - pwr2) << 12;
+        divisor = pwr1 + pwr2;
+        if (divisor == 0)
+            divisor = 1;
+        diff = (diff / divisor + 8) >> 4;
+        mismatch[1] = diff;
+        if (print)
+            phy_printf("sar_code=%d, pwr1=%d, pwr2=%d, diff_pwr=%d, mis_data[1]=%d\n", get_tone_sar_dout(1), pwr1,
+                       pwr2, diff, mismatch[1]);
+
+        if (n < 3) {
+            iq_i -= mismatch[0];
+            iq_q -= mismatch[1];
+        } else {
+            sum_i += mismatch[0];
+            sum_q += mismatch[1];
+            if (n == 6) {
+                iq_i -= (sum_i + 2) >> 2;
+                iq_q -= (sum_q + 2) >> 2;
+            }
+        }
+        history[count][0] = mismatch[0];
+        history[count][1] = mismatch[1];
+        count++;
+    }
+    txiq_set_reg(iq_i, 1);
+    txiq_set_reg(iq_q, 0);
+    mismatch[0] = iq_i;
+    mismatch[1] = iq_q;
+    history[count][0] = iq_i;
+    history[count][1] = iq_q;
+    count++;
+
+    if (print_history) {
+        uint8_t k;
+
+        for (k = 0; k < count; k++)
+            phy_printf("%d,%d; ", history[k][0], history[k][1]);
+        phy_printf("\n");
+    }
+}
+
 void rfcal_txiq_new(uint8_t arg0, uint16_t *dco, uint16_t *output,
                      uint16_t tone, int8_t attenuation, uint8_t mode)
 {
