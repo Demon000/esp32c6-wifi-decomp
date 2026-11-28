@@ -202,7 +202,7 @@ int cnx_softap_csa(struct chm_chan *chan, int arg);
 extern struct scan_ctx gScanStruct;
 void chm_set_snd_chan(struct chm_chan *chan);
 uint8_t chm_get_current_band(void);
-int wifi_check_chan_param(uint8_t primary, wifi_second_chan_t second);
+bool wifi_check_chan_param(uint8_t primary, wifi_second_chan_t second);
 int ieee80211_ifattach(void);
 void ieee80211_output_init(void);
 void ieee80211_cnx_attach(void);
@@ -219,7 +219,7 @@ bool is_valid_sta_mac(const uint8_t *mac);
 void wifi_get_rand_macaddr(uint8_t *mac);
 void wifi_check_and_handle_rmac_timer_pending(void);
 void wifi_sta_set_random_macaddr(void);
-int ieee80211_phy_2nd_chan_is_valid(wifi_second_chan_t second);
+bool ieee80211_phy_2nd_chan_is_valid(wifi_second_chan_t second);
 int _do_wifi_stop(uint8_t mode);
 int _do_wifi_start(uint8_t mode);
 void clear_bss_queue(void);
@@ -569,7 +569,7 @@ bool ieee80211_set_phy_2nd_chan(wifi_second_chan_t second)
     return true;
 }
 
-int ieee80211_phy_2nd_chan_is_valid(wifi_second_chan_t second)
+bool ieee80211_phy_2nd_chan_is_valid(wifi_second_chan_t second)
 {
     struct ieee80211vap *vap;
     struct ieee80211_node *ni;
@@ -1123,7 +1123,7 @@ int _do_wifi_stop(uint8_t mode)
 int wifi_set_phy_2nd_chan_process(struct ieee80211_ioctl_req *req)
 {
     wifi_second_chan_t second = req->byte8;
-    int ret = ieee80211_phy_2nd_chan_is_valid(second);
+    bool ret = ieee80211_phy_2nd_chan_is_valid(second);
 
     if (ret) {
         wifi_second_chan_t cur = g_wifi_nvs->ap_second_chan;
