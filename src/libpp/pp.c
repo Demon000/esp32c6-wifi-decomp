@@ -822,6 +822,191 @@ void ppClearRxFragment(void)
     }
 }
 
+WIFI_RX_IRAM_SECTION(23) struct esf_buf *ppRxFragmentProc(struct esf_buf *eb)
+{
+    struct ieee80211_frame *wh;
+    struct ieee80211_frame *fwh;
+    struct wdev_rx_ctrl *rx_ctrl;
+    struct esf_buf *first;
+    uint8_t *ivp;
+    uint8_t mic[8];
+    uint8_t key[32];
+    uint64_t pn;
+    uint32_t iv32;
+    uint16_t iv16;
+    uint16_t hdrlen;
+    uint16_t len;
+    uint16_t seq;
+    uint8_t ifidx;
+    uint8_t alg;
+    uint8_t fc1;
+    bool more;
+    bool protected;
+
+    if (s_fragment.eb && WIFI_PWR_NOW_REG - s_fragment.eb->rxinfo->timestamp > lmacConfMib.word16 << 10) {
+        ppRecycleRxPkt(s_fragment.eb);
+        s_fragment.eb = NULL;
+        s_fragment.len = 0;
+        s_fragment.pn = 0;
+    }
+
+    if (!eb)
+        return NULL;
+
+    wh = PP_EB_FRAME(eb);
+    ifidx = 0;
+    if (eb->trc)
+        ifidx = eb->trc->ifidx;
+    alg = ic_get_ptk_alg(ifidx);
+    if (wh->i_fc[0] & IEEE80211_FC0_TYPE_CTL)
+        return eb;
+
+    fc1 = wh->i_fc[1];
+    seq = wh->i_seq;
+    more = fc1 & IEEE80211_FC1_MORE_FRAG;
+    if (!(seq & IEEE80211_SEQ_FRAG_MASK) && !more)
+        return eb;
+
+    if (IEEE80211_IS_MULTICAST(wh->i_addr1)) {
+        WIFI_LOGW(24, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "reject multicast/broadcast fragment\n");
+        ppRecycleRxPkt(eb);
+
+        return NULL;
+    }
+
+    g_lmac_cnt.rx_frag++;
+    rx_ctrl = eb->buf;
+    hdrlen = pp_hdrsize(wh);
+    ivp = (uint8_t *)PP_EB_FRAME(eb) + hdrlen;
+    if (fc1 & IEEE80211_FC1_PROTECTED) {
+        len = rx_ctrl->sig_len;
+        if (((uint8_t *)wh)[hdrlen + 3] & IEEE80211_WEP_EXTIV) {
+            if (alg == 2) {
+                hdrlen += 8;
+                len = len - 8 - hdrlen;
+                iv32 = ivp[4] << 16 | ivp[5] << 24 | ivp[2] | ivp[0] << 8;
+                iv16 = ivp[6] | ivp[7] << 8;
+                pn = (uint64_t)iv16 << 32 | iv32;
+            } else if (alg == 9) {
+                hdrlen += 8;
+                len = len - 20 - hdrlen;
+                iv32 = ivp[4] << 16 | ivp[5] << 24 | ivp[0] | ivp[1] << 8;
+                iv16 = ivp[6] | ivp[7] << 8;
+                pn = (uint64_t)iv16 << 32 | iv32;
+            } else if (alg == 4) {
+                hdrlen += 18;
+                len = len - 20 - hdrlen;
+                iv32 = ivp[2] | ivp[3] << 8 | ivp[4] << 16 | ivp[5] << 24;
+                iv16 = ivp[6] | ivp[7] << 8;
+                pn = (uint64_t)iv16 << 32 | iv32;
+            } else {
+                hdrlen += 8;
+                len = len - 12 - hdrlen;
+                iv32 = ivp[0] | ivp[1] << 8 | ivp[4] << 16 | ivp[5] << 24;
+                iv16 = ivp[6] | ivp[7] << 8;
+                pn = (uint64_t)iv16 << 32 | iv32;
+            }
+            protected = true;
+        } else {
+            hdrlen += 4;
+            len = len - 8 - hdrlen;
+            protected = false;
+            pn = 0;
+        }
+    } else if (!alg) {
+        len = rx_ctrl->sig_len - 4 - hdrlen;
+        protected = false;
+        pn = 0;
+    } else {
+        WIFI_LOGW(25, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "reject plaintext fragment\n");
+        ppRecycleRxPkt(eb);
+
+        return NULL;
+    }
+
+    first = s_fragment.eb;
+    if (!first) {
+        if (seq & IEEE80211_SEQ_FRAG_MASK)
+            goto drop;
+        goto start;
+    }
+
+    fwh = PP_EB_FRAME(first);
+    if (pp_gettid(wh) != pp_gettid(fwh) || memcmp(wh->i_addr1, fwh->i_addr1, 2 * IEEE80211_ADDR_LEN))
+        goto drop;
+
+    if (!((fwh->i_seq ^ seq) & IEEE80211_SEQ_SEQ_MASK)) {
+        if (seq == fwh->i_seq + 1) {
+            if (!protected || s_fragment.pn + 1 == pn) {
+                if (s_fragment.len + len < pTxRx->word1024 - WDEV_RX_CTRL_LEN) {
+                    rx_ctrl = first->buf;
+                    memcpy((uint8_t *)fwh + s_fragment.len, (uint8_t *)wh + hdrlen, len);
+                    s_fragment.len += len;
+                    rx_ctrl->sig_len += len;
+                    rx_ctrl->legacy_length += len;
+                    fwh->i_seq = seq;
+                    s_fragment.pn = pn;
+                }
+                ppRecycleRxPkt(eb);
+                if (more)
+                    return NULL;
+
+                eb = s_fragment.eb;
+                fwh->i_fc[1] &= ~IEEE80211_FC1_MORE_FRAG;
+                fwh->i_seq = seq & IEEE80211_SEQ_SEQ_MASK;
+                if (alg == 2) {
+                    uint8_t calc_mic[8] = { 0 };
+
+                    wh = PP_EB_FRAME(eb);
+                    memcpy(mic, (uint8_t *)wh + (uint16_t)(s_fragment.len - 8), sizeof(mic));
+                    if (!ic_obtain_key(ifidx, 2, 0, wh->i_addr2, key, sizeof(key)))
+                        goto clear;
+
+                    ppCalTkipMic(key, eb, hdrlen, calc_mic);
+                    if (memcmp(calc_mic, mic, sizeof(mic))) {
+                        if (s_michael_mic_failure_cb && !ifidx)
+                            s_michael_mic_failure_cb(1);
+                        goto clear;
+                    }
+                }
+                s_fragment.eb = NULL;
+                s_fragment.len = 0;
+                s_fragment.pn = 0;
+
+                return eb;
+            }
+        } else if (seq <= fwh->i_seq + 1) {
+            ppRecycleRxPkt(eb);
+
+            return NULL;
+        }
+    } else if (!(seq & IEEE80211_SEQ_FRAG_MASK)) {
+        ppRecycleRxPkt(first);
+        goto start;
+    }
+    ppRecycleRxPkt(eb);
+clear:
+    if (s_fragment.eb)
+        ppRecycleRxPkt(s_fragment.eb);
+    s_fragment.eb = NULL;
+    s_fragment.len = 0;
+    s_fragment.pn = 0;
+
+    return NULL;
+
+start:
+    s_fragment.eb = eb;
+    s_fragment.len = hdrlen + len;
+    s_fragment.pn = pn;
+
+    return NULL;
+
+drop:
+    ppRecycleRxPkt(eb);
+
+    return NULL;
+}
+
 WIFI_RX_IRAM_SECTION(26) bool is_fragmented_pkt(struct esf_buf *eb)
 {
     struct ieee80211_frame *wh = PP_EB_FRAME(eb);
