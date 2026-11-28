@@ -574,6 +574,100 @@ void test_rx_ba_check(uint32_t bitmap_high, uint32_t bitmap_low, const uint8_t *
     putchar('\n');
 }
 
+void dbg_dump_rx_ba(const struct esf_dma_desc *desc, const struct wdev_rx_ctrl *rx_ctrl)
+{
+    struct rx_ba_packet {
+        struct wdev_rx_ctrl control;
+        struct ieee80211_frame_ba frame;
+    };
+    const struct rx_ba_packet *packet = (const struct rx_ba_packet *)rx_ctrl;
+    const struct ieee80211_frame_ba *ba = &packet->frame;
+    const uint8_t *frm = (const uint8_t *)ba;
+    uint8_t mac[6] = { 0 };
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    const uint8_t *ta;
+    uint32_t ctl;
+
+    esp_wifi_get_mode(&mode);
+    if (mode == WIFI_MODE_STA)
+        esp_wifi_get_mac(WIFI_IF_STA, mac);
+    else
+        esp_wifi_get_mac(WIFI_IF_AP, mac);
+
+    ctl = ba->i_ctl;
+    if ((ctl & IEEE80211_BA_TYPE_M) != IEEE80211_BA_TYPE_COMPRESSED && (ctl & IEEE80211_BA_TYPE_M) != IEEE80211_BA_TYPE_MULTI_STA)
+        WIFI_IPENCIL(31, 512);
+
+    ta = ba->i_ta;
+
+    WIFI_LOGW(32, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "(rx)ba_ctrl:0x%4x, ack policy:%d, type:%d(%s)", ctl,
+              ctl & IEEE80211_BA_ACK_POLICY, ((ctl & IEEE80211_BA_TYPE_M) >> IEEE80211_BA_TYPE_S), (ctl & IEEE80211_BA_TYPE_M) == IEEE80211_BA_TYPE_COMPRESSED ? "Compressed BA" : "Multi-STA BA");
+
+    if ((ctl & IEEE80211_BA_TYPE_M) == IEEE80211_BA_TYPE_COMPRESSED) {
+        uint32_t tid = ctl >> IEEE80211_BA_TID_S;
+        uint16_t ssc = ba->i_ssc;
+        uint32_t bitmap_low = ba->i_bitmap_low;
+        uint32_t bitmap_high = ba->i_bitmap_high;
+
+        WIFI_LOGW(33, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                  "(rx)Compressed BA, tid:%d, ssc:0x%x, ssn:%d, bitmap(high:0x%lx, low:0x%lx)", tid, ssc, ssc >> 4,
+                  bitmap_high, bitmap_low);
+        if (!memcmp(mac, ba->i_ra, sizeof(mac)))
+            test_rx_ba_check(bitmap_high, bitmap_low, ta, tid, ssc);
+        else
+            dbg_read_internal_txba();
+    } else if ((ctl & IEEE80211_BA_TYPE_M) == IEEE80211_BA_TYPE_MULTI_STA) {
+        int offset = offsetof(struct ieee80211_frame_ba, i_ssc);
+
+        do {
+            const struct ieee80211_ba_aid_tid_info *info =
+                (const struct ieee80211_ba_aid_tid_info *)(frm + offset);
+
+            uint16_t aid_tid = frm[offset] | frm[offset + 1] << 8;
+
+            if ((aid_tid & IEEE80211_BA_AID_M) == 2045) {
+                offset += sizeof(*info);
+                WIFI_LOGW(34, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                          "(rx)Multi-STA, aid11:%d, ack_type:%d, tid:%d, RA:%02x:%02x:%02x:%02x:%02x:%02x, offset:%d",
+                          info->aid11, info->ack_type, info->tid, info->ra[0], info->ra[1], info->ra[2], info->ra[3],
+                          info->ra[4], info->ra[5], offset);
+                dbg_read_internal_txba();
+            } else if (!info->ack_type && (frm[offset + 1] >> 4) <= 7) {
+                uint32_t bitmap_low = info->bitmap_low;
+                uint32_t bitmap_high = info->bitmap_high;
+
+                offset += sizeof(*info);
+                WIFI_LOGW(35, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                          "(rx)Multi-STA, aid11:%d, ack_type:%d, tid:%d, ssc:0x%x, ssn:%d, bitmap(high:0x%lx, "
+                          "low:0x%lx), offset:%d",
+                          info->aid11, info->ack_type, info->tid, info->ssc, info->ssc >> 4, bitmap_high,
+                          bitmap_low, offset);
+                if (info->aid11 == hal_he_get_aid())
+                    test_rx_ba_check(bitmap_high, bitmap_low, ta, info->tid, info->ssc);
+            } else if (info->ack_type) {
+                if ((frm[offset + 1] >> 4) <= 7)
+                    WIFI_LOGW(36, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                              "(rx)Multi-STA(Ack), aid11:%d, ack_type:%d, tid:%d, offset:%d", info->aid11,
+                              info->ack_type, info->tid, offset);
+                else if (info->tid == 14)
+                    WIFI_LOGW(37, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                              "(rx)Multi-STA(All ack), aid11:%d, ack_type:%d, tid:%d, offset:%d", info->aid11,
+                              info->ack_type, info->tid, offset);
+                else if (info->tid == 15)
+                    WIFI_LOGW(38, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                              "(rx)Multi-STA(acknowledgment to MGMT/PS-Poll), aid11:%d, ack_type:%d, tid:%d, offset:%d",
+                              info->aid11, info->ack_type, info->tid, offset);
+                offset += sizeof(info->aid_tid);
+            } else {
+                WIFI_LOGW(39, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5),
+                          "(rx)Multi-STA(N/A), aid11:%d, ack_type:%d, tid:%d, offset:%d", info->aid11,
+                          info->ack_type, info->tid, offset);
+                offset += sizeof(info->aid_tid);
+            }
+        } while (offset < packet->control.sig_len - 4);
+    }
+}
+
 int8_t get_immediate_response_txtime(uint8_t rate)
 {
     switch (rate) {
