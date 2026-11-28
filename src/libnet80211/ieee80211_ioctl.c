@@ -2168,6 +2168,91 @@ int esp_wifi_internal_set_baw(int rx_ba_win, int tx_ba_win)
     return 0;
 }
 
+int wifi_menuconfig_init(wifi_init_config_t *config)
+{
+    memset(&g_wifi_menuconfig, 0, sizeof(g_wifi_menuconfig));
+    if (!config) {
+        IOCTL_LOGE(69, LOG_INIT, "parameter config should not be NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (config->magic != WIFI_INIT_CONFIG_MAGIC) {
+        IOCTL_LOGE(70, LOG_INIT, "invalid magic number %x, call WIFI_INIT_CONFIG_DEFAULT to init config", config->magic);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (config->wpa_crypto_funcs.size != sizeof(wpa_crypto_funcs_t) ||
+        config->wpa_crypto_funcs.version != ESP_WIFI_CRYPTO_VERSION) {
+        IOCTL_LOGE(71, LOG_INIT, "wpa crypto funcs expected size=%d version=%d, actual size=%d version=%d",
+                   sizeof(wpa_crypto_funcs_t), ESP_WIFI_CRYPTO_VERSION, config->wpa_crypto_funcs.size,
+                   config->wpa_crypto_funcs.version);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (config->static_rx_buf_num < 2 || config->static_rx_buf_num > 128) {
+        IOCTL_LOGE(72, LOG_INIT, "static rx buf number %d is out of range", config->static_rx_buf_num);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->dynamic_rx_buf_num > 1024) {
+        IOCTL_LOGE(73, LOG_INIT, "dynamic rx buf number %d is out of range", config->dynamic_rx_buf_num);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->tx_buf_type == 0) {
+        if (config->static_tx_buf_num < 1 || config->static_tx_buf_num > 64) {
+            IOCTL_LOGE(74, LOG_INIT, "static tx buf number %d is out of range", config->static_tx_buf_num);
+            return ESP_ERR_INVALID_ARG;
+        }
+    } else if (config->tx_buf_type == 1) {
+        if (config->dynamic_tx_buf_num < 1 || config->dynamic_tx_buf_num > 128) {
+            IOCTL_LOGE(75, LOG_INIT, "dynamic tx buf number %d is out of range", config->dynamic_tx_buf_num);
+            return ESP_ERR_INVALID_ARG;
+        }
+    } else {
+        IOCTL_LOGE(76, LOG_INIT, "tx buf type %d error", config->tx_buf_type);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->mgmt_sbuf_num < 6 || config->mgmt_sbuf_num > 32) {
+        IOCTL_LOGE(77, LOG_INIT, "management short buf number %d is out of range", config->mgmt_sbuf_num);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->ampdu_rx_enable && (config->rx_ba_win < 2 || config->rx_ba_win > 64)) {
+        IOCTL_LOGE(78, LOG_INIT, "rx ba window %d error", config->rx_ba_win);
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (config->wifi_task_core_id < 0 || config->wifi_task_core_id > 1) {
+        IOCTL_LOGE(79, LOG_INIT, "invalid core id %d", config->wifi_task_core_id);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    g_wifi_menuconfig.rx_ba_win = config->rx_ba_win;
+    g_wifi_menuconfig.wifi_task_core_id = config->wifi_task_core_id;
+    g_wifi_menuconfig.static_rx_buf_num = config->static_rx_buf_num;
+    g_wifi_menuconfig.dynamic_rx_buf_num = config->dynamic_rx_buf_num;
+    g_wifi_menuconfig.tx_buf_type = config->tx_buf_type;
+    g_wifi_menuconfig.static_tx_buf_num = config->static_tx_buf_num;
+    g_wifi_menuconfig.dynamic_tx_buf_num = config->dynamic_tx_buf_num;
+    g_wifi_menuconfig.rx_mgmt_buf_type = config->rx_mgmt_buf_type;
+    g_wifi_menuconfig.rx_mgmt_buf_num = config->rx_mgmt_buf_num;
+    g_wifi_menuconfig.cache_tx_buf_num = config->cache_tx_buf_num;
+    g_wifi_menuconfig.csi_enable = config->csi_enable;
+    g_wifi_menuconfig.ampdu_rx_enable = config->ampdu_rx_enable;
+    g_wifi_menuconfig.ampdu_tx_enable = config->ampdu_tx_enable;
+    g_wifi_menuconfig.amsdu_tx_enable = config->amsdu_tx_enable;
+    g_wifi_menuconfig.nvs_enable = config->nvs_enable != 0;
+    g_wifi_menuconfig.nano_enable = config->nano_enable != 0;
+    g_wifi_menuconfig.beacon_max_len = config->beacon_max_len;
+    g_wifi_menuconfig.mgmt_sbuf_num = config->mgmt_sbuf_num;
+    g_wifi_menuconfig.feature_caps = config->feature_caps;
+    g_wifi_menuconfig.sta_disconnected_pm = config->sta_disconnected_pm;
+    g_wifi_menuconfig.espnow_max_encrypt_num = config->espnow_max_encrypt_num;
+    g_wifi_menuconfig.tx_hetb_queue_num = config->tx_hetb_queue_num;
+    g_wifi_menuconfig.dump_hesigb_enable = config->dump_hesigb_enable;
+    if (config->dump_hesigb_enable)
+        IOCTL_LOGW(80, LOG_INIT, "Enable dump HE-SIGB");
+
+    return 0;
+}
+
 WIFI_SLP_RX_IRAM_SECTION(59) void wifi_rf_phy_enable(uint8_t ifx)
 {
     uint32_t mask = g_ic.rf_phy_mask;

@@ -119,7 +119,7 @@ struct wdev_rx_mpdu_head {
  * at 48 and ieee80211_encap_amsdu() at 76. */
 struct wifi_menuconfig {
     int static_rx_buf_num;
-    int dynamic_rx_buf_num;
+    uint32_t dynamic_rx_buf_num;
     int tx_buf_type;
     int static_tx_buf_num;
     int dynamic_tx_buf_num;
@@ -131,7 +131,7 @@ struct wifi_menuconfig {
     int nano_enable;
     int tx_ba_win;
     int rx_ba_win;
-    int wifi_task_core_id;
+    uint32_t wifi_task_core_id;
     int beacon_max_len;
     int mgmt_sbuf_num;
     uint64_t feature_caps;
