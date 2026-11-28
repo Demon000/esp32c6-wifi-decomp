@@ -61,6 +61,12 @@ struct he_spr_ie {
 #define HE_CAP_MCS_LEN 4
 #define HE_PHY_PPE_THRESHOLDS_PRESENT 0x80
 
+/* One HE-MCS map of the Supported HE-MCS And NSS Set. */
+struct he_mcs_map {
+    uint16_t nss1 : 2;
+    uint16_t other : 14;
+} __attribute__((packed));
+
 /* The HE Capabilities element, IEEE 802.11ax 9.4.2.248, up to the first
  * byte pair of the PPE Thresholds field. */
 struct he_cap_ie {
@@ -69,14 +75,8 @@ struct he_cap_ie {
     uint8_t ext_id;
     uint8_t mac_cap[6];
     uint8_t phy_cap[11];
-    union {
-        uint16_t rx_mcs_80;
-        struct {
-            uint16_t rx_mcs_80_1ss : 2;
-            uint16_t : 14;
-        };
-    };
-    uint16_t tx_mcs_80;
+    struct he_mcs_map rx_mcs_80;
+    struct he_mcs_map tx_mcs_80;
     uint16_t ppe_nsts : 3;
     uint16_t ppe_ru_index_bitmap : 4;
     uint16_t ppe_ppet16_ru242 : 3;
@@ -998,10 +998,6 @@ uint8_t *ieee80211_add_hecap(uint8_t *frm, struct ieee80211_node *ni)
         uint8_t mu_ppdu_more_than_one_ru_rx_max_ltf : 1;
         uint8_t phy_reserved81 : 7;
     } __attribute__((packed)) phy;
-    struct he_mcs_map {
-        uint16_t nss1 : 2;
-        uint16_t other : 14;
-    };
     struct {
         struct he_mcs_map rx;
         struct he_mcs_map tx;
@@ -1359,6 +1355,75 @@ void ieee80211_he_deattach(struct ieee80211vap *vap)
 
     WIFI_LOGV(12, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(he)deattach, %s, phymode:%s", name,
               phymode2str(phymode, band));
+}
+
+void ieee80211_parse_hecap(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    const struct he_cap_ie *cap = (const struct he_cap_ie *)ie;
+
+    if (ieee80211_is_he_cipher())
+        ni->ni_flags |= IEEE80211_NODE_HE;
+
+    if (!memcmp(ni->ni_hecap, ie, sizeof(ni->ni_hecap)))
+        return;
+
+    if (memcmp(&ni->ni_hecap[HE_CAP_PHY], &ie[HE_CAP_PHY], HE_CAP_PHY_LEN)) {
+        uint8_t exp = (ie[6] >> 3) & 3;
+        int len = (1 << (exp + 20)) - 1;
+
+        WIFI_LOGI(13, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(he)max.RxAMPDULenExponentExtension:%d, max.RxAMPDUpre-EOFpaddingBytes:%d(0x%x)", exp,
+                  len, len);
+        WIFI_LOGI(14, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(mac)omc_ul_mu_data_disable_rx:%d",
+                  (ie[8] >> 4) & 1);
+        WIFI_LOGI(15, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(phy)ppe_thresholds_present:%d, nominal_packet_padding:%d", ie[15] >> 7, ie[18] >> 6);
+        WIFI_LOGI(16, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(phy)dcm tx(constellation:%d, nss:%d), dcm rx(constellation:%d, nss:%d)", ie[12] & 3,
+                  (ie[12] >> 2) & 1, (ie[12] >> 3) & 3, (ie[12] >> 5) & 1);
+    }
+
+    if (memcmp(&ni->ni_hecap[HE_CAP_MCS], &ie[HE_CAP_MCS], HE_CAP_MCS_LEN)) {
+        bool peer_mcs9 = cap->rx_mcs_80.nss1;
+        bool mcs9 = g_wifi_nvs->he_mcs9 == 1;
+        uint8_t max_rate = mcs9 && peer_mcs9 ? HE_MAX_RATE_MCS9 : HE_MAX_RATE_MCS7;
+
+        ni->ni_max_rate_he = max_rate;
+        WIFI_LOGI(17, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(phy)rx_mcs_map:0x%x, tx_mcs_map:0x%x, stbc_tx:%d, bfmer(su:%d, mu:%d), ldpc:%d, max_rate:%d",
+                  cap->rx_mcs_80, cap->tx_mcs_80, (ie[11] >> 2) & 1,
+                  ie[12] >> 7, (ie[13] >> 1) & 1, (ie[10] >> 5) & 1, max_rate);
+    }
+
+    if (ie[15] & HE_PHY_PPE_THRESHOLDS_PRESENT) {
+        if (ie[1] != ni->ni_hecap[1] || memcmp(&ni->byte852, &ie[24], ie[1] - 22)) {
+            int ru_bitmap = cap->ppe_ru_index_bitmap;
+            int ru_num = __builtin_popcount(ru_bitmap);
+            int nsts = cap->ppe_nsts + 1;
+
+            WIFI_LOGI(18, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(phy)nsts:%d, ru_index_bitmap:0x%x(242:%d, 484:%d, 996:%d, 2*996:%d)", nsts, ru_bitmap,
+                      ru_bitmap & 1, (ru_bitmap >> 1) & 1, (ru_bitmap >> 2) & 1, ru_bitmap >> 3);
+            WIFI_LOGI(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(phy)threshold_bits:%d, nsts_num:%d, ru_num:%d, he_cap->len:%d, ppe_threshold_len:%d(%d,%d,%d)",
+                      ru_num * nsts * 6, (ie[24] & 7) + 1, ru_num, ie[1], ie[1] - 22, 6, 11, 4);
+        }
+
+        if ((ie[24] >> 3) & 1) {
+            uint8_t ppe16 = cap->ppe_ppet16_ru242;
+
+            if ((ie[25] & 0x1c) == 0x1c && !ppe16)
+                ni->byte852 = 2;
+            WIFI_LOGI(20, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(ppe)RU242, NSTS0, PPE16:%d, PPE8:%d, nominal_packet_padding:%d", ppe16, cap->ppe_ppet8_ru242,
+                      ni->byte852);
+        }
+    } else {
+        ni->byte852 = ie[18] >> 6;
+    }
+
+    hal_he_set_packet_padding_us(ni->byte852 * 8);
+    memcpy(ni->ni_hecap, ie, sizeof(ni->ni_hecap));
 }
 
 void ieee80211_parse_heopr(struct ieee80211_node *ni, const uint8_t *ie)
