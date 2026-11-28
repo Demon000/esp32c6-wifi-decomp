@@ -984,9 +984,9 @@ static int ampdu_rx_start(struct ieee80211_node *ni, int baparamset, int batimeo
     bufsiz = baparamset >> IEEE80211_BAPS_BUFSIZ_S;
     rap->rxa_ba_index = index;
     rap->rxa_wnd = bufsiz == 0 ? bawmax : MIN(bufsiz, bawmax);
-    rap->rxa_token = token;
     rap->rxa_flags |= IEEE80211_AGGR_XCHGPEND;
     rap->rxa_seqstart = rap->rxa_start = baseqctl >> IEEE80211_BASEQ_START_S;
+    rap->rxa_token = token;
     ni->ni_rx_ampdu_bitmap |= 1 << tid;
 
     return 0;
