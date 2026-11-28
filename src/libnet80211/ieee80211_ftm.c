@@ -446,6 +446,155 @@ static int public_send_action_ftm_req(struct ieee80211_node *ni, int category, i
     return 0;
 }
 
+static int public_send_action_ftm_resp(struct ieee80211_node *ni, int category, int action,
+                                       struct ftm_resp_action_arg *arg)
+{
+    wifi_interface_t ifx = ni->ni_vap != g_ic.ic_vap[WIFI_IF_STA];
+    uint8_t *frm;
+    struct ftm_resp_session *sess;
+    struct esf_buf *eb;
+    struct ieee80211_frame *wh;
+    int64_t tsf = 0;
+    size_t len;
+
+    {
+        uint8_t source[6];
+        struct esf_dma_desc *desc;
+
+        wifi_get_macaddr(ifx, source);
+        sess = arg->session;
+        if (!sess) {
+            len = sizeof(struct ieee80211_frame) + sizeof(struct ieee80211_ftm_action) +
+                  sizeof(struct ieee80211_ftm_params_ie);
+        } else {
+            len = sizeof(struct ieee80211_frame) + sizeof(struct ieee80211_ftm_action);
+            if (arg->include_params)
+                len += sizeof(struct ieee80211_ftm_params_ie);
+            if (arg->include_tsf)
+                len += sizeof(struct ieee80211_ftm_sync_info);
+        }
+
+        eb = ieee80211_getmgtframe(&frm, sizeof(struct ieee80211_frame), len);
+        if (!eb)
+            return ESP_ERR_NO_MEM;
+
+        memset(eb->desc->buf, 0, len);
+        struct ieee80211_ftm_action *body = (struct ieee80211_ftm_action *)frm;
+
+        frm += sizeof(*body);
+        memset(body, 0, sizeof(*body));
+        body->category = IEEE80211_ACTION_CAT_PUBLIC;
+        body->action = IEEE80211_ACTION_PUBLIC_FTM_RESPONSE;
+        if (sess) {
+            if (sess->asap || !arg->include_params)
+                eb->txinfo->flags |= PP_TXINFO_FLAG_BIT28 | PP_TXINFO_FLAG_BIT29;
+        }
+
+        if (!sess) {
+            struct ieee80211_ftm_params_ie *ie = (struct ieee80211_ftm_params_ie *)frm;
+
+            ie->id = IEEE80211_ELEMID_FTM_PARAMS;
+            ie->len = sizeof(ie->params);
+            ie->params.status_indication = arg->status;
+            ie->params.value = arg->status == FTM_STATUS_IND_FAILED ? arg->retry_after : 0;
+            frm += sizeof(*ie);
+            goto header;
+        }
+
+        if (arg->include_params) {
+            body->dialog_token = sess->byte72;
+            struct ieee80211_ftm_params_ie *ie = (struct ieee80211_ftm_params_ie *)frm;
+
+            ie->id = IEEE80211_ELEMID_FTM_PARAMS;
+            ie->len = sizeof(ie->params);
+            ie->params.status_indication = FTM_STATUS_IND_SUCCESSFUL;
+            ie->params.value = 0;
+            ie->params.num_bursts_exp = sess->num_bursts_exp;
+            ie->params.burst_duration = sess->burst_duration;
+            ie->params.min_delta_ftm = sess->min_delta_ftm;
+            if (sess->asap) {
+                ie->params.partial_tsf = 0;
+                ie->params.partial_tsf_no_pref = 1;
+            } else {
+                tsf = hal_get_tsf_time(1);
+                int64_t target = ftm_resp_get_burst_inst_delay(sess, tsf);
+                uint64_t delay = target - tsf;
+
+                g_osi_funcs_p->_timer_arm(&sess->timer96, delay / 1000 + 500, false);
+                ie->params.partial_tsf_no_pref = 0;
+                ie->params.partial_tsf = target >> 10;
+            }
+            ie->params.asap_capable = 1;
+            ie->params.asap = sess->asap;
+            ie->params.ftms_per_burst = sess->measurements_per_burst;
+            ie->params.format_bw = sess->format_bw;
+            ie->params.burst_period = sess->burst_period;
+            frm += sizeof(*ie);
+        }
+
+        if (arg->include_tsf) {
+            struct ieee80211_ftm_sync_info *sync = (struct ieee80211_ftm_sync_info *)frm;
+
+            if (!tsf)
+                tsf = hal_get_tsf_time(1);
+            sync->id = IEEE80211_ELEMID_EXTN;
+            sync->len = sizeof(*sync) - 2;
+            sync->ext_id = IEEE80211_ELEMID_EXT_FTM_SYNC_INFO;
+            sync->tsf_sync = tsf;
+            frm += sizeof(*sync);
+        }
+
+header:
+        desc = eb->desc;
+        eb->prefix_len = sizeof(struct ieee80211_frame);
+        eb->payload_len = frm - ((uint8_t *)desc->buf + sizeof(struct ieee80211_frame));
+        desc->owner = 1;
+        desc->eof = 1;
+        desc->sosf = 0;
+        desc->length = eb->prefix_len + eb->payload_len;
+        wh = (void *)desc->buf;
+
+        if (eb->bit13)
+            wh = (struct ieee80211_frame *)((uint8_t *)wh + 8);
+        wh->i_fc[0] = IEEE80211_FC0_SUBTYPE_ACTION;
+        wh->i_fc[1] = 0;
+        wh->i_dur = 0;
+        if (arg->session)
+            memcpy(wh->i_addr1, arg->session->peer, 6);
+        else
+            memcpy(wh->i_addr1, arg->peer, 6);
+        memcpy(wh->i_addr2, source, 6);
+        memcpy(wh->i_addr3, ieee80211_ethbroadcast, 6);
+    }
+
+    struct esf_tx_info *txinfo = eb->txinfo;
+    uint8_t bw40 = 0;
+
+    txinfo->flags |= 0x4010;
+    if ((txinfo->flags & PP_TXINFO_FLAG_BIT29) && arg->session)
+        bw40 = arg->session->bw40;
+    txinfo->rate = bw40 ? 16 : 11;
+    txinfo->tid = 7;
+    txinfo->lmac_ac = 0;
+    txinfo->bit18 = bw40;
+    txinfo->timestamp = hal_now();
+    eb->txinfo->ifidx = ifx;
+    if (eb->txinfo->flags & PP_TXINFO_FLAG_BIT29)
+        eb->txinfo->tx_cb_bitmap = 0x4000;
+    eb->txinfo->sched = ic_get_default_sched();
+
+    uint16_t seq = ni->ni_txseqs[IEEE80211_NONQOS_TID]++;
+
+    eb->seqno = seq;
+    wh->i_seq = seq << 4;
+    if (ieee80211_post_hmac_tx(eb)) {
+        WIFI_LOGE(4, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1), "ActTx: Posting to HMAC failed!");
+        return -1;
+    }
+
+    return 0;
+}
+
 bool ftm_is_supported(void)
 {
     return (g_wifi_menuconfig.feature_caps & (CONFIG_FEATURE_FTM_INITIATOR_BIT | CONFIG_FEATURE_FTM_RESPONDER_BIT)) != 0;
