@@ -103,7 +103,7 @@ int ieee80211_itwt_teardown(struct ieee80211_node *ni, int flow_id);
 int ieee80211_btwt_teardown(struct ieee80211_node *ni, int btwt_id);
 int ieee80211_process_btwt_setup_action(struct ieee80211_node *ni, const uint8_t *frm);
 void he_twt_information_resume(struct ieee80211_node *ni, uint8_t flow_id, int all, uint64_t next_twt);
-void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, int all);
+void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, uint16_t all);
 void pm_wake_done(void);
 void pm_twt_wake_done(void);
 void ieee80211_btwt_teardown_txcb(struct ieee80211_node *ni, struct esf_buf *eb);
@@ -430,6 +430,116 @@ void he_twt_information_event_post(esp_err_t status, uint32_t flow_id_bitmap, co
         memset(evt.actual_suspend_time_ms, 0, sizeof(evt.actual_suspend_time_ms));
     }
     wifi_event_post(WIFI_EVENT_ITWT_SUSPEND, &evt, sizeof(evt));
+}
+
+void he_twt_information_txcb(struct esf_buf *eb)
+{
+    static int64_t s_suspend_ever_start_timestamp[FLOW_ID_ALL];
+    struct ieee80211vap *vap;
+    struct ieee80211_node *ni;
+    uint8_t flow_id;
+    uint16_t all;
+
+    pm_twt_wake_done();
+
+    if (!eb || eb->txinfo->byte19 != 1) {
+        he_twt_information_event_post(eb->txinfo->byte19, 0, NULL);
+        return;
+    }
+
+    vap = g_ic.ic_vap[WIFI_IF_STA];
+    if (!vap || !(ni = vap->iv_bss)) {
+        he_twt_information_event_post(ESP_ERR_WIFI_NOT_CONNECT, 0, NULL);
+        return;
+    }
+
+    {
+        uint8_t *frm = (uint8_t *)eb->desc->buf;
+
+        if (eb->bit13)
+            frm += 8;
+        frm += (frm[1] & IEEE80211_FC1_PROTECTED) ? sizeof(struct ieee80211_frame) + 8 : sizeof(struct ieee80211_frame);
+
+        const struct itwt_information *info = (const void *)(frm + 2);
+
+        bool all_flows = info->all;
+
+        flow_id = info->flow_id;
+        all = all_flows;
+
+        int64_t tsf = hal_get_tsf_time(0);
+        uint32_t suspend_time_ms[FLOW_ID_ALL] = { 0 };
+        ETSTimer *timer = &itwt_information_timer[flow_id];
+
+        g_osi_funcs_p->_timer_disarm(timer);
+        g_osi_funcs_p->_timer_done(timer);
+
+        if (info->next_twt_size == 3) {
+            struct itwt_information *arg = g_osi_funcs_p->_wifi_malloc(sizeof(*arg));
+
+            if (!arg) {
+                WIFI_LOGW(36, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "no mem\n");
+                he_twt_information_event_post(ESP_ERR_NO_MEM, 0, NULL);
+                return;
+            }
+            memcpy(arg, info, sizeof(*arg));
+
+            int64_t next_twt = info->next_twt;
+            int64_t delay_us = next_twt - tsf;
+            int delay_ms = (delay_us - 15360) >> 10;
+
+            g_osi_funcs_p->_timer_setfn(timer, itwt_information_timeout_fn, arg);
+            if (delay_ms < 0)
+                delay_ms = 0;
+            g_osi_funcs_p->_timer_arm(timer, delay_ms, false);
+
+            if (all_flows) {
+                for (uint8_t i = 0; i < FLOW_ID_ALL; i++) {
+                    if (!is_fid_setup(i))
+                        continue;
+
+                    suspend_time_ms[i] = delay_ms;
+                    if (s_suspend_ever_start_timestamp[i])
+                        suspend_time_ms[i] = delay_ms + ((tsf - s_suspend_ever_start_timestamp[i]) >> 10);
+                }
+                s_itwt_resume_flow_id_bitmap = s_itwt_flow_id_bitmap;
+                s_itwt_suspend_flow_id_bitmap = 0;
+                memset(s_suspend_ever_start_timestamp, 0, sizeof(s_suspend_ever_start_timestamp));
+            } else {
+                s_itwt_resume_flow_id_bitmap |= 1U << flow_id;
+                s_itwt_suspend_flow_id_bitmap &= ~(1U << flow_id);
+                suspend_time_ms[flow_id] = delay_ms;
+                if (s_suspend_ever_start_timestamp[flow_id]) {
+                    suspend_time_ms[flow_id] = delay_ms + ((tsf - s_suspend_ever_start_timestamp[flow_id]) >> 10);
+                    s_suspend_ever_start_timestamp[flow_id] = 0;
+                }
+            }
+            he_twt_information_event_post(ESP_OK, s_itwt_resume_flow_id_bitmap, suspend_time_ms);
+        } else {
+            if (!all_flows && is_fid_suspended(flow_id)) {
+                WIFI_LOGE(37, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(19), "(itwt)flow_id:%d already suspended", flow_id);
+                he_twt_information_event_post(ESP_ERR_INVALID_ARG, 0, NULL);
+                return;
+            }
+
+            if (all_flows) {
+                s_itwt_suspend_flow_id_bitmap = s_itwt_flow_id_bitmap;
+                s_itwt_resume_flow_id_bitmap = 0;
+                for (uint8_t i = 0; i < FLOW_ID_ALL; i++) {
+                    if (is_fid_setup(i) && !s_suspend_ever_start_timestamp[i])
+                        s_suspend_ever_start_timestamp[i] = hal_get_tsf_time(0);
+                }
+            } else {
+                s_itwt_suspend_flow_id_bitmap |= 1U << flow_id;
+                s_itwt_resume_flow_id_bitmap &= ~(1U << flow_id);
+                if (!s_suspend_ever_start_timestamp[flow_id])
+                    s_suspend_ever_start_timestamp[flow_id] = hal_get_tsf_time(0);
+            }
+            he_twt_information_event_post(ESP_OK, s_itwt_suspend_flow_id_bitmap, NULL);
+        }
+    }
+    he_twt_information_suspend(ni, flow_id, all);
+
 }
 
 int ieee80211_itwt_information(struct ieee80211_node *ni, uint8_t flow_id, uint8_t next_twt_size, bool all,
@@ -1081,7 +1191,7 @@ int get_suspend_sp_number(struct ieee80211_node *ni, uint8_t flow_id, uint64_t n
     return n + 1;
 }
 
-void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, int all)
+void he_twt_information_suspend(struct ieee80211_node *ni, uint8_t flow_id, uint16_t all)
 {
     if (all) {
         ni->byte908 = 0;
