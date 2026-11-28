@@ -33,6 +33,110 @@ void rfcal_pwrctrl_new(uint8_t gain, uint8_t *base, uint8_t count, int8_t offset
                        int8_t attenuation, uint8_t print);
 void tx_pwctrl_init_cal_new(uint8_t bt, int8_t *attenuation, int8_t *power, int8_t *calibration);
 
+void txdc_cal_pwdet(uint16_t *dc, uint8_t print)
+{
+    uint16_t dco[4] = { dc[0], dc[1], 256, 256 };
+    uint16_t code[100];
+    uint8_t stop[2];
+
+    for (uint8_t k = 0; k < 2; k++) {
+        uint8_t step_n = 10;
+        uint8_t step_p = 10;
+        uint16_t off_p;
+        uint16_t off_n;
+        uint8_t i;
+        uint8_t count = 0;
+        uint16_t diff;
+        uint8_t margin;
+        uint16_t lowest;
+        int16_t best_p;
+        int16_t best_n;
+
+        for (int j = 0; j < 2; j++) {
+            uint32_t pos;
+            uint32_t neg;
+
+            dco[k] = dc[k] + step_p;
+            pbus_set_dco(dco);
+            ets_delay_us(10);
+            pos = get_tone_sar_dout(2);
+            dco[k] = dc[k] - step_n;
+            pbus_set_dco(dco);
+            ets_delay_us(10);
+            neg = get_tone_sar_dout(2);
+            if (pos > neg + 20)
+                step_p -= 5;
+            else if (neg > pos + 20)
+                step_n -= 5;
+            else
+                break;
+        }
+
+        int direction;
+
+        for (uint8_t dir = 0; (direction = dir) < 2; dir++) {
+            uint32_t min = 0xffff;
+
+            for (i = 0; i < 50; i++) {
+                uint32_t value;
+
+                off_p = step_p;
+                off_n = step_n;
+                dco[k] = dc[k] + (dir ? -(off_n + i) : off_p + i);
+                pbus_set_dco(dco);
+                ets_delay_us(10);
+                value = get_tone_sar_dout(2);
+                code[count++] = value;
+                if (value < min)
+                    min = value;
+                stop[dir] = i;
+                if (print)
+                    phy_printf("%d,%d,%d, dco %d,%d, code %d,%d\n", k, dir, i, dco[0], dco[1], value, min);
+                if (i > 5 && value > min + 30)
+                    break;
+            }
+        }
+
+        for (uint8_t n = 0; n < count; n++) {
+            if (n == 0 || n == stop[0] + 1) {
+                if (code[n + 1] < code[n])
+                    code[n] = code[n + 1];
+            } else if (code[n] < code[n - 1]) {
+                code[n] = code[n - 1];
+            }
+        }
+
+        diff = abs_temp(code[0] - code[stop[0] + 1]);
+        margin = diff < 20 ? 20 : diff;
+        lowest = code[stop[0] + 1] < code[0] ? code[stop[0] + 1] : code[0];
+        best_p = dc[k] + off_p;
+        best_n = dc[k] - off_n;
+        for (uint8_t n = 0; n < count; n++) {
+            uint32_t threshold = margin + lowest;
+            int16_t cand_p;
+            int16_t cand_n;
+
+            if (code[n] > threshold)
+                continue;
+            cand_p = dc[k] + off_p + n;
+            cand_n = dc[k] - off_n - (n - (stop[0] + 1));
+            if (n <= stop[0])
+                best_p = cand_p;
+            else
+                best_n = cand_n;
+            if (print)
+                phy_printf("%d,%d,%d, %d,%d, %d, %d,%d, %d,%d\n", n, count, stop[0], cand_p, cand_n, code[n], best_p,
+                           best_n, lowest, margin);
+        }
+        dco[k] = (best_p + best_n + 1) / 2 + 1;
+        if (print)
+            phy_printf("%d,%d,%d\n", dco[0], dco[1], dco[k]);
+    }
+    dc[0] = dco[0];
+    dc[1] = dco[1];
+    pbus_set_dco(dco);
+}
+
 void txdc_cal_pwdet_init(uint8_t arg0, uint8_t retain)
 {
     uint8_t print = (phy_param.half16 >> 4) & 1;
