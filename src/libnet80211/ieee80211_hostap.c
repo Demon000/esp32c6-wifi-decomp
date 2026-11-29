@@ -136,6 +136,7 @@ void ieee80211_node_pwrsave(struct ieee80211_node *ni, int enable);
 void hostap_recv_mgmt(struct ieee80211_node *ni, struct esf_buf *eb, int subtype, int rssi, int nf);
 void hostap_recv_ctl(struct ieee80211_node *ni, struct esf_buf *eb, int subtype);
 void hostap_deliver_data(struct ieee80211vap *vap, struct esf_buf *eb);
+void ieee80211_hostapd_ps_txcb(struct esf_buf *eb);
 void ic_ebuf_recycle_rx(void *pkt);
 extern const uint8_t ieee80211_ethbroadcast[IEEE80211_ADDR_LEN];
 extern uint8_t esp_test_dump_htc;
@@ -297,11 +298,6 @@ static int ieee80211_hostap_send_beacon(void *arg)
     return ieee80211_timer_process(7, 9, arg);
 }
 
-int hostap_handle_timer(void *arg)
-{
-    return ieee80211_timer_process(7, 12, arg);
-}
-
 static int ap_try_sa_query(void *arg)
 {
     return ieee80211_timer_process(7, 23, arg);
@@ -343,23 +339,6 @@ static void clear_mac_queue(int type)
     }
     queue->count = 0;
     g_osi_funcs_p->_mutex_unlock(mac_list_lock);
-}
-
-void ieee80211_hostapd_ps_txcb(struct esf_buf *eb)
-{
-    struct ieee80211_node *ni;
-    uint8_t *frame;
-
-    if (!g_ic.ic_vap[WIFI_IF_AP] || !eb)
-        return;
-
-    frame = (uint8_t *)eb->desc->buf;
-    if (eb->bit13)
-        frame += 8;
-
-    ni = cnx_node_search(((struct ieee80211_frame *)frame)->i_addr1);
-    if (ni)
-        ieee80211_pwrsave_txcb(ni, eb);
 }
 
 uint8_t cipher_type_map_public_to_internal(wifi_cipher_type_t cipher)
@@ -676,6 +655,11 @@ void hostap_deliver_data(struct ieee80211vap *vap, struct esf_buf *eb)
     ic_ebuf_recycle_rx(eb);
 }
 
+int hostap_handle_timer(void *arg)
+{
+    return ieee80211_timer_process(7, 12, arg);
+}
+
 void hostap_handle_timer_process(struct ieee80211_node *ni)
 {
     struct ieee80211vap *vap = g_ic.ic_vap[WIFI_IF_AP];
@@ -731,6 +715,23 @@ void hostap_handle_timer_process(struct ieee80211_node *ni)
     } else {
         pwrsave_flushq(ni, 1024000);
     }
+}
+
+void ieee80211_hostapd_ps_txcb(struct esf_buf *eb)
+{
+    struct ieee80211_node *ni;
+    uint8_t *frame;
+
+    if (!g_ic.ic_vap[WIFI_IF_AP] || !eb)
+        return;
+
+    frame = (uint8_t *)eb->desc->buf;
+    if (eb->bit13)
+        frame += 8;
+
+    ni = cnx_node_search(((struct ieee80211_frame *)frame)->i_addr1);
+    if (ni)
+        ieee80211_pwrsave_txcb(ni, eb);
 }
 
 void ieee80211_hostapd_data_txcb(struct esf_buf *eb)
