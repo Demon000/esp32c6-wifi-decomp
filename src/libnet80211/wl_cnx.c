@@ -151,6 +151,7 @@ bool ieee80211_set_tim(struct ieee80211_node *ni, int set);
 void cnx_node_remove(struct ieee80211_node *ni);
 int wifi_mesh_event_post(int32_t event_id, void *event_data, size_t event_data_size);
 void pm_send_probe_stop(void);
+void pm_send_probe_start(void);
 extern struct scan_ctx gScanStruct;
 struct chm_chan *chm_get_current_channel(void);
 int chm_start_op(const struct chm_chan *chan, uint32_t min_dur, uint32_t max_dur, chm_op_cb_t start_cb,
@@ -217,9 +218,89 @@ static uint16_t s_sta_last_start_txseq;
 
 DRAM_SECTION(2) uint8_t g_sta_connected_flag = 0;
 
+static void cnx_probe_rc_tx_cb(struct esf_buf *eb);
+static int cnx_find_rc_position(struct ieee80211_node *ni, uint8_t count);
+static int cnx_connect_rc_list(struct ieee80211_node *ni);
+static void update_ic_params_using_bss(struct ieee80211_node *ni);
+static bool cnx_aid_is_free(struct ieee80211vap *vap, uint8_t aid);
+static int cnx_obss_report_channel_count(struct ieee80211_node *ni);
+
+void cnx_sta_connect_led_timer_cb(void *arg)
+{
+    g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
+}
+
+static int cnx_cal_rc_util(struct ieee80211_node *ni)
+{
+    uint8_t flags = g_cnxMgr.utility_flags;
+    int util;
+
+    if (flags & BIT(0)) {
+        util = ni->ni_rc_state_metric;
+        if (flags & BIT(1))
+            util *= ni->ni_rc_rssi;
+    } else if (flags & BIT(1)) {
+        util = ni->ni_rc_rssi;
+    } else {
+        util = 0;
+    }
+
+    if ((flags & BIT(2)) && util && ni->ni_rc_rssi_delta)
+        util += 2;
+    if ((flags & BIT(3)) && ni->byte170)
+        util *= 2;
+
+    return util;
+}
+
+static __attribute__((noinline)) struct ieee80211_node *cnx_get_next_rc(void)
+{
+    struct ieee80211_node *ni;
+
+    while (g_cnxMgr.next_candidate < g_cnxMgr.candidate_count) {
+        ni = g_cnxMgr.candidates[g_cnxMgr.next_candidate];
+        g_cnxMgr.next_candidate++;
+        if (!(chm_get_chan_info(ni->ni_channel.chan)->flags & BIT(9)))
+            return ni;
+    }
+
+    return NULL;
+}
+
+static __attribute__((noipa)) void cnx_traverse_rc_lis_done(void *arg, int status)
+{
+    chm_op_cb_t *cb = g_cnx_probe_rc_list_cb;
+
+    g_cnxMgr.next_candidate = 0;
+    chm_return_home_channel();
+    chm_release_lock();
+    if (cb)
+        (*cb)(NULL, status);
+}
+
+void ieee80211_cnx_attach(void)
+{
+    memset(&g_cnxMgr, 0, sizeof(g_cnxMgr));
+    g_ic.cnx_mgr = &g_cnxMgr;
+    g_cnxMgr.flags = 2;
+    g_cnxMgr.utility_flags = 15;
+    ic_register_tx_cb(cnx_probe_rc_tx_cb, 0, true);
+}
+
 void cnx_connect_next_ap_timeout(void *arg)
 {
     ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_CONNECT_NEXT_AP, NULL);
+}
+
+void cnx_connect_next_ap_timeout_process(void)
+{
+    CNX_LOGD(28, "Try to connect with next matched AP");
+    cnx_do_handoff();
+}
+
+static inline bool cnx_is_zero_addr(const uint8_t *addr)
+{
+    return *(const uint32_t *)addr == 0 && (*(const uint32_t *)(addr + 4) & 0xffff) == 0;
 }
 
 void cnx_handshake_timeout(void *arg)
@@ -242,11 +323,6 @@ static void mgd_probe_send_timeout(void *arg)
 static void cnx_beacon_timeout(void *arg)
 {
     ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_BEACON, NULL);
-}
-
-static inline bool cnx_is_zero_addr(const uint8_t *addr)
-{
-    return *(const uint32_t *)addr == 0 && (*(const uint32_t *)(addr + 4) & 0xffff) == 0;
 }
 
 static void cnx_connect_op(void *arg, int status)
@@ -299,78 +375,6 @@ static void cnx_connect_op(void *arg, int status)
         ieee80211_mlme_connect_bss(ni, 1, 0);
 }
 
-static uint32_t cnx_connect_to_bss(struct ieee80211_node *ni)
-{
-    struct ieee80211_node *cur = g_cnxMgr.current_bss;
-    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
-    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
-    struct chm_chan *chan = chm_get_current_channel();
-    struct chm_chan *vap_chan;
-    struct chm_chan *target;
-
-    if (g_ic.ic_mesh && !g_mesh_is_root && g_mesh_self_organized)
-        cur = NULL;
-    CNX_LOGD(52, "new_bss=%p, cur_bss=%p, new_chan=<%d,%d>, cur_chan=%d", ni, cur,
-             ni ? ni->ni_channel.chan : 0xff, ni ? ni->ni_channel.second : 0xff, chan->chan);
-    if (cur && cur == ni) {
-        if (cur->ni_channel.chan == chan->chan) {
-            g_cnxMgr.word5228 |= 0x140;
-            CNX_LOGD(53, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 5);
-            g_ic.ic_vap[NET80211_IF_STA]->byte320 = 5;
-            pm_wake_done();
-            return 0;
-        }
-    } else if (__predict_true(ni == NULL)) {
-        return 1;
-    }
-
-    WIFI_LOGD(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 5);
-    wifi_set_rx_policy(5);
-    if ((sta->word552 & 1) && (ni->ni_flags & IEEE80211_NODE_HE) && ieee80211_is_he_cipher()) {
-        hal_he_bssid_init(0);
-        hal_mac_color_clr_bitmap();
-        hal_he_set_bss_color(0, !(ni->ni_heopr_bss_color & 0x80), ni->ni_heopr_bss_color & 0x3f,
-                             (ni->ni_heopr_bss_color >> 6) & 1);
-    } else {
-        hal_he_bssid_deinit(0);
-        hal_mac_color_clr_bitmap();
-        hal_he_set_bss_color(0, false, 0, false);
-    }
-
-    if (!cnx_softap_csa(&ni->ni_channel, ni))
-        return 0;
-
-    ni->ni_ucastkey_idx = 4;
-    ni->ni_associd = 0;
-    vap_chan = &ni->ni_vap->iv_channel;
-    vap_chan->second = ni->ni_channel.second;
-    vap_chan->chan = ni->ni_channel.chan;
-    NET80211_ASSERT(55, ni->ni_vap == sta, "wl_cnx.c", 1147);
-    target = &ni->ni_channel;
-    if (ap && ni->ni_channel.chan == ap->iv_channel.chan && !vap_chan->second &&
-        ((ap->iv_channel.second == 1 && ap->iv_channel.chan >= 1 && ap->iv_channel.chan <= 9) ||
-         (ap->iv_channel.second == 2 && ap->iv_channel.chan >= 5 && ap->iv_channel.chan <= 13)) &&
-        ni->ni_phymode != IEEE80211_PHYMODE_11AC && ni->ni_phymode != IEEE80211_PHYMODE_11AX) {
-        CNX_LOGD(56, "sta/ap in the same channel, but ap is ht40, use ht40");
-        target = &ap->iv_channel;
-    }
-
-    ieee80211_update_channel(target);
-    g_cnxMgr.word5224 = hal_now();
-    if (ni->ni_channel.chan != chan->chan) {
-        if (chm_acquire_lock(3, cnx_connect_op, ni)) {
-            CNX_LOGD(57, "fail to get chan lock");
-            return 1;
-        }
-
-        chm_start_op(&ni->ni_channel, 0, 0, cnx_connect_op, NULL, ni);
-    } else {
-        cnx_connect_op(ni, 0);
-    }
-
-    return 2;
-}
-
 static void cnx_probe_rc(void *arg, int status)
 {
     struct ieee80211_node *ni = arg;
@@ -385,6 +389,18 @@ static void cnx_probe_rc(void *arg, int status)
     }
 
     ieee80211_send_probereq(ni, macaddr, ni->ni_macaddr, ni->ni_macaddr, nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
+}
+
+void _cnx_start_connect_without_scan(void)
+{
+    struct ieee80211vap *vap;
+
+    CNX_LOGD(3, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
+    vap = g_ic.ic_vap[NET80211_IF_STA];
+    vap->byte320 = 1;
+    vap->iv_flags &= ~0x40;
+    g_cnxMgr.flags |= 0x10;
+    gScanStruct.byte68 = 2;
 }
 
 bool cnx_can_do_obss_scan(void)
@@ -556,6 +572,18 @@ int cnx_sta_scan_cmd(const wifi_scan_config_t *config, void (*callback)(void *, 
     return scan_start(flags, 3, callback, arg);
 }
 
+void cnx_connect_next_ap(void)
+{
+    if ((!g_ic.ic_mesh || g_mesh_is_root) && g_cnxMgr.candidate_count) {
+        g_osi_funcs_p->_timer_disarm(g_cnxMgr.timer5236);
+        g_osi_funcs_p->_timer_done(g_cnxMgr.timer5236);
+        g_osi_funcs_p->_timer_setfn(g_cnxMgr.timer5236, cnx_connect_next_ap_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(g_cnxMgr.timer5236, 0, false);
+        CNX_LOGD(29, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
+    }
+}
+
 void cnx_auth_timeout(void *arg)
 {
     ieee80211_timer_process(CNX_TIMER_SIG, CNX_TIMER_AUTH, NULL);
@@ -640,6 +668,78 @@ int cnx_softap_csa(const struct chm_chan *chan, struct ieee80211_node *ni)
     CNX_LOGD(51, "softap switch channel, csa_count:%d, bcnoffset:%lu", count, ic_get_next_bcnoffset());
 
     return 0;
+}
+
+static uint32_t cnx_connect_to_bss(struct ieee80211_node *ni)
+{
+    struct ieee80211_node *cur = g_cnxMgr.current_bss;
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct chm_chan *chan = chm_get_current_channel();
+    struct chm_chan *vap_chan;
+    struct chm_chan *target;
+
+    if (g_ic.ic_mesh && !g_mesh_is_root && g_mesh_self_organized)
+        cur = NULL;
+    CNX_LOGD(52, "new_bss=%p, cur_bss=%p, new_chan=<%d,%d>, cur_chan=%d", ni, cur,
+             ni ? ni->ni_channel.chan : 0xff, ni ? ni->ni_channel.second : 0xff, chan->chan);
+    if (cur && cur == ni) {
+        if (cur->ni_channel.chan == chan->chan) {
+            g_cnxMgr.word5228 |= 0x140;
+            CNX_LOGD(53, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 5);
+            g_ic.ic_vap[NET80211_IF_STA]->byte320 = 5;
+            pm_wake_done();
+            return 0;
+        }
+    } else if (__predict_true(ni == NULL)) {
+        return 1;
+    }
+
+    WIFI_LOGD(54, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 5);
+    wifi_set_rx_policy(5);
+    if ((sta->word552 & 1) && (ni->ni_flags & IEEE80211_NODE_HE) && ieee80211_is_he_cipher()) {
+        hal_he_bssid_init(0);
+        hal_mac_color_clr_bitmap();
+        hal_he_set_bss_color(0, !(ni->ni_heopr_bss_color & 0x80), ni->ni_heopr_bss_color & 0x3f,
+                             (ni->ni_heopr_bss_color >> 6) & 1);
+    } else {
+        hal_he_bssid_deinit(0);
+        hal_mac_color_clr_bitmap();
+        hal_he_set_bss_color(0, false, 0, false);
+    }
+
+    if (!cnx_softap_csa(&ni->ni_channel, ni))
+        return 0;
+
+    ni->ni_ucastkey_idx = 4;
+    ni->ni_associd = 0;
+    vap_chan = &ni->ni_vap->iv_channel;
+    vap_chan->second = ni->ni_channel.second;
+    vap_chan->chan = ni->ni_channel.chan;
+    NET80211_ASSERT(55, ni->ni_vap == sta, "wl_cnx.c", 1147);
+    target = &ni->ni_channel;
+    if (ap && ni->ni_channel.chan == ap->iv_channel.chan && !vap_chan->second &&
+        ((ap->iv_channel.second == 1 && ap->iv_channel.chan >= 1 && ap->iv_channel.chan <= 9) ||
+         (ap->iv_channel.second == 2 && ap->iv_channel.chan >= 5 && ap->iv_channel.chan <= 13)) &&
+        ni->ni_phymode != IEEE80211_PHYMODE_11AC && ni->ni_phymode != IEEE80211_PHYMODE_11AX) {
+        CNX_LOGD(56, "sta/ap in the same channel, but ap is ht40, use ht40");
+        target = &ap->iv_channel;
+    }
+
+    ieee80211_update_channel(target);
+    g_cnxMgr.word5224 = hal_now();
+    if (ni->ni_channel.chan != chan->chan) {
+        if (chm_acquire_lock(3, cnx_connect_op, ni)) {
+            CNX_LOGD(57, "fail to get chan lock");
+            return 1;
+        }
+
+        chm_start_op(&ni->ni_channel, 0, 0, cnx_connect_op, NULL, ni);
+    } else {
+        cnx_connect_op(ni, 0);
+    }
+
+    return 2;
 }
 
 uint32_t cnx_csa_fn_process(void)
@@ -835,790 +935,18 @@ void cnx_clear_blacklist(void)
     }
 }
 
-void cnx_connect_next_ap_timeout_process(void)
+struct ieee80211_node *cnx_rc_search(const uint8_t *bssid)
 {
-    CNX_LOGD(28, "Try to connect with next matched AP");
-    cnx_do_handoff();
-}
+    size_t count = g_cnxMgr.candidate_count;
 
-void cnx_rc_update_age(struct ieee80211_node *ni, int age, int op)
-{
-    if (op == 0) {
-        ni->ni_rc_age = age;
-        return;
+    for (uint8_t i = 0; count != i; i++) {
+        struct ieee80211_node *ni = g_cnxMgr.candidates[i];
+
+        if (ni && !memcmp(ni->ni_macaddr, bssid, IEEE80211_ADDR_LEN))
+            return ni;
     }
 
-    if (op == 1)
-        ni->ni_rc_age += age;
-}
-
-void cnx_update_bss(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp,
-                    const struct ieee80211_frame *wh)
-{
-    memcpy(ni->ni_macaddr, wh->i_addr3, IEEE80211_ADDR_LEN);
-    ieee80211_setup_rateset(&ni->ni_rates, sp->rates, sp->xrates, 15);
-}
-
-int64_t esp_mesh_get_tsf_time(void)
-{
-    return hal_get_tsf_time(0);
-}
-
-void cnx_update_bss_more(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp, int probe_resp)
-{
-    struct ieee80211_node *bss = g_cnxMgr.current_bss;
-    bool intval_changed;
-
-    if (!sp->hecap)
-        ni->ni_max_rate_he = 0;
-    if (sp->wps)
-        ni->ni_wps = true;
-    if (g_ic.ic_mesh && g_wifi_nvs->beacon_interval != sp->bintval && g_ic.ic_vap[NET80211_IF_STA] &&
-        g_ic.ic_vap[NET80211_IF_STA]->iv_state == IEEE80211_S_RUN && g_ic.ic_vap[NET80211_IF_STA]->iv_bss) {
-        int min_intval = 1000;
-
-        if (g_mesh_init_ps_type)
-            min_intval = 300;
-
-        if (sp->bintval >= min_intval)
-            esp_mesh_quick_funcs.callback12(ni->ni_intval);
-    }
-
-    intval_changed = false;
-    if (ni->ni_intval != sp->bintval) {
-        ni->ni_intval = sp->bintval;
-        intval_changed = true;
-    }
-
-    if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 5) {
-        if (sp->rsnxe) {
-            if (ni->ni_sta_rsnxe) {
-                if (ni->ni_sta_rsnxe[1] < sp->rsnxe[1]) {
-                    g_osi_funcs_p->_free(ni->ni_sta_rsnxe);
-                    ni->ni_sta_rsnxe = g_osi_funcs_p->_wifi_malloc(sp->rsnxe[1] + 2);
-                }
-            } else {
-                ni->ni_sta_rsnxe = g_osi_funcs_p->_wifi_malloc(sp->rsnxe[1] + 2);
-            }
-            memcpy(ni->ni_sta_rsnxe, sp->rsnxe, sp->rsnxe[1] + 2);
-            ni->ni_protected_twt = (sp->rsnxe[2] >> 4) & 1;
-        } else {
-            if (ni->ni_sta_rsnxe)
-                g_osi_funcs_p->_free(ni->ni_sta_rsnxe);
-            ni->ni_sta_rsnxe = NULL;
-        }
-
-        if (sp->rsn && sp->rsn[1] <= sizeof(ni->ni_sta_rsn_ie) - 2) {
-            ni->ni_sta_rsn_ie_len = sp->rsn[1] + 2;
-            memcpy(ni->ni_sta_rsn_ie, sp->rsn, sp->rsn[1] + 2);
-        } else if (g_ic.sta_authmode != 15 || sp->rsn) {
-            memset(ni->ni_sta_rsn_ie, 0, sizeof(ni->ni_sta_rsn_ie));
-            ni->ni_sta_rsn_ie_len = 0;
-        }
-
-        if (sp->rsne_override) {
-            if (ni->ni_sta_rsne_override) {
-                if (ni->ni_sta_rsne_override[1] < sp->rsne_override[1]) {
-                    g_osi_funcs_p->_free(ni->ni_sta_rsne_override);
-                    ni->ni_sta_rsne_override = g_osi_funcs_p->_wifi_malloc(sp->rsne_override[1] + 2);
-                }
-            } else {
-                ni->ni_sta_rsne_override = g_osi_funcs_p->_wifi_malloc(sp->rsne_override[1] + 2);
-            }
-            memcpy(ni->ni_sta_rsne_override, sp->rsne_override, sp->rsne_override[1] + 2);
-        } else {
-            if (ni->ni_sta_rsne_override)
-                g_osi_funcs_p->_free(ni->ni_sta_rsne_override);
-            ni->ni_sta_rsne_override = NULL;
-        }
-
-        if (sp->rsnxe_override) {
-            if (ni->ni_sta_rsnxe_override) {
-                if (ni->ni_sta_rsnxe_override[1] < sp->rsnxe_override[1]) {
-                    g_osi_funcs_p->_free(ni->ni_sta_rsnxe_override);
-                    ni->ni_sta_rsnxe_override = g_osi_funcs_p->_wifi_malloc(sp->rsnxe_override[1] + 2);
-                }
-            } else {
-                ni->ni_sta_rsnxe_override = g_osi_funcs_p->_wifi_malloc(sp->rsnxe_override[1] + 2);
-            }
-            memcpy(ni->ni_sta_rsnxe_override, sp->rsnxe_override, sp->rsnxe_override[1] + 2);
-        } else {
-            if (ni->ni_sta_rsnxe_override)
-                g_osi_funcs_p->_free(ni->ni_sta_rsnxe_override);
-            ni->ni_sta_rsnxe_override = NULL;
-        }
-
-        if (sp->wpa && sp->wpa[1] <= sizeof(ni->ni_rsn_ie) - 2) {
-            ni->ni_rsn_ie_len = sp->wpa[1] + 2;
-            memcpy(ni->ni_rsn_ie, sp->wpa, sp->wpa[1] + 2);
-        } else {
-            memset(ni->ni_rsn_ie, 0, sizeof(ni->ni_rsn_ie));
-            ni->ni_rsn_ie_len = 0;
-        }
-
-        ni->ni_sta_pmf_enabled = g_ic.sta_pmf_enabled;
-        ni->byte764 = g_ic.sta_pmf_enabled != 0;
-        ni->ni_sta_pairwise_cipher = g_ic.sta_pairwise_cipher;
-        ni->ni_sta_sae_h2e = g_ic.byte664 != 0;
-        ni->ni_sta_sae_pk = g_ic.sta_sae_pk != 0;
-        ni->ni_sta_dot11_authmode = g_ic.byte516;
-        ni->ni_sta_authmode = g_ic.sta_authmode;
-        ni->ni_sta_group_cipher = g_ic.sta_group_cipher;
-        ni->ni_sta_mgmt_group_cipher = g_ic.sta_mgmt_group_cipher;
-    }
-
-    if (!probe_resp && sp->tim) {
-        ni->ni_dtim_count = sp->tim->count;
-        ni->ni_dtim_period = sp->tim->period;
-    }
-    ni->ni_erp = sp->erp;
-    memcpy(&ni->ni_tstamp, sp->tstamp, sizeof(ni->ni_tstamp));
-    if (g_ic.ic_mesh && ieee80211_sta_is_connected()) {
-        esp_mesh_quick_funcs.fn116(ni->ni_intval, is_connected_sync, intval_changed, 0);
-        is_connected_sync = 1;
-        if (g_mesh_init_ps_type && esp_mesh_quick_funcs.fn144())
-            cnx_sta_pm(1, ni);
-    }
-
-    if (((ni->ni_capinfo ^ sp->capinfo) & IEEE80211_CAPINFO_SHORT_SLOTTIME) && ni == bss)
-        ieee80211_set_shortslottime(&g_ic, sp->capinfo & IEEE80211_CAPINFO_SHORT_SLOTTIME);
-    ni->ni_capinfo = sp->capinfo;
-    if ((ni->ni_vap->iv_flags & IEEE80211_F_WME) && sp->wme) {
-        ni->ni_flags |= IEEE80211_NODE_QOS;
-        if (ieee80211_parse_wmeparams(ni, sp->wme) > 0 && ni == bss)
-            ieee80211_wme_updateparams(ni, ni->ni_wme_params);
-    } else if (ni->ni_wme_params[0]) {
-        memset(ni->ni_wme_params, 0, sizeof(ni->ni_wme_params));
-    }
-
-    ni->ni_last_rx_time = hal_now();
-    ieee80211_setup_rates(ni, sp->rates, sp->xrates, 0);
-    ieee80211_setup_phy_mode(ni, sp->htcap && ieee80211_is_ht_cipher(), 0,
-                             sp->hecap && ieee80211_is_he_cipher());
-    if (sp->htcap && sp->htinfo && (ni->ni_vap->iv_flags_ht & IEEE80211_FHT_HT)) {
-        ieee80211_ht_updateparams(ni, sp->htcap, sp->htinfo);
-    } else if (ni->ni_channel.second) {
-        ni->ni_channel.second = 0;
-        if (ni->ni_vap->iv_bss == ni) {
-            ni->ni_vap->iv_channel.second = 0;
-            ieee80211_update_channel(&ni->ni_channel);
-        }
-    }
-    if (sp->hecap && sp->heopr && (ni->ni_vap->word552 & 1))
-        ieee80211_he_updateparams(ni, sp->hecap, sp->heopr, sp->mu_edca, sp->spatial_reuse, sp->uora,
-                                  sp->color_change);
-    ieee80211_regdomain_update_in_connect(ni, sp->country);
-    ieee80211_set_max_rate(ni);
-    if ((g_ic.word580 & 1) && sp->obss_scan)
-        ieee80211_parse_obss_scan_param(ni, sp->obss_scan);
-}
-
-WIFI_IRAM_SECTION(89) bool cnx_node_is_existing(const struct ieee80211_node *node)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
-    struct ieee80211_node *ni;
-
-    if (!vap) {
-        CNX_ASSERT_LOGE(90, "%s %d\n", "wl_cnx.c", 2822);
-        while (1)
-            ;
-    }
-
-    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
-        if (aid <= IEEE80211_AID_NODE_MAX)
-            ni = vap->iv_aid_node[aid];
-        else
-            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
-
-        if (ni == node)
-            return true;
-    }
-
-    return false;
-}
-
-bool cnx_is_any_node_connected(void)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
-
-    if (!vap)
-        return false;
-
-    /* The vendor indexes iv_aid_node up to ap_max_connection without
-     * switching to iv_aid_node_ext. */
-    for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
-        if (vap->iv_aid_node[aid])
-            return true;
-    }
-
-    return false;
-}
-
-bool cnx_is_any_node_connecting(void)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
-    struct ieee80211_node *ni;
-
-    if (!vap)
-        return false;
-
-    for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
-        if (aid <= IEEE80211_AID_NODE_MAX)
-            ni = vap->iv_aid_node[aid];
-        else
-            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
-
-        if (ni && !(ni->ni_flags & IEEE80211_NODE_AUTH))
-            return true;
-    }
-
-    return false;
-}
-
-bool wifi_softap_staconnected_event_policy(int enable)
-{
-    if (enable == 1) {
-        join_deny_flag |= JOIN_DENY_STACONNECTED_EVENT;
-        return true;
-    }
-
-    if (enable == 0) {
-        join_deny_flag &= ~JOIN_DENY_STACONNECTED_EVENT;
-        return true;
-    }
-
-    return false;
-}
-
-bool wifi_softap_toomany_deny(void)
-{
-    wifi_mode_t mode = g_wifi_nvs->mode;
-
-    if ((mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) && (join_deny_flag & JOIN_DENY_TOOMANY_ENABLE)) {
-        join_deny_flag |= JOIN_DENY_TOOMANY;
-        return true;
-    }
-
-    return false;
-}
-
-void cnx_sta_pm(int enable, struct ieee80211_node *ni)
-{
-    if (enable) {
-        uint16_t aid = IEEE80211_AID(ni->ni_associd);
-        bool twt = (ni->ni_flags & IEEE80211_NODE_HE) && (g_ic.ic_vap[NET80211_IF_STA]->word552 & 1);
-
-        pm_start(0, aid, ni->ni_macaddr, ni->ni_intval, ni->ni_tsf_rx_time, ni->ni_tstamp,
-                 ni->ni_mbssid_index ? ni->ni_mbssid_tx_bssid : ni->ni_macaddr, ni->ni_mbssid_max_indicator,
-                 ni->ni_mbssid_index, twt);
-        pm_set_bss_max_idle(ni->ni_bss_max_idle_period);
-        pm_enable_keep_alive_timer();
-    } else {
-        ieee80211_close_all_twt_sessions();
-        pm_stop(0);
-        pm_disable_keep_alive_timer();
-    }
-}
-
-void cnx_beacon_timeout_process(void)
-{
-    if (g_ic.ic_vap[NET80211_IF_STA]->byte148) {
-        WIFI_LOGD(78, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "Beacon timeout process already ongoing");
-        return;
-    }
-
-    CNX_LOGI(79, "bcn_timeout,ap_probe_send_start");
-    wifi_event_post(WIFI_EVENT_STA_BEACON_TIMEOUT, NULL, 0);
-    if (g_ic.ic_mesh && !g_mesh_is_root && g_mesh_init_ps_type && pm_is_open())
-        cnx_sta_pm(0, NULL);
-
-    g_ic.ic_vap[NET80211_IF_STA]->byte148 = 0;
-    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
-    g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, mgd_probe_send_timeout, NULL);
-    send_ap_probe();
-}
-
-void ic_set_sta(unsigned int enable, struct ieee80211_node *ni)
-{
-    if (!ni || !ni->ni_vap)
-        return;
-
-    struct ieee80211vap *vap = ni->ni_vap;
-    uint16_t aid = ni->ni_associd & 0xfff;
-    const uint8_t *addr = ni->ni_macaddr;
-    bool ap;
-    uint8_t index;
-
-    if (vap->iv_ifidx == WIFI_IF_STA) {
-        ap = false;
-        index = 0;
-    } else {
-        ap = true;
-        index = aid;
-    }
-
-    int phy_type = ieee80211_phy_type_get(ni);
-    struct ic_trc_config config;
-
-    memset(&config, 0, sizeof(config));
-    config.enable = enable;
-    config.addr = addr;
-    config.ifidx = ap;
-    config.index = index;
-    config.aid = aid;
-    config.phy_type = phy_type;
-    config.rssi = ni->ni_rc_rssi;
-    config.lr_rateset = &ni->ni_lr_rateset;
-    config.max_rate = ni->ni_max_rate;
-    config.rate_sig = ni->ni_rate_sig;
-    config.ampdu_param = ni->ni_htparam;
-    if (enable) {
-        config.phymode = ni->ni_phymode;
-        config.noise = vap->iv_noise;
-        config.ht_ampdu_factor = ni->ni_ht_ampdu_factor;
-        config.ht_mpdu_density = ni->ni_ht_mpdu_density;
-        if (ni->ni_phymode == IEEE80211_PHYMODE_11AX) {
-            config.he_packet_padding = ni->byte852;
-            WIFI_LOGI(99, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                      "(he)ppe_thresholds_present:%d, nominal_packet_padding(rx:%d, cfg:%d)",
-                      ni->ni_he_ppe_thresholds_present, ni->ni_he_nominal_packet_padding, ni->byte852);
-            if (ni->ni_max_rate == 172)
-                config.phymode = IEEE80211_PHYMODE_11BGN;
-            config.he_packet_padding = ap ? 2 : config.he_packet_padding;
-        } else if (ni->ni_phymode == IEEE80211_PHYMODE_11AC && config.max_rate == 144) {
-            config.phymode = IEEE80211_PHYMODE_11BGN;
-        }
-    }
-    ic_set_trc(&config);
-
-    if (config.enable) {
-        if (ni->ni_phymode == IEEE80211_PHYMODE_11AX) {
-            hal_he_set_mmss_and_aid(ap, config.ht_mpdu_density, config.aid, ni->ni_mbssid_index);
-            hal_he_set_packet_padding_us(config.he_packet_padding << 3);
-            if (!ap)
-                hal_he_bsr_init();
-            ic_set_he_min_subframe_len_tab(config.ht_mpdu_density);
-            ic_set_he_rts_threshold_bytes_tab(ni->ni_txop_rts_threshold, config.he_packet_padding);
-        } else {
-            hal_he_disable_rts_threshold();
-        }
-
-        bool ht = (ni->ni_flags & IEEE80211_NODE_HT) && (vap->iv_flags_ht & IEEE80211_FHT_HT);
-        bool he = (ni->ni_flags & IEEE80211_NODE_HE) && (vap->word552 & 1);
-
-        WIFI_LOGI(100, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                  "ifidx:%d, rssi:%d, nf:%d, phytype(0x%x, %s), phymode(0x%x, %s), max_rate:%d, he:%d, vht:%d, ht:%d",
-                  ap, ni->ni_rc_rssi, vap->iv_noise, phy_type, phytype2str(phy_type), ni->ni_phymode,
-                  phymode2str(ni->ni_phymode, 1), config.max_rate, he, 0, ht);
-        if (ht) {
-            uint8_t factor = ni->ni_htparam & 3;
-            uint8_t density = (ni->ni_htparam >> 2) & 7;
-
-            WIFI_LOGI(101, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                      "(ht)max.RxAMPDULenExponent:%d(%d bytes), MMSS:%d(%s)", factor, (1 << (factor + 13)) - 1,
-                      density, spacing2str(density));
-        }
-    }
-
-    if (ap) {
-        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
-        if (enable) {
-            g_ic.byte494++;
-        } else if (g_ic.byte494) {
-            g_ic.byte494--;
-        }
-        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
-    }
-}
-
-void cnx_sta_leave(struct ieee80211vap *vap, struct ieee80211_node *ni)
-{
-    if (ni->ni_associd) {
-        ic_set_sta(0, ni);
-        cnx_sta_pm(0, ni);
-    }
-    hal_he_set_bss_color(0, false, 0, false);
-    CNX_LOGD(74, "stop CSA timer");
-    g_osi_funcs_p->_timer_disarm(&cnx_csa_timer);
-    g_osi_funcs_p->_timer_done(&cnx_csa_timer);
-    g_osi_funcs_p->_timer_disarm(&sta_csa_timer);
-    g_osi_funcs_p->_timer_done(&sta_csa_timer);
-    g_ic.byte495 = 0;
-    g_osi_funcs_p->_timer_disarm(ni->timer776);
-    g_osi_funcs_p->_timer_done(ni->timer776);
-    g_osi_funcs_p->_timer_disarm(ni->timer796);
-    g_osi_funcs_p->_timer_done(ni->timer796);
-    g_osi_funcs_p->_timer_disarm(ni->ni_obss_scan_timer);
-    g_osi_funcs_p->_timer_done(ni->ni_obss_scan_timer);
-    g_osi_funcs_p->_timer_disarm(vap->timer84);
-    g_osi_funcs_p->_timer_done(vap->timer84);
-    if (g_ic.sta_authmode == WPA2_AUTH_ENT || g_ic.sta_authmode == WPA2_AUTH_ENT_SHA256 ||
-        g_ic.sta_authmode == WPA2_AUTH_ENT_SHA384_SUITE_B) {
-        if (g_ic.wpa2_cb && g_ic.wpa2_cb->wpa2_deinit)
-            g_ic.wpa2_cb->wpa2_deinit();
-        g_ic.wpa2_ent_state = 0;
-    }
-    if (g_ic.wapi_ops && g_ic.wapi_ops->callback16)
-        g_ic.wapi_ops->callback16(ieee80211_ethbroadcast);
-    ieee80211_ht_node_cleanup(ni);
-    g_cnxMgr.flags = 2;
-    if (ni->byte10 & 2) {
-        ni->byte10 &= ~2;
-        cnx_rc_update_state_metric(ni, -7, 1);
-        g_cnxMgr.node5220 = ni;
-    }
-    is_connected_sync = 0;
-    if (!g_ic.ic_mesh || g_mesh_is_root || !g_mesh_self_organized || !g_wifi_nvs->sta_bssid_set ||
-        memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN)) {
-        WIFI_LOGV(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "bss connection retry cnt=%d",
-                  ni->ni_connect_retry_count);
-        if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 6 && ni->ni_connect_retry_count) {
-            ni->ni_connect_retry_count--;
-            g_ic.wpa_cb->wpa_sta_clear_curr_pmksa();
-            cnx_remove_from_blacklist(ni->ni_macaddr);
-            ni->ni_flags &= ~IEEE80211_NODE_AUTH;
-        } else {
-            cnx_remove_rc(ni);
-        }
-        g_cnxMgr.current_bss = NULL;
-    }
-
-    if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 6 || !g_ic.sta_pmf_enabled) {
-        CNX_LOGD(76, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
-        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
-        ic_del_key_all(0, g_ic.ic_mt_key_mask[0]);
-        clear_ic_key(4);
-        clear_ic_key(0);
-        clear_ic_key(1);
-    }
-    g_sta_connected_flag = 0;
-    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
-    vap->iv_bss = NULL;
-    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
-    ieee80211_update_phy_country();
-    ieee80211_update_channel(NULL);
-    ap_no_lr = false;
-    WIFI_LOGD(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 7);
-    wifi_set_rx_policy(7);
-    hal_he_set_bss_color(0, false, 0, false);
-}
-
-int cnx_stop_obss_scan(void)
-{
-    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
-
-    if (ni) {
-        g_osi_funcs_p->_timer_disarm(ni->ni_obss_scan_timer);
-        g_osi_funcs_p->_timer_done(ni->ni_obss_scan_timer);
-    }
-
-    return 0;
-}
-
-static int cnx_event_authmode(uint8_t cipher, uint8_t authmode, struct ieee80211_node *ni)
-{
-    switch (cipher) {
-    case 6:
-    case 7:
-    case 8:
-        return WIFI_AUTH_WEP;
-    default:
-        switch (authmode) {
-        case NONE_AUTH:
-            return WIFI_AUTH_OPEN;
-        case WPA_AUTH_PSK:
-            return WIFI_AUTH_WPA_PSK;
-        case WPA2_AUTH_ENT:
-        case WPA2_AUTH_ENT_SHA256:
-            if (ni->byte651 == WIFI_AUTH_WPA3_ENTERPRISE ||
-                ni->byte651 == WIFI_AUTH_WPA2_WPA3_ENTERPRISE)
-                return WIFI_AUTH_WPA3_ENTERPRISE;
-            else if (cipher != 1)
-                return WIFI_AUTH_WPA2_ENTERPRISE;
-            else
-                return WIFI_AUTH_WPA_ENTERPRISE;
-        case WPA2_AUTH_ENT_SHA384_SUITE_B:
-            return WIFI_AUTH_WPA3_ENT_192;
-        case WPA2_AUTH_PSK:
-        case WPA2_AUTH_PSK_SHA256:
-        case WPA2_AUTH_FT_PSK:
-            return cipher != 1 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_WPA_PSK;
-        case WPA3_AUTH_PSK:
-        case WPA3_AUTH_PSK_EXT_KEY:
-        case WPA3_AUTH_FT_SAE:
-            return WIFI_AUTH_WPA3_PSK;
-        case WAPI_AUTH_PSK:
-            return WIFI_AUTH_WAPI_PSK;
-        case WPA3_AUTH_OWE:
-            return WIFI_AUTH_OWE;
-        case WPA3_AUTH_DPP:
-            return WIFI_AUTH_DPP;
-        default:
-            return WIFI_AUTH_MAX;
-        }
-    }
-}
-
-static const char *cnx_security_str(struct ieee80211_node *ni)
-{
-    switch (g_ic.sta_pairwise_cipher) {
-    case 6:
-        return "WEP";
-    case 7:
-        return "WEP-40";
-    case 8:
-        return "WEP-104";
-    default:
-        switch (g_ic.sta_authmode) {
-        case NONE_AUTH:
-            return "Open Auth";
-        case WPA_AUTH_PSK:
-            return "WPA-PSK";
-        case WPA2_AUTH_ENT:
-            if (ni->byte651 == WIFI_AUTH_WPA_ENTERPRISE)
-                return "WPA-ENT";
-            if (ni->byte651 == WIFI_AUTH_WPA2_ENTERPRISE)
-                return "WPA2-ENT";
-            /* fall through */
-        case WPA2_AUTH_ENT_SHA256:
-            if (ni->byte651 == WIFI_AUTH_WPA3_ENTERPRISE || ni->byte651 == WIFI_AUTH_WPA2_WPA3_ENTERPRISE)
-                return "WPA3-ENT-SHA256";
-            if (ni->byte651 == WIFI_AUTH_WPA2_ENTERPRISE)
-                return "WPA2-ENT-SHA256";
-            if (ni->byte651 == WIFI_AUTH_WPA_ENTERPRISE)
-                return "WPA-ENT-SHA256";
-            /* fall through */
-        case WPA2_AUTH_ENT_SHA384_SUITE_B:
-            return "WPA3-ENT-192";
-        case WPA2_AUTH_CCKM:
-            return "WPA2-CCKM";
-        case WPA2_AUTH_PSK:
-            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK" : "WPA-PSK";
-        case WPA2_AUTH_PSK_SHA256:
-            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK-SHA256" : "WPA-PSK-SHA256";
-        case WPA2_AUTH_FT_PSK:
-            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK-FT" : "WPA-PSK-FT";
-        case WPA3_AUTH_PSK:
-            return "WPA3-SAE";
-        case WAPI_AUTH_PSK:
-            return "WAPI-PSK";
-        case WAPI_AUTH_CERT:
-            return "WAPI-CERT";
-        case WPA3_AUTH_OWE:
-            return "WPA3-OWE";
-        case WPA3_AUTH_PSK_EXT_KEY:
-            return "WPA3-SAE-EXT";
-        case WPA3_AUTH_DPP:
-            return "WPA3-DPP";
-        case WPA3_AUTH_FT_SAE:
-            return "WPA3-SAE-FT";
-        default:
-            return "Unknown";
-        }
-    }
-}
-
-bool cnx_auth_done(void)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
-    struct ieee80211_node *bss = g_cnxMgr.current_bss;
-    const struct wifi_ssid *ssid = &g_wifi_nvs->sta_ssid;
-    struct wifi_owe_data *owe = sta_get_owe_data();
-    struct ieee80211_node *ni = vap->iv_bss;
-    char phy[8];
-    char ssid_str[33];
-    const char *security;
-    const char *sae;
-    wifi_event_sta_connected_t event;
-
-    if (g_wifi_nvs->sta_owe && !g_wifi_nvs->sta_minauth && !memcmp(owe->bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN))
-        ssid = &owe->ssid;
-    if (!ni) {
-        WIFI_LOGW(109, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "auth is done, but sta is disconnected");
-        return false;
-    }
-    if (ni->ni_flags & IEEE80211_NODE_AUTH)
-        goto done;
-
-    ieee80211_phy_mode_show(ni, phy);
-    if (vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AX)
-        WIFI_LOGI(110, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
-                  "(extcap)mbssid:%d, enhanced_mbssid_advertise:%d, complete_nontxbssid_profiles:%d, "
-                  "twt_responder: %d",
-                  vap->iv_bss->ni_he_extcap.mbssid, vap->iv_bss->ni_he_extcap.ema,
-                  vap->iv_bss->ni_he_extcap.complete_nontx_bssid, vap->iv_bss->ni_he_extcap.twt_responder);
-
-    ssid_str[32] = '\0';
-    memcpy(ssid_str, ssid->ssid, sizeof(ssid->ssid));
-    ni = vap->iv_bss;
-    CNX_LOGI(111, "connected with %s, aid = %d, channel %d, %s, bssid = %02x:%02x:%02x:%02x:%02x:%02x", ssid_str,
-             IEEE80211_AID(ni->ni_associd), ni->ni_channel.chan,
-             ni->ni_channel.second == WIFI_SECOND_CHAN_NONE  ? "BW20"
-             : ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE ? "40U"
-                                                           : "40D",
-             ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4],
-             ni->ni_macaddr[5]);
-
-    security = cnx_security_str(bss);
-    if (g_ic.byte516 == 6)
-        sae = g_ic.byte664 ? " H2E" : " HUNT_AND_PECK";
-    else
-        sae = "";
-    CNX_LOGI(112, "security: %s%s, phy: %s, rssi: %d, cipher(pairwise:0x%x, group:0x%x), pmf:%d", security, sae,
-             phy, bss->ni_rc_rssi, g_ic.sta_pairwise_cipher, g_ic.sta_group_cipher, g_ic.sta_pmf_enabled);
-
-    cnx_remove_rc_except(bss);
-    cnx_clear_blacklist();
-    if (!g_misc_nvs->wps_type || g_misc_nvs->wps_status != 2) {
-        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
-        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
-        pm_on_coex_schm_status_config(0);
-        if (g_osi_funcs_p->_coex_status_get())
-            pm_on_coex_schm_process_restart();
-    }
-    if (!g_wifi_nvs->sta_bssid_set)
-        memcpy(g_wifi_nvs->sta_bssid, vap->iv_bss->ni_macaddr, IEEE80211_ADDR_LEN);
-    wifi_station_save_ap_channel(vap->iv_bss->ni_channel.chan);
-    g_ic.byte616 = true;
-    vap->iv_bss->byte36 = 0;
-    vap->iv_bss->ni_flags |= IEEE80211_NODE_AUTH;
-    bool mesh = g_ic.ic_mesh != NULL;
-
-    g_sta_connected_flag = 1;
-    if (!mesh || !g_mesh_init_ps_type)
-        cnx_sta_pm(1, bss);
-    pm_wake_done();
-
-    memcpy(event.ssid, ssid->ssid, sizeof(event.ssid));
-    event.ssid_len = ssid->len;
-    memcpy(event.bssid, vap->iv_bssid, sizeof(event.bssid));
-    event.channel = vap->iv_bss->ni_channel.chan;
-    event.authmode = cnx_event_authmode(g_ic.sta_pairwise_cipher, g_ic.sta_authmode, vap->iv_bss);
-    memcpy(vap->iv_bss->ni_ssid, ssid->ssid, sizeof(vap->iv_bss->ni_ssid));
-    event.aid = IEEE80211_AID(vap->iv_bss->ni_associd);
-    g_ic.wpa_cb->wpa_sta_connected_cb(bss->ni_macaddr);
-    CNX_LOGD(113, "Send sta connected event");
-    wifi_event_post(WIFI_EVENT_STA_CONNECTED, &event, sizeof(event));
-    CNX_LOGD(114, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 5);
-    g_ic.ic_vap[NET80211_IF_STA]->byte320 = 5;
-    bss->ni_connect_retry_count = 0;
-    g_ic.ic_sta_ip = 0;
-    ni = vap->iv_bss;
-    ni->dword912 = 0;
-    ni->ni_htc_omc.ul_mu_disable = 0;
-    ni->ni_htc_omc.er_su_disable = 0;
-    ni->ni_htc_omc.dl_mu_mimo_resounding_recommendation = 0;
-    ni->ni_htc_omc.ul_mu_data_disable = 0;
-    ni->ni_itwt_target_wake_time_offset = 0;
-    ni->byte908 = 0;
-    if (g_ic.ic_mesh) {
-        esp_test_tx_addba_request = 0;
-    } else if (esp_test_tx_addba_request && ieee80211_is_ht_cipher() && g_wifi_menuconfig.ampdu_tx_enable &&
-               (vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AC ||
-                vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AX ||
-                vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11BGN)) {
-        ieee80211_ampdu_request(vap->iv_bss, 0);
-        ieee80211_ampdu_request(vap->iv_bss, 7);
-        ieee80211_ampdu_request(vap->iv_bss, 5);
-    }
-
-done:
-    cnx_start_obss_scan();
-
-    return true;
-}
-
-WIFI_SLP_RX_IRAM_SECTION(115) void sta_reset_beacon_timeout(void)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
-
-    if (!vap || !vap->iv_bss || vap->iv_state != IEEE80211_S_RUN || vap->byte148)
-        return;
-
-    g_osi_funcs_p->_timer_disarm(vap->timer24);
-    if (pm_is_twt_start())
-        g_osi_funcs_p->_timer_arm(vap->timer24, vap->half576 * 1000, false);
-    else
-        g_osi_funcs_p->_timer_arm(vap->timer24, vap->iv_inactive_time * 1000, false);
-}
-
-WIFI_SLP_RX_IRAM_SECTION(116) uint16_t ieee80211_get_nvs_sta_inactive_time(void)
-{
-    return g_wifi_nvs->sta_inactive_time;
-}
-
-WIFI_SLP_RX_IRAM_SECTION(117) uint16_t sta_get_beacon_timeout(void)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
-
-    if (vap && vap->iv_bss && vap->iv_state == IEEE80211_S_RUN) {
-        if (pm_is_twt_start())
-            return vap->half576;
-
-        return vap->iv_inactive_time;
-    }
-
-    return g_wifi_nvs->sta_inactive_time;
-}
-
-void sta_twt_null_data_max_retry_times_reached(void)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
-
-    if (vap && vap->iv_bss && vap->iv_state == IEEE80211_S_RUN) {
-        WIFI_LOGW(118, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                  "itwt null data max retry times reached, disconnect");
-        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 1024);
-    }
-}
-
-struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
-
-void cnx_rc_update_state_metric(struct ieee80211_node *ni, int metric, int op)
-{
-    int8_t maximum = 10;
-
-    if (op == 1)
-        ni->ni_rc_state_metric += metric;
-    else if (op == 0)
-        ni->ni_rc_state_metric = metric;
-    if (ni->ni_rc_state_metric < 0)
-        ni->ni_rc_state_metric = 0;
-    if (g_cnxMgr.current_bss == ni)
-        maximum = 15;
-    if (ni->ni_rc_state_metric > maximum) {
-        ni->ni_rc_state_metric = maximum;
-        return;
-    }
-    if (!ni->ni_rc_state_metric && g_cnxMgr.current_bss != ni)
-        cnx_remove_rc(ni);
-}
-
-static void cnx_probe_rc_tx_cb(struct esf_buf *eb)
-{
-    uint8_t *frame = (uint8_t *)eb->desc->buf;
-    struct ieee80211_frame *wh;
-    struct ieee80211_node *ni;
-
-    if (eb->bit13)
-        frame += 8;
-    wh = (struct ieee80211_frame *)frame;
-    ni = cnx_rc_search(wh->i_addr3);
-    if (ni) {
-        if (eb->txinfo->byte19 == 1)
-            ni->ni_rc_age = 5;
-        else
-            cnx_rc_update_state_metric(ni, -3, 1);
-    }
-
-    if (!itwt_probe_rc_tx_cb(eb->txinfo->byte19))
-        return;
-
-    ni = cnx_get_next_rc();
-    if (ni)
-        cnx_probe_rc(ni, 0);
-    else
-        cnx_traverse_rc_lis_done(NULL, 0);
+    return NULL;
 }
 
 int cnx_do_handoff_internal(const uint8_t *bssid)
@@ -1643,14 +971,6 @@ int cnx_do_handoff_internal(const uint8_t *bssid)
         g_cnxMgr.word5228 |= 0x140;
 
     return status;
-}
-
-static int cnx_find_rc_position(struct ieee80211_node *ni, uint8_t count)
-{
-    for (uint8_t i = 0; ; i++) {
-        if (i == count || g_cnxMgr.candidates[i]->ni_channel.chan == ni->ni_channel.chan)
-            return i;
-    }
 }
 
 int cnx_add_rc(struct ieee80211_node *ni)
@@ -1918,63 +1238,107 @@ static struct ieee80211_node *cnx_choose_rc(void)
     return best;
 }
 
-static void update_ic_params_using_bss(struct ieee80211_node *ni)
+static int cnx_event_authmode(uint8_t cipher, uint8_t authmode, struct ieee80211_node *ni)
 {
-    if (ni) {
-        uint8_t dot11_authmode = ni->ni_sta_dot11_authmode;
-        uint8_t authmode = ni->ni_sta_authmode;
-
-        g_ic.byte527 = 0;
-        g_ic.sta_pairwise_cipher = ni->ni_sta_pairwise_cipher;
-        ni->ni_pairwise_cipher = ni->ni_sta_pairwise_cipher;
-        ni->ni_auth_alg = 0;
-        g_ic.byte516 = dot11_authmode;
-        g_ic.sta_authmode = authmode;
-        g_ic.sta_group_cipher = ni->ni_sta_group_cipher;
-        g_ic.sta_pmf_enabled = ni->ni_sta_pmf_enabled;
-        g_ic.byte664 = ni->ni_sta_sae_h2e;
-        g_ic.sta_sae_pk = ni->ni_sta_sae_pk;
-        g_ic.sta_mgmt_group_cipher = ni->ni_sta_mgmt_group_cipher;
-    } else {
-        g_ic.byte516 = 0;
-        g_ic.sta_authmode = 0;
-        g_ic.sta_pairwise_cipher = 0;
-        g_ic.sta_group_cipher = 0;
-        g_ic.byte664 = 0;
-        g_ic.sta_sae_pk = 0;
-        g_ic.sta_pmf_enabled = 0;
-        g_ic.sta_mgmt_group_cipher = 0;
-        g_ic.byte527 = 0;
+    switch (cipher) {
+    case 6:
+    case 7:
+    case 8:
+        return WIFI_AUTH_WEP;
+    default:
+        switch (authmode) {
+        case NONE_AUTH:
+            return WIFI_AUTH_OPEN;
+        case WPA_AUTH_PSK:
+            return WIFI_AUTH_WPA_PSK;
+        case WPA2_AUTH_ENT:
+        case WPA2_AUTH_ENT_SHA256:
+            if (ni->byte651 == WIFI_AUTH_WPA3_ENTERPRISE ||
+                ni->byte651 == WIFI_AUTH_WPA2_WPA3_ENTERPRISE)
+                return WIFI_AUTH_WPA3_ENTERPRISE;
+            else if (cipher != 1)
+                return WIFI_AUTH_WPA2_ENTERPRISE;
+            else
+                return WIFI_AUTH_WPA_ENTERPRISE;
+        case WPA2_AUTH_ENT_SHA384_SUITE_B:
+            return WIFI_AUTH_WPA3_ENT_192;
+        case WPA2_AUTH_PSK:
+        case WPA2_AUTH_PSK_SHA256:
+        case WPA2_AUTH_FT_PSK:
+            return cipher != 1 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_WPA_PSK;
+        case WPA3_AUTH_PSK:
+        case WPA3_AUTH_PSK_EXT_KEY:
+        case WPA3_AUTH_FT_SAE:
+            return WIFI_AUTH_WPA3_PSK;
+        case WAPI_AUTH_PSK:
+            return WIFI_AUTH_WAPI_PSK;
+        case WPA3_AUTH_OWE:
+            return WIFI_AUTH_OWE;
+        case WPA3_AUTH_DPP:
+            return WIFI_AUTH_DPP;
+        default:
+            return WIFI_AUTH_MAX;
+        }
     }
 }
 
-static int cnx_connect_rc_list(struct ieee80211_node *ni)
+static const char *cnx_security_str(struct ieee80211_node *ni)
 {
-    while (ni) {
-        WIFI_LOGD(36, WIFI_LOG_MODULE_WIFI, 5, "ap found, mac=%02x:%02x:%02x:%02x:%02x:%02x",
-                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
-                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
-        update_ic_params_using_bss(ni);
-        if (g_ic.ic_vap[NET80211_IF_STA]->byte320 == 3) {
-            CNX_LOGD(37, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
-            g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
+    switch (g_ic.sta_pairwise_cipher) {
+    case 6:
+        return "WEP";
+    case 7:
+        return "WEP-40";
+    case 8:
+        return "WEP-104";
+    default:
+        switch (g_ic.sta_authmode) {
+        case NONE_AUTH:
+            return "Open Auth";
+        case WPA_AUTH_PSK:
+            return "WPA-PSK";
+        case WPA2_AUTH_ENT:
+            if (ni->byte651 == WIFI_AUTH_WPA_ENTERPRISE)
+                return "WPA-ENT";
+            if (ni->byte651 == WIFI_AUTH_WPA2_ENTERPRISE)
+                return "WPA2-ENT";
+            /* fall through */
+        case WPA2_AUTH_ENT_SHA256:
+            if (ni->byte651 == WIFI_AUTH_WPA3_ENTERPRISE || ni->byte651 == WIFI_AUTH_WPA2_WPA3_ENTERPRISE)
+                return "WPA3-ENT-SHA256";
+            if (ni->byte651 == WIFI_AUTH_WPA2_ENTERPRISE)
+                return "WPA2-ENT-SHA256";
+            if (ni->byte651 == WIFI_AUTH_WPA_ENTERPRISE)
+                return "WPA-ENT-SHA256";
+            /* fall through */
+        case WPA2_AUTH_ENT_SHA384_SUITE_B:
+            return "WPA3-ENT-192";
+        case WPA2_AUTH_CCKM:
+            return "WPA2-CCKM";
+        case WPA2_AUTH_PSK:
+            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK" : "WPA-PSK";
+        case WPA2_AUTH_PSK_SHA256:
+            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK-SHA256" : "WPA-PSK-SHA256";
+        case WPA2_AUTH_FT_PSK:
+            return ni->byte651 != WIFI_AUTH_WPA_PSK ? "WPA2-PSK-FT" : "WPA-PSK-FT";
+        case WPA3_AUTH_PSK:
+            return "WPA3-SAE";
+        case WAPI_AUTH_PSK:
+            return "WAPI-PSK";
+        case WAPI_AUTH_CERT:
+            return "WAPI-CERT";
+        case WPA3_AUTH_OWE:
+            return "WPA3-OWE";
+        case WPA3_AUTH_PSK_EXT_KEY:
+            return "WPA3-SAE-EXT";
+        case WPA3_AUTH_DPP:
+            return "WPA3-DPP";
+        case WPA3_AUTH_FT_SAE:
+            return "WPA3-SAE-FT";
+        default:
+            return "Unknown";
         }
-        WIFI_LOGV(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "bssid=%02x:%02x:%02x:%02x:%02x:%02x, LR=%d",
-                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
-                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5], ni->ni_lr);
-        if (ni->ni_lr)
-            ap_no_lr = false;
-        else
-            ap_no_lr = true;
-        if (g_ic.wpa_cb && !g_ic.wpa_cb->wpa_sta_connect(ni->ni_macaddr))
-            return 0;
-        cnx_add_to_blacklist(ni->ni_macaddr);
-        cnx_remove_rc(ni);
-        CNX_LOGD(39, "get next bss");
-        ni = cnx_choose_rc();
     }
-
-    return -1;
 }
 
 static int cnx_do_handoff(void)
@@ -2049,275 +1413,6 @@ disconnect:
     }
 
     return 0;
-}
-
-void pm_send_probe_start(void);
-
-void send_ap_probe(void)
-{
-    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
-    struct wifi_nvs *nvs = g_wifi_nvs;
-    uint8_t macaddr[IEEE80211_ADDR_LEN];
-
-    wifi_get_macaddr(0, macaddr);
-    if (!ni) {
-        g_ic.ic_vap[NET80211_IF_STA]->byte148 = 5;
-    } else {
-        int result;
-
-        pm_send_probe_start();
-        if (g_ic.ic_vap[NET80211_IF_STA]->byte148 < 3)
-            result = ieee80211_send_probereq(ni, macaddr, ni->ni_macaddr, ni->ni_macaddr,
-                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
-        else
-            result = ieee80211_send_probereq(ni, macaddr, ieee80211_ethbroadcast, ieee80211_ethbroadcast,
-                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
-        if (result)
-            pm_send_probe_stop();
-    }
-    g_ic.ic_vap[NET80211_IF_STA]->byte148++;
-    g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
-    g_osi_funcs_p->_timer_arm(g_ic.ic_vap[NET80211_IF_STA]->timer24, 500, false);
-}
-
-void mgd_probe_send_timeout_process(void)
-{
-    if (!g_ic.ic_vap[NET80211_IF_STA]->byte148) {
-        g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
-        g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
-        g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, cnx_beacon_timeout, NULL);
-        g_osi_funcs_p->_timer_arm(g_ic.ic_vap[NET80211_IF_STA]->timer24,
-                                  g_ic.ic_vap[NET80211_IF_STA]->iv_inactive_time * 1000 >> 1, false);
-        return;
-    }
-
-    if (g_ic.ic_vap[NET80211_IF_STA]->byte148 <= 4) {
-        g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
-        g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, mgd_probe_send_timeout, NULL);
-        send_ap_probe();
-        return;
-    }
-
-    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
-    g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, cnx_beacon_timeout, NULL);
-    pm_send_probe_stop();
-    CNX_LOGI(80, "ap_probe_send over, reset wifi status to disassoc");
-    ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 0xc800);
-    if (gScanStruct.byte70 & 1) {
-        CNX_LOGD(81, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 3);
-        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 3;
-    } else {
-        CNX_LOGD(82, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
-        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
-    }
-}
-
-static bool cnx_aid_is_free(struct ieee80211vap *vap, uint8_t aid)
-{
-    if (aid <= IEEE80211_AID_NODE_MAX)
-        return !vap->iv_aid_node[aid];
-
-    return !vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
-}
-
-struct ieee80211_node *cnx_node_alloc(const uint8_t *macaddr)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
-    struct ieee80211_node *ni;
-
-    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
-        if (cnx_aid_is_free(vap, aid)) {
-            ni = g_osi_funcs_p->_wifi_zalloc(sizeof(*ni));
-            if (aid <= IEEE80211_AID_NODE_MAX)
-                vap->iv_aid_node[aid] = ni;
-            else
-                vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1] = ni;
-            if (!ni)
-                return NULL;
-
-            cnx_bss_init(ni, vap);
-            ni->ni_ucastkey_idx = aid + 7;
-            if (g_ic.ic_keys[ni->ni_ucastkey_idx]) {
-                ic_del_key(ni->ni_ucastkey_idx);
-                g_osi_funcs_p->_free(g_ic.ic_keys[ni->ni_ucastkey_idx]);
-                g_ic.ic_keys[ni->ni_ucastkey_idx] = NULL;
-            }
-            if (aid <= IEEE80211_AID_NODE_MAX)
-                memcpy(vap->iv_aid_node[aid]->ni_macaddr, macaddr, IEEE80211_ADDR_LEN);
-            else
-                memcpy(vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1]->ni_macaddr, macaddr, IEEE80211_ADDR_LEN);
-            ni->ni_vap = vap;
-            vap->iv_aid_bitmap |= 1 << aid;
-
-            return ni;
-        }
-    }
-
-    return NULL;
-}
-
-__attribute__((weak)) void cnx_node_remove(struct ieee80211_node *ni)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
-
-    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
-        struct ieee80211_node *node;
-
-        if (aid <= IEEE80211_AID_NODE_MAX)
-            node = vap->iv_aid_node[aid];
-        else
-            node = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
-        if (node == ni) {
-            if (g_ic.wpa_cb)
-                g_ic.wpa_cb->wpa_ap_remove(ni->ni_macaddr);
-            ic_del_key(ni->ni_ucastkey_idx);
-            g_osi_funcs_p->_free(g_ic.ic_keys[ni->ni_ucastkey_idx]);
-            g_ic.ic_keys[ni->ni_ucastkey_idx] = NULL;
-            ieee80211_pwrsave_node_cleanup(ni);
-            if (ni->ni_htcap & IEEE80211_HTCAP_40INTOLERANT)
-                vap->byte578--;
-            if (ni->ni_flags & IEEE80211_NODE_HT) {
-                ieee80211_ht_node_cleanup(ni);
-            } else if (ni->ni_nonht) {
-                ni->ni_nonht = 0;
-                if (vap->byte573)
-                    vap->byte573--;
-            }
-
-            if (!vap->byte578 && !vap->byte573 && (vap->iv_flags_ht & IEEE80211_FHT_USEHT40)) {
-                ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW40, chm_get_current_band());
-                ieee80211_update_channel(&vap->iv_channel);
-            }
-            if (hostap_ht_operation_update(vap) > 0)
-                g_ic.byte540 = 1;
-            g_osi_funcs_p->_free(ni);
-            g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
-            if (aid <= IEEE80211_AID_NODE_MAX)
-                vap->iv_aid_node[aid] = NULL;
-            else
-                vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1] = NULL;
-            vap->iv_aid_bitmap &= ~(1 << aid);
-            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
-
-            return;
-        }
-    }
-}
-
-WIFI_IRAM_SECTION(87) struct ieee80211_node *cnx_node_search(const uint8_t *macaddr)
-{
-    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
-    struct ieee80211_node *ni;
-    uint8_t aid;
-
-    if (!vap) {
-        CNX_ASSERT_LOGE(88, "%s %d\n", "wl_cnx.c", 2802);
-        while (1)
-            ;
-    }
-
-    for (aid = 0; aid <= g_wifi_nvs->ap_max_connection; aid++) {
-        if (macaddr[0] & 1)
-            return vap->iv_aid_node[0];
-
-        if (aid <= IEEE80211_AID_NODE_MAX)
-            ni = vap->iv_aid_node[aid];
-        else
-            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
-
-        if (ni && !memcmp(macaddr, ni->ni_macaddr, IEEE80211_ADDR_LEN))
-            return ni;
-    }
-
-    return NULL;
-}
-
-void cnx_sta_connect_led_timer_cb(void *arg)
-{
-    g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
-}
-
-static int cnx_cal_rc_util(struct ieee80211_node *ni)
-{
-    uint8_t flags = g_cnxMgr.utility_flags;
-    int util;
-
-    if (flags & BIT(0)) {
-        util = ni->ni_rc_state_metric;
-        if (flags & BIT(1))
-            util *= ni->ni_rc_rssi;
-    } else if (flags & BIT(1)) {
-        util = ni->ni_rc_rssi;
-    } else {
-        util = 0;
-    }
-
-    if ((flags & BIT(2)) && util && ni->ni_rc_rssi_delta)
-        util += 2;
-    if ((flags & BIT(3)) && ni->byte170)
-        util *= 2;
-
-    return util;
-}
-
-static __attribute__((noinline)) struct ieee80211_node *cnx_get_next_rc(void)
-{
-    struct ieee80211_node *ni;
-
-    while (g_cnxMgr.next_candidate < g_cnxMgr.candidate_count) {
-        ni = g_cnxMgr.candidates[g_cnxMgr.next_candidate];
-        g_cnxMgr.next_candidate++;
-        if (!(chm_get_chan_info(ni->ni_channel.chan)->flags & BIT(9)))
-            return ni;
-    }
-
-    return NULL;
-}
-
-static __attribute__((noipa)) void cnx_traverse_rc_lis_done(void *arg, int status)
-{
-    chm_op_cb_t *cb = g_cnx_probe_rc_list_cb;
-
-    g_cnxMgr.next_candidate = 0;
-    chm_return_home_channel();
-    chm_release_lock();
-    if (cb)
-        (*cb)(NULL, status);
-}
-
-static void cnx_probe_rc_tx_cb(struct esf_buf *eb);
-
-void ieee80211_cnx_attach(void)
-{
-    memset(&g_cnxMgr, 0, sizeof(g_cnxMgr));
-    g_ic.cnx_mgr = &g_cnxMgr;
-    g_cnxMgr.flags = 2;
-    g_cnxMgr.utility_flags = 15;
-    ic_register_tx_cb(cnx_probe_rc_tx_cb, 0, true);
-}
-
-void _cnx_start_connect_without_scan(void)
-{
-    struct ieee80211vap *vap;
-
-    CNX_LOGD(3, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
-    vap = g_ic.ic_vap[NET80211_IF_STA];
-    vap->byte320 = 1;
-    vap->iv_flags &= ~0x40;
-    g_cnxMgr.flags |= 0x10;
-    gScanStruct.byte68 = 2;
-}
-
-void cnx_connect_next_ap(void)
-{
-    if ((!g_ic.ic_mesh || g_mesh_is_root) && g_cnxMgr.candidate_count) {
-        g_osi_funcs_p->_timer_disarm(g_cnxMgr.timer5236);
-        g_osi_funcs_p->_timer_done(g_cnxMgr.timer5236);
-        g_osi_funcs_p->_timer_setfn(g_cnxMgr.timer5236, cnx_connect_next_ap_timeout, NULL);
-        g_osi_funcs_p->_timer_arm(g_cnxMgr.timer5236, 0, false);
-        CNX_LOGD(29, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
-        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
-    }
 }
 
 void cnx_start_handoff_cb(void *arg, int status)
@@ -2412,6 +1507,788 @@ int cnx_sta_connect_cmd(uint8_t channel)
     scan_start(flags, 2, cnx_start_handoff_cb, NULL);
 
     return 0;
+}
+
+void cnx_rc_update_rssi(struct ieee80211_node *ni, int rssi, int smooth)
+{
+    int8_t sample = rssi;
+
+    ni->ni_rssi = sample;
+    int previous = ni->ni_rc_rssi;
+
+    if (smooth && previous)
+        rssi = (previous * 13 + rssi * 3) / 16;
+    if (previous) {
+        int difference = rssi - previous;
+        int8_t delta;
+
+        if (!ni->ni_rc_rssi_delta)
+            delta = difference;
+        else
+            delta = (difference * 6 + ni->ni_rc_rssi_delta * 10) / 16;
+        ni->ni_rc_rssi_delta = delta;
+    }
+    ni->ni_rc_rssi = rssi;
+    g_ic.ic_scan_bss.rssi = sample;
+}
+
+struct ieee80211_node *cnx_rc_search(const uint8_t *bssid);
+
+void cnx_rc_update_state_metric(struct ieee80211_node *ni, int metric, int op)
+{
+    int8_t maximum = 10;
+
+    if (op == 1)
+        ni->ni_rc_state_metric += metric;
+    else if (op == 0)
+        ni->ni_rc_state_metric = metric;
+    if (ni->ni_rc_state_metric < 0)
+        ni->ni_rc_state_metric = 0;
+    if (g_cnxMgr.current_bss == ni)
+        maximum = 15;
+    if (ni->ni_rc_state_metric > maximum) {
+        ni->ni_rc_state_metric = maximum;
+        return;
+    }
+    if (!ni->ni_rc_state_metric && g_cnxMgr.current_bss != ni)
+        cnx_remove_rc(ni);
+}
+
+static void cnx_probe_rc_tx_cb(struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+    struct ieee80211_frame *wh;
+    struct ieee80211_node *ni;
+
+    if (eb->bit13)
+        frame += 8;
+    wh = (struct ieee80211_frame *)frame;
+    ni = cnx_rc_search(wh->i_addr3);
+    if (ni) {
+        if (eb->txinfo->byte19 == 1)
+            ni->ni_rc_age = 5;
+        else
+            cnx_rc_update_state_metric(ni, -3, 1);
+    }
+
+    if (!itwt_probe_rc_tx_cb(eb->txinfo->byte19))
+        return;
+
+    ni = cnx_get_next_rc();
+    if (ni)
+        cnx_probe_rc(ni, 0);
+    else
+        cnx_traverse_rc_lis_done(NULL, 0);
+}
+
+void cnx_rc_update_age(struct ieee80211_node *ni, int age, int op)
+{
+    if (op == 0) {
+        ni->ni_rc_age = age;
+        return;
+    }
+
+    if (op == 1)
+        ni->ni_rc_age += age;
+}
+
+static int cnx_find_rc_position(struct ieee80211_node *ni, uint8_t count)
+{
+    for (uint8_t i = 0; ; i++) {
+        if (i == count || g_cnxMgr.candidates[i]->ni_channel.chan == ni->ni_channel.chan)
+            return i;
+    }
+}
+
+void cnx_update_bss(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp,
+                    const struct ieee80211_frame *wh)
+{
+    memcpy(ni->ni_macaddr, wh->i_addr3, IEEE80211_ADDR_LEN);
+    ieee80211_setup_rateset(&ni->ni_rates, sp->rates, sp->xrates, 15);
+}
+
+int64_t esp_mesh_get_tsf_time(void)
+{
+    return hal_get_tsf_time(0);
+}
+
+void cnx_update_bss_more(struct ieee80211_node *ni, const struct ieee80211_scanparams *sp, int probe_resp)
+{
+    struct ieee80211_node *bss = g_cnxMgr.current_bss;
+    bool intval_changed;
+
+    if (!sp->hecap)
+        ni->ni_max_rate_he = 0;
+    if (sp->wps)
+        ni->ni_wps = true;
+    if (g_ic.ic_mesh && g_wifi_nvs->beacon_interval != sp->bintval && g_ic.ic_vap[NET80211_IF_STA] &&
+        g_ic.ic_vap[NET80211_IF_STA]->iv_state == IEEE80211_S_RUN && g_ic.ic_vap[NET80211_IF_STA]->iv_bss) {
+        int min_intval = 1000;
+
+        if (g_mesh_init_ps_type)
+            min_intval = 300;
+
+        if (sp->bintval >= min_intval)
+            esp_mesh_quick_funcs.callback12(ni->ni_intval);
+    }
+
+    intval_changed = false;
+    if (ni->ni_intval != sp->bintval) {
+        ni->ni_intval = sp->bintval;
+        intval_changed = true;
+    }
+
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 5) {
+        if (sp->rsnxe) {
+            if (ni->ni_sta_rsnxe) {
+                if (ni->ni_sta_rsnxe[1] < sp->rsnxe[1]) {
+                    g_osi_funcs_p->_free(ni->ni_sta_rsnxe);
+                    ni->ni_sta_rsnxe = g_osi_funcs_p->_wifi_malloc(sp->rsnxe[1] + 2);
+                }
+            } else {
+                ni->ni_sta_rsnxe = g_osi_funcs_p->_wifi_malloc(sp->rsnxe[1] + 2);
+            }
+            memcpy(ni->ni_sta_rsnxe, sp->rsnxe, sp->rsnxe[1] + 2);
+            ni->ni_protected_twt = (sp->rsnxe[2] >> 4) & 1;
+        } else {
+            if (ni->ni_sta_rsnxe)
+                g_osi_funcs_p->_free(ni->ni_sta_rsnxe);
+            ni->ni_sta_rsnxe = NULL;
+        }
+
+        if (sp->rsn && sp->rsn[1] <= sizeof(ni->ni_sta_rsn_ie) - 2) {
+            ni->ni_sta_rsn_ie_len = sp->rsn[1] + 2;
+            memcpy(ni->ni_sta_rsn_ie, sp->rsn, sp->rsn[1] + 2);
+        } else if (g_ic.sta_authmode != 15 || sp->rsn) {
+            memset(ni->ni_sta_rsn_ie, 0, sizeof(ni->ni_sta_rsn_ie));
+            ni->ni_sta_rsn_ie_len = 0;
+        }
+
+        if (sp->rsne_override) {
+            if (ni->ni_sta_rsne_override) {
+                if (ni->ni_sta_rsne_override[1] < sp->rsne_override[1]) {
+                    g_osi_funcs_p->_free(ni->ni_sta_rsne_override);
+                    ni->ni_sta_rsne_override = g_osi_funcs_p->_wifi_malloc(sp->rsne_override[1] + 2);
+                }
+            } else {
+                ni->ni_sta_rsne_override = g_osi_funcs_p->_wifi_malloc(sp->rsne_override[1] + 2);
+            }
+            memcpy(ni->ni_sta_rsne_override, sp->rsne_override, sp->rsne_override[1] + 2);
+        } else {
+            if (ni->ni_sta_rsne_override)
+                g_osi_funcs_p->_free(ni->ni_sta_rsne_override);
+            ni->ni_sta_rsne_override = NULL;
+        }
+
+        if (sp->rsnxe_override) {
+            if (ni->ni_sta_rsnxe_override) {
+                if (ni->ni_sta_rsnxe_override[1] < sp->rsnxe_override[1]) {
+                    g_osi_funcs_p->_free(ni->ni_sta_rsnxe_override);
+                    ni->ni_sta_rsnxe_override = g_osi_funcs_p->_wifi_malloc(sp->rsnxe_override[1] + 2);
+                }
+            } else {
+                ni->ni_sta_rsnxe_override = g_osi_funcs_p->_wifi_malloc(sp->rsnxe_override[1] + 2);
+            }
+            memcpy(ni->ni_sta_rsnxe_override, sp->rsnxe_override, sp->rsnxe_override[1] + 2);
+        } else {
+            if (ni->ni_sta_rsnxe_override)
+                g_osi_funcs_p->_free(ni->ni_sta_rsnxe_override);
+            ni->ni_sta_rsnxe_override = NULL;
+        }
+
+        if (sp->wpa && sp->wpa[1] <= sizeof(ni->ni_rsn_ie) - 2) {
+            ni->ni_rsn_ie_len = sp->wpa[1] + 2;
+            memcpy(ni->ni_rsn_ie, sp->wpa, sp->wpa[1] + 2);
+        } else {
+            memset(ni->ni_rsn_ie, 0, sizeof(ni->ni_rsn_ie));
+            ni->ni_rsn_ie_len = 0;
+        }
+
+        ni->ni_sta_pmf_enabled = g_ic.sta_pmf_enabled;
+        ni->byte764 = g_ic.sta_pmf_enabled != 0;
+        ni->ni_sta_pairwise_cipher = g_ic.sta_pairwise_cipher;
+        ni->ni_sta_sae_h2e = g_ic.byte664 != 0;
+        ni->ni_sta_sae_pk = g_ic.sta_sae_pk != 0;
+        ni->ni_sta_dot11_authmode = g_ic.byte516;
+        ni->ni_sta_authmode = g_ic.sta_authmode;
+        ni->ni_sta_group_cipher = g_ic.sta_group_cipher;
+        ni->ni_sta_mgmt_group_cipher = g_ic.sta_mgmt_group_cipher;
+    }
+
+    if (!probe_resp && sp->tim) {
+        ni->ni_dtim_count = sp->tim->count;
+        ni->ni_dtim_period = sp->tim->period;
+    }
+    ni->ni_erp = sp->erp;
+    memcpy(&ni->ni_tstamp, sp->tstamp, sizeof(ni->ni_tstamp));
+    if (g_ic.ic_mesh && ieee80211_sta_is_connected()) {
+        esp_mesh_quick_funcs.fn116(ni->ni_intval, is_connected_sync, intval_changed, 0);
+        is_connected_sync = 1;
+        if (g_mesh_init_ps_type && esp_mesh_quick_funcs.fn144())
+            cnx_sta_pm(1, ni);
+    }
+
+    if (((ni->ni_capinfo ^ sp->capinfo) & IEEE80211_CAPINFO_SHORT_SLOTTIME) && ni == bss)
+        ieee80211_set_shortslottime(&g_ic, sp->capinfo & IEEE80211_CAPINFO_SHORT_SLOTTIME);
+    ni->ni_capinfo = sp->capinfo;
+    if ((ni->ni_vap->iv_flags & IEEE80211_F_WME) && sp->wme) {
+        ni->ni_flags |= IEEE80211_NODE_QOS;
+        if (ieee80211_parse_wmeparams(ni, sp->wme) > 0 && ni == bss)
+            ieee80211_wme_updateparams(ni, ni->ni_wme_params);
+    } else if (ni->ni_wme_params[0]) {
+        memset(ni->ni_wme_params, 0, sizeof(ni->ni_wme_params));
+    }
+
+    ni->ni_last_rx_time = hal_now();
+    ieee80211_setup_rates(ni, sp->rates, sp->xrates, 0);
+    ieee80211_setup_phy_mode(ni, sp->htcap && ieee80211_is_ht_cipher(), 0,
+                             sp->hecap && ieee80211_is_he_cipher());
+    if (sp->htcap && sp->htinfo && (ni->ni_vap->iv_flags_ht & IEEE80211_FHT_HT)) {
+        ieee80211_ht_updateparams(ni, sp->htcap, sp->htinfo);
+    } else if (ni->ni_channel.second) {
+        ni->ni_channel.second = 0;
+        if (ni->ni_vap->iv_bss == ni) {
+            ni->ni_vap->iv_channel.second = 0;
+            ieee80211_update_channel(&ni->ni_channel);
+        }
+    }
+    if (sp->hecap && sp->heopr && (ni->ni_vap->word552 & 1))
+        ieee80211_he_updateparams(ni, sp->hecap, sp->heopr, sp->mu_edca, sp->spatial_reuse, sp->uora,
+                                  sp->color_change);
+    ieee80211_regdomain_update_in_connect(ni, sp->country);
+    ieee80211_set_max_rate(ni);
+    if ((g_ic.word580 & 1) && sp->obss_scan)
+        ieee80211_parse_obss_scan_param(ni, sp->obss_scan);
+}
+
+void send_ap_probe(void)
+{
+    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
+    struct wifi_nvs *nvs = g_wifi_nvs;
+    uint8_t macaddr[IEEE80211_ADDR_LEN];
+
+    wifi_get_macaddr(0, macaddr);
+    if (!ni) {
+        g_ic.ic_vap[NET80211_IF_STA]->byte148 = 5;
+    } else {
+        int result;
+
+        pm_send_probe_start();
+        if (g_ic.ic_vap[NET80211_IF_STA]->byte148 < 3)
+            result = ieee80211_send_probereq(ni, macaddr, ni->ni_macaddr, ni->ni_macaddr,
+                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
+        else
+            result = ieee80211_send_probereq(ni, macaddr, ieee80211_ethbroadcast, ieee80211_ethbroadcast,
+                                             nvs->sta_ssid.ssid, nvs->sta_ssid.len, 0, 0);
+        if (result)
+            pm_send_probe_stop();
+    }
+    g_ic.ic_vap[NET80211_IF_STA]->byte148++;
+    g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_arm(g_ic.ic_vap[NET80211_IF_STA]->timer24, 500, false);
+}
+
+void mgd_probe_send_timeout_process(void)
+{
+    if (!g_ic.ic_vap[NET80211_IF_STA]->byte148) {
+        g_osi_funcs_p->_timer_disarm(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+        g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+        g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, cnx_beacon_timeout, NULL);
+        g_osi_funcs_p->_timer_arm(g_ic.ic_vap[NET80211_IF_STA]->timer24,
+                                  g_ic.ic_vap[NET80211_IF_STA]->iv_inactive_time * 1000 >> 1, false);
+        return;
+    }
+
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte148 <= 4) {
+        g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+        g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, mgd_probe_send_timeout, NULL);
+        send_ap_probe();
+        return;
+    }
+
+    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, cnx_beacon_timeout, NULL);
+    pm_send_probe_stop();
+    CNX_LOGI(80, "ap_probe_send over, reset wifi status to disassoc");
+    ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 0xc800);
+    if (gScanStruct.byte70 & 1) {
+        CNX_LOGD(81, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 3);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 3;
+    } else {
+        CNX_LOGD(82, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
+    }
+}
+
+struct ieee80211_node *cnx_node_alloc(const uint8_t *macaddr)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+
+    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (cnx_aid_is_free(vap, aid)) {
+            ni = g_osi_funcs_p->_wifi_zalloc(sizeof(*ni));
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                vap->iv_aid_node[aid] = ni;
+            else
+                vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1] = ni;
+            if (!ni)
+                return NULL;
+
+            cnx_bss_init(ni, vap);
+            ni->ni_ucastkey_idx = aid + 7;
+            if (g_ic.ic_keys[ni->ni_ucastkey_idx]) {
+                ic_del_key(ni->ni_ucastkey_idx);
+                g_osi_funcs_p->_free(g_ic.ic_keys[ni->ni_ucastkey_idx]);
+                g_ic.ic_keys[ni->ni_ucastkey_idx] = NULL;
+            }
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                memcpy(vap->iv_aid_node[aid]->ni_macaddr, macaddr, IEEE80211_ADDR_LEN);
+            else
+                memcpy(vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1]->ni_macaddr, macaddr, IEEE80211_ADDR_LEN);
+            ni->ni_vap = vap;
+            vap->iv_aid_bitmap |= 1 << aid;
+
+            return ni;
+        }
+    }
+
+    return NULL;
+}
+
+static void update_ic_params_using_bss(struct ieee80211_node *ni)
+{
+    if (ni) {
+        uint8_t dot11_authmode = ni->ni_sta_dot11_authmode;
+        uint8_t authmode = ni->ni_sta_authmode;
+
+        g_ic.byte527 = 0;
+        g_ic.sta_pairwise_cipher = ni->ni_sta_pairwise_cipher;
+        ni->ni_pairwise_cipher = ni->ni_sta_pairwise_cipher;
+        ni->ni_auth_alg = 0;
+        g_ic.byte516 = dot11_authmode;
+        g_ic.sta_authmode = authmode;
+        g_ic.sta_group_cipher = ni->ni_sta_group_cipher;
+        g_ic.sta_pmf_enabled = ni->ni_sta_pmf_enabled;
+        g_ic.byte664 = ni->ni_sta_sae_h2e;
+        g_ic.sta_sae_pk = ni->ni_sta_sae_pk;
+        g_ic.sta_mgmt_group_cipher = ni->ni_sta_mgmt_group_cipher;
+    } else {
+        g_ic.byte516 = 0;
+        g_ic.sta_authmode = 0;
+        g_ic.sta_pairwise_cipher = 0;
+        g_ic.sta_group_cipher = 0;
+        g_ic.byte664 = 0;
+        g_ic.sta_sae_pk = 0;
+        g_ic.sta_pmf_enabled = 0;
+        g_ic.sta_mgmt_group_cipher = 0;
+        g_ic.byte527 = 0;
+    }
+}
+
+static int cnx_connect_rc_list(struct ieee80211_node *ni)
+{
+    while (ni) {
+        WIFI_LOGD(36, WIFI_LOG_MODULE_WIFI, 5, "ap found, mac=%02x:%02x:%02x:%02x:%02x:%02x",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5]);
+        update_ic_params_using_bss(ni);
+        if (g_ic.ic_vap[NET80211_IF_STA]->byte320 == 3) {
+            CNX_LOGD(37, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 1);
+            g_ic.ic_vap[NET80211_IF_STA]->byte320 = 1;
+        }
+        WIFI_LOGV(38, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "bssid=%02x:%02x:%02x:%02x:%02x:%02x, LR=%d",
+                  ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2],
+                  ni->ni_macaddr[3], ni->ni_macaddr[4], ni->ni_macaddr[5], ni->ni_lr);
+        if (ni->ni_lr)
+            ap_no_lr = false;
+        else
+            ap_no_lr = true;
+        if (g_ic.wpa_cb && !g_ic.wpa_cb->wpa_sta_connect(ni->ni_macaddr))
+            return 0;
+        cnx_add_to_blacklist(ni->ni_macaddr);
+        cnx_remove_rc(ni);
+        CNX_LOGD(39, "get next bss");
+        ni = cnx_choose_rc();
+    }
+
+    return -1;
+}
+
+__attribute__((weak)) void cnx_node_remove(struct ieee80211_node *ni)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+
+    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        struct ieee80211_node *node;
+
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            node = vap->iv_aid_node[aid];
+        else
+            node = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+        if (node == ni) {
+            if (g_ic.wpa_cb)
+                g_ic.wpa_cb->wpa_ap_remove(ni->ni_macaddr);
+            ic_del_key(ni->ni_ucastkey_idx);
+            g_osi_funcs_p->_free(g_ic.ic_keys[ni->ni_ucastkey_idx]);
+            g_ic.ic_keys[ni->ni_ucastkey_idx] = NULL;
+            ieee80211_pwrsave_node_cleanup(ni);
+            if (ni->ni_htcap & IEEE80211_HTCAP_40INTOLERANT)
+                vap->byte578--;
+            if (ni->ni_flags & IEEE80211_NODE_HT) {
+                ieee80211_ht_node_cleanup(ni);
+            } else if (ni->ni_nonht) {
+                ni->ni_nonht = 0;
+                if (vap->byte573)
+                    vap->byte573--;
+            }
+
+            if (!vap->byte578 && !vap->byte573 && (vap->iv_flags_ht & IEEE80211_FHT_USEHT40)) {
+                ieee80211_set_phy_bw(WIFI_IF_AP, WIFI_BW40, chm_get_current_band());
+                ieee80211_update_channel(&vap->iv_channel);
+            }
+            if (hostap_ht_operation_update(vap) > 0)
+                g_ic.byte540 = 1;
+            g_osi_funcs_p->_free(ni);
+            g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+            if (aid <= IEEE80211_AID_NODE_MAX)
+                vap->iv_aid_node[aid] = NULL;
+            else
+                vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1] = NULL;
+            vap->iv_aid_bitmap &= ~(1 << aid);
+            g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+
+            return;
+        }
+    }
+}
+
+WIFI_IRAM_SECTION(87) struct ieee80211_node *cnx_node_search(const uint8_t *macaddr)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+    uint8_t aid;
+
+    if (!vap) {
+        CNX_ASSERT_LOGE(88, "%s %d\n", "wl_cnx.c", 2802);
+        while (1)
+            ;
+    }
+
+    for (aid = 0; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (macaddr[0] & 1)
+            return vap->iv_aid_node[0];
+
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = vap->iv_aid_node[aid];
+        else
+            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+
+        if (ni && !memcmp(macaddr, ni->ni_macaddr, IEEE80211_ADDR_LEN))
+            return ni;
+    }
+
+    return NULL;
+}
+
+WIFI_IRAM_SECTION(89) bool cnx_node_is_existing(const struct ieee80211_node *node)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+
+    if (!vap) {
+        CNX_ASSERT_LOGE(90, "%s %d\n", "wl_cnx.c", 2822);
+        while (1)
+            ;
+    }
+
+    for (uint8_t aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = vap->iv_aid_node[aid];
+        else
+            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+
+        if (ni == node)
+            return true;
+    }
+
+    return false;
+}
+
+static bool cnx_aid_is_free(struct ieee80211vap *vap, uint8_t aid)
+{
+    if (aid <= IEEE80211_AID_NODE_MAX)
+        return !vap->iv_aid_node[aid];
+
+    return !vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+}
+
+bool cnx_is_any_node_connected(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+
+    if (!vap)
+        return false;
+
+    /* The vendor indexes iv_aid_node up to ap_max_connection without
+     * switching to iv_aid_node_ext. */
+    for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (vap->iv_aid_node[aid])
+            return true;
+    }
+
+    return false;
+}
+
+bool cnx_is_any_node_connecting(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_AP];
+    struct ieee80211_node *ni;
+
+    if (!vap)
+        return false;
+
+    for (int aid = 1; aid <= g_wifi_nvs->ap_max_connection; aid++) {
+        if (aid <= IEEE80211_AID_NODE_MAX)
+            ni = vap->iv_aid_node[aid];
+        else
+            ni = vap->iv_aid_node_ext[aid - IEEE80211_AID_NODE_MAX - 1];
+
+        if (ni && !(ni->ni_flags & IEEE80211_NODE_AUTH))
+            return true;
+    }
+
+    return false;
+}
+
+bool wifi_softap_staconnected_event_policy(int enable)
+{
+    if (enable == 1) {
+        join_deny_flag |= JOIN_DENY_STACONNECTED_EVENT;
+        return true;
+    }
+
+    if (enable == 0) {
+        join_deny_flag &= ~JOIN_DENY_STACONNECTED_EVENT;
+        return true;
+    }
+
+    return false;
+}
+
+bool wifi_softap_toomany_deny(void)
+{
+    wifi_mode_t mode = g_wifi_nvs->mode;
+
+    if ((mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) && (join_deny_flag & JOIN_DENY_TOOMANY_ENABLE)) {
+        join_deny_flag |= JOIN_DENY_TOOMANY;
+        return true;
+    }
+
+    return false;
+}
+
+void cnx_sta_pm(int enable, struct ieee80211_node *ni)
+{
+    if (enable) {
+        uint16_t aid = IEEE80211_AID(ni->ni_associd);
+        bool twt = (ni->ni_flags & IEEE80211_NODE_HE) && (g_ic.ic_vap[NET80211_IF_STA]->word552 & 1);
+
+        pm_start(0, aid, ni->ni_macaddr, ni->ni_intval, ni->ni_tsf_rx_time, ni->ni_tstamp,
+                 ni->ni_mbssid_index ? ni->ni_mbssid_tx_bssid : ni->ni_macaddr, ni->ni_mbssid_max_indicator,
+                 ni->ni_mbssid_index, twt);
+        pm_set_bss_max_idle(ni->ni_bss_max_idle_period);
+        pm_enable_keep_alive_timer();
+    } else {
+        ieee80211_close_all_twt_sessions();
+        pm_stop(0);
+        pm_disable_keep_alive_timer();
+    }
+}
+
+void cnx_beacon_timeout_process(void)
+{
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte148) {
+        WIFI_LOGD(78, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "Beacon timeout process already ongoing");
+        return;
+    }
+
+    CNX_LOGI(79, "bcn_timeout,ap_probe_send_start");
+    wifi_event_post(WIFI_EVENT_STA_BEACON_TIMEOUT, NULL, 0);
+    if (g_ic.ic_mesh && !g_mesh_is_root && g_mesh_init_ps_type && pm_is_open())
+        cnx_sta_pm(0, NULL);
+
+    g_ic.ic_vap[NET80211_IF_STA]->byte148 = 0;
+    g_osi_funcs_p->_timer_done(g_ic.ic_vap[NET80211_IF_STA]->timer24);
+    g_osi_funcs_p->_timer_setfn(g_ic.ic_vap[NET80211_IF_STA]->timer24, mgd_probe_send_timeout, NULL);
+    send_ap_probe();
+}
+
+void ic_set_sta(unsigned int enable, struct ieee80211_node *ni)
+{
+    if (!ni || !ni->ni_vap)
+        return;
+
+    struct ieee80211vap *vap = ni->ni_vap;
+    uint16_t aid = ni->ni_associd & 0xfff;
+    const uint8_t *addr = ni->ni_macaddr;
+    bool ap;
+    uint8_t index;
+
+    if (vap->iv_ifidx == WIFI_IF_STA) {
+        ap = false;
+        index = 0;
+    } else {
+        ap = true;
+        index = aid;
+    }
+
+    int phy_type = ieee80211_phy_type_get(ni);
+    struct ic_trc_config config;
+
+    memset(&config, 0, sizeof(config));
+    config.enable = enable;
+    config.addr = addr;
+    config.ifidx = ap;
+    config.index = index;
+    config.aid = aid;
+    config.phy_type = phy_type;
+    config.rssi = ni->ni_rc_rssi;
+    config.lr_rateset = &ni->ni_lr_rateset;
+    config.max_rate = ni->ni_max_rate;
+    config.rate_sig = ni->ni_rate_sig;
+    config.ampdu_param = ni->ni_htparam;
+    if (enable) {
+        config.phymode = ni->ni_phymode;
+        config.noise = vap->iv_noise;
+        config.ht_ampdu_factor = ni->ni_ht_ampdu_factor;
+        config.ht_mpdu_density = ni->ni_ht_mpdu_density;
+        if (ni->ni_phymode == IEEE80211_PHYMODE_11AX) {
+            config.he_packet_padding = ni->byte852;
+            WIFI_LOGI(99, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(he)ppe_thresholds_present:%d, nominal_packet_padding(rx:%d, cfg:%d)",
+                      ni->ni_he_ppe_thresholds_present, ni->ni_he_nominal_packet_padding, ni->byte852);
+            if (ni->ni_max_rate == 172)
+                config.phymode = IEEE80211_PHYMODE_11BGN;
+            config.he_packet_padding = ap ? 2 : config.he_packet_padding;
+        } else if (ni->ni_phymode == IEEE80211_PHYMODE_11AC && config.max_rate == 144) {
+            config.phymode = IEEE80211_PHYMODE_11BGN;
+        }
+    }
+    ic_set_trc(&config);
+
+    if (config.enable) {
+        if (ni->ni_phymode == IEEE80211_PHYMODE_11AX) {
+            hal_he_set_mmss_and_aid(ap, config.ht_mpdu_density, config.aid, ni->ni_mbssid_index);
+            hal_he_set_packet_padding_us(config.he_packet_padding << 3);
+            if (!ap)
+                hal_he_bsr_init();
+            ic_set_he_min_subframe_len_tab(config.ht_mpdu_density);
+            ic_set_he_rts_threshold_bytes_tab(ni->ni_txop_rts_threshold, config.he_packet_padding);
+        } else {
+            hal_he_disable_rts_threshold();
+        }
+
+        bool ht = (ni->ni_flags & IEEE80211_NODE_HT) && (vap->iv_flags_ht & IEEE80211_FHT_HT);
+        bool he = (ni->ni_flags & IEEE80211_NODE_HE) && (vap->word552 & 1);
+
+        WIFI_LOGI(100, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "ifidx:%d, rssi:%d, nf:%d, phytype(0x%x, %s), phymode(0x%x, %s), max_rate:%d, he:%d, vht:%d, ht:%d",
+                  ap, ni->ni_rc_rssi, vap->iv_noise, phy_type, phytype2str(phy_type), ni->ni_phymode,
+                  phymode2str(ni->ni_phymode, 1), config.max_rate, he, 0, ht);
+        if (ht) {
+            uint8_t factor = ni->ni_htparam & 3;
+            uint8_t density = (ni->ni_htparam >> 2) & 7;
+
+            WIFI_LOGI(101, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(ht)max.RxAMPDULenExponent:%d(%d bytes), MMSS:%d(%s)", factor, (1 << (factor + 13)) - 1,
+                      density, spacing2str(density));
+        }
+    }
+
+    if (ap) {
+        g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+        if (enable) {
+            g_ic.byte494++;
+        } else if (g_ic.byte494) {
+            g_ic.byte494--;
+        }
+        g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    }
+}
+
+static void cnx_probe_rc_tx_cb(struct esf_buf *eb);
+
+void cnx_sta_leave(struct ieee80211vap *vap, struct ieee80211_node *ni)
+{
+    if (ni->ni_associd) {
+        ic_set_sta(0, ni);
+        cnx_sta_pm(0, ni);
+    }
+    hal_he_set_bss_color(0, false, 0, false);
+    CNX_LOGD(74, "stop CSA timer");
+    g_osi_funcs_p->_timer_disarm(&cnx_csa_timer);
+    g_osi_funcs_p->_timer_done(&cnx_csa_timer);
+    g_osi_funcs_p->_timer_disarm(&sta_csa_timer);
+    g_osi_funcs_p->_timer_done(&sta_csa_timer);
+    g_ic.byte495 = 0;
+    g_osi_funcs_p->_timer_disarm(ni->timer776);
+    g_osi_funcs_p->_timer_done(ni->timer776);
+    g_osi_funcs_p->_timer_disarm(ni->timer796);
+    g_osi_funcs_p->_timer_done(ni->timer796);
+    g_osi_funcs_p->_timer_disarm(ni->ni_obss_scan_timer);
+    g_osi_funcs_p->_timer_done(ni->ni_obss_scan_timer);
+    g_osi_funcs_p->_timer_disarm(vap->timer84);
+    g_osi_funcs_p->_timer_done(vap->timer84);
+    if (g_ic.sta_authmode == WPA2_AUTH_ENT || g_ic.sta_authmode == WPA2_AUTH_ENT_SHA256 ||
+        g_ic.sta_authmode == WPA2_AUTH_ENT_SHA384_SUITE_B) {
+        if (g_ic.wpa2_cb && g_ic.wpa2_cb->wpa2_deinit)
+            g_ic.wpa2_cb->wpa2_deinit();
+        g_ic.wpa2_ent_state = 0;
+    }
+    if (g_ic.wapi_ops && g_ic.wapi_ops->callback16)
+        g_ic.wapi_ops->callback16(ieee80211_ethbroadcast);
+    ieee80211_ht_node_cleanup(ni);
+    g_cnxMgr.flags = 2;
+    if (ni->byte10 & 2) {
+        ni->byte10 &= ~2;
+        cnx_rc_update_state_metric(ni, -7, 1);
+        g_cnxMgr.node5220 = ni;
+    }
+    is_connected_sync = 0;
+    if (!g_ic.ic_mesh || g_mesh_is_root || !g_mesh_self_organized || !g_wifi_nvs->sta_bssid_set ||
+        memcmp(g_wifi_nvs->sta_bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN)) {
+        WIFI_LOGV(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "bss connection retry cnt=%d",
+                  ni->ni_connect_retry_count);
+        if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 6 && ni->ni_connect_retry_count) {
+            ni->ni_connect_retry_count--;
+            g_ic.wpa_cb->wpa_sta_clear_curr_pmksa();
+            cnx_remove_from_blacklist(ni->ni_macaddr);
+            ni->ni_flags &= ~IEEE80211_NODE_AUTH;
+        } else {
+            cnx_remove_rc(ni);
+        }
+        g_cnxMgr.current_bss = NULL;
+    }
+
+    if (g_ic.ic_vap[NET80211_IF_STA]->byte320 != 6 || !g_ic.sta_pmf_enabled) {
+        CNX_LOGD(76, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 0);
+        g_ic.ic_vap[NET80211_IF_STA]->byte320 = 0;
+        ic_del_key_all(0, g_ic.ic_mt_key_mask[0]);
+        clear_ic_key(4);
+        clear_ic_key(0);
+        clear_ic_key(1);
+    }
+    g_sta_connected_flag = 0;
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    vap->iv_bss = NULL;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
+    ieee80211_update_phy_country();
+    ieee80211_update_channel(NULL);
+    ap_no_lr = false;
+    WIFI_LOGD(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2) | WIFI_LOG_SUBMODULE(3), "filter: set rx policy=%d", 7);
+    wifi_set_rx_policy(7);
+    hal_he_set_bss_color(0, false, 0, false);
 }
 
 void cnx_sta_associated(struct ieee80211vap *vap, struct ieee80211_node *ni, bool reassoc)
@@ -2654,24 +2531,6 @@ int cnx_start_obss_scan(void)
     return 0;
 }
 
-static int cnx_obss_report_channel_count(struct ieee80211_node *ni)
-{
-    if (ni->ni_nonht_chan_bitmap || ni->ni_ht_coex_flags) {
-        int nchans = 0;
-
-        ni->ni_ht_coex_flags |= 4;
-        for (int chan = 0; chan < 32; chan++) {
-            if (ni->ni_nonht_chan_bitmap & (1u << chan))
-                nchans++;
-        }
-        return nchans;
-    }
-
-    WIFI_LOGD(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
-              "obss scan done: don't need to send 2040 coexist frame");
-    return -1;
-}
-
 void cnx_obss_scan_done_cb(void *arg, int status)
 {
     clear_bss_queue();
@@ -2728,39 +2587,186 @@ void cnx_obss_scan_done_cb(void *arg, int status)
     cnx_start_obss_scan();
 }
 
-struct ieee80211_node *cnx_rc_search(const uint8_t *bssid)
+int cnx_stop_obss_scan(void)
 {
-    size_t count = g_cnxMgr.candidate_count;
+    struct ieee80211_node *ni = g_ic.ic_vap[NET80211_IF_STA]->iv_bss;
 
-    for (uint8_t i = 0; count != i; i++) {
-        struct ieee80211_node *ni = g_cnxMgr.candidates[i];
-
-        if (ni && !memcmp(ni->ni_macaddr, bssid, IEEE80211_ADDR_LEN))
-            return ni;
+    if (ni) {
+        g_osi_funcs_p->_timer_disarm(ni->ni_obss_scan_timer);
+        g_osi_funcs_p->_timer_done(ni->ni_obss_scan_timer);
     }
 
-    return NULL;
+    return 0;
 }
 
-void cnx_rc_update_rssi(struct ieee80211_node *ni, int rssi, int smooth)
+bool cnx_auth_done(void)
 {
-    int8_t sample = rssi;
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211_node *bss = g_cnxMgr.current_bss;
+    const struct wifi_ssid *ssid = &g_wifi_nvs->sta_ssid;
+    struct wifi_owe_data *owe = sta_get_owe_data();
+    struct ieee80211_node *ni = vap->iv_bss;
+    char phy[8];
+    char ssid_str[33];
+    const char *security;
+    const char *sae;
+    wifi_event_sta_connected_t event;
 
-    ni->ni_rssi = sample;
-    int previous = ni->ni_rc_rssi;
-
-    if (smooth && previous)
-        rssi = (previous * 13 + rssi * 3) / 16;
-    if (previous) {
-        int difference = rssi - previous;
-        int8_t delta;
-
-        if (!ni->ni_rc_rssi_delta)
-            delta = difference;
-        else
-            delta = (difference * 6 + ni->ni_rc_rssi_delta * 10) / 16;
-        ni->ni_rc_rssi_delta = delta;
+    if (g_wifi_nvs->sta_owe && !g_wifi_nvs->sta_minauth && !memcmp(owe->bssid, ni->ni_macaddr, IEEE80211_ADDR_LEN))
+        ssid = &owe->ssid;
+    if (!ni) {
+        WIFI_LOGW(109, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(2), "auth is done, but sta is disconnected");
+        return false;
     }
-    ni->ni_rc_rssi = rssi;
-    g_ic.ic_scan_bss.rssi = sample;
+    if (ni->ni_flags & IEEE80211_NODE_AUTH)
+        goto done;
+
+    ieee80211_phy_mode_show(ni, phy);
+    if (vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AX)
+        WIFI_LOGI(110, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+                  "(extcap)mbssid:%d, enhanced_mbssid_advertise:%d, complete_nontxbssid_profiles:%d, "
+                  "twt_responder: %d",
+                  vap->iv_bss->ni_he_extcap.mbssid, vap->iv_bss->ni_he_extcap.ema,
+                  vap->iv_bss->ni_he_extcap.complete_nontx_bssid, vap->iv_bss->ni_he_extcap.twt_responder);
+
+    ssid_str[32] = '\0';
+    memcpy(ssid_str, ssid->ssid, sizeof(ssid->ssid));
+    ni = vap->iv_bss;
+    CNX_LOGI(111, "connected with %s, aid = %d, channel %d, %s, bssid = %02x:%02x:%02x:%02x:%02x:%02x", ssid_str,
+             IEEE80211_AID(ni->ni_associd), ni->ni_channel.chan,
+             ni->ni_channel.second == WIFI_SECOND_CHAN_NONE  ? "BW20"
+             : ni->ni_channel.second == WIFI_SECOND_CHAN_ABOVE ? "40U"
+                                                           : "40D",
+             ni->ni_macaddr[0], ni->ni_macaddr[1], ni->ni_macaddr[2], ni->ni_macaddr[3], ni->ni_macaddr[4],
+             ni->ni_macaddr[5]);
+
+    security = cnx_security_str(bss);
+    if (g_ic.byte516 == 6)
+        sae = g_ic.byte664 ? " H2E" : " HUNT_AND_PECK";
+    else
+        sae = "";
+    CNX_LOGI(112, "security: %s%s, phy: %s, rssi: %d, cipher(pairwise:0x%x, group:0x%x), pmf:%d", security, sae,
+             phy, bss->ni_rc_rssi, g_ic.sta_pairwise_cipher, g_ic.sta_group_cipher, g_ic.sta_pmf_enabled);
+
+    cnx_remove_rc_except(bss);
+    cnx_clear_blacklist();
+    if (!g_misc_nvs->wps_type || g_misc_nvs->wps_status != 2) {
+        g_osi_funcs_p->_timer_disarm(&vap->iv_mgt_timer);
+        g_osi_funcs_p->_timer_done(&vap->iv_mgt_timer);
+        pm_on_coex_schm_status_config(0);
+        if (g_osi_funcs_p->_coex_status_get())
+            pm_on_coex_schm_process_restart();
+    }
+    if (!g_wifi_nvs->sta_bssid_set)
+        memcpy(g_wifi_nvs->sta_bssid, vap->iv_bss->ni_macaddr, IEEE80211_ADDR_LEN);
+    wifi_station_save_ap_channel(vap->iv_bss->ni_channel.chan);
+    g_ic.byte616 = true;
+    vap->iv_bss->byte36 = 0;
+    vap->iv_bss->ni_flags |= IEEE80211_NODE_AUTH;
+    bool mesh = g_ic.ic_mesh != NULL;
+
+    g_sta_connected_flag = 1;
+    if (!mesh || !g_mesh_init_ps_type)
+        cnx_sta_pm(1, bss);
+    pm_wake_done();
+
+    memcpy(event.ssid, ssid->ssid, sizeof(event.ssid));
+    event.ssid_len = ssid->len;
+    memcpy(event.bssid, vap->iv_bssid, sizeof(event.bssid));
+    event.channel = vap->iv_bss->ni_channel.chan;
+    event.authmode = cnx_event_authmode(g_ic.sta_pairwise_cipher, g_ic.sta_authmode, vap->iv_bss);
+    memcpy(vap->iv_bss->ni_ssid, ssid->ssid, sizeof(vap->iv_bss->ni_ssid));
+    event.aid = IEEE80211_AID(vap->iv_bss->ni_associd);
+    g_ic.wpa_cb->wpa_sta_connected_cb(bss->ni_macaddr);
+    CNX_LOGD(113, "Send sta connected event");
+    wifi_event_post(WIFI_EVENT_STA_CONNECTED, &event, sizeof(event));
+    CNX_LOGD(114, "connect status %d -> %d", g_ic.ic_vap[NET80211_IF_STA]->byte320, 5);
+    g_ic.ic_vap[NET80211_IF_STA]->byte320 = 5;
+    bss->ni_connect_retry_count = 0;
+    g_ic.ic_sta_ip = 0;
+    ni = vap->iv_bss;
+    ni->dword912 = 0;
+    ni->ni_htc_omc.ul_mu_disable = 0;
+    ni->ni_htc_omc.er_su_disable = 0;
+    ni->ni_htc_omc.dl_mu_mimo_resounding_recommendation = 0;
+    ni->ni_htc_omc.ul_mu_data_disable = 0;
+    ni->ni_itwt_target_wake_time_offset = 0;
+    ni->byte908 = 0;
+    if (g_ic.ic_mesh) {
+        esp_test_tx_addba_request = 0;
+    } else if (esp_test_tx_addba_request && ieee80211_is_ht_cipher() && g_wifi_menuconfig.ampdu_tx_enable &&
+               (vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AC ||
+                vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11AX ||
+                vap->iv_bss->ni_phymode == IEEE80211_PHYMODE_11BGN)) {
+        ieee80211_ampdu_request(vap->iv_bss, 0);
+        ieee80211_ampdu_request(vap->iv_bss, 7);
+        ieee80211_ampdu_request(vap->iv_bss, 5);
+    }
+
+done:
+    cnx_start_obss_scan();
+
+    return true;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(115) void sta_reset_beacon_timeout(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (!vap || !vap->iv_bss || vap->iv_state != IEEE80211_S_RUN || vap->byte148)
+        return;
+
+    g_osi_funcs_p->_timer_disarm(vap->timer24);
+    if (pm_is_twt_start())
+        g_osi_funcs_p->_timer_arm(vap->timer24, vap->half576 * 1000, false);
+    else
+        g_osi_funcs_p->_timer_arm(vap->timer24, vap->iv_inactive_time * 1000, false);
+}
+
+static int cnx_obss_report_channel_count(struct ieee80211_node *ni)
+{
+    if (ni->ni_nonht_chan_bitmap || ni->ni_ht_coex_flags) {
+        int nchans = 0;
+
+        ni->ni_ht_coex_flags |= 4;
+        for (int chan = 0; chan < 32; chan++) {
+            if (ni->ni_nonht_chan_bitmap & (1u << chan))
+                nchans++;
+        }
+        return nchans;
+    }
+
+    WIFI_LOGD(11, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3),
+              "obss scan done: don't need to send 2040 coexist frame");
+    return -1;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(116) uint16_t ieee80211_get_nvs_sta_inactive_time(void)
+{
+    return g_wifi_nvs->sta_inactive_time;
+}
+
+WIFI_SLP_RX_IRAM_SECTION(117) uint16_t sta_get_beacon_timeout(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (vap && vap->iv_bss && vap->iv_state == IEEE80211_S_RUN) {
+        if (pm_is_twt_start())
+            return vap->half576;
+
+        return vap->iv_inactive_time;
+    }
+
+    return g_wifi_nvs->sta_inactive_time;
+}
+
+void sta_twt_null_data_max_retry_times_reached(void)
+{
+    struct ieee80211vap *vap = g_ic.ic_vap[NET80211_IF_STA];
+
+    if (vap && vap->iv_bss && vap->iv_state == IEEE80211_S_RUN) {
+        WIFI_LOGW(118, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "itwt null data max retry times reached, disconnect");
+        ieee80211_sta_new_state(&g_ic, IEEE80211_S_INIT, 1024);
+    }
 }
