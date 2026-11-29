@@ -212,13 +212,13 @@ int ieee80211_public_action_send_mesh_awake(uint32_t arg1, uint32_t arg2, uint32
 int hostap_ht_operation_update(struct ieee80211vap *vap);
 void ieee80211_empty_txq(int ifx);
 void scan_flush_all_tx_buf(int arg);
-void wifi_set_rmac_timer(uint8_t hours);
+static void wifi_set_rmac_timer(uint8_t hours);
 int wifi_sta_change_mac_internal(const uint8_t *mac, bool clear_pmk);
 int ieee80211_sta_connect(void);
-bool is_valid_sta_mac(const uint8_t *mac);
+static bool is_valid_sta_mac(const uint8_t *mac);
 void wifi_get_rand_macaddr(uint8_t *mac);
 void wifi_check_and_handle_rmac_timer_pending(void);
-void wifi_sta_set_random_macaddr(void);
+static void wifi_sta_set_random_macaddr(void);
 bool ieee80211_phy_2nd_chan_is_valid(wifi_second_chan_t second);
 int _do_wifi_stop(uint8_t mode);
 int _do_wifi_start(uint8_t mode);
@@ -336,7 +336,7 @@ int wifi_ioctl_ht2040_get(uint8_t *enable)
     return 0;
 }
 
-bool wifi_pmk_is_valid(const uint8_t *pmk)
+static bool wifi_pmk_is_valid(const uint8_t *pmk)
 {
     uint8_t invalid[32];
 
@@ -387,7 +387,7 @@ void sta_set_rmac_restart(void *arg)
     ieee80211_timer_process(7, 34, 0);
 }
 
-void wifi_set_rmac_timer(uint8_t hours)
+static void wifi_set_rmac_timer(uint8_t hours)
 {
     if (hours) {
         g_osi_funcs_p->_timer_disarm(g_ic.rmac_timer);
@@ -473,7 +473,7 @@ int wifi_ioctl_ht2040_set(const bool *cfg)
     return 0;
 }
 
-bool is_valid_sta_mac(const uint8_t *mac)
+static bool is_valid_sta_mac(const uint8_t *mac)
 {
     int i;
     bool all_zero = true;
@@ -1064,7 +1064,7 @@ void wifi_scan_restore_random_mac(void)
     g_rmac_scan_saved = false;
 }
 
-void scan_done_restore_mac_wrapper(void *arg, int status)
+static void scan_done_restore_mac_wrapper(void *arg, int status)
 {
     void (*cb)(void *arg, int status);
 
@@ -2301,7 +2301,7 @@ void wifi_get_rand_macaddr(uint8_t *mac)
     mac[0] |= 2;
 }
 
-void wifi_sta_set_random_macaddr(void)
+static void wifi_sta_set_random_macaddr(void)
 {
     uint8_t mac[6];
 
