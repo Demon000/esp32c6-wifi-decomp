@@ -1462,3 +1462,189 @@ void print_isr_regs(void)
                WIFI_MAC_INT_ST_REG, WIFI_MAC_REG_0C44, WIFI_MAC_INT_ENA_REG, WIFI_MAC_REG_0C34, WIFI_MAC_REG_0C30,
                WIFI_MAC_REG_0C2C, WIFI_PWR_INT_ST_REG, WIFI_PWR_INT_RAW_REG, WIFI_PWR_INT_ENA_REG);
 }
+
+static void dbg_dump_rx_frame(const struct ieee80211_qosframe_htc *wh, uint8_t type, uint8_t subtype,
+                              int duration, uint16_t fc, int seq, const char *caller)
+{
+    struct he_bsr_control bsr;
+    struct ieee80211_qos_control qos;
+    int seqno;
+    uint8_t tid;
+    bool bit4;
+    uint8_t ack_policy;
+    uint8_t amsdu;
+    uint8_t scaling_factor;
+    uint8_t queue_size;
+
+    seqno = seq >> 4;
+    printf("(rx)frame: 0x%x, subtype:0x%x, duration:%d, retry:%d, seqno:%d, %02x:%02x:%02x:%02x:%02x:%02x, "
+           "%02x:%02x:%02x:%02x:%02x:%02x, %02x:%02x:%02x:%02x:%02x:%02x\n",
+           type, subtype, duration, (fc >> 11) & 1, seqno, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2],
+           wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2],
+           wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5], wh->i_addr3[0], wh->i_addr3[1], wh->i_addr3[2],
+           wh->i_addr3[3], wh->i_addr3[4], wh->i_addr3[5]);
+
+    memcpy(&qos, wh->i_qos, sizeof(qos));
+    tid = qos.tid;
+    bit4 = qos.bit4;
+    ack_policy = qos.ack_policy;
+    amsdu = qos.amsdu_present;
+    scaling_factor = qos.scaling_factor;
+    queue_size = qos.queue_size;
+    if (type == 2 && subtype == IEEE80211_FC0_SUBTYPE_QOS) {
+        printf("(qos)tid:%d, seqno:%d, ack_policy:%d(%s), amsdu_present:%d, bit4:%d, (sf:%d, uv:%d)queue_size:%d\n",
+               tid, seqno, ack_policy, qos.ack_policy == 1 ? "no ack" : "", amsdu, bit4, scaling_factor,
+               queue_size, get_queue_size(scaling_factor, queue_size));
+        if (fc & (IEEE80211_FC1_ORDER << 8)) {
+            memcpy(&bsr, wh->i_htc, sizeof(bsr));
+            if (bsr.vht_he == 3) {
+                if (bsr.control_id == 3) {
+                    printf("(htc)control_id:%d, aci_bitmap:%d, delta_tid:%d, aci_high:%d, scaling_factor:%d, "
+                           "queue_size_high:%d, queue_size_all:%d\n",
+                           bsr.control_id, bsr.aci_bitmap, bsr.delta_tid, bsr.aci_high, bsr.scaling_factor,
+                           bsr.queue_size_high, bsr.queue_size_all);
+                }
+            }
+        }
+    }
+    if (type == 2 && subtype == IEEE80211_FC0_SUBTYPE_QOS_NULL) {
+        if (!qos.bit4)
+            WIFI_LOGW(41, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", caller, 849);
+        if (qos.ack_policy != 1)
+            WIFI_LOGW(42, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", caller, 851);
+    }
+}
+
+void dbg_dump_rx_ppdu(const struct esf_dma_desc *desc, const struct wdev_rx_ctrl *rx_ctrl)
+{
+    const struct ieee80211_qosframe_htc *wh =
+        (const struct ieee80211_qosframe_htc *)((const uint8_t *)rx_ctrl + WDEV_RX_CTRL_LEN);
+    uint16_t fc;
+    int duration;
+    int seq;
+    uint8_t type;
+    uint8_t subtype;
+    uint8_t rate;
+
+    printf("wDevCtrl.rx_head->length:%d\r\n", wDevCtrl.rx_base->length);
+    for (int i = 0; i < wDevCtrl.rx_base->length; i++)
+        printf("%02x ", wDevCtrl.rx_base->data[i]);
+    putchar('\n');
+
+    if (desc) {
+        printf("(rx)link, size:%d, len:%d, sosf:%d, eof:%d, owner:%d, buf:%p, sizeof(rxctl):%d\n", desc->size,
+               desc->length, desc->sosf, desc->eof, desc->owner, desc->buf, WDEV_RX_CTRL_LEN);
+    }
+
+    printf("(rx)cur_bb_format:%d(%s), rx_state:0x%x, rxend_state:0x%x, sig_mode:%d, sig_len(mpdu_len):%d, "
+           "cur_single_mpdu:%d\n",
+           rx_ctrl->cur_bb_format, rxformat2str(rx_ctrl->cur_bb_format), rx_ctrl->rx_state, rx_ctrl->rxend_state,
+           rx_ctrl->sig_mode, rx_ctrl->sig_len, rx_ctrl->cur_single_mpdu);
+    printf("(rx)rx_channel_estimate_len:%d, valid:%d\n", rx_ctrl->rx_channel_estimate_len,
+           rx_ctrl->rx_channel_estimate_info_vld);
+    printf("(rx)rssi:%d, rate:0x%x, cur_service:0x%x, sig_mode:%d, legacy_length:%d, rxmatch(%d, %d, %d, %d)\n",
+           rx_ctrl->rssi, rx_ctrl->rate, rx_ctrl->cur_service, rx_ctrl->sig_mode, rx_ctrl->legacy_length,
+           rx_ctrl->rxmatch0, rx_ctrl->rxmatch1, rx_ctrl->rxmatch2, rx_ctrl->rxmatch3);
+
+    if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_SU || rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_ERSU) {
+        const esp_wifi_su_siga1_t *siga1 = (const esp_wifi_su_siga1_t *)&rx_ctrl->he_siga1;
+        const esp_wifi_su_siga2_t *siga2 = (const esp_wifi_su_siga2_t *)&rx_ctrl->he_siga2;
+
+        printf("(rx)(siga1)format:%d, beam_change:%d, ul_dl:%d, he_mcs:%d, dcm:%d, bss_color:%d, rsvd:%d, "
+               "spatial_reuse:%d, bw:%d, gi_and_he_ltf_size:%d, nsts_and_midamble_periodicity:%d, siga1:0x%lx\n",
+               siga1->format, siga1->beam_change, siga1->ul_dl, siga1->he_mcs, siga1->dcm, siga1->bss_color,
+               siga1->rsvd, siga1->spatial_reuse, siga1->bw, siga1->gi_and_he_ltf_size,
+               siga1->nsts_and_midamble_periodicity, rx_ctrl->he_siga1);
+        printf("(rx)(siga2)txop:0x%x, coding:%d, ldpc_extra_symbol_segment:%d, stbc:%d, beamformed:%d, "
+               "pre_fec_padding_factor:%d, pe_disambiguity:%d, rsvd:%d, doppler:%d, siga2:0x%x\n",
+               siga2->txop, siga2->coding, siga2->ldpc_extra_symbol_segment, siga2->stbc, siga2->beamformed,
+               siga2->pre_fec_padding_factor, siga2->pe_disambiguity, siga2->rsvd, siga2->doppler,
+               rx_ctrl->he_siga2);
+    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_TB) {
+        const esp_wifi_tb_siga1_t *siga1 = (const esp_wifi_tb_siga1_t *)&rx_ctrl->he_siga1;
+        const esp_wifi_tb_siga2_t *siga2 = (const esp_wifi_tb_siga2_t *)&rx_ctrl->he_siga2;
+
+        printf("(rx)(siga1)format:%d, bss_color:%d, spatial_reuse1:%d, spatial_reuse2:%d, spatial_reuse3:%d, "
+               "spatial_reuse4:%d, rsvd:%d, bw:%d, siga1:0x%lx\n",
+               siga1->format, siga1->bss_color, siga1->spatial_reuse1, siga1->spatial_reuse2, siga1->spatial_reuse3,
+               siga1->spatial_reuse4, siga1->rsvd, siga1->bw, rx_ctrl->he_siga1);
+        printf("(rx)(siga2)txop:0x%x, sig2_rsvd:0x%x, siga2:0x%x\n", siga2->txop, siga2->siga2_rsvd,
+               rx_ctrl->he_siga2);
+    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_MU) {
+        const esp_wifi_mu_siga1_t *siga1 = (const esp_wifi_mu_siga1_t *)&rx_ctrl->he_siga1;
+        const esp_wifi_mu_siga2_t *siga2 = (const esp_wifi_mu_siga2_t *)&rx_ctrl->he_siga2;
+        uint32_t nltf;
+
+        printf("(mu)(siga1)ul_dl:%d, sigb_mcs:%d, sigb_dcm:%d, bss_color:%d, spatial_reuse:%d, bw:%d, "
+               "sigb_compression:%d, %s:%d, gi_and_he_ltf_size:%d, doppler:%d, siga1:0x%lx\n",
+               siga1->ul_dl, siga1->sigb_mcs, siga1->sigb_dcm, siga1->bss_color, siga1->spatial_reuse, siga1->bw,
+               siga1->sigb_compression, siga1->sigb_compression ? "(mimo)num_mumimo_users" : "num_sigb_syms",
+               siga1->sigb_sym_num_or_mu_mimo_users + 1, siga1->gi_and_he_ltf_size, siga1->doppler,
+               *(const uint32_t *)siga1);
+        nltf = siga2->nltf_and_midamble_periodicity;
+        printf("(mu)(siga2)txop:0x%x, rsvd:0x%x, nsts_and_midamble_periodicity:%d(%d he-ltf symbols), "
+               "ldpc_extra_symbol_segment:%d, stbc:%d, pre_fec_padding_factor:%d, pe_disambiguation:%d, "
+               "siga2:0x%x\n",
+               siga2->txop, siga2->rsvd, nltf, nltf ? nltf * 2 : 1, siga2->ldpc_extra_symbol_segment, siga2->stbc,
+               siga2->pre_fec_padding_factor, siga2->pe_disambiguation, rx_ctrl->he_siga2);
+        printf("(mu)sigb_len:%d, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x\n", rx_ctrl->he_sigb_len,
+               rx_ctrl->he_sigb0, rx_ctrl->he_sigb1, rx_ctrl->he_sigb2, rx_ctrl->he_sigb3, rx_ctrl->he_sigb4,
+               rx_ctrl->he_sigb5, rx_ctrl->he_sigb6, rx_ctrl->he_sigb7, rx_ctrl->byte72);
+    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HT) {
+        const esp_wifi_htsig_t *htsig = (const esp_wifi_htsig_t *)&rx_ctrl->he_siga1;
+
+        printf("(rx)(ht)MCS         :%d\nCWB                      :%d\nHT_length                :%d\n"
+               "Smoothing                :%d\nNot_Sounding             :%d\nAggregation              :%d\n"
+               "STBC                     :%d\nFEC_CODING               :%d\nSGI                      :%d\n",
+               htsig->mcs, htsig->cbw, htsig->ht_length, htsig->smoothing, htsig->not_sounding, htsig->aggregation,
+               htsig->stbc, htsig->fec_coding, htsig->sgi);
+    }
+
+    printf("(rx)rxend_state:0x%x, is_group:%d, timestamp:0x%x, noise_floor:%d, sig_len:%d, dump_len:%d, "
+           "rx_state:0x%x\n",
+           rx_ctrl->rxend_state, rx_ctrl->is_group, rx_ctrl->timestamp, rx_ctrl->noise_floor, rx_ctrl->sig_len,
+           rx_ctrl->dump_len, rx_ctrl->rx_state);
+
+    type = (wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) >> 2;
+    subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    seq = wh->i_seq[0] | wh->i_seq[1] << 8;
+    duration = wh->i_dur[0] | wh->i_dur[1] << 8;
+    fc = wh->i_fc[1] << 8 | wh->i_fc[0];
+
+    if (type == 1) {
+        if (subtype == IEEE80211_FC0_SUBTYPE_ACK) {
+            printf("(rx)frame: Ack, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x\n", type, subtype,
+                   wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5]);
+        } else if (subtype == IEEE80211_FC0_SUBTYPE_BA) {
+            printf("(rx)frame: BlockAck, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, "
+                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
+                   type, subtype, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4],
+                   wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2], wh->i_addr2[3], wh->i_addr2[4],
+                   wh->i_addr2[5]);
+            dbg_dump_rx_ba(desc, rx_ctrl);
+        } else if (subtype == IEEE80211_FC0_SUBTYPE_CTS) {
+            const char *rate = lratecoding2str(rx_ctrl->rate);
+            int8_t txtime = get_immediate_response_txtime(rx_ctrl->rate);
+
+            printf("(rx)frame: CTS, %s(%d us), duration:%d, txRTS:%d us, type:0x%x, subtype:0x%x, "
+                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
+                   rate, txtime, duration, txtime + duration + 16, type, subtype, wh->i_addr1[0], wh->i_addr1[1],
+                   wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5]);
+        } else if (subtype == IEEE80211_FC0_SUBTYPE_RTS) {
+            const char *rate = lratecoding2str(rx_ctrl->rate);
+            int8_t txtime = get_immediate_response_txtime(rx_ctrl->rate);
+
+            printf("(rx)frame: RTS, %s(%d us), duration:%d, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, "
+                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
+                   rate, txtime, duration, type, subtype, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2],
+                   wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2],
+                   wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5]);
+        }
+        rate = (rx_ctrl->header_word >> 8) & 31;
+        if (rate < 9 || rate > 11)
+            WIFI_IPENCIL(40, 820);
+        return;
+    }
+
+    dbg_dump_rx_frame(wh, type, subtype, duration, fc, seq, __func__);
+}

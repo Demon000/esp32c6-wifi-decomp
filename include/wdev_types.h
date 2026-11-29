@@ -34,15 +34,20 @@ extern struct wdev_ctrl wDevCtrl;
  * the first WDEV_RX_CTRL_HEAD_LEN bytes, then the last 8 bytes from sig_len
  * on, then the 802.11 frame. sig_mode is named after the (Discard) log. */
 struct wdev_rx_ctrl {
-    signed rssi : 8;
-    unsigned rate : 5;
-    unsigned cur_service : 1;
-    unsigned sig_mode : 2;
-    unsigned legacy_length : 12;
-    unsigned rxmatch0 : 1;
-    unsigned rxmatch1 : 1;
-    unsigned rxmatch2 : 1;
-    unsigned rxmatch3 : 1;
+    union {
+        struct {
+            signed rssi : 8;
+            unsigned rate : 5;
+            unsigned cur_service : 1;
+            unsigned sig_mode : 2;
+            unsigned legacy_length : 12;
+            unsigned rxmatch0 : 1;
+            unsigned rxmatch1 : 1;
+            unsigned rxmatch2 : 1;
+            unsigned rxmatch3 : 1;
+        } __attribute__((packed));
+        uint32_t header_word;
+    } __attribute__((packed));
     uint32_t he_siga1;
     unsigned rxend_state : 8;
     uint16_t he_siga2;
