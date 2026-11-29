@@ -2794,3 +2794,233 @@ WIFI_IRAM_SECTION(62) uint32_t ppMapTxQueue(struct esf_buf *eb)
 
     return ret;
 }
+
+WIFI_IRAM_SECTION(40) int ppResortTxAMPDU(uint8_t q)
+{
+    uint8_t tid = pTxRx->ac[q].tid;
+    struct lmac_txq *txq = GetAccess(PP_TID_TO_AC(tid));
+    struct esf_buf *eb = pTxRx->ac[q].ampdu;
+    struct esf_tx_info *txinfo;
+    register struct esf_tx_info *completion_info __asm__("a4");
+    uint32_t publish_mask;
+    struct esf_tx_info info;
+    struct esf_dma_desc desc;
+    struct esf_buf head;
+    struct esf_buf *prev;
+    struct esf_buf *cur;
+    struct esf_buf *last;
+    struct esf_tx_head *tx_head;
+    struct ieee80211_frame *bar_wh;
+    struct ieee80211_frame *wh;
+    struct trc *trc;
+    uint32_t bitmap0;
+    uint32_t bitmap1;
+    uint8_t eofs;
+    uint8_t count;
+    uint32_t sub_len;
+    uint32_t len;
+    register uint32_t flags __asm__("a5");
+    uint16_t ssn;
+    uint8_t bar_rrc;
+    uint8_t tries;
+    uint32_t limit;
+    uint32_t diff;
+    bool acked;
+    register int result __asm__("a0");
+
+    if (!eb)
+        goto resume;
+
+    if (!pTxRx->ac[q].ampdu_paused)
+        PP_ASSERT_FAIL(41, 3330);
+
+    memcpy(&info, eb->txinfo, sizeof(info));
+    info.byte19 = 5;
+    info.bytes.byte6 = 0;
+    info.bytes.byte7 = 0;
+    limit = txq->tb_sent;
+    if (!txq->byte45) {
+        register uint32_t last_condition __asm__("a4") = txq->last_tb;
+        __asm__ volatile ("" : : "r"(last_condition));
+        limit = (uint8_t)(limit + (last_condition ? txq->tb_sent_last : 0));
+    }
+
+    txinfo = eb->txinfo;
+    if ((txinfo->flags & PP_TXINFO_FLAG_BIT30) && txq->byte19 == 3) {
+        if (!txq->last_tb && eb->trc) {
+            info.bytes.byte6 = 1;
+            info.bytes.byte7 = 1;
+            info.byte19 = 1;
+            info.ack_rssi = txinfo->ack_rssi;
+            info.bytes.tries = txinfo->tries;
+            rcUpdateTxDoneAmpdu2(eb->trc, &info, eb->payload_len + eb->prefix_len);
+        }
+        lmacRecycleMPDU(txq, eb, false);
+        pTxRx->ac[q].ampdu = NULL;
+        ppResumeTxAMPDU(q);
+
+        result = ppProcessTxQ(PP_TID_TO_AC(tid));
+        goto queue_return;
+    }
+
+    if (!pTxRx->ac[q].ampdu_paused)
+        PP_ASSERT_FAIL(42, 3379);
+
+    goto continuation_body;
+queue_return:
+    return result;
+resume:
+    ppResumeTxAMPDU(q);
+    result = ppProcessTxQ(PP_TID_TO_AC(tid));
+    goto queue_return;
+continuation_body: ;
+    head.last_desc = &desc;
+    desc.next = eb->desc;
+    head.next = eb;
+    if (!pTxRx->ac[q].cbw40 && pTxRx->ac[q].ht40_eof_num == 2)
+        len = pTxRx->ac[q].ht20_len;
+    else
+        len = eb->payload_len + eb->prefix_len;
+
+    tries = txinfo->tries;
+    trc = eb->trc;
+    sub_len = 0;
+    count = 0;
+    eofs = 0;
+    last = NULL;
+    bar_wh = NULL;
+    ssn = pTxRx->ac[q].half10;
+    bitmap0 = pTxRx->ac[q].word28;
+    bitmap1 = pTxRx->ac[q].word24;
+    bar_rrc = pTxRx->ac[q].bar_rrc;
+    prev = &head;
+    while ((cur = prev->next)) {
+        if (!pTxRx->ac[q].cbw40 && pTxRx->ac[q].ht40_eof_num == 2) {
+            if (!eofs)
+                info.bytes.byte7++;
+            if (cur->last_desc->eof == 1)
+                eofs++;
+        } else {
+            info.bytes.byte7++;
+        }
+
+        count++;
+        tx_head = (struct esf_tx_head *)cur->desc->buf;
+        if (count <= limit) {
+            uint32_t partial;
+            uint32_t rounded;
+            register uint32_t unit __asm__("a1") = 4;
+            uint32_t loaded = tx_head->head.len;
+            __asm__ volatile ("" : : "r"(loaded), "r"(unit));
+            rounded = roundup2(loaded, unit);
+            partial = (tx_head->delimiters + 1) * 4 + sub_len;
+            {
+                register uint32_t fixed_partial __asm__("a4") = partial;
+                register uint32_t fixed_rounded __asm__("a0") = rounded;
+                __asm__ volatile ("" : "=r"(partial), "=r"(rounded) : "0"(fixed_partial), "1"(fixed_rounded));
+            }
+            sub_len = partial + rounded;
+        }
+
+        diff = (tx_head->head.seqno - ssn) & 0xff;
+        if (diff < 64 && ((diff < 32 ? bitmap0 >> diff : bitmap1 >> (diff - 32)) & 1)) {
+            info.bytes.byte6++;
+            acked = true;
+        } else if (lmacMSDUAged(cur)) {
+            acked = false;
+        } else {
+            if ((!eofs && (!txq->last_tb || count <= limit)) || (eofs == 1 && cur->last_desc->eof == 1)) {
+                wh = PP_EB_FRAME(cur);
+                wh->i_fc[1] |= IEEE80211_FC1_RETRY;
+                esp_test_tx_count_retry(txq->queue, count <= limit, 1);
+            }
+            last = cur;
+            prev = prev->next;
+            continue;
+        }
+
+        ppSubFromAMPDU(prev, cur);
+        flags = cur->txinfo->flags;
+        cur->txinfo->flags = flags | PP_TXINFO_FLAG_AMPDU;
+        if (acked) {
+            if ((trc->byte40 & (1 << tid)) == (1 << tid)) {
+                bar_wh = NULL;
+                if (flags & PP_TXINFO_FLAG_BIT19)
+                    bar_wh = PP_EB_FRAME(cur);
+                trc->byte40 &= ~(1 << tid);
+            }
+            lmacRecycleMPDU(txq, cur, false);
+        } else {
+            bar_wh = NULL;
+            if (flags & PP_TXINFO_FLAG_BIT19)
+                bar_wh = PP_EB_FRAME(cur);
+            lmacDiscardAgedMSDU(txq, cur, 0);
+        }
+    }
+
+    if (!bar_rrc) {
+        info.byte19 = 1;
+        info.ack_rssi = eb->txinfo->ack_rssi;
+    } else {
+        tries++;
+    }
+    info.bytes.tries = tries;
+    if (!txq->last_tb) {
+        {
+            register uint32_t constrained __asm__("s5") = limit;
+            __asm__ volatile ("" : "+r"(constrained));
+            limit = constrained;
+        }
+        if (limit)
+            len -= sub_len;
+        rcUpdateTxDoneAmpdu2(trc, &info, len);
+    }
+
+    eb = head.next;
+    if (trc_isTxAmpduOperational(trc) && trc_tid_isTxAmpduOperational(trc, tid)) {
+        pTxRx->ac[q].ampdu = eb;
+        if (eb) {
+            completion_info = eb->txinfo;
+            register uint32_t tested_bit __asm__("a3") = PP_TXINFO_FLAG_BIT30;
+            __asm__ volatile ("" : "+r"(completion_info) : "r"(tested_bit));
+            flags = completion_info->flags;
+            if (flags & PP_TXINFO_FLAG_BIT30) {
+                flags &= ~PP_TXINFO_FLAG_BIT19;
+                publish_mask = PP_TXINFO_FLAG_AMPDU;
+            } else goto publish_retry_mask;
+publish_flags:
+            __asm__ volatile ("" : "+r"(flags) : "r"(publish_mask));
+            completion_info->flags = flags | publish_mask;
+            if (bar_wh) {
+                ppFillAMPDUBar(tid, bar_wh->i_addr1, bar_wh->i_addr2, ((bar_wh->i_seq >> 4) + 1) & 0xfff);
+                ppReSendBar(tid, q);
+
+                result = 0;
+                goto queue_return;
+            }
+        }
+    } else {
+        if (eb) {
+            if (pTxRx->ac[q].ampdu == eb) {
+                eb->bit14 = 1;
+                ppHEAMPDU2Normal(eb);
+                eb->bit14 = 0;
+            }
+            for (cur = eb; cur != last; cur = cur->next)
+                cur->last_desc->next = NULL;
+            cur->next = pTxRx->ac[q].pending_head;
+            if (!cur->next)
+                pTxRx->ac[q].pending_tail = &cur->next;
+            pTxRx->ac[q].pending_head = eb;
+        }
+        pTxRx->ac[q].ampdu = NULL;
+    }
+
+    goto resume;
+publish_retry_mask:
+    __asm__ goto ("" : "=r"(publish_mask) : : : mask_ready);
+mask_ready: ;
+    publish_mask = PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT19;
+    __asm__ volatile ("" : : "r"(publish_mask));
+    goto publish_flags;
+}
