@@ -3349,14 +3349,15 @@ transmit:
 
 static int ieee80211_auth_frame_space(int pktlen)
 {
-    if (g_ic.ic_mesh) {
-        int mesh_len = 0;
+    register int bound_body __asm__("a2") = pktlen;
+    __asm__ ("" : "=r"(pktlen) : "0"(bound_body));
+    int mesh_len = 0;
 
-        if (!g_mesh_is_root)
-            mesh_len = 71;
-        pktlen += mesh_len;
-    }
-    return pktlen;
+    if (g_ic.ic_mesh && !g_mesh_is_root)
+        mesh_len = 71;
+    register int bound_mesh __asm__("a5") = mesh_len;
+    __asm__ ("" : "=r"(mesh_len) : "0"(bound_mesh));
+    return pktlen + mesh_len;
 }
 
 struct esf_buf *ieee80211_auth_construct(struct ieee80211_node *ni, int arg)
@@ -3407,7 +3408,11 @@ struct esf_buf *ieee80211_auth_construct(struct ieee80211_node *ni, int arg)
         }
     }
 
-    eb = ieee80211_getmgtframe(&frm, headroom, ieee80211_auth_frame_space(pktlen));
+    int total = ieee80211_auth_frame_space(pktlen);
+    register int status_register __asm__("a4") = status;
+    __asm__ volatile ("" : "+r"(total), "+r"(status_register));
+    status = status_register;
+    eb = ieee80211_getmgtframe(&frm, headroom, total);
     if (!eb) {
         WIFI_LOGW(35, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(6), "m f auth\n");
         return NULL;
