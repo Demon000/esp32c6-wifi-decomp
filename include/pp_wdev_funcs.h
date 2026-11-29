@@ -423,7 +423,7 @@ void ppRecycleAmpdu(struct esf_buf *eb, uint32_t arg);
 void ppRegressAmpdu(struct esf_buf *eb, bool post);
 int ppRemoveHTC(struct esf_buf *eb);
 void ppReSendBar(uint8_t tid, uint8_t q);
-void ppResortTxAMPDU(uint8_t ac);
+int ppResortTxAMPDU(uint8_t ac);
 void ppResumeTxAMPDU(uint8_t q);
 struct esf_buf *ppRxFragmentProc(struct esf_buf *eb);
 void ppRxPkt(void);

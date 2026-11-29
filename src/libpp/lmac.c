@@ -58,7 +58,7 @@ extern bool trc_isTxAmpduOperational(struct trc *trc);
 extern void ppRegressAmpdu(struct esf_buf *eb, uint32_t arg1);
 extern void ppRecycleAmpdu(struct esf_buf *eb, uint32_t arg);
 extern void ppRecordBarRRC(uint8_t ac, uint8_t count);
-extern void ppResortTxAMPDU(uint8_t ac);
+extern int ppResortTxAMPDU(uint8_t ac);
 extern void ppFillAMPDUBar(uint8_t tid, const uint8_t *addr1, const uint8_t *addr2, uint16_t seqno);
 extern void ppReSendBar(uint8_t tid, uint8_t ac);
 extern void lmac_record_txtime(struct esf_buf *eb);
