@@ -423,21 +423,6 @@ static void rcBuildIndex(struct rc_sched *tbl, uint8_t num)
     }
 }
 
-void rcAttach(void)
-{
-    trc_ctl.ifx_mask[0] = 0;
-    trc_ctl.ifx_mask[1] = 0;
-    trc_ctl.mask = 0;
-
-    rcBuildIndex(rc11AXSchedTbl, 16);
-    rcBuildIndex(rc11NSchedTbl, 14);
-    rcBuildIndex(rcP2P11NSchedTbl, 10);
-    rcBuildIndex(rc11GSchedTbl, 13);
-    rcBuildIndex(rcP2P11GSchedTbl, 8);
-    rcBuildIndex(rc11BSchedTbl, 6);
-    rcBuildIndex(rcLoRaSchedTbl, 2);
-}
-
 uint32_t trc_calc_duration(uint32_t now, uint32_t start)
 {
     if (now < start)
@@ -1128,6 +1113,117 @@ void rcUpdateAckSnr(struct trc *trc, int8_t snr)
         trc->ack_snr_avg = avg;
 }
 
+void rcTxUpdatePer(struct trc *trc, uint8_t tries)
+{
+    uint8_t weight = trc->sched->series[0].tries;
+
+    if (tries <= weight)
+        weight = tries + 1;
+    else
+        weight += 2;
+    if (trc->tx_count + 1 >= 0x02000000) {
+        trc->tx_tries >>= 1;
+        trc->tx_count >>= 1;
+    }
+    trc->tx_count++;
+    trc->tx_tries += weight;
+    if (tries > 7) {
+        trc->byte7 += 2;
+    } else if (tries > 4) {
+        trc->byte7++;
+    } else if (tries <= 2) {
+        trc->byte7 = 0;
+        return;
+    }
+    if (trc->byte7 > 6)
+        rcLowerSched(trc, 1);
+}
+
+WIFI_IRAM_SECTION(13) void rcUpdateTxDone(struct trc *trc, struct esf_tx_info *txinfo)
+{
+    uint8_t tries;
+
+    if (!trc)
+        return;
+    if (trc->half12 & TRC_FLAG_BIT7)
+        return;
+    if (txinfo->sched != trc->sched)
+        return;
+    if (trc->half12 & TRC_FLAG_BIT2)
+        return;
+    trc->tx_done_count++;
+    if (txinfo->byte19 == 1) {
+        if (!trc->scan_bit2)
+            rcUpdateAckSnr(trc, txinfo->ack_rssi + wDevCtrl.byte46);
+        rcTxUpdatePer(trc, txinfo->tries);
+    } else if (txinfo->byte19 == 2 || txinfo->byte19 == 3) {
+        tries = trc->sched->max_tries;
+        if (g_mesh_is_started)
+            rcTxUpdatePer(trc, tries > 11 ? 11 : tries);
+        else
+            rcTxUpdatePer(trc, tries);
+    }
+}
+
+WIFI_RX_IRAM_SECTION(14) void rcUpdateRxDone(struct trc *trc, struct wdev_rx_ctrl *rxctrl)
+{
+    int8_t sample;
+    int8_t average;
+    int8_t initial;
+
+    if (trc->half12 & TRC_FLAG_BIT7)
+        return;
+    if (trc->scan)
+        return;
+    sample = rxctrl->rssi + wDevCtrl.byte46;
+    if (trc->rx_rssi == TRC_SNR_UNKNOWN) {
+        average = 0;
+        initial = sample;
+    } else {
+        average = (trc->rx_rssi + sample) >> 1;
+        initial = average;
+    }
+    trc->rx_rssi = sample;
+    if (trc->rssi != TRC_SNR_UNKNOWN)
+        trc->rssi = (trc->rssi * 3 + average) / 4;
+    else
+        trc->rssi = initial;
+}
+
+void trc_onAmpduOp(struct trc *trc, uint8_t op, uint8_t tid)
+{
+    if (trc->byte134 <= 1)
+        return;
+
+    if (op == 2) {
+        trc->ampdu_on = 1;
+        trc->ampdu_tid_bitmap |= BIT(tid);
+        if (trc->ampdu_state == 2 || trc->ampdu_state == 4) {
+            trc->tid_ampdu_state[tid] = op;
+            trc->ampdu_state = op;
+            trc->byte40 |= BIT(tid);
+        }
+
+        if (trc->byte28 <= 8 && !(trc->ack_snr_avg > 8 && trc->ack_snr_avg < TRC_SNR_UNKNOWN)) {
+            trcAmpduSetState(trc, 3);
+            trc->ampdu_state = 3;
+            trc->byte28 = 33;
+        } else {
+            trc->byte28 = 33;
+            return;
+        }
+    } else if (op != 1) {
+        if (op != 3)
+            return;
+    } else {
+        trc->ampdu_tid_bitmap &= ~(op << tid);
+    }
+
+    trc->tid_ampdu_state[tid] = 1;
+    if (trc->ampdu_state == 3 || trc->ampdu_state == 4)
+        trc->ampdu_state = 1;
+}
+
 void trc_set_per_pkt_rate(struct esf_buf *eb)
 {
     eb->txinfo->flags |= 0x02000000;
@@ -1154,6 +1250,209 @@ struct rc_sched *rc_get_default_sched(void)
 struct rc_sched *rc_get_G6M_sched(void)
 {
     return &rc11GSchedTbl[7];
+}
+
+void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo)
+{
+    uint8_t idx;
+
+    wifi_assert(true, "trc.c", __FUNCTION__, 2253);
+    txinfo->sched = trc->sched;
+    if (trc->half12 & TRC_FLAG_BIT2) {
+        txinfo->rate = trc->byte10;
+        return;
+    }
+    if (trc->state_bit3)
+        return;
+    idx = trc->rate2sched_idx(trc->ampdu_rate) + trc->ampdu_sched_offset;
+    if (idx > trc->rate2sched_idx(WIFI_PHY_RATE_MCS0_LGI))
+        idx = trc->rate2sched_idx(WIFI_PHY_RATE_MCS0_LGI);
+    txinfo->rate = trc->sched_tbl[idx].series[0].rate;
+    rcSetTxAmpduLimit(trc, rx11NRate2AMPDULimit(txinfo->rate));
+}
+
+WIFI_IRAM_SECTION(17) void rcGetDCMMaxRate(struct esf_tx_info *txinfo)
+{
+    if (!txinfo->is_qosnull)
+        return;
+    switch (txinfo->bits0) {
+    default:
+        txinfo->he_dcm.dcm = 0;
+        return;
+    case 1:
+        txinfo->he_dcm.dcm = 1;
+        txinfo->rate = WIFI_PHY_RATE_MCS0_LGI;
+        break;
+    case 2:
+        txinfo->he_dcm.dcm = 1;
+        txinfo->rate = WIFI_PHY_RATE_MCS1_LGI;
+        break;
+    case 3:
+        txinfo->he_dcm.dcm = 1;
+        txinfo->rate = WIFI_PHY_RATE_MCS3_LGI;
+        break;
+    }
+}
+
+WIFI_IRAM_SECTION(18) void rcGetSMPDURate(struct esf_tx_info *txinfo)
+{
+    if ((int32_t)txinfo->flags >= 0 || (txinfo->flags & 0x40004000) != 0x40000000)
+        return;
+    if (txinfo->bit16)
+        return;
+    rcGetDCMMaxRate(txinfo);
+    if (txinfo->dcm && txinfo->rate > WIFI_PHY_RATE_MCS0_LGI)
+        txinfo->rate = WIFI_PHY_RATE_MCS1_LGI;
+    uint8_t rate = txinfo->rate;
+    uint8_t control = txinfo->byte47;
+
+    if (rate >= WIFI_PHY_RATE_MCS0_LGI) {
+        txinfo->gi_ltf = 3;
+        if (rate >= WIFI_PHY_RATE_MCS0_SGI) {
+            if (rate > WIFI_PHY_RATE_MCS2_SGI)
+                return;
+        } else if (rate > WIFI_PHY_RATE_MCS2_LGI) {
+            return;
+        }
+        txinfo->tx_format = ((txinfo->byte47 & 4) != 0) + 6;
+    } else if (rate > 7) {
+        txinfo->byte47 = ((int8_t)control & ~0x78) | 8;
+    } else {
+        txinfo->byte47 = (int8_t)control & ~0x78;
+    }
+}
+
+WIFI_EXTRA_IRAM_SECTION(19) void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo)
+{
+    uint8_t limit = txinfo->tries;
+    struct rc_sched *sched;
+    uint8_t tries = 0;
+
+    if (limit < txinfo->byte6)
+        limit = txinfo->byte6;
+
+    if ((txinfo->flags & (PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT30)) == PP_TXINFO_FLAG_AMPDU)
+        return;
+
+    if (!trc)
+        return;
+
+    if (trc->half12 & TRC_FLAG_FIX_RATE) {
+        if (txinfo->flags & 0x8)
+            txinfo->rate = trc->byte8;
+        else
+            txinfo->rate = trc->byte9;
+
+        return;
+    }
+
+    sched = txinfo->sched;
+    wifi_assert(sched != NULL, "trc.c", __FUNCTION__, 2400);
+
+    for (int i = 0; i < RC_SCHED_SERIES_NUM; i++) {
+        tries += sched->series[i].tries;
+        if (tries > limit) {
+            txinfo->rate = sched->series[i].rate;
+            rcGetSMPDURate(txinfo);
+            if (txinfo->bit16 && (uint8_t)(txinfo->rate - WIFI_PHY_RATE_MCS0_LGI) > 19)
+                txinfo->rate = WIFI_PHY_RATE_MCS0_LGI;
+
+            return;
+        }
+    }
+}
+
+uint8_t rssi_margin(uint8_t snr, uint8_t rate)
+{
+    uint8_t margin = 0;
+
+    switch (rate) {
+    case WIFI_PHY_RATE_MCS9_LGI:
+    case WIFI_PHY_RATE_MCS9_SGI:
+        if (snr > 41 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 41) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_MCS8_LGI:
+    case WIFI_PHY_RATE_MCS8_SGI:
+        if (snr > 36 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 36) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_MCS7_LGI:
+    case WIFI_PHY_RATE_MCS7_SGI:
+        if (snr > 33 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 33) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_54M:
+    case WIFI_PHY_RATE_MCS6_LGI:
+    case WIFI_PHY_RATE_MCS6_SGI:
+        if (snr > 29 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 29) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_48M:
+    case WIFI_PHY_RATE_MCS5_LGI:
+    case WIFI_PHY_RATE_MCS5_SGI:
+        if (snr > 26 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 26) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_36M:
+    case WIFI_PHY_RATE_MCS4_LGI:
+    case WIFI_PHY_RATE_MCS4_SGI:
+        if (snr > 21 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 21) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_24M:
+    case WIFI_PHY_RATE_MCS3_LGI:
+    case WIFI_PHY_RATE_MCS3_SGI:
+        if (snr > 16 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 16) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_18M:
+    case WIFI_PHY_RATE_MCS2_LGI:
+    case WIFI_PHY_RATE_MCS2_SGI:
+        if (snr > 13 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 13) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_12M:
+    case WIFI_PHY_RATE_MCS1_LGI:
+    case WIFI_PHY_RATE_MCS1_SGI:
+        if (snr > 11 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 11) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_6M:
+    case WIFI_PHY_RATE_MCS0_LGI:
+    case WIFI_PHY_RATE_MCS0_SGI:
+        if (snr > 8 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 8) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_9M:
+        if (snr > 9 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 9) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_11M_L:
+    case WIFI_PHY_RATE_11M_S:
+        if (snr > 14 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 14) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_5M_L:
+    case WIFI_PHY_RATE_5M_S:
+        if (snr > 11 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 11) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_2M_L:
+    case WIFI_PHY_RATE_2M_S:
+        if (snr > 10 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 10) >> 1) * 3;
+        break;
+    case WIFI_PHY_RATE_1M_L:
+        if (snr > 10 && snr != TRC_SNR_UNKNOWN)
+            margin = ((snr - 10) >> 1) * 3;
+        break;
+    }
+
+    if (margin > 32)
+        margin = 32;
+
+    return margin;
 }
 
 bool TRC_PER_IS_GOOD(struct trc *trc, uint32_t per)
@@ -1490,25 +1789,6 @@ void rcUpdateRate(struct trc *trc)
     rcClearCurStat(trc);
 }
 
-void rcGetAmpduSched(struct trc *trc, struct esf_tx_info *txinfo)
-{
-    uint8_t idx;
-
-    wifi_assert(true, "trc.c", __FUNCTION__, 2253);
-    txinfo->sched = trc->sched;
-    if (trc->half12 & TRC_FLAG_BIT2) {
-        txinfo->rate = trc->byte10;
-        return;
-    }
-    if (trc->state_bit3)
-        return;
-    idx = trc->rate2sched_idx(trc->ampdu_rate) + trc->ampdu_sched_offset;
-    if (idx > trc->rate2sched_idx(WIFI_PHY_RATE_MCS0_LGI))
-        idx = trc->rate2sched_idx(WIFI_PHY_RATE_MCS0_LGI);
-    txinfo->rate = trc->sched_tbl[idx].series[0].rate;
-    rcSetTxAmpduLimit(trc, rx11NRate2AMPDULimit(txinfo->rate));
-}
-
 WIFI_IRAM_SECTION(16) void rcGetSched(struct trc *trc, struct esf_tx_info *txinfo)
 {
     if (!trc)
@@ -1587,6 +1867,21 @@ bool rcReachRetryLimit(struct esf_tx_info *txinfo)
     return txinfo->tries >= sched->max_tries;
 }
 
+void rcAttach(void)
+{
+    trc_ctl.ifx_mask[0] = 0;
+    trc_ctl.ifx_mask[1] = 0;
+    trc_ctl.mask = 0;
+
+    rcBuildIndex(rc11AXSchedTbl, 16);
+    rcBuildIndex(rc11NSchedTbl, 14);
+    rcBuildIndex(rcP2P11NSchedTbl, 10);
+    rcBuildIndex(rc11GSchedTbl, 13);
+    rcBuildIndex(rcP2P11GSchedTbl, 8);
+    rcBuildIndex(rc11BSchedTbl, 6);
+    rcBuildIndex(rcLoRaSchedTbl, 2);
+}
+
 bool trc_NeedRTS(struct esf_buf *eb)
 {
     uint8_t rate = eb->txinfo->rate;
@@ -1638,6 +1933,33 @@ bool trc_isAmpduOn(struct trc *trc)
     return trc->state >> 7;
 }
 
+WIFI_EXTRA_IRAM_SECTION(22) void trc_onPPTxDone(struct trc *trc, struct esf_buf *eb)
+{
+    uint8_t max;
+
+    if (!trc)
+        return;
+    if (trc->half12 & (TRC_FLAG_FIX_RATE_BIT0 | TRC_FLAG_BIT7))
+        return;
+    if (!trc->ampdu_on)
+        return;
+    if (trc->tid_ampdu_state[eb->txinfo->tid] != 1)
+        return;
+    max = trc_ctl.byte25;
+    if (trc->sched->index >= max - 1)
+        return;
+    trc->ampdu_rate = trc->sched_tbl[(uint8_t)(max - 2)].series[0].rate;
+    trcAmpduSetState(trc, 4);
+    trc->ampdu_state = 4;
+    rcClearCurAMPDUSched(trc);
+    for (uint8_t tid = 0; tid < TRC_TID_NUM; tid++) {
+        uint8_t bitmap = trc->ampdu_tid_bitmap;
+
+        if ((unsigned)bitmap >> tid & 1)
+            trc_onAmpduOp(trc, 2, tid);
+    }
+}
+
 void trc_SetTxAmpduState(struct trc *trc, uint8_t state)
 {
     trc->ampdu_state = state;
@@ -1651,6 +1973,25 @@ WIFI_IRAM_SECTION(23) bool trc_isTxAmpduOperational(struct trc *trc)
 WIFI_IRAM_SECTION(24) bool trc_tid_isTxAmpduOperational(struct trc *trc, uint8_t tid)
 {
     return trc->tid_ampdu_state[tid] == 2;
+}
+
+static inline void trc_set_default_sched(struct trc *trc, bool p2p)
+{
+    if (p2p) {
+        trc->sched = &rcP2P11GSchedTbl[7];
+        trc->sched104 = &rcP2P11GSchedTbl[7];
+        trc->sched108 = &rcP2P11GSchedTbl[7];
+        trc->sched_tbl = rcP2P11GSchedTbl;
+        trc->half12 = TRC_FLAG_BIT6;
+        trc->byte134 = 1;
+    } else {
+        trc->sched = &rc11BSchedTbl[3];
+        trc->sched104 = &rc11BSchedTbl[3];
+        trc->sched108 = &rc11BSchedTbl[3];
+        trc->sched_tbl = rc11BSchedTbl;
+        trc->half12 = TRC_FLAG_BIT7;
+        trc->byte134 = 0;
+    }
 }
 
 uint32_t rc_get_mask(void)
@@ -1782,25 +2123,6 @@ int trc_init(uint32_t arg0)
     ap->ifidx = 1;
 
     return 0;
-}
-
-static inline void trc_set_default_sched(struct trc *trc, bool p2p)
-{
-    if (p2p) {
-        trc->sched = &rcP2P11GSchedTbl[7];
-        trc->sched104 = &rcP2P11GSchedTbl[7];
-        trc->sched108 = &rcP2P11GSchedTbl[7];
-        trc->sched_tbl = rcP2P11GSchedTbl;
-        trc->half12 = TRC_FLAG_BIT6;
-        trc->byte134 = 1;
-    } else {
-        trc->sched = &rc11BSchedTbl[3];
-        trc->sched104 = &rc11BSchedTbl[3];
-        trc->sched108 = &rc11BSchedTbl[3];
-        trc->sched_tbl = rc11BSchedTbl;
-        trc->half12 = TRC_FLAG_BIT7;
-        trc->byte134 = 0;
-    }
 }
 
 void trc_update_def_rate(uint8_t rate, wifi_interface_t ifidx, bool p2p)
@@ -1972,326 +2294,4 @@ void trc_set_80211_tx_rate(uint8_t ifidx, uint32_t rate)
 void trc_set_80211_tx_rate_config(uint8_t ifidx, const wifi_tx_rate_config_t *config)
 {
     memcpy(&g_80211_tx_rate_config[ifidx], config, sizeof(*config));
-}
-
-WIFI_IRAM_SECTION(13) void rcUpdateTxDone(struct trc *trc, struct esf_tx_info *txinfo)
-{
-    uint8_t tries;
-
-    if (!trc)
-        return;
-    if (trc->half12 & TRC_FLAG_BIT7)
-        return;
-    if (txinfo->sched != trc->sched)
-        return;
-    if (trc->half12 & TRC_FLAG_BIT2)
-        return;
-    trc->tx_done_count++;
-    if (txinfo->byte19 == 1) {
-        if (!trc->scan_bit2)
-            rcUpdateAckSnr(trc, txinfo->ack_rssi + wDevCtrl.byte46);
-        rcTxUpdatePer(trc, txinfo->tries);
-    } else if (txinfo->byte19 == 2 || txinfo->byte19 == 3) {
-        tries = trc->sched->max_tries;
-        if (g_mesh_is_started)
-            rcTxUpdatePer(trc, tries > 11 ? 11 : tries);
-        else
-            rcTxUpdatePer(trc, tries);
-    }
-}
-
-WIFI_IRAM_SECTION(17) void rcGetDCMMaxRate(struct esf_tx_info *txinfo)
-{
-    if (!txinfo->is_qosnull)
-        return;
-    switch (txinfo->bits0) {
-    default:
-        txinfo->he_dcm.dcm = 0;
-        return;
-    case 1:
-        txinfo->he_dcm.dcm = 1;
-        txinfo->rate = WIFI_PHY_RATE_MCS0_LGI;
-        break;
-    case 2:
-        txinfo->he_dcm.dcm = 1;
-        txinfo->rate = WIFI_PHY_RATE_MCS1_LGI;
-        break;
-    case 3:
-        txinfo->he_dcm.dcm = 1;
-        txinfo->rate = WIFI_PHY_RATE_MCS3_LGI;
-        break;
-    }
-}
-
-WIFI_IRAM_SECTION(18) void rcGetSMPDURate(struct esf_tx_info *txinfo)
-{
-    if ((int32_t)txinfo->flags >= 0 || (txinfo->flags & 0x40004000) != 0x40000000)
-        return;
-    if (txinfo->bit16)
-        return;
-    rcGetDCMMaxRate(txinfo);
-    if (txinfo->dcm && txinfo->rate > WIFI_PHY_RATE_MCS0_LGI)
-        txinfo->rate = WIFI_PHY_RATE_MCS1_LGI;
-    uint8_t rate = txinfo->rate;
-    uint8_t control = txinfo->byte47;
-
-    if (rate >= WIFI_PHY_RATE_MCS0_LGI) {
-        txinfo->gi_ltf = 3;
-        if (rate >= WIFI_PHY_RATE_MCS0_SGI) {
-            if (rate > WIFI_PHY_RATE_MCS2_SGI)
-                return;
-        } else if (rate > WIFI_PHY_RATE_MCS2_LGI) {
-            return;
-        }
-        txinfo->tx_format = ((txinfo->byte47 & 4) != 0) + 6;
-    } else if (rate > 7) {
-        txinfo->byte47 = ((int8_t)control & ~0x78) | 8;
-    } else {
-        txinfo->byte47 = (int8_t)control & ~0x78;
-    }
-}
-
-WIFI_EXTRA_IRAM_SECTION(19) void rcGetRate(struct trc *trc, struct esf_tx_info *txinfo)
-{
-    uint8_t limit = txinfo->tries;
-    struct rc_sched *sched;
-    uint8_t tries = 0;
-
-    if (limit < txinfo->byte6)
-        limit = txinfo->byte6;
-
-    if ((txinfo->flags & (PP_TXINFO_FLAG_AMPDU | PP_TXINFO_FLAG_BIT30)) == PP_TXINFO_FLAG_AMPDU)
-        return;
-
-    if (!trc)
-        return;
-
-    if (trc->half12 & TRC_FLAG_FIX_RATE) {
-        if (txinfo->flags & 0x8)
-            txinfo->rate = trc->byte8;
-        else
-            txinfo->rate = trc->byte9;
-
-        return;
-    }
-
-    sched = txinfo->sched;
-    wifi_assert(sched != NULL, "trc.c", __FUNCTION__, 2400);
-
-    for (int i = 0; i < RC_SCHED_SERIES_NUM; i++) {
-        tries += sched->series[i].tries;
-        if (tries > limit) {
-            txinfo->rate = sched->series[i].rate;
-            rcGetSMPDURate(txinfo);
-            if (txinfo->bit16 && (uint8_t)(txinfo->rate - WIFI_PHY_RATE_MCS0_LGI) > 19)
-                txinfo->rate = WIFI_PHY_RATE_MCS0_LGI;
-
-            return;
-        }
-    }
-}
-
-uint8_t rssi_margin(uint8_t snr, uint8_t rate)
-{
-    uint8_t margin = 0;
-
-    switch (rate) {
-    case WIFI_PHY_RATE_MCS9_LGI:
-    case WIFI_PHY_RATE_MCS9_SGI:
-        if (snr > 41 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 41) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_MCS8_LGI:
-    case WIFI_PHY_RATE_MCS8_SGI:
-        if (snr > 36 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 36) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_MCS7_LGI:
-    case WIFI_PHY_RATE_MCS7_SGI:
-        if (snr > 33 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 33) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_54M:
-    case WIFI_PHY_RATE_MCS6_LGI:
-    case WIFI_PHY_RATE_MCS6_SGI:
-        if (snr > 29 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 29) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_48M:
-    case WIFI_PHY_RATE_MCS5_LGI:
-    case WIFI_PHY_RATE_MCS5_SGI:
-        if (snr > 26 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 26) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_36M:
-    case WIFI_PHY_RATE_MCS4_LGI:
-    case WIFI_PHY_RATE_MCS4_SGI:
-        if (snr > 21 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 21) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_24M:
-    case WIFI_PHY_RATE_MCS3_LGI:
-    case WIFI_PHY_RATE_MCS3_SGI:
-        if (snr > 16 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 16) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_18M:
-    case WIFI_PHY_RATE_MCS2_LGI:
-    case WIFI_PHY_RATE_MCS2_SGI:
-        if (snr > 13 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 13) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_12M:
-    case WIFI_PHY_RATE_MCS1_LGI:
-    case WIFI_PHY_RATE_MCS1_SGI:
-        if (snr > 11 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 11) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_6M:
-    case WIFI_PHY_RATE_MCS0_LGI:
-    case WIFI_PHY_RATE_MCS0_SGI:
-        if (snr > 8 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 8) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_9M:
-        if (snr > 9 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 9) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_11M_L:
-    case WIFI_PHY_RATE_11M_S:
-        if (snr > 14 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 14) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_5M_L:
-    case WIFI_PHY_RATE_5M_S:
-        if (snr > 11 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 11) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_2M_L:
-    case WIFI_PHY_RATE_2M_S:
-        if (snr > 10 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 10) >> 1) * 3;
-        break;
-    case WIFI_PHY_RATE_1M_L:
-        if (snr > 10 && snr != TRC_SNR_UNKNOWN)
-            margin = ((snr - 10) >> 1) * 3;
-        break;
-    }
-
-    if (margin > 32)
-        margin = 32;
-
-    return margin;
-}
-
-void rcTxUpdatePer(struct trc *trc, uint8_t tries)
-{
-    uint8_t weight = trc->sched->series[0].tries;
-
-    if (tries <= weight)
-        weight = tries + 1;
-    else
-        weight += 2;
-    if (trc->tx_count + 1 >= 0x02000000) {
-        trc->tx_tries >>= 1;
-        trc->tx_count >>= 1;
-    }
-    trc->tx_count++;
-    trc->tx_tries += weight;
-    if (tries > 7) {
-        trc->byte7 += 2;
-    } else if (tries > 4) {
-        trc->byte7++;
-    } else if (tries <= 2) {
-        trc->byte7 = 0;
-        return;
-    }
-    if (trc->byte7 > 6)
-        rcLowerSched(trc, 1);
-}
-
-WIFI_RX_IRAM_SECTION(14) void rcUpdateRxDone(struct trc *trc, struct wdev_rx_ctrl *rxctrl)
-{
-    int8_t sample;
-    int8_t average;
-    int8_t initial;
-
-    if (trc->half12 & TRC_FLAG_BIT7)
-        return;
-    if (trc->scan)
-        return;
-    sample = rxctrl->rssi + wDevCtrl.byte46;
-    if (trc->rx_rssi == TRC_SNR_UNKNOWN) {
-        average = 0;
-        initial = sample;
-    } else {
-        average = (trc->rx_rssi + sample) >> 1;
-        initial = average;
-    }
-    trc->rx_rssi = sample;
-    if (trc->rssi != TRC_SNR_UNKNOWN)
-        trc->rssi = (trc->rssi * 3 + average) / 4;
-    else
-        trc->rssi = initial;
-}
-
-void trc_onAmpduOp(struct trc *trc, uint8_t op, uint8_t tid)
-{
-    if (trc->byte134 <= 1)
-        return;
-
-    if (op == 2) {
-        trc->ampdu_on = 1;
-        trc->ampdu_tid_bitmap |= BIT(tid);
-        if (trc->ampdu_state == 2 || trc->ampdu_state == 4) {
-            trc->tid_ampdu_state[tid] = op;
-            trc->ampdu_state = op;
-            trc->byte40 |= BIT(tid);
-        }
-
-        if (trc->byte28 <= 8 && !(trc->ack_snr_avg > 8 && trc->ack_snr_avg < TRC_SNR_UNKNOWN)) {
-            trcAmpduSetState(trc, 3);
-            trc->ampdu_state = 3;
-            trc->byte28 = 33;
-        } else {
-            trc->byte28 = 33;
-            return;
-        }
-    } else if (op != 1) {
-        if (op != 3)
-            return;
-    } else {
-        trc->ampdu_tid_bitmap &= ~(op << tid);
-    }
-
-    trc->tid_ampdu_state[tid] = 1;
-    if (trc->ampdu_state == 3 || trc->ampdu_state == 4)
-        trc->ampdu_state = 1;
-}
-
-WIFI_EXTRA_IRAM_SECTION(22) void trc_onPPTxDone(struct trc *trc, struct esf_buf *eb)
-{
-    uint8_t max;
-
-    if (!trc)
-        return;
-    if (trc->half12 & (TRC_FLAG_FIX_RATE_BIT0 | TRC_FLAG_BIT7))
-        return;
-    if (!trc->ampdu_on)
-        return;
-    if (trc->tid_ampdu_state[eb->txinfo->tid] != 1)
-        return;
-    max = trc_ctl.byte25;
-    if (trc->sched->index >= max - 1)
-        return;
-    trc->ampdu_rate = trc->sched_tbl[(uint8_t)(max - 2)].series[0].rate;
-    trcAmpduSetState(trc, 4);
-    trc->ampdu_state = 4;
-    rcClearCurAMPDUSched(trc);
-    for (uint8_t tid = 0; tid < TRC_TID_NUM; tid++) {
-        uint8_t bitmap = trc->ampdu_tid_bitmap;
-
-        if ((unsigned)bitmap >> tid & 1)
-            trc_onAmpduOp(trc, 2, tid);
-    }
 }
