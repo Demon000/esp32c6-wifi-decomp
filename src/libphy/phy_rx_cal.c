@@ -700,6 +700,10 @@ void pbus_rx_dco_cal_new(uint32_t samples, int16_t *dco, uint32_t delay, uint8_t
         dco[index * 2] = dc_i;
         dco[index * 2 + 1] = dc_q;
         if (print) {
+            register int stage_register __asm__("s7") = index;
+
+            __asm__ volatile ("" : "+r"(stage_register));
+            index = stage_register;
             phy_printf("stage %d: bb=0x%x (%d,%d) %d; ", index + 1, gain, est[0], est[1], n);
             phy_printf("\n");
         }
