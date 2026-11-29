@@ -146,7 +146,7 @@ extern void *g_wifi_global_lock;
 extern void *mac_list_lock;
 
 int wifi_get_macaddr(uint8_t ifx, uint8_t *mac);
-int wifi_station_get_config_local(wifi_sta_config_t *config);
+static int wifi_station_get_config_local(wifi_sta_config_t *config);
 esp_err_t wifi_softap_get_config(wifi_ap_config_t *config);
 bool ieee80211_regdomain_check_channel(uint8_t chan);
 uint8_t chm_get_snd_chan_mode(uint8_t chan);
@@ -245,7 +245,7 @@ int wifi_set_fix_rate_process(struct ieee80211_ioctl_req *req);
 extern void *wifi_sta_rx_probe_req;
 
 int wifi_ipc_process(struct ieee80211_ioctl_req *req);
-int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
+static int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
 int wifi_set_log_mod_process(struct ieee80211_ioctl_req *req);
 void pm_mac_sleep_init(void);
 void pm_mac_sleep_deinit(void);
@@ -421,7 +421,7 @@ int wifi_softap_set_config(wifi_ap_config_t *ap, bool commit);
 /* Functions of this object that are not decompiled yet. */
 esp_err_t esp_wifi_set_protocol(wifi_interface_t ifx, uint8_t protocol_bitmap);
 esp_err_t esp_wifi_vnd_lora_enable(wifi_interface_t ifx);
-int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
+static int wifi_send_auth_internal_process(struct wifi_send_auth_req *req);
 int64_t esp_wifi_get_tsf_time(wifi_interface_t interface);
 esp_err_t esp_wifi_send_assoc_internal(uint8_t ifx, uint8_t *bssid, uint8_t type, uint8_t status);
 int esp_wifi_band_get_config_channel_local(struct wifi_band_chan_query *query);
@@ -711,7 +711,7 @@ int esp_wifi_ftm_resp_set_offset_local(int16_t *offset_cm)
     return ftm_responder_set_offset(*offset_cm);
 }
 
-int wifi_send_auth_internal_process(struct wifi_send_auth_req *req)
+static int wifi_send_auth_internal_process(struct wifi_send_auth_req *req)
 {
     struct ieee80211vap *vap;
     struct ieee80211_node *ni;
@@ -6598,7 +6598,7 @@ void wifi_set_default_ssid(void);
 int ieee80211_regdomain_check_ap_channel(uint8_t chan);
 uint8_t ieee80211_regdomain_ap_min_chan(uint8_t band);
 
-int wifi_station_get_config_local(wifi_sta_config_t *config)
+static int wifi_station_get_config_local(wifi_sta_config_t *config)
 {
     struct wifi_nvs *nvs;
     wifi_sae_pwe_method_t sae;

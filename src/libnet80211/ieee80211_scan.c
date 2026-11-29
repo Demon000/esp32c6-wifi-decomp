@@ -1477,7 +1477,7 @@ void clear_bss_queue(void)
     g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
 }
 
-void scan_done(void *arg, int status)
+static void scan_done(void *arg, int status)
 {
     void (*done_cb)(void *, int) = g_scan->done_cb;
 

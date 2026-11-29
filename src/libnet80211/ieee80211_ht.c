@@ -762,7 +762,7 @@ void ieee80211_ht_node_cleanup(struct ieee80211_node *ni)
     ni->ni_flags &= ~IEEE80211_NODE_HT;
 }
 
-void addba_stop_timeout(struct ieee80211_tx_ampdu *tap)
+static void addba_stop_timeout(struct ieee80211_tx_ampdu *tap)
 {
     g_osi_funcs_p->_timer_disarm(&tap->txa_timer);
     g_osi_funcs_p->_timer_done(&tap->txa_timer);
@@ -795,12 +795,12 @@ static void ampdu_tx_stop(struct ieee80211_node *ni, uint8_t tid)
     }
 }
 
-int ieee80211_ampdu_timeout(void *arg)
+static int ieee80211_ampdu_timeout(void *arg)
 {
     return ieee80211_timer_process(7, 18, arg);
 }
 
-int addba_timeout(void *arg)
+static int addba_timeout(void *arg)
 {
     return ieee80211_timer_process(7, 10, arg);
 }

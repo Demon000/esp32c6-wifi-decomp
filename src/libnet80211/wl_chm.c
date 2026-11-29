@@ -346,7 +346,7 @@ void chm_init(uint32_t arg)
     g_osi_funcs_p->_timer_setfn(&g_chm->max_timer, chm_end_op_timeout, (void *)1);
 }
 
-void chm_change_channel(void)
+static __attribute__((noinline)) void chm_change_channel(void)
 {
     struct chm_context *chm = g_chm;
     chm_op_cb_t start_cb = chm->op.start_cb;

@@ -112,7 +112,7 @@
 #define IEEE80211_ACTION_BA_DELBA 2
 #define IEEE80211_ACTION_HT_TXCHWIDTH 0
 #define IEEE80211_ACTION_HT_MIMOPWRSAVE 1
-bool is_rsne_override_oui(const uint8_t *ie)
+static bool is_rsne_override_oui(const uint8_t *ie)
 {
     if (ie[1] < 4)
         return false;
@@ -120,7 +120,7 @@ bool is_rsne_override_oui(const uint8_t *ie)
     return LE_READ_4(ie + 2) == RSNE_OVERRIDE_OUI_TYPE;
 }
 
-bool ieee80211_is_11b_bss(struct ieee80211_node *ni)
+static bool ieee80211_is_11b_bss(struct ieee80211_node *ni)
 {
     uint8_t rates[] = { 2, 4, 11, 22 };
     uint8_t i;
@@ -142,7 +142,7 @@ bool ieee80211_is_11b_bss(struct ieee80211_node *ni)
     return true;
 }
 
-int wpa_cipher(const uint8_t *sel, uint8_t *keylen)
+static int wpa_cipher(const uint8_t *sel, uint8_t *keylen)
 {
     uint32_t w = LE_READ_4(sel);
 
@@ -180,7 +180,7 @@ static int wpa_keymgmt(const uint8_t *sel)
     return 0;
 }
 
-int rsn_cipher(const uint8_t *sel, uint8_t *keylen)
+static int rsn_cipher(const uint8_t *sel, uint8_t *keylen)
 {
     int w = LE_READ_4(sel);
 

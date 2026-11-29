@@ -168,7 +168,7 @@ uint8_t TmpSTAAPCloseAP = 1;
 
 extern void *mac_list_lock;
 
-bool is_non_esp_oui(const uint8_t *ie)
+static __attribute__((noinline)) bool is_non_esp_oui(const uint8_t *ie)
 {
     if (ie[1] < 4)
         return false;
@@ -176,7 +176,7 @@ bool is_non_esp_oui(const uint8_t *ie)
     return ((const struct vendor_ie_head *)ie)->oui != ESP_OUI;
 }
 
-bool is_esp_manufacturer_oui(const uint8_t *ie)
+static bool is_esp_manufacturer_oui(const uint8_t *ie)
 {
     if (ie[1] < 4)
         return false;
@@ -184,7 +184,7 @@ bool is_esp_manufacturer_oui(const uint8_t *ie)
     return LE_READ_4(ie + 2) == ESP_MANUFACTURER_OUI_TYPE;
 }
 
-bool ieee80211_is_action_category_robust(int category)
+static bool ieee80211_is_action_category_robust(int category)
 {
     switch (category) {
     case IEEE80211_ACTION_CAT_PUBLIC:
@@ -201,7 +201,7 @@ bool ieee80211_is_action_category_robust(int category)
     }
 }
 
-int ieee80211_hostap_send_beacon(void *arg)
+static int ieee80211_hostap_send_beacon(void *arg)
 {
     return ieee80211_timer_process(7, 9, arg);
 }
@@ -211,17 +211,17 @@ int hostap_handle_timer(void *arg)
     return ieee80211_timer_process(7, 12, arg);
 }
 
-int ap_try_sa_query(void *arg)
+static int ap_try_sa_query(void *arg)
 {
     return ieee80211_timer_process(7, 23, arg);
 }
 
-int ap_sa_query_timeout(void *arg)
+static int ap_sa_query_timeout(void *arg)
 {
     return ieee80211_timer_process(7, 24, arg);
 }
 
-void free_mac_info(void *mac)
+static void free_mac_info(void *mac)
 {
     if (!mac) {
         WIFI_LOGD(19, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(3), "freed mac is NULL");
@@ -231,7 +231,7 @@ void free_mac_info(void *mac)
     g_osi_funcs_p->_free(mac);
 }
 
-void clear_mac_queue(int type)
+static void clear_mac_queue(int type)
 {
     struct hostap_mac_queue *queue;
     struct hostap_mac_info *entry;
@@ -2316,7 +2316,7 @@ void ieee80211_hostap_attach(struct ieee80211com *ic)
 
 void ftm_responder_cleanup(void);
 void ieee80211_empty_txq(int ifidx);
-void clear_mac_queue(int type);
+static void clear_mac_queue(int type);
 void hal_disable_softap_tsf(void);
 void clear_ic_key(int index);
 void hal_mac_color_clr_bitmap(void);

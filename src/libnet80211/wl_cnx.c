@@ -160,8 +160,8 @@ int wifi_get_macaddr(uint8_t ifx, uint8_t *macaddr);
 int ieee80211_send_probereq(struct ieee80211_node *ni, const uint8_t *source,
                            const uint8_t *destination, const uint8_t *bssid,
                            const uint8_t *ssid, uint8_t ssid_len, uint32_t tx_cb_id, uint32_t arg7);
-struct ieee80211_node *cnx_get_next_rc(void);
-int cnx_cal_rc_util(struct ieee80211_node *ni);
+static struct ieee80211_node *cnx_get_next_rc(void);
+static int cnx_cal_rc_util(struct ieee80211_node *ni);
 void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap);
 int check_bss_queue(const uint8_t *bssid);
 void clear_bss_queue(void);
@@ -195,6 +195,7 @@ chm_op_cb_t *g_cnx_probe_rc_list_cb;
 bool ap_no_lr;
 
 bool g_in_blacklist_flag;
+bool g_in_blacklist_scanned_again;
 
 bool g_rssi_threshold_failure;
 
@@ -2236,7 +2237,7 @@ void cnx_sta_connect_led_timer_cb(void *arg)
     g_ic.ic_sta_connect_led = (~g_ic.ic_sta_connect_led) & 1;
 }
 
-int cnx_cal_rc_util(struct ieee80211_node *ni)
+static int cnx_cal_rc_util(struct ieee80211_node *ni)
 {
     uint8_t flags = g_cnxMgr.utility_flags;
     int util;
@@ -2259,7 +2260,7 @@ int cnx_cal_rc_util(struct ieee80211_node *ni)
     return util;
 }
 
-struct ieee80211_node *cnx_get_next_rc(void)
+static __attribute__((noinline)) struct ieee80211_node *cnx_get_next_rc(void)
 {
     struct ieee80211_node *ni;
 
