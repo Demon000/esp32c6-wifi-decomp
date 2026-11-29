@@ -1711,7 +1711,7 @@ static void ieee80211_check_beacon_probe_head(struct ieee80211com *ic)
                   head->ie_len, head->ie_len > 2 ? head->ie_data[2] : -1);
 }
 
-struct esf_buf *ieee80211_alloc_proberesp(struct ieee80211_node *ni, int legacy)
+__attribute__((weak)) struct esf_buf *ieee80211_alloc_proberesp(struct ieee80211_node *ni, int legacy)
 {
     uint8_t *frm;
     uint16_t pktlen, head_len, tail_len, app_len;
@@ -3112,7 +3112,7 @@ static uint8_t *ieee80211_add_erp(uint8_t *frm, struct ieee80211com *ic)
     return frm;
 }
 
-struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int status)
+__attribute__((weak)) struct esf_buf *ieee80211_assoc_resp_construct(struct ieee80211_node *ni, int status)
 {
     struct ieee80211vap *vap;
     struct esf_buf *eb;
