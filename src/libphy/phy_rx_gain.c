@@ -1,3 +1,4 @@
+#include <string.h>
 #include "phy_types.h"
 #include "wifi_phy_reg.h"
 
@@ -19,7 +20,7 @@ void set_txclk_en(uint32_t enable);
 uint8_t rfrx_gain_index_new(uint8_t bt, uint16_t gain);
 void set_rx_gain_cal_dc_new(uint8_t mode, uint8_t bt, int16_t *dc, int16_t *reference, int16_t *channel_dc);
 void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
-                    const int16_t *dc, const int16_t *iq, const int16_t *channel_dc,
+                    const int16_t *dc, const int16_t *reference, const int16_t *channel_dc,
                     uint16_t channel, uint8_t update);
 void bt_gain_offset(uint8_t offset);
 void iq_corr_enable(void);
@@ -131,6 +132,102 @@ void phy_rx_table_init(void)
         write_gain_mem_new(0x40200000, 0x10080, 0, i);
     phy_reg_init();
     enable_agc();
+}
+
+void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
+                    const int16_t *dc, const int16_t *reference, const int16_t *channel_dc,
+                    uint16_t channel, uint8_t update)
+{
+    uint8_t base = bt ? 80 : 0;
+    uint16_t bb_gains[7] = { 0, 0x20, 0x30, 0x38, 0x3c, 0x3e, 0x3f };
+    uint8_t steps[15] = { 11, 10, 6, 6, 6, 6, 8 };
+    int8_t levels[15] = { 3, 8, 8, 8, 8, 8, 8, 8 };
+    uint8_t rf_gains[8] = { 0x40, 0x41, 0x43, 0x6b, 0x77, 0x79, 0x7b, 0x7f };
+    uint16_t start = 0;
+    uint16_t level;
+    uint16_t j;
+    uint8_t pair;
+
+    pbus_debugmode();
+    g_phyFuns->pbus_xpd_rx_on(0);
+    set_rxclk_en(1);
+    set_txclk_en(1);
+
+    for (int k = 0; k < 7; k++)
+        start += steps[k];
+    if (!update)
+        start = 0;
+    j = update ? 7 : 0;
+    level = levels[j];
+    pair = (channel - 1) & 0xfe;
+
+    for (uint8_t i = start; i < count; i++) {
+        uint32_t value;
+        uint8_t index;
+        uint16_t dc_i;
+        uint16_t dc_q;
+        uint16_t correction;
+        uint16_t reference_i;
+        uint16_t reference_q;
+        uint8_t lna;
+        uint8_t vga;
+        uint8_t rf;
+        int word2;
+
+        if (update) {
+            if (level >= steps[j] + levels[j] && j != 7) {
+                j++;
+                level = levels[j];
+            }
+            uint16_t bb = bb_gains[level / 6] * 16 + level % 6;
+
+            value = bb | (rf_gains[j] << 12);
+            level++;
+        } else {
+            value = table[i];
+        }
+
+        index = rfrx_gain_index_new(bt, value >> 12);
+        if (update) {
+            dc_i = channel_dc[pair];
+            dc_q = channel_dc[pair + 1];
+        } else {
+            dc_i = dc[(index & 0x7f) << 1];
+            dc_q = dc[((index & 0x7f) << 1) + 1];
+        }
+        if (bt) {
+            reference_i = 256;
+            reference_q = 256;
+            correction = 0;
+        } else {
+            reference_i = reference[0];
+            reference_q = reference[1];
+            correction = phy_param.data212[0];
+        }
+
+        lna = value & 7;
+        vga = (value >> 4) & 0x7f;
+        rf = (value >> 12) & 7;
+        word2 = ((value >> 10) & 0xe0) | (rf << 2);
+        struct {
+            uint8_t low : 3;
+            uint8_t : 3;
+            uint8_t high : 2;
+        } config;
+        _Static_assert(sizeof(config) == sizeof(phy_param.byte2), "PHY gain configuration byte");
+        memcpy(&config, &phy_param.byte2, sizeof(config));
+
+        write_gain_mem_new((reference_i << 31) | (reference_q << 13) | (dc_q << 22) | (correction & 0x1fff),
+                           (reference_i >> 1) | (config.low << 29) | (lna << 17) |
+                           (vga << 20) | (dc_i << 8),
+                           word2 | config.high,
+                           base + i);
+    }
+
+    set_rxclk_en(0);
+    set_txclk_en(0);
+    g_phyFuns->pbus_xpd_rx_on(0);
+    pbus_workmode();
 }
 
 void set_rx_gain_table(uint16_t frequency, uint8_t print)
