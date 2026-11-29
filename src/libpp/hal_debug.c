@@ -59,196 +59,6 @@ void dbg_dump_rx_ba(const struct esf_dma_desc *desc, const struct wdev_rx_ctrl *
 
 extern struct tx_rx_cxt *pTxRx;
 
-void dbg_read_tx_sig(uint32_t queue)
-{
-    uint32_t mode = (WIFI_TXQ_PLCP1_REG(queue) >> 25) & 3;
-
-    if (mode == 2) {
-        dbg_read_txq_conf1();
-        WIFI_LOGW(64, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-                  "HESIG1(%d):0x%8x, HESIG2(%d):0x%8x, QNULL_APPEND_EN:%d, ERSU:%d, (APEP_INIT)HE_LEN:%d",
-                  queue, WIFI_TXQ_HESIG_A1_REG(queue), queue, WIFI_TXQ_HESIG_A2_REG(queue),
-                  (WIFI_TXQ_HESIG_A2_REG(queue) >> 28) & 1, (WIFI_TXQ_HESIG_A2_REG(queue) >> 10) & 1,
-                  (WIFI_TXQ_HESIG_A2_REG(queue) & 0xfffffff) >> 11);
-        uint32_t siga1 = WIFI_TXQ_HESIG_A1_REG(queue);
-
-        WIFI_LOGW(65, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-                  "(hesiga1)format:%d, beam_change:%d, ul_dl:%d, he_mcs:%d, dcm:%d, bss_color:%d, rsvd:%d, spatial_reuse:%d, bw:%d, gi_and_he_ltf_size:%d, nsts_and_midamble_periodicity:%d",
-                  siga1 & 1, (siga1 >> 1) & 1, (siga1 >> 2) & 1, (siga1 >> 3) & 15, (siga1 >> 7) & 1,
-                  (siga1 >> 8) & 63, (siga1 >> 14) & 1, (siga1 >> 15) & 15, (siga1 >> 19) & 3,
-                  (siga1 >> 21) & 3, (siga1 >> 23) & 7);
-        uint32_t siga2 = WIFI_TXQ_HESIG_A2_REG(queue);
-
-        WIFI_LOGW(66, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-                  "(hesiga2)txop:0x%x, coding:%d, ldpc_extra_symbol_segment:%d, stbc:%d, beamformed:%d, pre_fec_padding_factor:%d, pe_disambiguity:%d, rsvd:%d, doppler:%d",
-                  siga2 & 127, (siga2 >> 7) & 1, (siga2 >> 8) & 1, (siga2 >> 9) & 1, (siga2 >> 10) & 1,
-                  (siga2 >> 11) & 3, (siga2 >> 13) & 1, (siga2 >> 14) & 1, (siga2 >> 15) & 1);
-    } else if (mode == 1) {
-        WIFI_LOGW(67, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(ht)sig, mcs:0x%x, len:%d",
-                  WIFI_TXQ_HTSIG_REG(queue) & 15, (WIFI_TXQ_HTSIG_REG(queue) >> 8) & 0xffff);
-    } else if (mode == 3) {
-        uint32_t vhtsig = WIFI_TXQ_SLOT_REG(0x600a5498, queue);
-
-        WIFI_LOGW(68, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-                  "(vht)vhtsig1:0x%8x, mcs:%d, cbw:%d, group_id:%d, nsts:%d, su_partial_aid:0x%x, sgi:%d, sgi_nsym_disambigution:%d, coding:%d",
-                  vhtsig, vhtsig >> 28, vhtsig & 3, (vhtsig >> 4) & 63, (vhtsig >> 10) & 7,
-                  (vhtsig >> 13) & 511, (vhtsig >> 24) & 1, (vhtsig >> 25) & 1, (vhtsig >> 26) & 1);
-        WIFI_LOGW(69, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(0),
-                  "(vht)sig_mode:%d, su_cbw20_pre_eofpad_unit4bytes_len:%d",
-                  3, (WIFI_TXQ_SLOT_REG(0x600a549c, queue) & 0x7ffff) >> 2);
-    }
-    WIFI_LOGW(70, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0),
-              "TXQ:%d, PACK_NUM(%d, %d, %d), MIN_MPDU_LEN(%d, %d, %d)", queue,
-              WIFI_TXQ_REG_54B0(queue) & 127, (WIFI_TXQ_REG_54B0(queue) >> 7) & 127,
-              (WIFI_TXQ_REG_54B0(queue) >> 14) & 127, WIFI_TXQ_CONF0_REG(queue) & 1023,
-              (WIFI_TXQ_CONF0_REG(queue) >> 10) & 1023, (WIFI_TXQ_CONF0_REG(queue) >> 20) & 1023);
-    WIFI_LOGW(71, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-              "WDEVTXQ_HT40LEN[%d]:0x%8x, HT40TXOP_NUM:%d, HT40EOF_NUM:%d, HT40MCS:0x%x, HT40LEN:%d",
-              queue, WIFI_TXQ_TXLEN_REG(queue), (WIFI_TXQ_TXLEN_REG(queue) >> 24) & 15,
-              (WIFI_TXQ_TXLEN_REG(queue) >> 22) & 3, WIFI_TXQ_TXLEN_REG(queue) >> 28,
-              WIFI_TXQ_TXLEN_REG(queue) & 0x7ffff);
-    uint32_t plcp2 = WIFI_TXQ_PLCP2_REG(queue);
-    uint32_t txop = WIFI_TXQ_PLCP2_REG(queue);
-    uint32_t eof = WIFI_TXQ_PLCP2_REG(queue);
-    uint32_t rate = WIFI_TXQ_PLCP2_REG(queue);
-    const char *rate_name = rate2str((WIFI_TXQ_PLCP2_REG(queue) >> 6) & 255);
-
-    WIFI_LOGW(72, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-              "WDEVTXQ_HT20LEN[%d]:0x%8x, HT20TXOP_NUM:%d, HT20EOF_NUM:%d, RTS_RATE:0x%x(%s), TXQ_ANT(%d, VALUE:%d, LAST:%d), TXRXQ_ANT(%d, VALUE:%d, LAST:%d)",
-              queue, plcp2, (txop >> 24) & 15, (eof >> 22) & 3, (rate >> 6) & 255, rate_name,
-              (WIFI_TXQ_PLCP2_REG(queue) >> 5) & 1, (WIFI_TXQ_PLCP2_REG(queue) >> 4) & 1,
-              (WIFI_TXQ_PLCP2_REG(queue) >> 3) & 1, (WIFI_TXQ_PLCP2_REG(queue) >> 2) & 1,
-              (WIFI_TXQ_PLCP2_REG(queue) >> 1) & 1, WIFI_TXQ_PLCP2_REG(queue) & 1);
-}
-
-void dbg_read_tx_ppdu(struct lmac_txq *txq, uint32_t queue)
-{
-    struct esf_buf *eb;
-    struct esf_dma_desc *desc;
-    struct esf_tx_info *txinfo;
-    struct ieee80211_frame *wh;
-    struct esf_tx_head *head;
-    uint8_t *entry;
-    uint32_t qid;
-    uint16_t duration;
-    int retry;
-    uint16_t seqno;
-    uint8_t rate;
-    const char *rate_name;
-    int flags;
-    uint8_t count;
-    int i;
-
-    if (!txq)
-        return;
-
-    eb = txq->eb;
-    if (eb->bit13)
-        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + sizeof(struct esf_tx_head));
-    else
-        wh = (struct ieee80211_frame *)eb->desc->buf;
-    duration = wh->i_dur;
-    retry = (wh->i_fc[1] & IEEE80211_FC1_RETRY) >> 3;
-
-    WIFI_LOGW(105, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(6),
-              "(eb)%p, eb->head(lldesc):%p, eb->ds_head->buf:%p, eb->ds_tail:%p, s-mpdu:%d, ampdu_count:%d, "
-              "proto:%d(%s), omc:%d, dcm:%d, msdu_len:%d, state:%d, ac:%d",
-              eb, eb->desc, eb->desc->buf, eb->last_desc, (eb->txinfo->flags >> 30) & 1, eb->ampdu_count,
-              eb->txinfo->tx_format_word, txformat2str(eb->txinfo->tx_format_word), eb->txinfo->he_flags.omc,
-              eb->txinfo->dcm, eb->msdu_len, txq->state, txq->queue);
-    seqno = eb->seqno;
-    rate = eb->txinfo->rate;
-    rate_name = rate2str(rate);
-    flags = eb->txinfo->flags;
-    WIFI_LOGW(106, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(6),
-              "(eb)seqno:%d, rate:0x%x(%s), i_dur:%d, retry:%d, rts:%d, ampdu:%d, bar:%d, he:%d, vht:%d, lrc:%d, "
-              "src:%d, rrc:%d",
-              seqno, rate, rate_name, duration, retry, (flags >> 8) & 1, (flags >> 22) & 1,
-              (flags >> 21) & 1, (flags >> 31) & 1, (flags >> 24) & 1, eb->txinfo->byte7, eb->txinfo->byte6,
-              eb->txinfo->tries);
-
-    printf("head :%p, 0x%lx, WDEV_TXQ_LINK_ADDR:0x%lx\n", eb->desc, eb->desc->ctrl,
-           WIFI_TXQ_PLCP0_REG(txq->queue) & 0xfffff);
-    printf("tail :%p, 0x%lx, eof:%d\n", eb->last_desc, eb->last_desc->ctrl, eb->last_desc->eof);
-
-    entry = (uint8_t *)eb->desc->buf;
-    printf("entry:%p, ", entry);
-    for (i = 0; i < 8; i++)
-        printf("%02x ", entry[i]);
-    putchar('\n');
-
-    desc = eb->desc;
-    count = eb->ampdu_count;
-    if (!count)
-        count = 1;
-    i = 0;
-    do {
-        int j;
-
-        printf("[%d/%d]%p, 0x%lx, buf:%p, next:0x%08lx, entry(0x%08lx, 0x%08lx)\n", i, count, desc, desc->ctrl,
-               desc->buf, desc->empty, desc->buf->word, ((uint32_t *)desc->buf)[1]);
-        printf("(dump)link->length:%d\n", desc->length);
-        entry = (uint8_t *)desc->buf;
-        for (j = 0; j < desc->length; j++)
-            printf("%02x ", entry[j]);
-        putchar('\n');
-        desc = desc->next;
-        printf("[%d/%d]link:%p\n", i, count, desc);
-        i++;
-    } while (i < count);
-
-    desc = eb->desc;
-    printf("(link )size:%d, length:%d, sosf:%d, eof:%d, owner:%d, buf:%p\n", desc->size, desc->length, desc->sosf,
-           desc->eof, desc->owner, desc->buf);
-
-    head = (struct esf_tx_head *)eb->desc->buf;
-    printf("(entry)mpdu_len:%d, htc:%d, seq:%d, single:%d, null_byte:%d\n(entry)deli_num:%d, cbw40_deli_num:%d, "
-           "cbw80_deli_num:%d\n",
-           head->head.len, head->omc, head->head.seqno, head->head.single, head->head.word >> 29, head->delimiters,
-           head->byte5, head->byte6);
-
-    txinfo = eb->txinfo;
-    qid = txinfo->ac;
-    printf("(eb   )len(entry:%d, header:%d, data:%d, tot:%d, qid:%d, ht20_len:%ld), ac:%d/%d, tid:%d, "
-           "PHY_SIG_MODE:%d, WDEV_TXQ_HE_LEN(apep_init_len):%ld\n",
-           8, eb->prefix_len - 8, eb->payload_len, eb->prefix_len + eb->payload_len, qid, pTxRx->ac[qid].ht20_len,
-           txq->queue, txinfo->lmac_ac, txinfo->tid,
-           txinfo->rate >= WIFI_PHY_RATE_MCS0_LGI && txinfo->rate <= WIFI_PHY_RATE_MCS9_SGI,
-           (WIFI_TXQ_HESIG_A2_REG(txq->queue) & 0xfffffff) >> 11);
-    printf("(eb   )seqno:%d, ampdu_count:%d(cbw20:%d, cbw40:%d), ch_num:%d\n", eb->seqno, eb->ampdu_count,
-           eb->txinfo->byte42, eb->txinfo->byte46, wDevCtrl.channel);
-    puts("=================== end ===================\n");
-}
-
-void dbg_read_tx_mplen(const void *arg, uint8_t queue)
-{
-    const struct lmac_txq *txq = arg;
-
-    if (txq) {
-        WIFI_LOGW(107, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-                  "(mplen)txq:%d, seqno:%d, ampdu_count:%d", queue, txq->eb->seqno, txq->eb->ampdu_count);
-    }
-    WIFI_LOGW(108, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-              "(mplen)(hw)DR_REG_WDEV_TXQMEM_BASE         :0x%x", 0x600a5000);
-    WIFI_LOGW(109, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-              "(mplen)(hw)HAL_TXQ_MPDU_LEN_INFO_OFFSET    :0x%x", 0x5f0);
-    WIFI_LOGW(110, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-              "(mplen)(hw)HAL_TXQ_TB_MPLEN_CONF_ADDR_SIZE :%d", 120);
-    WIFI_LOGW(111, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-              "(mplen)(sw)HAL_TXQ_TB_MPLEN_CONF_ADDR_BASE :0x%x", &WIFI_MPLEN_ENTRY_REG(0));
-    WIFI_LOGW(112, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
-              "(mplen)(sw)HAL_TXQ_TB_MPLEN_CONF_ADDR_START:0x%x", &WIFI_MPLEN_ENTRY_REG(0));
-
-    for (int index = 0; index < 120; index++) {
-        uint32_t addr = WIFI_MPLEN_ENTRY_ADDR(index);
-        uint32_t entry = REG_READ(addr);
-        uint16_t mpdu_len = entry & 0x3fff;
-
-        ets_printf("[%d]0x%x: 0x%8x, mpdu_len:%4d, next:%d\n", index, addr, entry, mpdu_len, (entry >> 14) & 0x7f);
-    }
-    ets_printf("\n");
-}
-
 void dbg_dump_rx_links(void)
 {
     struct esf_dma_desc *desc = wDevCtrl.rx_base;
@@ -680,6 +490,192 @@ int8_t get_immediate_response_txtime(uint8_t rate)
     default:
         return -1;
     }
+}
+
+static void dbg_dump_rx_frame(const struct ieee80211_qosframe_htc *wh, uint8_t type, uint8_t subtype,
+                              int duration, uint16_t fc, int seq, const char *caller)
+{
+    struct he_bsr_control bsr;
+    struct ieee80211_qos_control qos;
+    int seqno;
+    uint8_t tid;
+    bool bit4;
+    uint8_t ack_policy;
+    uint8_t amsdu;
+    uint8_t scaling_factor;
+    uint8_t queue_size;
+
+    seqno = seq >> 4;
+    printf("(rx)frame: 0x%x, subtype:0x%x, duration:%d, retry:%d, seqno:%d, %02x:%02x:%02x:%02x:%02x:%02x, "
+           "%02x:%02x:%02x:%02x:%02x:%02x, %02x:%02x:%02x:%02x:%02x:%02x\n",
+           type, subtype, duration, (fc >> 11) & 1, seqno, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2],
+           wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2],
+           wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5], wh->i_addr3[0], wh->i_addr3[1], wh->i_addr3[2],
+           wh->i_addr3[3], wh->i_addr3[4], wh->i_addr3[5]);
+
+    memcpy(&qos, wh->i_qos, sizeof(qos));
+    tid = qos.tid;
+    bit4 = qos.bit4;
+    ack_policy = qos.ack_policy;
+    amsdu = qos.amsdu_present;
+    scaling_factor = qos.scaling_factor;
+    queue_size = qos.queue_size;
+    if (type == 2 && subtype == IEEE80211_FC0_SUBTYPE_QOS) {
+        printf("(qos)tid:%d, seqno:%d, ack_policy:%d(%s), amsdu_present:%d, bit4:%d, (sf:%d, uv:%d)queue_size:%d\n",
+               tid, seqno, ack_policy, qos.ack_policy == 1 ? "no ack" : "", amsdu, bit4, scaling_factor,
+               queue_size, get_queue_size(scaling_factor, queue_size));
+        if (fc & (IEEE80211_FC1_ORDER << 8)) {
+            memcpy(&bsr, wh->i_htc, sizeof(bsr));
+            if (bsr.vht_he == 3) {
+                if (bsr.control_id == 3) {
+                    printf("(htc)control_id:%d, aci_bitmap:%d, delta_tid:%d, aci_high:%d, scaling_factor:%d, "
+                           "queue_size_high:%d, queue_size_all:%d\n",
+                           bsr.control_id, bsr.aci_bitmap, bsr.delta_tid, bsr.aci_high, bsr.scaling_factor,
+                           bsr.queue_size_high, bsr.queue_size_all);
+                }
+            }
+        }
+    }
+    if (type == 2 && subtype == IEEE80211_FC0_SUBTYPE_QOS_NULL) {
+        if (!qos.bit4)
+            WIFI_LOGW(41, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", caller, 849);
+        if (qos.ack_policy != 1)
+            WIFI_LOGW(42, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", caller, 851);
+    }
+}
+
+void dbg_dump_rx_ppdu(const struct esf_dma_desc *desc, const struct wdev_rx_ctrl *rx_ctrl)
+{
+    const struct ieee80211_qosframe_htc *wh =
+        (const struct ieee80211_qosframe_htc *)((const uint8_t *)rx_ctrl + WDEV_RX_CTRL_LEN);
+    uint16_t fc;
+    int duration;
+    int seq;
+    uint8_t type;
+    uint8_t subtype;
+    uint8_t rate;
+
+    printf("wDevCtrl.rx_head->length:%d\r\n", wDevCtrl.rx_base->length);
+    for (int i = 0; i < wDevCtrl.rx_base->length; i++)
+        printf("%02x ", wDevCtrl.rx_base->data[i]);
+    putchar('\n');
+
+    if (desc) {
+        printf("(rx)link, size:%d, len:%d, sosf:%d, eof:%d, owner:%d, buf:%p, sizeof(rxctl):%d\n", desc->size,
+               desc->length, desc->sosf, desc->eof, desc->owner, desc->buf, WDEV_RX_CTRL_LEN);
+    }
+
+    printf("(rx)cur_bb_format:%d(%s), rx_state:0x%x, rxend_state:0x%x, sig_mode:%d, sig_len(mpdu_len):%d, "
+           "cur_single_mpdu:%d\n",
+           rx_ctrl->cur_bb_format, rxformat2str(rx_ctrl->cur_bb_format), rx_ctrl->rx_state, rx_ctrl->rxend_state,
+           rx_ctrl->sig_mode, rx_ctrl->sig_len, rx_ctrl->cur_single_mpdu);
+    printf("(rx)rx_channel_estimate_len:%d, valid:%d\n", rx_ctrl->rx_channel_estimate_len,
+           rx_ctrl->rx_channel_estimate_info_vld);
+    printf("(rx)rssi:%d, rate:0x%x, cur_service:0x%x, sig_mode:%d, legacy_length:%d, rxmatch(%d, %d, %d, %d)\n",
+           rx_ctrl->rssi, rx_ctrl->rate, rx_ctrl->cur_service, rx_ctrl->sig_mode, rx_ctrl->legacy_length,
+           rx_ctrl->rxmatch0, rx_ctrl->rxmatch1, rx_ctrl->rxmatch2, rx_ctrl->rxmatch3);
+
+    if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_SU || rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_ERSU) {
+        const esp_wifi_su_siga1_t *siga1 = (const esp_wifi_su_siga1_t *)&rx_ctrl->he_siga1;
+        const esp_wifi_su_siga2_t *siga2 = (const esp_wifi_su_siga2_t *)&rx_ctrl->he_siga2;
+
+        printf("(rx)(siga1)format:%d, beam_change:%d, ul_dl:%d, he_mcs:%d, dcm:%d, bss_color:%d, rsvd:%d, "
+               "spatial_reuse:%d, bw:%d, gi_and_he_ltf_size:%d, nsts_and_midamble_periodicity:%d, siga1:0x%lx\n",
+               siga1->format, siga1->beam_change, siga1->ul_dl, siga1->he_mcs, siga1->dcm, siga1->bss_color,
+               siga1->rsvd, siga1->spatial_reuse, siga1->bw, siga1->gi_and_he_ltf_size,
+               siga1->nsts_and_midamble_periodicity, rx_ctrl->he_siga1);
+        printf("(rx)(siga2)txop:0x%x, coding:%d, ldpc_extra_symbol_segment:%d, stbc:%d, beamformed:%d, "
+               "pre_fec_padding_factor:%d, pe_disambiguity:%d, rsvd:%d, doppler:%d, siga2:0x%x\n",
+               siga2->txop, siga2->coding, siga2->ldpc_extra_symbol_segment, siga2->stbc, siga2->beamformed,
+               siga2->pre_fec_padding_factor, siga2->pe_disambiguity, siga2->rsvd, siga2->doppler,
+               rx_ctrl->he_siga2);
+    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_TB) {
+        const esp_wifi_tb_siga1_t *siga1 = (const esp_wifi_tb_siga1_t *)&rx_ctrl->he_siga1;
+        const esp_wifi_tb_siga2_t *siga2 = (const esp_wifi_tb_siga2_t *)&rx_ctrl->he_siga2;
+
+        printf("(rx)(siga1)format:%d, bss_color:%d, spatial_reuse1:%d, spatial_reuse2:%d, spatial_reuse3:%d, "
+               "spatial_reuse4:%d, rsvd:%d, bw:%d, siga1:0x%lx\n",
+               siga1->format, siga1->bss_color, siga1->spatial_reuse1, siga1->spatial_reuse2, siga1->spatial_reuse3,
+               siga1->spatial_reuse4, siga1->rsvd, siga1->bw, rx_ctrl->he_siga1);
+        printf("(rx)(siga2)txop:0x%x, sig2_rsvd:0x%x, siga2:0x%x\n", siga2->txop, siga2->siga2_rsvd,
+               rx_ctrl->he_siga2);
+    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_MU) {
+        const esp_wifi_mu_siga1_t *siga1 = (const esp_wifi_mu_siga1_t *)&rx_ctrl->he_siga1;
+        const esp_wifi_mu_siga2_t *siga2 = (const esp_wifi_mu_siga2_t *)&rx_ctrl->he_siga2;
+        uint32_t nltf;
+
+        printf("(mu)(siga1)ul_dl:%d, sigb_mcs:%d, sigb_dcm:%d, bss_color:%d, spatial_reuse:%d, bw:%d, "
+               "sigb_compression:%d, %s:%d, gi_and_he_ltf_size:%d, doppler:%d, siga1:0x%lx\n",
+               siga1->ul_dl, siga1->sigb_mcs, siga1->sigb_dcm, siga1->bss_color, siga1->spatial_reuse, siga1->bw,
+               siga1->sigb_compression, siga1->sigb_compression ? "(mimo)num_mumimo_users" : "num_sigb_syms",
+               siga1->sigb_sym_num_or_mu_mimo_users + 1, siga1->gi_and_he_ltf_size, siga1->doppler,
+               *(const uint32_t *)siga1);
+        nltf = siga2->nltf_and_midamble_periodicity;
+        printf("(mu)(siga2)txop:0x%x, rsvd:0x%x, nsts_and_midamble_periodicity:%d(%d he-ltf symbols), "
+               "ldpc_extra_symbol_segment:%d, stbc:%d, pre_fec_padding_factor:%d, pe_disambiguation:%d, "
+               "siga2:0x%x\n",
+               siga2->txop, siga2->rsvd, nltf, nltf ? nltf * 2 : 1, siga2->ldpc_extra_symbol_segment, siga2->stbc,
+               siga2->pre_fec_padding_factor, siga2->pe_disambiguation, rx_ctrl->he_siga2);
+        printf("(mu)sigb_len:%d, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x\n", rx_ctrl->he_sigb_len,
+               rx_ctrl->he_sigb0, rx_ctrl->he_sigb1, rx_ctrl->he_sigb2, rx_ctrl->he_sigb3, rx_ctrl->he_sigb4,
+               rx_ctrl->he_sigb5, rx_ctrl->he_sigb6, rx_ctrl->he_sigb7, rx_ctrl->byte72);
+    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HT) {
+        const esp_wifi_htsig_t *htsig = (const esp_wifi_htsig_t *)&rx_ctrl->he_siga1;
+
+        printf("(rx)(ht)MCS         :%d\nCWB                      :%d\nHT_length                :%d\n"
+               "Smoothing                :%d\nNot_Sounding             :%d\nAggregation              :%d\n"
+               "STBC                     :%d\nFEC_CODING               :%d\nSGI                      :%d\n",
+               htsig->mcs, htsig->cbw, htsig->ht_length, htsig->smoothing, htsig->not_sounding, htsig->aggregation,
+               htsig->stbc, htsig->fec_coding, htsig->sgi);
+    }
+
+    printf("(rx)rxend_state:0x%x, is_group:%d, timestamp:0x%x, noise_floor:%d, sig_len:%d, dump_len:%d, "
+           "rx_state:0x%x\n",
+           rx_ctrl->rxend_state, rx_ctrl->is_group, rx_ctrl->timestamp, rx_ctrl->noise_floor, rx_ctrl->sig_len,
+           rx_ctrl->dump_len, rx_ctrl->rx_state);
+
+    type = (wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) >> 2;
+    subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    seq = wh->i_seq[0] | wh->i_seq[1] << 8;
+    duration = wh->i_dur[0] | wh->i_dur[1] << 8;
+    fc = wh->i_fc[1] << 8 | wh->i_fc[0];
+
+    if (type == 1) {
+        if (subtype == IEEE80211_FC0_SUBTYPE_ACK) {
+            printf("(rx)frame: Ack, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x\n", type, subtype,
+                   wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5]);
+        } else if (subtype == IEEE80211_FC0_SUBTYPE_BA) {
+            printf("(rx)frame: BlockAck, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, "
+                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
+                   type, subtype, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4],
+                   wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2], wh->i_addr2[3], wh->i_addr2[4],
+                   wh->i_addr2[5]);
+            dbg_dump_rx_ba(desc, rx_ctrl);
+        } else if (subtype == IEEE80211_FC0_SUBTYPE_CTS) {
+            const char *rate = lratecoding2str(rx_ctrl->rate);
+            int8_t txtime = get_immediate_response_txtime(rx_ctrl->rate);
+
+            printf("(rx)frame: CTS, %s(%d us), duration:%d, txRTS:%d us, type:0x%x, subtype:0x%x, "
+                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
+                   rate, txtime, duration, txtime + duration + 16, type, subtype, wh->i_addr1[0], wh->i_addr1[1],
+                   wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5]);
+        } else if (subtype == IEEE80211_FC0_SUBTYPE_RTS) {
+            const char *rate = lratecoding2str(rx_ctrl->rate);
+            int8_t txtime = get_immediate_response_txtime(rx_ctrl->rate);
+
+            printf("(rx)frame: RTS, %s(%d us), duration:%d, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, "
+                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
+                   rate, txtime, duration, type, subtype, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2],
+                   wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2],
+                   wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5]);
+        }
+        rate = (rx_ctrl->header_word >> 8) & 31;
+        if (rate < 9 || rate > 11)
+            WIFI_IPENCIL(40, 820);
+        return;
+    }
+
+    dbg_dump_rx_frame(wh, type, subtype, duration, fc, seq, __func__);
 }
 
 void print_link(const char *label, struct esf_dma_desc *const *links, int count)
@@ -1135,6 +1131,196 @@ void dbg_read_txq_conf1(void)
     }
 }
 
+void dbg_read_tx_sig(uint32_t queue)
+{
+    uint32_t mode = (WIFI_TXQ_PLCP1_REG(queue) >> 25) & 3;
+
+    if (mode == 2) {
+        dbg_read_txq_conf1();
+        WIFI_LOGW(64, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "HESIG1(%d):0x%8x, HESIG2(%d):0x%8x, QNULL_APPEND_EN:%d, ERSU:%d, (APEP_INIT)HE_LEN:%d",
+                  queue, WIFI_TXQ_HESIG_A1_REG(queue), queue, WIFI_TXQ_HESIG_A2_REG(queue),
+                  (WIFI_TXQ_HESIG_A2_REG(queue) >> 28) & 1, (WIFI_TXQ_HESIG_A2_REG(queue) >> 10) & 1,
+                  (WIFI_TXQ_HESIG_A2_REG(queue) & 0xfffffff) >> 11);
+        uint32_t siga1 = WIFI_TXQ_HESIG_A1_REG(queue);
+
+        WIFI_LOGW(65, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(hesiga1)format:%d, beam_change:%d, ul_dl:%d, he_mcs:%d, dcm:%d, bss_color:%d, rsvd:%d, spatial_reuse:%d, bw:%d, gi_and_he_ltf_size:%d, nsts_and_midamble_periodicity:%d",
+                  siga1 & 1, (siga1 >> 1) & 1, (siga1 >> 2) & 1, (siga1 >> 3) & 15, (siga1 >> 7) & 1,
+                  (siga1 >> 8) & 63, (siga1 >> 14) & 1, (siga1 >> 15) & 15, (siga1 >> 19) & 3,
+                  (siga1 >> 21) & 3, (siga1 >> 23) & 7);
+        uint32_t siga2 = WIFI_TXQ_HESIG_A2_REG(queue);
+
+        WIFI_LOGW(66, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(hesiga2)txop:0x%x, coding:%d, ldpc_extra_symbol_segment:%d, stbc:%d, beamformed:%d, pre_fec_padding_factor:%d, pe_disambiguity:%d, rsvd:%d, doppler:%d",
+                  siga2 & 127, (siga2 >> 7) & 1, (siga2 >> 8) & 1, (siga2 >> 9) & 1, (siga2 >> 10) & 1,
+                  (siga2 >> 11) & 3, (siga2 >> 13) & 1, (siga2 >> 14) & 1, (siga2 >> 15) & 1);
+    } else if (mode == 1) {
+        WIFI_LOGW(67, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6), "(ht)sig, mcs:0x%x, len:%d",
+                  WIFI_TXQ_HTSIG_REG(queue) & 15, (WIFI_TXQ_HTSIG_REG(queue) >> 8) & 0xffff);
+    } else if (mode == 3) {
+        uint32_t vhtsig = WIFI_TXQ_SLOT_REG(0x600a5498, queue);
+
+        WIFI_LOGW(68, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(vht)vhtsig1:0x%8x, mcs:%d, cbw:%d, group_id:%d, nsts:%d, su_partial_aid:0x%x, sgi:%d, sgi_nsym_disambigution:%d, coding:%d",
+                  vhtsig, vhtsig >> 28, vhtsig & 3, (vhtsig >> 4) & 63, (vhtsig >> 10) & 7,
+                  (vhtsig >> 13) & 511, (vhtsig >> 24) & 1, (vhtsig >> 25) & 1, (vhtsig >> 26) & 1);
+        WIFI_LOGW(69, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(0),
+                  "(vht)sig_mode:%d, su_cbw20_pre_eofpad_unit4bytes_len:%d",
+                  3, (WIFI_TXQ_SLOT_REG(0x600a549c, queue) & 0x7ffff) >> 2);
+    }
+    WIFI_LOGW(70, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(0),
+              "TXQ:%d, PACK_NUM(%d, %d, %d), MIN_MPDU_LEN(%d, %d, %d)", queue,
+              WIFI_TXQ_REG_54B0(queue) & 127, (WIFI_TXQ_REG_54B0(queue) >> 7) & 127,
+              (WIFI_TXQ_REG_54B0(queue) >> 14) & 127, WIFI_TXQ_CONF0_REG(queue) & 1023,
+              (WIFI_TXQ_CONF0_REG(queue) >> 10) & 1023, (WIFI_TXQ_CONF0_REG(queue) >> 20) & 1023);
+    WIFI_LOGW(71, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "WDEVTXQ_HT40LEN[%d]:0x%8x, HT40TXOP_NUM:%d, HT40EOF_NUM:%d, HT40MCS:0x%x, HT40LEN:%d",
+              queue, WIFI_TXQ_TXLEN_REG(queue), (WIFI_TXQ_TXLEN_REG(queue) >> 24) & 15,
+              (WIFI_TXQ_TXLEN_REG(queue) >> 22) & 3, WIFI_TXQ_TXLEN_REG(queue) >> 28,
+              WIFI_TXQ_TXLEN_REG(queue) & 0x7ffff);
+    uint32_t plcp2 = WIFI_TXQ_PLCP2_REG(queue);
+    uint32_t txop = WIFI_TXQ_PLCP2_REG(queue);
+    uint32_t eof = WIFI_TXQ_PLCP2_REG(queue);
+    uint32_t rate = WIFI_TXQ_PLCP2_REG(queue);
+    const char *rate_name = rate2str((WIFI_TXQ_PLCP2_REG(queue) >> 6) & 255);
+
+    WIFI_LOGW(72, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "WDEVTXQ_HT20LEN[%d]:0x%8x, HT20TXOP_NUM:%d, HT20EOF_NUM:%d, RTS_RATE:0x%x(%s), TXQ_ANT(%d, VALUE:%d, LAST:%d), TXRXQ_ANT(%d, VALUE:%d, LAST:%d)",
+              queue, plcp2, (txop >> 24) & 15, (eof >> 22) & 3, (rate >> 6) & 255, rate_name,
+              (WIFI_TXQ_PLCP2_REG(queue) >> 5) & 1, (WIFI_TXQ_PLCP2_REG(queue) >> 4) & 1,
+              (WIFI_TXQ_PLCP2_REG(queue) >> 3) & 1, (WIFI_TXQ_PLCP2_REG(queue) >> 2) & 1,
+              (WIFI_TXQ_PLCP2_REG(queue) >> 1) & 1, WIFI_TXQ_PLCP2_REG(queue) & 1);
+}
+
+void dbg_read_tx_ppdu(struct lmac_txq *txq, uint32_t queue)
+{
+    struct esf_buf *eb;
+    struct esf_dma_desc *desc;
+    struct esf_tx_info *txinfo;
+    struct ieee80211_frame *wh;
+    struct esf_tx_head *head;
+    uint8_t *entry;
+    uint32_t qid;
+    uint16_t duration;
+    int retry;
+    uint16_t seqno;
+    uint8_t rate;
+    const char *rate_name;
+    int flags;
+    uint8_t count;
+    int i;
+
+    if (!txq)
+        return;
+
+    eb = txq->eb;
+    if (eb->bit13)
+        wh = (struct ieee80211_frame *)((uint8_t *)eb->desc->buf + sizeof(struct esf_tx_head));
+    else
+        wh = (struct ieee80211_frame *)eb->desc->buf;
+    duration = wh->i_dur;
+    retry = (wh->i_fc[1] & IEEE80211_FC1_RETRY) >> 3;
+
+    WIFI_LOGW(105, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(6),
+              "(eb)%p, eb->head(lldesc):%p, eb->ds_head->buf:%p, eb->ds_tail:%p, s-mpdu:%d, ampdu_count:%d, "
+              "proto:%d(%s), omc:%d, dcm:%d, msdu_len:%d, state:%d, ac:%d",
+              eb, eb->desc, eb->desc->buf, eb->last_desc, (eb->txinfo->flags >> 30) & 1, eb->ampdu_count,
+              eb->txinfo->tx_format_word, txformat2str(eb->txinfo->tx_format_word), eb->txinfo->he_flags.omc,
+              eb->txinfo->dcm, eb->msdu_len, txq->state, txq->queue);
+    seqno = eb->seqno;
+    rate = eb->txinfo->rate;
+    rate_name = rate2str(rate);
+    flags = eb->txinfo->flags;
+    WIFI_LOGW(106, WIFI_LOG_MODULE_5, WIFI_LOG_SUBMODULE(6),
+              "(eb)seqno:%d, rate:0x%x(%s), i_dur:%d, retry:%d, rts:%d, ampdu:%d, bar:%d, he:%d, vht:%d, lrc:%d, "
+              "src:%d, rrc:%d",
+              seqno, rate, rate_name, duration, retry, (flags >> 8) & 1, (flags >> 22) & 1,
+              (flags >> 21) & 1, (flags >> 31) & 1, (flags >> 24) & 1, eb->txinfo->byte7, eb->txinfo->byte6,
+              eb->txinfo->tries);
+
+    printf("head :%p, 0x%lx, WDEV_TXQ_LINK_ADDR:0x%lx\n", eb->desc, eb->desc->ctrl,
+           WIFI_TXQ_PLCP0_REG(txq->queue) & 0xfffff);
+    printf("tail :%p, 0x%lx, eof:%d\n", eb->last_desc, eb->last_desc->ctrl, eb->last_desc->eof);
+
+    entry = (uint8_t *)eb->desc->buf;
+    printf("entry:%p, ", entry);
+    for (i = 0; i < 8; i++)
+        printf("%02x ", entry[i]);
+    putchar('\n');
+
+    desc = eb->desc;
+    count = eb->ampdu_count;
+    if (!count)
+        count = 1;
+    i = 0;
+    do {
+        int j;
+
+        printf("[%d/%d]%p, 0x%lx, buf:%p, next:0x%08lx, entry(0x%08lx, 0x%08lx)\n", i, count, desc, desc->ctrl,
+               desc->buf, desc->empty, desc->buf->word, ((uint32_t *)desc->buf)[1]);
+        printf("(dump)link->length:%d\n", desc->length);
+        entry = (uint8_t *)desc->buf;
+        for (j = 0; j < desc->length; j++)
+            printf("%02x ", entry[j]);
+        putchar('\n');
+        desc = desc->next;
+        printf("[%d/%d]link:%p\n", i, count, desc);
+        i++;
+    } while (i < count);
+
+    desc = eb->desc;
+    printf("(link )size:%d, length:%d, sosf:%d, eof:%d, owner:%d, buf:%p\n", desc->size, desc->length, desc->sosf,
+           desc->eof, desc->owner, desc->buf);
+
+    head = (struct esf_tx_head *)eb->desc->buf;
+    printf("(entry)mpdu_len:%d, htc:%d, seq:%d, single:%d, null_byte:%d\n(entry)deli_num:%d, cbw40_deli_num:%d, "
+           "cbw80_deli_num:%d\n",
+           head->head.len, head->omc, head->head.seqno, head->head.single, head->head.word >> 29, head->delimiters,
+           head->byte5, head->byte6);
+
+    txinfo = eb->txinfo;
+    qid = txinfo->ac;
+    printf("(eb   )len(entry:%d, header:%d, data:%d, tot:%d, qid:%d, ht20_len:%ld), ac:%d/%d, tid:%d, "
+           "PHY_SIG_MODE:%d, WDEV_TXQ_HE_LEN(apep_init_len):%ld\n",
+           8, eb->prefix_len - 8, eb->payload_len, eb->prefix_len + eb->payload_len, qid, pTxRx->ac[qid].ht20_len,
+           txq->queue, txinfo->lmac_ac, txinfo->tid,
+           txinfo->rate >= WIFI_PHY_RATE_MCS0_LGI && txinfo->rate <= WIFI_PHY_RATE_MCS9_SGI,
+           (WIFI_TXQ_HESIG_A2_REG(txq->queue) & 0xfffffff) >> 11);
+    printf("(eb   )seqno:%d, ampdu_count:%d(cbw20:%d, cbw40:%d), ch_num:%d\n", eb->seqno, eb->ampdu_count,
+           eb->txinfo->byte42, eb->txinfo->byte46, wDevCtrl.channel);
+    puts("=================== end ===================\n");
+}
+
+void dbg_read_tx_mplen(const void *arg, uint8_t queue)
+{
+    const struct lmac_txq *txq = arg;
+
+    if (txq) {
+        WIFI_LOGW(107, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+                  "(mplen)txq:%d, seqno:%d, ampdu_count:%d", queue, txq->eb->seqno, txq->eb->ampdu_count);
+    }
+    WIFI_LOGW(108, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(hw)DR_REG_WDEV_TXQMEM_BASE         :0x%x", 0x600a5000);
+    WIFI_LOGW(109, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(hw)HAL_TXQ_MPDU_LEN_INFO_OFFSET    :0x%x", 0x5f0);
+    WIFI_LOGW(110, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(hw)HAL_TXQ_TB_MPLEN_CONF_ADDR_SIZE :%d", 120);
+    WIFI_LOGW(111, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(sw)HAL_TXQ_TB_MPLEN_CONF_ADDR_BASE :0x%x", &WIFI_MPLEN_ENTRY_REG(0));
+    WIFI_LOGW(112, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
+              "(mplen)(sw)HAL_TXQ_TB_MPLEN_CONF_ADDR_START:0x%x", &WIFI_MPLEN_ENTRY_REG(0));
+
+    for (int index = 0; index < 120; index++) {
+        uint32_t addr = WIFI_MPLEN_ENTRY_ADDR(index);
+        uint32_t entry = REG_READ(addr);
+        uint16_t mpdu_len = entry & 0x3fff;
+
+        ets_printf("[%d]0x%x: 0x%8x, mpdu_len:%4d, next:%d\n", index, addr, entry, mpdu_len, (entry >> 14) & 0x7f);
+    }
+    ets_printf("\n");
+}
+
 void dbg_read_muedca_timer(uint8_t ac)
 {
     WIFI_LOGW(113, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(6),
@@ -1461,190 +1647,4 @@ void print_isr_regs(void)
                "INT_RAW_WDEVPWR(using): 0x%8x\r\nINT_ENA_WDEVPWR       : 0x%8x\r\n",
                WIFI_MAC_INT_ST_REG, WIFI_MAC_REG_0C44, WIFI_MAC_INT_ENA_REG, WIFI_MAC_REG_0C34, WIFI_MAC_REG_0C30,
                WIFI_MAC_REG_0C2C, WIFI_PWR_INT_ST_REG, WIFI_PWR_INT_RAW_REG, WIFI_PWR_INT_ENA_REG);
-}
-
-static void dbg_dump_rx_frame(const struct ieee80211_qosframe_htc *wh, uint8_t type, uint8_t subtype,
-                              int duration, uint16_t fc, int seq, const char *caller)
-{
-    struct he_bsr_control bsr;
-    struct ieee80211_qos_control qos;
-    int seqno;
-    uint8_t tid;
-    bool bit4;
-    uint8_t ack_policy;
-    uint8_t amsdu;
-    uint8_t scaling_factor;
-    uint8_t queue_size;
-
-    seqno = seq >> 4;
-    printf("(rx)frame: 0x%x, subtype:0x%x, duration:%d, retry:%d, seqno:%d, %02x:%02x:%02x:%02x:%02x:%02x, "
-           "%02x:%02x:%02x:%02x:%02x:%02x, %02x:%02x:%02x:%02x:%02x:%02x\n",
-           type, subtype, duration, (fc >> 11) & 1, seqno, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2],
-           wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2],
-           wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5], wh->i_addr3[0], wh->i_addr3[1], wh->i_addr3[2],
-           wh->i_addr3[3], wh->i_addr3[4], wh->i_addr3[5]);
-
-    memcpy(&qos, wh->i_qos, sizeof(qos));
-    tid = qos.tid;
-    bit4 = qos.bit4;
-    ack_policy = qos.ack_policy;
-    amsdu = qos.amsdu_present;
-    scaling_factor = qos.scaling_factor;
-    queue_size = qos.queue_size;
-    if (type == 2 && subtype == IEEE80211_FC0_SUBTYPE_QOS) {
-        printf("(qos)tid:%d, seqno:%d, ack_policy:%d(%s), amsdu_present:%d, bit4:%d, (sf:%d, uv:%d)queue_size:%d\n",
-               tid, seqno, ack_policy, qos.ack_policy == 1 ? "no ack" : "", amsdu, bit4, scaling_factor,
-               queue_size, get_queue_size(scaling_factor, queue_size));
-        if (fc & (IEEE80211_FC1_ORDER << 8)) {
-            memcpy(&bsr, wh->i_htc, sizeof(bsr));
-            if (bsr.vht_he == 3) {
-                if (bsr.control_id == 3) {
-                    printf("(htc)control_id:%d, aci_bitmap:%d, delta_tid:%d, aci_high:%d, scaling_factor:%d, "
-                           "queue_size_high:%d, queue_size_all:%d\n",
-                           bsr.control_id, bsr.aci_bitmap, bsr.delta_tid, bsr.aci_high, bsr.scaling_factor,
-                           bsr.queue_size_high, bsr.queue_size_all);
-                }
-            }
-        }
-    }
-    if (type == 2 && subtype == IEEE80211_FC0_SUBTYPE_QOS_NULL) {
-        if (!qos.bit4)
-            WIFI_LOGW(41, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", caller, 849);
-        if (qos.ack_policy != 1)
-            WIFI_LOGW(42, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(13), "ipencil %s %d\n", caller, 851);
-    }
-}
-
-void dbg_dump_rx_ppdu(const struct esf_dma_desc *desc, const struct wdev_rx_ctrl *rx_ctrl)
-{
-    const struct ieee80211_qosframe_htc *wh =
-        (const struct ieee80211_qosframe_htc *)((const uint8_t *)rx_ctrl + WDEV_RX_CTRL_LEN);
-    uint16_t fc;
-    int duration;
-    int seq;
-    uint8_t type;
-    uint8_t subtype;
-    uint8_t rate;
-
-    printf("wDevCtrl.rx_head->length:%d\r\n", wDevCtrl.rx_base->length);
-    for (int i = 0; i < wDevCtrl.rx_base->length; i++)
-        printf("%02x ", wDevCtrl.rx_base->data[i]);
-    putchar('\n');
-
-    if (desc) {
-        printf("(rx)link, size:%d, len:%d, sosf:%d, eof:%d, owner:%d, buf:%p, sizeof(rxctl):%d\n", desc->size,
-               desc->length, desc->sosf, desc->eof, desc->owner, desc->buf, WDEV_RX_CTRL_LEN);
-    }
-
-    printf("(rx)cur_bb_format:%d(%s), rx_state:0x%x, rxend_state:0x%x, sig_mode:%d, sig_len(mpdu_len):%d, "
-           "cur_single_mpdu:%d\n",
-           rx_ctrl->cur_bb_format, rxformat2str(rx_ctrl->cur_bb_format), rx_ctrl->rx_state, rx_ctrl->rxend_state,
-           rx_ctrl->sig_mode, rx_ctrl->sig_len, rx_ctrl->cur_single_mpdu);
-    printf("(rx)rx_channel_estimate_len:%d, valid:%d\n", rx_ctrl->rx_channel_estimate_len,
-           rx_ctrl->rx_channel_estimate_info_vld);
-    printf("(rx)rssi:%d, rate:0x%x, cur_service:0x%x, sig_mode:%d, legacy_length:%d, rxmatch(%d, %d, %d, %d)\n",
-           rx_ctrl->rssi, rx_ctrl->rate, rx_ctrl->cur_service, rx_ctrl->sig_mode, rx_ctrl->legacy_length,
-           rx_ctrl->rxmatch0, rx_ctrl->rxmatch1, rx_ctrl->rxmatch2, rx_ctrl->rxmatch3);
-
-    if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_SU || rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_ERSU) {
-        const esp_wifi_su_siga1_t *siga1 = (const esp_wifi_su_siga1_t *)&rx_ctrl->he_siga1;
-        const esp_wifi_su_siga2_t *siga2 = (const esp_wifi_su_siga2_t *)&rx_ctrl->he_siga2;
-
-        printf("(rx)(siga1)format:%d, beam_change:%d, ul_dl:%d, he_mcs:%d, dcm:%d, bss_color:%d, rsvd:%d, "
-               "spatial_reuse:%d, bw:%d, gi_and_he_ltf_size:%d, nsts_and_midamble_periodicity:%d, siga1:0x%lx\n",
-               siga1->format, siga1->beam_change, siga1->ul_dl, siga1->he_mcs, siga1->dcm, siga1->bss_color,
-               siga1->rsvd, siga1->spatial_reuse, siga1->bw, siga1->gi_and_he_ltf_size,
-               siga1->nsts_and_midamble_periodicity, rx_ctrl->he_siga1);
-        printf("(rx)(siga2)txop:0x%x, coding:%d, ldpc_extra_symbol_segment:%d, stbc:%d, beamformed:%d, "
-               "pre_fec_padding_factor:%d, pe_disambiguity:%d, rsvd:%d, doppler:%d, siga2:0x%x\n",
-               siga2->txop, siga2->coding, siga2->ldpc_extra_symbol_segment, siga2->stbc, siga2->beamformed,
-               siga2->pre_fec_padding_factor, siga2->pe_disambiguity, siga2->rsvd, siga2->doppler,
-               rx_ctrl->he_siga2);
-    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_TB) {
-        const esp_wifi_tb_siga1_t *siga1 = (const esp_wifi_tb_siga1_t *)&rx_ctrl->he_siga1;
-        const esp_wifi_tb_siga2_t *siga2 = (const esp_wifi_tb_siga2_t *)&rx_ctrl->he_siga2;
-
-        printf("(rx)(siga1)format:%d, bss_color:%d, spatial_reuse1:%d, spatial_reuse2:%d, spatial_reuse3:%d, "
-               "spatial_reuse4:%d, rsvd:%d, bw:%d, siga1:0x%lx\n",
-               siga1->format, siga1->bss_color, siga1->spatial_reuse1, siga1->spatial_reuse2, siga1->spatial_reuse3,
-               siga1->spatial_reuse4, siga1->rsvd, siga1->bw, rx_ctrl->he_siga1);
-        printf("(rx)(siga2)txop:0x%x, sig2_rsvd:0x%x, siga2:0x%x\n", siga2->txop, siga2->siga2_rsvd,
-               rx_ctrl->he_siga2);
-    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HE_MU) {
-        const esp_wifi_mu_siga1_t *siga1 = (const esp_wifi_mu_siga1_t *)&rx_ctrl->he_siga1;
-        const esp_wifi_mu_siga2_t *siga2 = (const esp_wifi_mu_siga2_t *)&rx_ctrl->he_siga2;
-        uint32_t nltf;
-
-        printf("(mu)(siga1)ul_dl:%d, sigb_mcs:%d, sigb_dcm:%d, bss_color:%d, spatial_reuse:%d, bw:%d, "
-               "sigb_compression:%d, %s:%d, gi_and_he_ltf_size:%d, doppler:%d, siga1:0x%lx\n",
-               siga1->ul_dl, siga1->sigb_mcs, siga1->sigb_dcm, siga1->bss_color, siga1->spatial_reuse, siga1->bw,
-               siga1->sigb_compression, siga1->sigb_compression ? "(mimo)num_mumimo_users" : "num_sigb_syms",
-               siga1->sigb_sym_num_or_mu_mimo_users + 1, siga1->gi_and_he_ltf_size, siga1->doppler,
-               *(const uint32_t *)siga1);
-        nltf = siga2->nltf_and_midamble_periodicity;
-        printf("(mu)(siga2)txop:0x%x, rsvd:0x%x, nsts_and_midamble_periodicity:%d(%d he-ltf symbols), "
-               "ldpc_extra_symbol_segment:%d, stbc:%d, pre_fec_padding_factor:%d, pe_disambiguation:%d, "
-               "siga2:0x%x\n",
-               siga2->txop, siga2->rsvd, nltf, nltf ? nltf * 2 : 1, siga2->ldpc_extra_symbol_segment, siga2->stbc,
-               siga2->pre_fec_padding_factor, siga2->pe_disambiguation, rx_ctrl->he_siga2);
-        printf("(mu)sigb_len:%d, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x\n", rx_ctrl->he_sigb_len,
-               rx_ctrl->he_sigb0, rx_ctrl->he_sigb1, rx_ctrl->he_sigb2, rx_ctrl->he_sigb3, rx_ctrl->he_sigb4,
-               rx_ctrl->he_sigb5, rx_ctrl->he_sigb6, rx_ctrl->he_sigb7, rx_ctrl->byte72);
-    } else if (rx_ctrl->cur_bb_format == RX_BB_FORMAT_HT) {
-        const esp_wifi_htsig_t *htsig = (const esp_wifi_htsig_t *)&rx_ctrl->he_siga1;
-
-        printf("(rx)(ht)MCS         :%d\nCWB                      :%d\nHT_length                :%d\n"
-               "Smoothing                :%d\nNot_Sounding             :%d\nAggregation              :%d\n"
-               "STBC                     :%d\nFEC_CODING               :%d\nSGI                      :%d\n",
-               htsig->mcs, htsig->cbw, htsig->ht_length, htsig->smoothing, htsig->not_sounding, htsig->aggregation,
-               htsig->stbc, htsig->fec_coding, htsig->sgi);
-    }
-
-    printf("(rx)rxend_state:0x%x, is_group:%d, timestamp:0x%x, noise_floor:%d, sig_len:%d, dump_len:%d, "
-           "rx_state:0x%x\n",
-           rx_ctrl->rxend_state, rx_ctrl->is_group, rx_ctrl->timestamp, rx_ctrl->noise_floor, rx_ctrl->sig_len,
-           rx_ctrl->dump_len, rx_ctrl->rx_state);
-
-    type = (wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) >> 2;
-    subtype = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
-    seq = wh->i_seq[0] | wh->i_seq[1] << 8;
-    duration = wh->i_dur[0] | wh->i_dur[1] << 8;
-    fc = wh->i_fc[1] << 8 | wh->i_fc[0];
-
-    if (type == 1) {
-        if (subtype == IEEE80211_FC0_SUBTYPE_ACK) {
-            printf("(rx)frame: Ack, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x\n", type, subtype,
-                   wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5]);
-        } else if (subtype == IEEE80211_FC0_SUBTYPE_BA) {
-            printf("(rx)frame: BlockAck, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, "
-                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
-                   type, subtype, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4],
-                   wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2], wh->i_addr2[3], wh->i_addr2[4],
-                   wh->i_addr2[5]);
-            dbg_dump_rx_ba(desc, rx_ctrl);
-        } else if (subtype == IEEE80211_FC0_SUBTYPE_CTS) {
-            const char *rate = lratecoding2str(rx_ctrl->rate);
-            int8_t txtime = get_immediate_response_txtime(rx_ctrl->rate);
-
-            printf("(rx)frame: CTS, %s(%d us), duration:%d, txRTS:%d us, type:0x%x, subtype:0x%x, "
-                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
-                   rate, txtime, duration, txtime + duration + 16, type, subtype, wh->i_addr1[0], wh->i_addr1[1],
-                   wh->i_addr1[2], wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5]);
-        } else if (subtype == IEEE80211_FC0_SUBTYPE_RTS) {
-            const char *rate = lratecoding2str(rx_ctrl->rate);
-            int8_t txtime = get_immediate_response_txtime(rx_ctrl->rate);
-
-            printf("(rx)frame: RTS, %s(%d us), duration:%d, type:0x%x, subtype:0x%x, %02x:%02x:%02x:%02x:%02x:%02x, "
-                   "%02x:%02x:%02x:%02x:%02x:%02x\n",
-                   rate, txtime, duration, type, subtype, wh->i_addr1[0], wh->i_addr1[1], wh->i_addr1[2],
-                   wh->i_addr1[3], wh->i_addr1[4], wh->i_addr1[5], wh->i_addr2[0], wh->i_addr2[1], wh->i_addr2[2],
-                   wh->i_addr2[3], wh->i_addr2[4], wh->i_addr2[5]);
-        }
-        rate = (rx_ctrl->header_word >> 8) & 31;
-        if (rate < 9 || rate > 11)
-            WIFI_IPENCIL(40, 820);
-        return;
-    }
-
-    dbg_dump_rx_frame(wh, type, subtype, duration, fc, seq, __func__);
 }
