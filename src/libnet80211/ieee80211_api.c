@@ -126,9 +126,12 @@ void *s_wifi_api_lock;
 const char *g_wifi_osi_funcs_md5 = "25e898e";
 const char *g_wifi_crypto_funcs_md5 = "233f839";
 const char *g_wifi_type_md5 = "56b5fed";
+const char *g_wifi_types_generic_md5 = "bfc4e85";
+const char *g_wifi_types_native_md5 = "7933619";
 const char *g_esp_wifi_md5 = "3fe89fd";
-const char *g_esp_wifi_he_md5 = "6253add";
 const char *g_wifi_he_type_md5 = "47fd1b7";
+const char *g_esp_wifi_he_md5 = "6253add";
+const char *g_wifi_coex_basic_md5 = "7d9bf44";
 
 uint32_t g_wifi_event_mask = 1;
 int esp_wifi_cert_tx_ltf = -1;
@@ -1380,7 +1383,7 @@ void net80211_data_ptr_init(void)
     s_net80211_data_init = true;
 }
 
-void net80211_softap_funcs_init(void)
+__attribute__((weak)) void net80211_softap_funcs_init(void)
 {
     ieee80211_register_hostap_timer();
 
@@ -6581,7 +6584,7 @@ esp_err_t esp_wifi_internal_get_partial_ru_max_tx_pwr(uint8_t type, int8_t *powe
     return ESP_OK;
 }
 
-void wifi_assert(bool expr, const char *file, const char *func, int line)
+__attribute__((weak)) void wifi_assert(bool expr, const char *file, const char *func, int line)
 {
     if (expr)
         return;
