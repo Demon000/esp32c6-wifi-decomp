@@ -816,7 +816,7 @@ void ppCalTkipMic(const uint8_t *key, struct esf_buf *eb, uint16_t hdrlen, uint8
 void ppClearRxFragment(void)
 {
     if (s_fragment.eb) {
-        WIFI_LOGI(22, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "clear rx fragment\n");
+        WIFI_LOGI(22, WIFI_LOG_MODULE_6, WIFI_LOG_SUBMODULE(5), "clear rx fragment");
         ppRecycleRxPkt(s_fragment.eb);
         s_fragment.eb = NULL;
     }
