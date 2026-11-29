@@ -213,6 +213,8 @@ static struct ieee80211_node *s_csa_timer_bss;
 
 static uint8_t is_connected_sync;
 
+static uint16_t s_sta_last_start_txseq;
+
 DRAM_SECTION(2) uint8_t g_sta_connected_flag = 0;
 
 void cnx_connect_next_ap_timeout(void *arg)
@@ -721,8 +723,6 @@ bool cnx_validate_owe_bss(struct ieee80211_node *ni)
 
 void cnx_bss_init(struct ieee80211_node *ni, struct ieee80211vap *vap)
 {
-    static uint16_t s_sta_last_start_txseq;
-
     if (!ni) {
         CNX_LOGE(63, "cnx_bss_init: null bss");
         return;
