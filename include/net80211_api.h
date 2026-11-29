@@ -14,10 +14,6 @@
 #include "wdev_types.h"
 #include "wifi_phy_rate.h"
 
-/* Functions that libnet80211 objects call across object boundaries, and the
- * if_hwctrl interface of libpp they use. Where no header or log names the
- * parameters, their number comes from the call sites (tools/callsig.py). */
-
 uint32_t roundup2(uint32_t x, uint32_t y);
 uint32_t hal_now(void);
 int phy_get_max_pwr(uint8_t rate, struct phy_max_pwr *pwr);

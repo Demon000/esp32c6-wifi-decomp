@@ -10,10 +10,6 @@
 #include "wdev_types.h"
 #include "wifi_phy_rate.h"
 
-/* Functions of libpp that the decompiled objects call across object
- * boundaries. Where no header or log names the parameters, their number
- * comes from the call sites, estimated with tools/callsig.py. */
-
 struct trc;
 struct esf_buf;
 
