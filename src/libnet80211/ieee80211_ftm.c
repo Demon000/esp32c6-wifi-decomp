@@ -65,7 +65,7 @@ struct ieee80211_ftm_params {
     uint8_t : 1;
     uint8_t num_bursts_exp : 4;
     uint8_t burst_duration : 4;
-    uint8_t min_delta_ftm;
+    uint8_t min_delta_ftm : 8;
     uint16_t partial_tsf;
     uint8_t partial_tsf_no_pref : 1;
     uint8_t asap_capable : 1;
@@ -1730,4 +1730,94 @@ uint64_t ftm_resp_get_burst_inst_delay(struct ftm_resp_session *sess, uint64_t t
         target += slot_duration;
     }
     return target;
+}
+
+static int ftm_resp_default_para(struct ftm_resp_session *sess, uint32_t duration_us)
+{
+    sess->min_delta_ftm = duration_us / 800;
+    if (!sess->min_delta_ftm)
+        return -1;
+    sess->measurement_interval = sess->min_delta_ftm * 100;
+    sess->measurements_per_burst = 8;
+    sess->measurements_remaining = 8;
+    return 0;
+}
+
+static int ftm_resp_fixed_para(struct ftm_resp_session *sess, uint32_t duration_us,
+                               int requested_count, int requested_delta)
+{
+    int min_delta = requested_delta;
+    register int ftms_per_burst __asm__("a4") = requested_count;
+    __asm__ volatile ("" : : "r" (ftms_per_burst));
+
+    if (min_delta) {
+        if (duration_us < ftms_per_burst * min_delta * 100)
+            return -1;
+        sess->measurement_interval = min_delta * 100;
+        sess->measurements_per_burst = ftms_per_burst;
+        sess->measurements_remaining = ftms_per_burst;
+        sess->min_delta_ftm = min_delta;
+    } else {
+        uint32_t quotient = duration_us / (ftms_per_burst * 200);
+        sess->min_delta_ftm = quotient;
+        if (!sess->min_delta_ftm)
+            return -1;
+        uint32_t delta = (uint8_t)quotient;
+        __asm__ volatile ("" : : "r" (delta));
+        uint32_t interval = delta * 100;
+        __asm__ volatile ("" : : "r" (interval));
+        sess->measurements_per_burst = ftms_per_burst;
+        sess->measurements_remaining = ftms_per_burst;
+        sess->measurement_interval = interval;
+    }
+    return 0;
+}
+
+int ftm_resp_allocate_para(struct ftm_resp_session *sess, const struct ieee80211_ftm_params *req)
+{
+    uint32_t duration_us;
+    uint8_t num_bursts_exp;
+    uint8_t format_bw;
+    uint8_t min_delta;
+
+    ftm_resp_get_burst_slot(&sess->burst_slot);
+    sess->asap = req->asap != 0;
+    num_bursts_exp = req->num_bursts_exp == 15 ? 2 : req->num_bursts_exp;
+    sess->num_bursts_exp = num_bursts_exp;
+    sess->bursts_remaining = 1 << num_bursts_exp;
+    sess->burst_period = req->burst_period ? req->burst_period : 1;
+    sess->burst_duration = req->burst_duration == 15 ? 9 : req->burst_duration;
+    min_delta = req->min_delta_ftm;
+    duration_us = 125 << (sess->burst_duration - 1);
+
+    if (req->ftms_per_burst) {
+        if (ftm_resp_fixed_para(sess, duration_us, req->ftms_per_burst, min_delta))
+            return -1;
+    }
+    if (!req->ftms_per_burst && !min_delta) {
+        if (ftm_resp_default_para(sess, duration_us))
+            return -1;
+    }
+    if (!req->ftms_per_burst && min_delta) {
+        uint32_t interval = min_delta * 100;
+        uint32_t count = duration_us / interval / 2;
+        count = count > 31 ? 31 : count;
+        sess->measurements_per_burst = count;
+        sess->measurements_remaining = count;
+        sess->measurement_interval = interval;
+    }
+
+    format_bw = req->format_bw;
+    if (format_bw == 11 || format_bw == 12) {
+        if ((chm_get_home_channel()->second == 1 && chm_get_home_channel()->chan && chm_get_home_channel()->chan < 10) ||
+            (chm_get_home_channel()->second == 2 && chm_get_home_channel()->chan > 4 &&
+             chm_get_home_channel()->chan < 14)) {
+            sess->bw40 = 1;
+            format_bw = req->format_bw;
+        } else {
+            format_bw = 9;
+        }
+    }
+    sess->format_bw = format_bw;
+    return 0;
 }
