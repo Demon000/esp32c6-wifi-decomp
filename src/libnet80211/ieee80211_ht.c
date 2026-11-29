@@ -2164,7 +2164,6 @@ void ieee80211_ht_deattach(struct ieee80211vap *vap)
 }
 
 uint8_t wifi_he_get_hetb_tid_bawin(uint32_t tid);
-static int tokens;
 
 static void addba_start_timeout(struct ieee80211_tx_ampdu *tap)
 {
@@ -2193,6 +2192,7 @@ static int ieee80211_addba_request(struct ieee80211_node *ni,
 
 int ieee80211_ampdu_request(struct ieee80211_node *ni, uint8_t tid)
 {
+    static int tokens;
     uint32_t window = 64;
 
     if (ni->ni_phymode == 7)
