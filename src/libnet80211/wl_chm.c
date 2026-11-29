@@ -264,47 +264,6 @@ static void chm_phy_change_channel(uint16_t freq, uint8_t arg1, uint8_t arg2, ui
     pm_wake_done();
 }
 
-void chm_set_current_channel(const struct chm_chan *chan)
-{
-    struct chm_chan_info *info;
-    uint16_t freq;
-    uint8_t num = chan->chan;
-
-    if (num < 1 || num > 14) {
-        CHM_LOGE(7, "invalid channel, ch_num:%d", num);
-        return;
-    }
-
-    info = chm_get_chan_info(num);
-    if (!info) {
-        CHM_LOGE(8, "invalid channel info, ch_num:%d", num);
-        return;
-    }
-
-    freq = info->freq;
-    ic_set_current_channel(&chan->chan);
-    if (chan->second == 2 && chan->chan >= 5 && chan->chan <= 13) {
-        freq -= 10;
-        CHM_LOGV(9, "ht40d freq=%d, chan=%d", freq, chan->chan);
-        chm_phy_change_channel(freq, 1, 0, 3);
-    } else if (chan->second == 1 && chan->chan >= 1 && chan->chan <= 9) {
-        freq += 10;
-        CHM_LOGV(10, "ht40u freq=%d, chan=%d", freq, chan->chan);
-        chm_phy_change_channel(freq, 1, 0, 2);
-    } else {
-        CHM_LOGV(11, "ht20 freq=%d, chan=%d", freq, chan->chan);
-        if (g_osi_funcs_p->_env_is_chip())
-            chm_phy_change_channel(freq, 1, 0, 0);
-        else
-            chm_phy_change_channel(freq, 1, 0, 1);
-    }
-
-    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
-    g_chm->cur.chan = chan->chan;
-    g_chm->cur.second = chan->second;
-    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
-}
-
 void chm_init(uint32_t arg)
 {
     struct wifi_nvs *nvs = g_wifi_nvs;
@@ -344,6 +303,47 @@ void chm_init(uint32_t arg)
     chm_set_current_channel(&home);
     g_osi_funcs_p->_timer_setfn(&g_chm->min_timer, chm_end_op_timeout, (void *)0);
     g_osi_funcs_p->_timer_setfn(&g_chm->max_timer, chm_end_op_timeout, (void *)1);
+}
+
+void chm_set_current_channel(const struct chm_chan *chan)
+{
+    struct chm_chan_info *info;
+    uint16_t freq;
+    uint8_t num = chan->chan;
+
+    if (num < 1 || num > 14) {
+        CHM_LOGE(7, "invalid channel, ch_num:%d", num);
+        return;
+    }
+
+    info = chm_get_chan_info(num);
+    if (!info) {
+        CHM_LOGE(8, "invalid channel info, ch_num:%d", num);
+        return;
+    }
+
+    freq = info->freq;
+    ic_set_current_channel(&chan->chan);
+    if (chan->second == 2 && chan->chan >= 5 && chan->chan <= 13) {
+        freq -= 10;
+        CHM_LOGV(9, "ht40d freq=%d, chan=%d", freq, chan->chan);
+        chm_phy_change_channel(freq, 1, 0, 3);
+    } else if (chan->second == 1 && chan->chan >= 1 && chan->chan <= 9) {
+        freq += 10;
+        CHM_LOGV(10, "ht40u freq=%d, chan=%d", freq, chan->chan);
+        chm_phy_change_channel(freq, 1, 0, 2);
+    } else {
+        CHM_LOGV(11, "ht20 freq=%d, chan=%d", freq, chan->chan);
+        if (g_osi_funcs_p->_env_is_chip())
+            chm_phy_change_channel(freq, 1, 0, 0);
+        else
+            chm_phy_change_channel(freq, 1, 0, 1);
+    }
+
+    g_osi_funcs_p->_mutex_lock(g_wifi_global_lock);
+    g_chm->cur.chan = chan->chan;
+    g_chm->cur.second = chan->second;
+    g_osi_funcs_p->_mutex_unlock(g_wifi_global_lock);
 }
 
 static __attribute__((noinline)) void chm_change_channel(void)
