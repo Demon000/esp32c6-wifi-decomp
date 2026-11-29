@@ -217,8 +217,9 @@ void wr_rx_gain_mem(uint8_t bt, uint8_t count, const uint32_t *table,
         _Static_assert(sizeof(config) == sizeof(phy_param.byte2), "PHY gain configuration byte");
         memcpy(&config, &phy_param.byte2, sizeof(config));
 
-        write_gain_mem_new((reference_i << 31) | (reference_q << 13) | (dc_q << 22) | (correction & 0x1fff),
-                           (reference_i >> 1) | (config.low << 29) | (lna << 17) |
+        write_gain_mem_new(((uint32_t)reference_i << 31) | ((uint32_t)reference_q << 13) |
+                           ((uint32_t)dc_q << 22) | (correction & 0x1fff),
+                           (reference_i >> 1) | ((uint32_t)config.low << 29) | (lna << 17) |
                            (vga << 20) | (dc_i << 8),
                            word2 | config.high,
                            base + i);
