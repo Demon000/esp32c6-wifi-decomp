@@ -283,413 +283,18 @@ struct he_operation_ie {
     uint16_t basic_mcs;
 } __attribute__((packed));
 
-uint8_t *ieee80211_add_heopr(uint8_t *frm, struct ieee80211_node *ni)
-{
-    NET80211_ASSERT(6, ni, HE_FILE, 476);
-
-    struct he_operation_ie *opr = (void *)frm;
-    uint8_t disabled = !esp_wifi_opr_bss_color.enabled;
-    uint8_t color = esp_wifi_opr_bss_color.color;
-    uint16_t basic_mcs = g_wifi_nvs->he_mcs9 == 1 ? 0xfffd : 0xfffc;
-
-    opr->id = IEEE80211_ELEMID_EXTN;
-    opr->len = 7;
-    opr->extension = IEEE80211_ELEMID_EXT_HE_OPERATION;
-    opr->params = 0x3ff4;
-    opr->bss_color = (disabled << 7) | (color & 0x3f);
-    opr->basic_mcs = basic_mcs;
-    return frm + sizeof(*opr);
-}
-
-WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
-                                                  struct esf_buf *eb, const uint8_t *qos)
-{
-    uint8_t *frame = (uint8_t *)eb->desc->buf;
-
-    if (eb->half36 & 0x2000)
-        frame += 8;
-    frame[26] = 0;
-    frame[27] = 0;
-    frame[1] |= IEEE80211_FC1_ORDER;
-    frame[28] = 0;
-    frame[29] = 0;
-    if (ni->byte902 && !(*qos & 0x60) && !ni->byte903) {
-        esp_wifi_htc_omc_t *om = (void *)(frame + sizeof(struct ieee80211_qosframe));
-        const esp_wifi_htc_omc_t *saved = &ni->ni_htc_omc;
-
-        om->id = 3;
-        om->ctrl_id = 1;
-        om->rx_nss = saved->rx_nss;
-        om->bw = saved->bw;
-        om->ul_mu_disable = saved->ul_mu_disable;
-        om->tx_nsts = saved->tx_nsts;
-        om->er_su_disable = saved->er_su_disable;
-        om->dl_mu_mimo_resounding_recommendation = saved->dl_mu_mimo_resounding_recommendation;
-        om->ul_mu_data_disable = saved->ul_mu_data_disable;
-        ni->byte903 = 1;
-
-        eb->txinfo->he_flags.omc = 1;
-        eb->txinfo->tx_cb_bitmap |= 1u << 17;
-    } else if (ni->ni_htc_uph) {
-        esp_wifi_htc_omc_t *uph = (void *)(frame + sizeof(struct ieee80211_qosframe));
-
-        uph->id = 3;
-        uph->ctrl_id = 4;
-    }
-    return 0;
-}
-
-int ieee80211_parse_htc(struct ieee80211_node *ni, struct esf_buf *eb)
-{
-    uint8_t *frame = (uint8_t *)eb->desc->buf;
-    struct wdev_rx_ctrl *rx_ctrl;
-    const struct htc_he *htc;
-
-    if (eb->bit13)
-        frame += 8;
-
-    if (!(frame[1] & IEEE80211_FC1_ORDER))
-        return 0;
-
-    uint8_t fc0 = frame[0];
-    uint8_t type = fc0 & IEEE80211_FC0_TYPE_MASK;
-
-    rx_ctrl = eb->buf;
-    if (rx_ctrl->cur_bb_format != RX_BB_FORMAT_HT && rx_ctrl->cur_bb_format < RX_BB_FORMAT_VHT)
-        return 0;
-
-    if (type == IEEE80211_FC0_TYPE_DATA) {
-        if ((fc0 & (IEEE80211_FC0_SUBTYPE_QOS | 0x30)) != IEEE80211_FC0_SUBTYPE_QOS)
-            return 0;
-    } else if (type != IEEE80211_FC0_TYPE_MGT) {
-        return 0;
-    }
-
-    htc = (const void *)(frame + sizeof(struct ieee80211_qosframe));
-    if (htc->id != HTC_HE_VARIANT) {
-        WIFI_LOGW(71, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(htc)id:%d", htc->id);
-        NET80211_ASSERT(72, 0, HE_FILE, 2068);
-    }
-
-    uint8_t ctrl_id = htc->ctrl_id;
-
-    if (htc->ctrl_id != HTC_CTRL_TRS && htc->ctrl_id != HTC_CTRL_OM && htc->ctrl_id != HTC_CTRL_BSR &&
-        htc->ctrl_id != HTC_CTRL_UPH) {
-        WIFI_LOGW(73, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(htc)id:%d, ctrl_id:%d", htc->id, ctrl_id);
-        NET80211_ASSERT(74, 0, HE_FILE, 2073);
-    }
-
-    switch (ctrl_id) {
-    case HTC_CTRL_TRS:
-        esp_test_rx_trs_count++;
-        break;
-    case HTC_CTRL_UPH: {
-        const struct htc_uph_om *uph = (const void *)htc;
-
-        WIFI_LOGD(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                  "(uph)UL_Power_Headroom:%d, Min_Transmit_Power_Flag:%d, Reserved:%d", uph->ul_power_headroom,
-                  uph->min_tx_power_flag, uph->reserved);
-        if (uph->ctrl_id == HTC_CTRL_OM)
-            WIFI_LOGD(76, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                      "(omc)control_id:%d,rx_nss:%d, bw:%d, ul_mu_disable:%d,tx_nsts:%d, er_su_disable:%d, "
-                      "dl_mu_mimo_resounding:%d, ul_mu_data_disable:%d",
-                      uph->ctrl_id, uph->rx_nss, uph->bw, uph->ul_mu_disable, uph->tx_nsts, uph->er_su_disable,
-                      uph->dl_mu_mimo_resounding, uph->ul_mu_data_disable);
-        break;
-    }
-    case HTC_CTRL_OM: {
-        const esp_wifi_htc_omc_t *om = (const void *)htc;
-
-        WIFI_LOGD(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                  "(omc)control_id:%d, rx_nss:%d,bw:%d, ul_mu_disable:%d,tx_nsts:%d, er_su_disable:%d, "
-                  "dl_mu_mimo_resounding:%d, ul_mu_data_disable:%d",
-                  HTC_CTRL_OM, om->rx_nss, om->bw, om->ul_mu_disable, om->tx_nsts, om->er_su_disable,
-                  om->dl_mu_mimo_resounding_recommendation, om->ul_mu_data_disable);
-        break;
-    }
-    case HTC_CTRL_BSR: {
-        const struct htc_bsr *bsr = (const void *)htc;
-
-        WIFI_LOGD(78, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                  "(bsr)control_id:%d, aci_bitmap:%d, delta_tid:%d, aci_high:%d,scaling_factor:%d,queue_size_high:%d, "
-                  "queue_size_all:%d\n",
-                  HTC_CTRL_BSR, bsr->aci_bitmap, bsr->delta_tid, bsr->aci_high, bsr->scaling_factor,
-                  bsr->queue_size_high, bsr->queue_size_all);
-        break;
-    }
-    }
-
-    return 0;
-}
-
-void ieee80211_update_bandwidth(struct ieee80211vap *vap)
-{
-    uint8_t band;
-
-    if (g_osi_funcs_p->_wifi_disable_ac_ax())
-        return;
-
-    band = chm_get_current_band();
-    if (vap == g_ic.ic_vap[WIFI_IF_AP]) {
-        vap = g_ic.ic_vap[WIFI_IF_STA];
-        if (!(g_ic.ic_band_mode & WIFI_BAND_MODE_2G_ONLY))
-            return;
-
-        if (g_ic.ap_bandwidth == WIFI_BW40) {
-            if (g_ic.sta_phymode != IEEE80211_PHYMODE_11AX)
-                return;
-
-            vap->iv_phymode = IEEE80211_PHYMODE_11BGN;
-            g_ic.sta_phymode = IEEE80211_PHYMODE_11BGN;
-            if (band == WIFI_BAND_2G)
-                ieee80211_he_deattach(vap);
-            WIFI_LOGW(79, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
-                      "11ax/11ac mode can not work under phy bw 40M, the sta 2G phymode changed to 11N");
-        } else {
-            if (g_ic.sta_phymode != IEEE80211_PHYMODE_11BGN || g_ic.sta_bandwidth != WIFI_BW40 ||
-                g_ic.ap_phymode != IEEE80211_PHYMODE_11AX)
-                return;
-
-            if (band == WIFI_BAND_2G) {
-                vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
-                vap->word324 &= ~(BIT(24) | BIT(27));
-            }
-            g_ic.sta_bandwidth = WIFI_BW20;
-            WIFI_LOGW(80, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
-                      "11ax/11ac mode can not work under phy bw 40M, the sta 2G bandwidth changed to 20M");
-        }
-    } else {
-        if (!(g_ic.ic_band_mode & WIFI_BAND_MODE_2G_ONLY))
-            return;
-
-        vap = g_ic.ic_vap[WIFI_IF_AP];
-        if (g_ic.sta_bandwidth == WIFI_BW40 &&
-            (g_ic.ap_phymode == IEEE80211_PHYMODE_11AC || g_ic.ap_phymode == IEEE80211_PHYMODE_11AX)) {
-            g_ic.ap_phymode = IEEE80211_PHYMODE_11BGN;
-            vap->iv_phymode = IEEE80211_PHYMODE_11BGN;
-            if (band == WIFI_BAND_2G) {
-                ieee80211_he_deattach(vap);
-                g_ic.byte540 = 1;
-            }
-            WIFI_LOGW(81, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
-                      "11ax/11ac mode can not work under phy bw 40M, the softap 2G phymode changed to 11n");
-        } else {
-            if (g_ic.ap_bandwidth != WIFI_BW40 ||
-                (g_ic.sta_phymode != IEEE80211_PHYMODE_11AC && g_ic.sta_phymode != IEEE80211_PHYMODE_11AX))
-                return;
-
-            g_ic.ap_bandwidth = WIFI_BW20;
-            if (band == WIFI_BAND_2G) {
-                vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
-                vap->word324 &= ~(BIT(24) | BIT(27));
-                g_ic.byte540 = 1;
-            }
-            WIFI_LOGW(82, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
-                      "11ax/11ac mode can not work under phy bw 40M, the softap 2G bandwidth changed to 20M");
-        }
-    }
-}
-
 void wifi_htc_omc_txcb(struct esf_buf *eb);
 int pp_register_tx_cb(void *cb, uint32_t id, bool cb2);
 struct esf_buf *ieee80211_encap_null_data(bool sleep, bool mcs, uint32_t arg2, int arg3);
 void ieee80211_he_node_cleanup(struct ieee80211_node *ni);
 
-int wifi_set_htc_omc(const esp_wifi_htc_omc_t *om)
-{
-    int error = -1;
-    struct ieee80211_node *ni = ieee80211_search_node(WIFI_IF_STA, NULL, &error);
-
-    if (!ni)
-        return error;
-    if (ni->ni_phymode != IEEE80211_PHYMODE_11AX) {
-        WIFI_LOGW(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(omc)phy mode is not 11ax");
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (om) {
-        esp_wifi_htc_omc_t omc = *om;
-
-        if (omc.ul_mu_data_disable && !(ni->ni_hecap[8] & 0x10)) {
-            WIFI_LOGW(69, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-                      "(omc)the associated AP does not support interpretation UL MU Data Disable subfield of the OMC");
-            return ESP_ERR_INVALID_STATE;
-        }
-        ni->byte902 = 1;
-        ni->ni_htc_omc = omc;
-        pp_register_tx_cb(wifi_htc_omc_txcb, 17, true);
-    } else {
-        ni->byte902 = 0;
-    }
-    ni->byte903 = 0;
-
-    struct esf_buf *eb = ieee80211_encap_null_data(false, true, 0, 1);
-
-    if (!eb)
-        return -1;
-    return ppTxPkt(eb, 1) ? -1 : 0;
-}
-
 extern bool g_bss_color_collision_detection_enabled[2];
 uint8_t hal_he_get_bss_color(uint32_t ifidx);
 esp_err_t esp_wifi_sta_report_bsscolor_collision(void);
 
-int wifi_process_bsscolor_collision(void)
-{
-    uint32_t mode = g_wifi_nvs->mode;
-    uint8_t station_color = hal_he_get_bss_color(WIFI_IF_STA);
-    uint8_t ap_color = hal_he_get_bss_color(WIFI_IF_AP);
-    uint64_t bitmap = hal_mac_color_get_bitmap();
-
-    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
-        if (station_color && ((bitmap >> station_color) & 1) &&
-            g_bss_color_collision_detection_enabled[WIFI_IF_STA])
-            esp_wifi_sta_report_bsscolor_collision();
-    }
-    if (mode - WIFI_MODE_AP <= 1u) {
-        if (ap_color && ((bitmap >> ap_color) & 1) &&
-            g_bss_color_collision_detection_enabled[WIFI_IF_AP])
-            wifi_softap_process_bsscolor_collision(bitmap);
-    }
-    return 0;
-}
-
-uint8_t softap_choose_bss_color_without_conflict(uint64_t bitmap)
-{
-    uint8_t station_color = hal_he_get_bss_color(WIFI_IF_STA);
-    uint64_t available = ~(bitmap | (UINT64_C(1) << station_color) | UINT64_C(1));
-    uint32_t count = __builtin_popcountll(available);
-
-    if (!available) {
-        WIFI_LOGW(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
-                  "(softap)All bss color has value assigned, no need to switch to another value");
-        return 1;
-    }
-
-    uint8_t remaining = g_osi_funcs_p->_random() % count + 1;
-
-    for (unsigned int color = 0; color < 64; color++) {
-        if ((available >> color) & 1) {
-            if (--remaining == 0)
-                return color;
-        }
-    }
-    return 1;
-}
-
-int wifi_softap_process_bsscolor_collision(uint64_t bitmap)
-{
-    uint8_t color;
-
-    if (esp_wifi_opr_bss_color.countdown &&
-        (!esp_wifi_opr_bss_color.color || !((bitmap >> esp_wifi_opr_bss_color.color) & 1)))
-        return 0;
-
-    color = hal_he_get_bss_color(WIFI_IF_AP);
-    if (!color || !((bitmap >> color) & 1)) {
-        WIFI_LOGW(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
-                  "(softap)bss color collision processed, color:%d, bitmap_hi:0x%08x, bitmap_lw:0x%08x", color,
-                  (uint32_t)(bitmap >> 32), (uint32_t)bitmap);
-        hal_mac_color_clr_bitmap();
-    } else {
-        color = softap_choose_bss_color_without_conflict(bitmap);
-        esp_wifi_opr_bss_color.countdown = 10;
-        esp_wifi_opr_bss_color.enabled = false;
-        esp_wifi_opr_bss_color.color = color;
-        hal_mac_color_clr_bitmap();
-        g_ic.byte540 = 1;
-    }
-
-    return 0;
-}
-
 ETSTimer color_change_timer;
 
 int cnx_sta_color_change_fn(void *arg);
-
-int ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, const uint8_t *heopr,
-                                                  const uint8_t *ie)
-{
-    if (heopr[6] & 0x80)
-        return 0;
-
-    struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
-
-    if ((sta->iv_bss || sta->iv_state == 3) && ie[3]) {
-        uint8_t color = ie[4] & 0x3f;
-
-        if (color) {
-            g_osi_funcs_p->_timer_disarm(&color_change_timer);
-            g_osi_funcs_p->_timer_done(&color_change_timer);
-            g_osi_funcs_p->_timer_setfn(&color_change_timer, cnx_sta_color_change_fn,
-                                       (void *)(uintptr_t)color);
-
-            uint16_t beacon_interval = sta->iv_bss->ni_intval;
-
-            g_osi_funcs_p->_timer_arm(&color_change_timer, beacon_interval * ie[3], false);
-        }
-    }
-    return 0;
-}
-
-void ieee80211_parse_spatial_reuse(struct ieee80211_node *ni, const uint8_t *ie)
-{
-    const struct he_spr_ie *spr = (const struct he_spr_ie *)ie;
-    uint8_t ctrl = ie[3];
-    uint8_t len = spr->len;
-    uint8_t sr_ctrl = ctrl & 0x1f;
-    uint64_t color_bitmap = 0;
-    uint64_t bssid_bitmap = 0;
-    int8_t non_srg_max = 0;
-    int8_t srg_min;
-    int8_t srg_max;
-
-    ni->ni_spr_value15_allowed = (ctrl >> 4) & 1;
-    if (ctrl & SR_CTRL_NON_SRG_OFFSET_PRESENT)
-        non_srg_max = ie[4] - OBSS_PD_MIN;
-
-    if (ctrl & SR_CTRL_SRG_INFO_PRESENT) {
-        int pos = 4 + !!(ctrl & SR_CTRL_NON_SRG_OFFSET_PRESENT);
-
-        srg_min = ie[pos] - OBSS_PD_MIN;
-        srg_max = ie[pos + 1] - OBSS_PD_MIN;
-        memcpy(&color_bitmap, &ie[pos + 2], sizeof(color_bitmap));
-        memcpy(&bssid_bitmap, &ie[pos + 10], sizeof(bssid_bitmap));
-    } else {
-        srg_min = 0;
-        srg_max = 0;
-    }
-
-    if (ni->ni_spr_control == sr_ctrl && ni->ni_spr_non_srg_obss_pd_max == non_srg_max &&
-        ni->ni_spr_srg_obss_pd_min == srg_min && ni->ni_spr_srg_obss_pd_max == srg_max &&
-        ni->ni_spr_srg_bss_color_bitmap == color_bitmap && ni->ni_spr_srg_partial_bssid_bitmap == bssid_bitmap)
-        return;
-
-    ni->ni_spr_control = sr_ctrl;
-    ni->ni_spr_non_srg_obss_pd_max = non_srg_max;
-    ni->ni_spr_srg_obss_pd_min = srg_min;
-    ni->ni_spr_srg_obss_pd_max = srg_max;
-    ni->ni_spr_srg_bss_color_bitmap = color_bitmap;
-    ni->ni_spr_srg_partial_bssid_bitmap = bssid_bitmap;
-
-    WIFI_LOGI(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-              "(spr)len:%d, ctrl:0x%x, PSR Disallowed:%d, Non-SRG OBSS PD SR Disallowed:%d", len, sr_ctrl,
-              spr->psr_disallowed, spr->non_srg_obss_pd_sr_disallowed);
-    WIFI_LOGI(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
-              "(spr)len:%d, ctrl:0x%x, Non-SRG Offset Present:%d, SRG Info Present:%d", spr->len, sr_ctrl,
-              spr->non_srg_offset_present, spr->srg_info_present);
-    if (spr->non_srg_offset_present)
-        WIFI_LOGI(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)Non-SRG OBSS PD Max Offset:%d, PD:%d(dB)",
-                  non_srg_max + OBSS_PD_MIN, non_srg_max);
-    if (spr->srg_info_present) {
-        WIFI_LOGI(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG OBSS PS Min Offset:%d, min PD:%d(dB)",
-                  srg_min + OBSS_PD_MIN, srg_min);
-        WIFI_LOGI(30, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG OBSS PS Max Offset:%d, max PD:%d(dB)",
-                  srg_max + OBSS_PD_MIN, srg_max);
-        WIFI_LOGI(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG BSS Color Bitmap:0x%x", color_bitmap);
-        WIFI_LOGI(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG Partial BSSID Bitmap:0x%x",
-                  bssid_bitmap);
-    }
-}
 
 struct he_ulmu_power_cap {
     uint32_t eid : 8;
@@ -1227,6 +832,24 @@ uint8_t *ieee80211_add_hecap(uint8_t *frm, struct ieee80211_node *ni)
     return frm + 24;
 }
 
+uint8_t *ieee80211_add_heopr(uint8_t *frm, struct ieee80211_node *ni)
+{
+    NET80211_ASSERT(6, ni, HE_FILE, 476);
+
+    struct he_operation_ie *opr = (void *)frm;
+    uint8_t disabled = !esp_wifi_opr_bss_color.enabled;
+    uint8_t color = esp_wifi_opr_bss_color.color;
+    uint16_t basic_mcs = g_wifi_nvs->he_mcs9 == 1 ? 0xfffd : 0xfffc;
+
+    opr->id = IEEE80211_ELEMID_EXTN;
+    opr->len = 7;
+    opr->extension = IEEE80211_ELEMID_EXT_HE_OPERATION;
+    opr->params = 0x3ff4;
+    opr->bss_color = (disabled << 7) | (color & 0x3f);
+    opr->basic_mcs = basic_mcs;
+    return frm + sizeof(*opr);
+}
+
 uint8_t *ieee80211_add_ulmu_pwrcap(uint8_t *frm, struct ieee80211_node *ni)
 {
     NET80211_ASSERT(7, ni, HE_FILE, 515);
@@ -1520,6 +1143,91 @@ int cnx_sta_color_change_fn_process(void *arg)
     return 0;
 }
 
+int ieee80211_sta_parse_he_color_change_announcent(struct ieee80211_node *ni, const uint8_t *heopr,
+                                                  const uint8_t *ie)
+{
+    if (heopr[6] & 0x80)
+        return 0;
+
+    struct ieee80211vap *sta = g_ic.ic_vap[WIFI_IF_STA];
+
+    if ((sta->iv_bss || sta->iv_state == 3) && ie[3]) {
+        uint8_t color = ie[4] & 0x3f;
+
+        if (color) {
+            g_osi_funcs_p->_timer_disarm(&color_change_timer);
+            g_osi_funcs_p->_timer_done(&color_change_timer);
+            g_osi_funcs_p->_timer_setfn(&color_change_timer, cnx_sta_color_change_fn,
+                                       (void *)(uintptr_t)color);
+
+            uint16_t beacon_interval = sta->iv_bss->ni_intval;
+
+            g_osi_funcs_p->_timer_arm(&color_change_timer, beacon_interval * ie[3], false);
+        }
+    }
+    return 0;
+}
+
+void ieee80211_parse_spatial_reuse(struct ieee80211_node *ni, const uint8_t *ie)
+{
+    const struct he_spr_ie *spr = (const struct he_spr_ie *)ie;
+    uint8_t ctrl = ie[3];
+    uint8_t len = spr->len;
+    uint8_t sr_ctrl = ctrl & 0x1f;
+    uint64_t color_bitmap = 0;
+    uint64_t bssid_bitmap = 0;
+    int8_t non_srg_max = 0;
+    int8_t srg_min;
+    int8_t srg_max;
+
+    ni->ni_spr_value15_allowed = (ctrl >> 4) & 1;
+    if (ctrl & SR_CTRL_NON_SRG_OFFSET_PRESENT)
+        non_srg_max = ie[4] - OBSS_PD_MIN;
+
+    if (ctrl & SR_CTRL_SRG_INFO_PRESENT) {
+        int pos = 4 + !!(ctrl & SR_CTRL_NON_SRG_OFFSET_PRESENT);
+
+        srg_min = ie[pos] - OBSS_PD_MIN;
+        srg_max = ie[pos + 1] - OBSS_PD_MIN;
+        memcpy(&color_bitmap, &ie[pos + 2], sizeof(color_bitmap));
+        memcpy(&bssid_bitmap, &ie[pos + 10], sizeof(bssid_bitmap));
+    } else {
+        srg_min = 0;
+        srg_max = 0;
+    }
+
+    if (ni->ni_spr_control == sr_ctrl && ni->ni_spr_non_srg_obss_pd_max == non_srg_max &&
+        ni->ni_spr_srg_obss_pd_min == srg_min && ni->ni_spr_srg_obss_pd_max == srg_max &&
+        ni->ni_spr_srg_bss_color_bitmap == color_bitmap && ni->ni_spr_srg_partial_bssid_bitmap == bssid_bitmap)
+        return;
+
+    ni->ni_spr_control = sr_ctrl;
+    ni->ni_spr_non_srg_obss_pd_max = non_srg_max;
+    ni->ni_spr_srg_obss_pd_min = srg_min;
+    ni->ni_spr_srg_obss_pd_max = srg_max;
+    ni->ni_spr_srg_bss_color_bitmap = color_bitmap;
+    ni->ni_spr_srg_partial_bssid_bitmap = bssid_bitmap;
+
+    WIFI_LOGI(26, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(spr)len:%d, ctrl:0x%x, PSR Disallowed:%d, Non-SRG OBSS PD SR Disallowed:%d", len, sr_ctrl,
+              spr->psr_disallowed, spr->non_srg_obss_pd_sr_disallowed);
+    WIFI_LOGI(27, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+              "(spr)len:%d, ctrl:0x%x, Non-SRG Offset Present:%d, SRG Info Present:%d", spr->len, sr_ctrl,
+              spr->non_srg_offset_present, spr->srg_info_present);
+    if (spr->non_srg_offset_present)
+        WIFI_LOGI(28, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)Non-SRG OBSS PD Max Offset:%d, PD:%d(dB)",
+                  non_srg_max + OBSS_PD_MIN, non_srg_max);
+    if (spr->srg_info_present) {
+        WIFI_LOGI(29, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG OBSS PS Min Offset:%d, min PD:%d(dB)",
+                  srg_min + OBSS_PD_MIN, srg_min);
+        WIFI_LOGI(30, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG OBSS PS Max Offset:%d, max PD:%d(dB)",
+                  srg_max + OBSS_PD_MIN, srg_max);
+        WIFI_LOGI(31, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG BSS Color Bitmap:0x%x", color_bitmap);
+        WIFI_LOGI(32, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(spr)SRG Partial BSSID Bitmap:0x%x",
+                  bssid_bitmap);
+    }
+}
+
 void ieee80211_parse_uora(struct ieee80211_node *ni, const uint8_t *ie)
 {
     if (ni->ni_uora_ocw_range == ie[3])
@@ -1717,6 +1425,55 @@ bool is_bss_color_collision(uint8_t color, uint64_t bitmap)
     return (bitmap >> color) & 1;
 }
 
+uint8_t softap_choose_bss_color_without_conflict(uint64_t bitmap)
+{
+    uint8_t station_color = hal_he_get_bss_color(WIFI_IF_STA);
+    uint64_t available = ~(bitmap | (UINT64_C(1) << station_color) | UINT64_C(1));
+    uint32_t count = __builtin_popcountll(available);
+
+    if (!available) {
+        WIFI_LOGW(51, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "(softap)All bss color has value assigned, no need to switch to another value");
+        return 1;
+    }
+
+    uint8_t remaining = g_osi_funcs_p->_random() % count + 1;
+
+    for (unsigned int color = 0; color < 64; color++) {
+        if ((available >> color) & 1) {
+            if (--remaining == 0)
+                return color;
+        }
+    }
+    return 1;
+}
+
+int wifi_softap_process_bsscolor_collision(uint64_t bitmap)
+{
+    uint8_t color;
+
+    if (esp_wifi_opr_bss_color.countdown &&
+        (!esp_wifi_opr_bss_color.color || !((bitmap >> esp_wifi_opr_bss_color.color) & 1)))
+        return 0;
+
+    color = hal_he_get_bss_color(WIFI_IF_AP);
+    if (!color || !((bitmap >> color) & 1)) {
+        WIFI_LOGW(52, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(10),
+                  "(softap)bss color collision processed, color:%d, bitmap_hi:0x%08x, bitmap_lw:0x%08x", color,
+                  (uint32_t)(bitmap >> 32), (uint32_t)bitmap);
+        hal_mac_color_clr_bitmap();
+    } else {
+        color = softap_choose_bss_color_without_conflict(bitmap);
+        esp_wifi_opr_bss_color.countdown = 10;
+        esp_wifi_opr_bss_color.enabled = false;
+        esp_wifi_opr_bss_color.color = color;
+        hal_mac_color_clr_bitmap();
+        g_ic.byte540 = 1;
+    }
+
+    return 0;
+}
+
 int he_recv_action_bsscolor_collision(struct ieee80211_node *ni, const struct ieee80211_frame *wh,
                                       const uint8_t *frm, const uint8_t *efrm)
 {
@@ -1757,6 +1514,26 @@ esp_err_t esp_wifi_sta_report_bsscolor_collision(void)
     ieee80211_event_report_bsscolor_collision(g_ic.ic_vap[WIFI_IF_STA]->iv_bss);
 
     return ESP_OK;
+}
+
+int wifi_process_bsscolor_collision(void)
+{
+    uint32_t mode = g_wifi_nvs->mode;
+    uint8_t station_color = hal_he_get_bss_color(WIFI_IF_STA);
+    uint8_t ap_color = hal_he_get_bss_color(WIFI_IF_AP);
+    uint64_t bitmap = hal_mac_color_get_bitmap();
+
+    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
+        if (station_color && ((bitmap >> station_color) & 1) &&
+            g_bss_color_collision_detection_enabled[WIFI_IF_STA])
+            esp_wifi_sta_report_bsscolor_collision();
+    }
+    if (mode - WIFI_MODE_AP <= 1u) {
+        if (ap_color && ((bitmap >> ap_color) & 1) &&
+            g_bss_color_collision_detection_enabled[WIFI_IF_AP])
+            wifi_softap_process_bsscolor_collision(bitmap);
+    }
+    return 0;
 }
 
 esp_err_t esp_wifi_sta_report_bsscolor_inuse(void)
@@ -1937,4 +1714,227 @@ esp_err_t esp_wifi_enable_htc_uph(bool enable)
     ni->ni_htc_uph = enable;
 
     return ESP_OK;
+}
+
+int wifi_set_htc_omc(const esp_wifi_htc_omc_t *om)
+{
+    int error = -1;
+    struct ieee80211_node *ni = ieee80211_search_node(WIFI_IF_STA, NULL, &error);
+
+    if (!ni)
+        return error;
+    if (ni->ni_phymode != IEEE80211_PHYMODE_11AX) {
+        WIFI_LOGW(68, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(omc)phy mode is not 11ax");
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (om) {
+        esp_wifi_htc_omc_t omc = *om;
+
+        if (omc.ul_mu_data_disable && !(ni->ni_hecap[8] & 0x10)) {
+            WIFI_LOGW(69, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(omc)the associated AP does not support interpretation UL MU Data Disable subfield of the OMC");
+            return ESP_ERR_INVALID_STATE;
+        }
+        ni->byte902 = 1;
+        ni->ni_htc_omc = omc;
+        pp_register_tx_cb(wifi_htc_omc_txcb, 17, true);
+    } else {
+        ni->byte902 = 0;
+    }
+    ni->byte903 = 0;
+
+    struct esf_buf *eb = ieee80211_encap_null_data(false, true, 0, 1);
+
+    if (!eb)
+        return -1;
+    return ppTxPkt(eb, 1) ? -1 : 0;
+}
+
+WIFI_IRAM_SECTION(70) int ieee80211_encap_esfbuf_htc(struct ieee80211_node *ni,
+                                                  struct esf_buf *eb, const uint8_t *qos)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+
+    if (eb->half36 & 0x2000)
+        frame += 8;
+    frame[26] = 0;
+    frame[27] = 0;
+    frame[1] |= IEEE80211_FC1_ORDER;
+    frame[28] = 0;
+    frame[29] = 0;
+    if (ni->byte902 && !(*qos & 0x60) && !ni->byte903) {
+        esp_wifi_htc_omc_t *om = (void *)(frame + sizeof(struct ieee80211_qosframe));
+        const esp_wifi_htc_omc_t *saved = &ni->ni_htc_omc;
+
+        om->id = 3;
+        om->ctrl_id = 1;
+        om->rx_nss = saved->rx_nss;
+        om->bw = saved->bw;
+        om->ul_mu_disable = saved->ul_mu_disable;
+        om->tx_nsts = saved->tx_nsts;
+        om->er_su_disable = saved->er_su_disable;
+        om->dl_mu_mimo_resounding_recommendation = saved->dl_mu_mimo_resounding_recommendation;
+        om->ul_mu_data_disable = saved->ul_mu_data_disable;
+        ni->byte903 = 1;
+
+        eb->txinfo->he_flags.omc = 1;
+        eb->txinfo->tx_cb_bitmap |= 1u << 17;
+    } else if (ni->ni_htc_uph) {
+        esp_wifi_htc_omc_t *uph = (void *)(frame + sizeof(struct ieee80211_qosframe));
+
+        uph->id = 3;
+        uph->ctrl_id = 4;
+    }
+    return 0;
+}
+
+int ieee80211_parse_htc(struct ieee80211_node *ni, struct esf_buf *eb)
+{
+    uint8_t *frame = (uint8_t *)eb->desc->buf;
+    struct wdev_rx_ctrl *rx_ctrl;
+    const struct htc_he *htc;
+
+    if (eb->bit13)
+        frame += 8;
+
+    if (!(frame[1] & IEEE80211_FC1_ORDER))
+        return 0;
+
+    uint8_t fc0 = frame[0];
+    uint8_t type = fc0 & IEEE80211_FC0_TYPE_MASK;
+
+    rx_ctrl = eb->buf;
+    if (rx_ctrl->cur_bb_format != RX_BB_FORMAT_HT && rx_ctrl->cur_bb_format < RX_BB_FORMAT_VHT)
+        return 0;
+
+    if (type == IEEE80211_FC0_TYPE_DATA) {
+        if ((fc0 & (IEEE80211_FC0_SUBTYPE_QOS | 0x30)) != IEEE80211_FC0_SUBTYPE_QOS)
+            return 0;
+    } else if (type != IEEE80211_FC0_TYPE_MGT) {
+        return 0;
+    }
+
+    htc = (const void *)(frame + sizeof(struct ieee80211_qosframe));
+    if (htc->id != HTC_HE_VARIANT) {
+        WIFI_LOGW(71, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(htc)id:%d", htc->id);
+        NET80211_ASSERT(72, 0, HE_FILE, 2068);
+    }
+
+    uint8_t ctrl_id = htc->ctrl_id;
+
+    if (htc->ctrl_id != HTC_CTRL_TRS && htc->ctrl_id != HTC_CTRL_OM && htc->ctrl_id != HTC_CTRL_BSR &&
+        htc->ctrl_id != HTC_CTRL_UPH) {
+        WIFI_LOGW(73, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0), "(htc)id:%d, ctrl_id:%d", htc->id, ctrl_id);
+        NET80211_ASSERT(74, 0, HE_FILE, 2073);
+    }
+
+    switch (ctrl_id) {
+    case HTC_CTRL_TRS:
+        esp_test_rx_trs_count++;
+        break;
+    case HTC_CTRL_UPH: {
+        const struct htc_uph_om *uph = (const void *)htc;
+
+        WIFI_LOGD(75, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(uph)UL_Power_Headroom:%d, Min_Transmit_Power_Flag:%d, Reserved:%d", uph->ul_power_headroom,
+                  uph->min_tx_power_flag, uph->reserved);
+        if (uph->ctrl_id == HTC_CTRL_OM)
+            WIFI_LOGD(76, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                      "(omc)control_id:%d,rx_nss:%d, bw:%d, ul_mu_disable:%d,tx_nsts:%d, er_su_disable:%d, "
+                      "dl_mu_mimo_resounding:%d, ul_mu_data_disable:%d",
+                      uph->ctrl_id, uph->rx_nss, uph->bw, uph->ul_mu_disable, uph->tx_nsts, uph->er_su_disable,
+                      uph->dl_mu_mimo_resounding, uph->ul_mu_data_disable);
+        break;
+    }
+    case HTC_CTRL_OM: {
+        const esp_wifi_htc_omc_t *om = (const void *)htc;
+
+        WIFI_LOGD(77, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(omc)control_id:%d, rx_nss:%d,bw:%d, ul_mu_disable:%d,tx_nsts:%d, er_su_disable:%d, "
+                  "dl_mu_mimo_resounding:%d, ul_mu_data_disable:%d",
+                  HTC_CTRL_OM, om->rx_nss, om->bw, om->ul_mu_disable, om->tx_nsts, om->er_su_disable,
+                  om->dl_mu_mimo_resounding_recommendation, om->ul_mu_data_disable);
+        break;
+    }
+    case HTC_CTRL_BSR: {
+        const struct htc_bsr *bsr = (const void *)htc;
+
+        WIFI_LOGD(78, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(0),
+                  "(bsr)control_id:%d, aci_bitmap:%d, delta_tid:%d, aci_high:%d,scaling_factor:%d,queue_size_high:%d, "
+                  "queue_size_all:%d\n",
+                  HTC_CTRL_BSR, bsr->aci_bitmap, bsr->delta_tid, bsr->aci_high, bsr->scaling_factor,
+                  bsr->queue_size_high, bsr->queue_size_all);
+        break;
+    }
+    }
+
+    return 0;
+}
+
+void ieee80211_update_bandwidth(struct ieee80211vap *vap)
+{
+    uint8_t band;
+
+    if (g_osi_funcs_p->_wifi_disable_ac_ax())
+        return;
+
+    band = chm_get_current_band();
+    if (vap == g_ic.ic_vap[WIFI_IF_AP]) {
+        vap = g_ic.ic_vap[WIFI_IF_STA];
+        if (!(g_ic.ic_band_mode & WIFI_BAND_MODE_2G_ONLY))
+            return;
+
+        if (g_ic.ap_bandwidth == WIFI_BW40) {
+            if (g_ic.sta_phymode != IEEE80211_PHYMODE_11AX)
+                return;
+
+            vap->iv_phymode = IEEE80211_PHYMODE_11BGN;
+            g_ic.sta_phymode = IEEE80211_PHYMODE_11BGN;
+            if (band == WIFI_BAND_2G)
+                ieee80211_he_deattach(vap);
+            WIFI_LOGW(79, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the sta 2G phymode changed to 11N");
+        } else {
+            if (g_ic.sta_phymode != IEEE80211_PHYMODE_11BGN || g_ic.sta_bandwidth != WIFI_BW40 ||
+                g_ic.ap_phymode != IEEE80211_PHYMODE_11AX)
+                return;
+
+            if (band == WIFI_BAND_2G) {
+                vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+                vap->word324 &= ~(BIT(24) | BIT(27));
+            }
+            g_ic.sta_bandwidth = WIFI_BW20;
+            WIFI_LOGW(80, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the sta 2G bandwidth changed to 20M");
+        }
+    } else {
+        if (!(g_ic.ic_band_mode & WIFI_BAND_MODE_2G_ONLY))
+            return;
+
+        vap = g_ic.ic_vap[WIFI_IF_AP];
+        if (g_ic.sta_bandwidth == WIFI_BW40 &&
+            (g_ic.ap_phymode == IEEE80211_PHYMODE_11AC || g_ic.ap_phymode == IEEE80211_PHYMODE_11AX)) {
+            g_ic.ap_phymode = IEEE80211_PHYMODE_11BGN;
+            vap->iv_phymode = IEEE80211_PHYMODE_11BGN;
+            if (band == WIFI_BAND_2G) {
+                ieee80211_he_deattach(vap);
+                g_ic.byte540 = 1;
+            }
+            WIFI_LOGW(81, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the softap 2G phymode changed to 11n");
+        } else {
+            if (g_ic.ap_bandwidth != WIFI_BW40 ||
+                (g_ic.sta_phymode != IEEE80211_PHYMODE_11AC && g_ic.sta_phymode != IEEE80211_PHYMODE_11AX))
+                return;
+
+            g_ic.ap_bandwidth = WIFI_BW20;
+            if (band == WIFI_BAND_2G) {
+                vap->iv_channel.second = WIFI_SECOND_CHAN_NONE;
+                vap->word324 &= ~(BIT(24) | BIT(27));
+                g_ic.byte540 = 1;
+            }
+            WIFI_LOGW(82, WIFI_LOG_MODULE_WIFI, WIFI_LOG_SUBMODULE(1),
+                      "11ax/11ac mode can not work under phy bw 40M, the softap 2G bandwidth changed to 20M");
+        }
+    }
 }
