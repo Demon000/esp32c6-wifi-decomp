@@ -210,7 +210,8 @@ WIFI_SLP_IRAM_SECTION(3) int pp_hdrsize(const struct ieee80211_frame *wh)
 
 uint32_t getle32(const uint8_t *p)
 {
-    return p[0] | p[1] << 8 | p[2] << 16 | p[3] << 24;
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
+           (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
 void putle32(uint8_t *p, uint32_t v)
