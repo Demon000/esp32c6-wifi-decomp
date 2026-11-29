@@ -1604,7 +1604,7 @@ int ftm_initiator_end_session_local(void)
     return 0;
 }
 
-void ftm_initiator_cleanup(void)
+__attribute__((weak)) void ftm_initiator_cleanup(void)
 {
     if (s_ftm_initiator) {
         g_osi_funcs_p->_timer_disarm(&ftmr_timer);
@@ -1680,7 +1680,7 @@ esp_err_t ftm_validate_initiator_config(const wifi_ftm_initiator_cfg_t *config)
     return ESP_OK;
 }
 
-int ieee80211_ftm_attach(void)
+__attribute__((weak)) int ieee80211_ftm_attach(void)
 {
     ieee80211_register_ftm_timer();
     ieee80211_send_action_register(IEEE80211_ACTION_CAT_PUBLIC, IEEE80211_ACTION_PUBLIC_FTM_REQUEST,

@@ -73,7 +73,7 @@ void ieee80211_crypto_attach(struct ieee80211com *ic);
 void ieee80211_proto_attach(struct ieee80211com *ic);
 void ieee80211_scan_attach(struct ieee80211com *ic);
 void ieee80211_action_vendor_spec_attach(void);
-__attribute__((weak)) void ieee80211_ftm_attach(void);
+__attribute__((weak)) int ieee80211_ftm_attach(void);
 void ieee80211_rfid_locp_recv_reset(void);
 int ap_rx_cb(struct esf_buf *eb, int rssi, int noise);
 int sta_rx_cb(struct esf_buf *eb, int rssi, int noise);
