@@ -146,11 +146,8 @@ bool config_is_cache_tx_buf_enabled(void);
 bool pm_is_sending_keep_alive(void);
 int pm_offchan_ready_or_defer(void (*cb)(void *, uint8_t), void *arg);
 
-/* Two declarations differ from the definitions in if_hwctrl, as the
- * vendor's code of each library shows. ic_update_listen_interval() is void
- * there, but wifi_update_listen_interval_process() returns its result.
- * ic_beacon_offset_set_rx_beacon_standard() takes a uint8_t there, but
- * libnet80211 passes a word without masking it. */
+/* The vendor's networking handler consumes a result from
+ * ic_update_listen_interval(), whose chip library definition returns void. */
 void bb_intr_handl(void);
 struct if_ctrl *ic_get_addr(uint32_t ifidx);
 bool ic_interface_enabled(uint32_t ifidx);

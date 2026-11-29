@@ -51,7 +51,7 @@ void pm_beacon_offset_get_average(uint8_t arg0, uint8_t arg1, uint16_t *arg2, fl
 void pm_beacon_offset_get_expect(uint8_t arg0, uint8_t arg1, float arg2, float arg3, void *params);
 void pm_beacon_offset_get_params(uint32_t arg);
 void pm_beacon_offset_configure(const wifi_beacon_offset_config_t *config);
-void pm_beacon_offset_set_rx_beacon_standard(uint8_t standard);
+void pm_beacon_offset_set_rx_beacon_standard(uint32_t standard);
 
 struct pm_beacon_offset s_pm_beacon_offset;
 wifi_beacon_offset_config_t s_pm_beacon_offset_config;
@@ -168,7 +168,7 @@ void empty_func_p_pconfg_r_void(const wifi_beacon_offset_config_t *config)
 {
 }
 
-void empty_func_p_u8_r_void(uint8_t arg)
+void empty_func_p_u8_r_void(uint32_t arg)
 {
 }
 
@@ -294,7 +294,7 @@ void pm_beacon_offset_configure(const wifi_beacon_offset_config_t *config)
     }
 }
 
-void pm_beacon_offset_set_rx_beacon_standard(uint8_t standard)
+void pm_beacon_offset_set_rx_beacon_standard(uint32_t standard)
 {
     WIFI_LOGI(14, WIFI_LOG_MODULE_6, PM_LOG_SUBMODULE, "std change: %.2f -> %.2f",
               (float)(uint32_t)s_pm_beacon_offset_config.standard / 100.0f, (float)(uint32_t)standard / 100.0f);

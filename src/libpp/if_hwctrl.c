@@ -747,7 +747,7 @@ void ic_beacon_offset_configure(const wifi_beacon_offset_config_t *config)
         ptr_beacon_offset_funcs->configure(config);
 }
 
-void ic_beacon_offset_set_rx_beacon_standard(uint8_t standard)
+void ic_beacon_offset_set_rx_beacon_standard(uint32_t standard)
 {
     if (ptr_beacon_offset_funcs->set_rx_beacon_standard)
         ptr_beacon_offset_funcs->set_rx_beacon_standard(standard);

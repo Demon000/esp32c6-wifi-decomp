@@ -18,7 +18,7 @@ struct pm_beacon_offset_funcs {
     bool (*is_enabled)(void);
     void (*configure)(const wifi_beacon_offset_config_t *config);
     void (*resample_timeout_process)(void *arg);
-    void (*set_rx_beacon_standard)(uint8_t standard);
+    void (*set_rx_beacon_standard)(uint32_t standard);
     float (*get_rx_beacon_success_rate)(void);
     void (*add_total_counter)(void);
     void (*add_loss_counter)(void);
