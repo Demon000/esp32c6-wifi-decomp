@@ -2098,7 +2098,7 @@ static int wifi_switch_started_mode(uint8_t old_mode, uint8_t mode)
     if (ret) {
         wifi_mode_set(old_mode);
         _do_wifi_start(old_mode);
-        IOCTL_LOGE(10, LOG_INIT | LOG_IOCTL, "Set mode failed with error %d. Restored old mode %d.", ret, old_mode);
+        IOCTL_LOGE(10, LOG_INIT | LOG_IOCTL, "Set mode failed with error %d. Restored old mode %d", ret, old_mode);
         return ret;
     }
 
@@ -2124,7 +2124,7 @@ fail:
     wifi_mode_set(old_mode);
     wifi_hw_mode_switch(mode, old_mode);
     _do_wifi_start(old_mode);
-    IOCTL_LOGE(11, LOG_INIT | LOG_IOCTL, "Set mode failed with error %d. Restored old mode %d.", ret, old_mode);
+    IOCTL_LOGE(11, LOG_INIT | LOG_IOCTL, "Set mode failed with error %d. Restored old mode %d", ret, old_mode);
     return ret;
 }
 
