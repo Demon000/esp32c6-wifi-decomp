@@ -297,6 +297,7 @@ static bool s_wps_start;
 static bool s_wpa2_start;
 static bool s_rmac_was_enabled;
 void *s_wifi_task_hdl;
+void *mac_list_lock;
 struct wifi_menuconfig g_wifi_menuconfig;
 int map_assoc_expire = 10;
 bool g_mesh_root_conflicts_allowed = true;
