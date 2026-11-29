@@ -3024,3 +3024,485 @@ mask_ready: ;
     __asm__ volatile ("" : : "r"(publish_mask));
     goto publish_flags;
 }
+
+static inline void pp_set_tx_desc(struct esf_dma_desc *desc, uint16_t len)
+{
+    desc->owner = 1;
+    desc->eof = 1;
+    desc->sosf = 0;
+    desc->length = len;
+}
+
+static __attribute__((always_inline)) inline uint32_t pp_fragment_key_word(struct esf_buf *packet, uint32_t key_mask)
+{
+    struct esf_tx_info *info = packet->txinfo;
+    register struct esf_tx_info *key_info __asm__("a4") = info;
+    __asm__ ("" : : "r"(key_info));
+    uint32_t key_word;
+    __builtin_memcpy(&key_word, __builtin_assume_aligned((const uint8_t *)info + 16, 4), sizeof(key_word));
+    key_word &= key_mask;
+    register uint32_t key_result __asm__("a3") = key_word;
+    __asm__ ("" : : "r"(key_result));
+    return key_word;
+}
+
+uint16_t ppTxFragmentProc(struct esf_buf *eb)
+{
+    uint16_t fragno;
+    struct ieee80211_frame *fwh;
+    uint8_t pn_inc;
+    uint16_t len = eb->payload_len;
+    uint8_t mic[8] = { 0 };
+    uint32_t frag_len = lmacConfMib.half24;
+    struct ieee80211_frame *wh;
+    struct esf_buf *prev;
+    struct esf_buf *frag;
+    struct esf_buf *last;
+    uint8_t *data;
+    int hdrlen;
+    uint32_t hlen;
+    uint32_t ivlen;
+    uint8_t trailer;
+    uint32_t offset;
+    int remaining;
+
+    if (len / frag_len > 3)
+        frag_len = 512;
+
+    wh = PP_EB_FRAME(eb);
+    hdrlen = pp_hdrsize(wh);
+    switch (eb->txinfo->key_type) {
+    case 0:
+        trailer = 4;
+        ivlen = 0;
+        break;
+    case 1:
+        trailer = 8;
+        ivlen = 4;
+        break;
+    case 2:
+        trailer = 16;
+        ivlen = 8;
+        break;
+    case 3:
+        trailer = 12;
+        ivlen = 8;
+        break;
+    case 9:
+        trailer = 20;
+        ivlen = 8;
+        break;
+    case 4:
+        trailer = 20;
+        ivlen = 18;
+        break;
+    default:
+        goto fail;
+    }
+
+    wh->i_fc[1] |= IEEE80211_FC1_MORE_FRAG;
+    eb->txinfo->flags |= PP_TXINFO_FLAG_BIT7;
+
+    hlen = (int)ivlen + hdrlen;
+    offset = frag_len + 8 + hlen;
+    uint32_t prefix_rest = eb->prefix_len + len;
+    {
+        register uint32_t bind_prefix_rest __asm__("a5") = prefix_rest;
+        __asm__ ("" : "=r"(prefix_rest) : "0"(bind_prefix_rest));
+    }
+    prefix_rest -= trailer;
+    register uint32_t fragment_key_upper __asm__("a4") = 0x1000;
+    __asm__ ("" : "+r"(fragment_key_upper) : : "s8");
+    remaining = prefix_rest - offset;
+    uint32_t fragment_key_mask = fragment_key_upper - 256;
+    prev = eb;
+    last = NULL;
+    while (remaining > 0) {
+        uint32_t n = remaining;
+        uint32_t size;
+
+        if (n > frag_len)
+            n = frag_len;
+        if (pp_fragment_key_word(eb, fragment_key_mask) == 0x200 && remaining <= frag_len)
+            size = ivlen + 8 + n;
+        else
+            size = n + ivlen;
+
+        last = esf_buf_alloc(NULL, 10, size);
+        if (!last)
+            goto fail;
+
+        {
+            register int bound_remaining __asm__("s8") = remaining;
+            register struct esf_buf * bound_prev __asm__("s9") = prev;
+            register uint32_t bound_n __asm__("s10") = n;
+            register struct esf_buf * bound_last __asm__("s11") = last;
+            __asm__ volatile ("" : : "r"(bound_remaining), "r"(bound_prev), "r"(bound_n), "r"(bound_last));
+        }
+        struct esf_dma_desc *copy_destination = last->desc;
+        {
+            register struct esf_dma_desc * bind_copy_destination __asm__("a3") = copy_destination;
+            __asm__ ("" : : "r"(bind_copy_destination));
+        }
+        {
+            register int copy_remaining __asm__("s8") = remaining;
+            register uint32_t copy_count __asm__("a2") = n;
+            register struct esf_dma_desc *copy_desc __asm__("a3") = copy_destination;
+            __asm__ volatile ("" : "+r"(copy_remaining) : "r"(copy_count), "r"(copy_desc));
+            remaining = copy_remaining;
+        }
+        remaining -= n;
+        {
+            register struct esf_dma_desc *copy_desc_after __asm__("a3") = copy_destination;
+            register int copy_remaining_after __asm__("s8") = remaining;
+            __asm__ ("" : "=r"(copy_destination) : "0"(copy_desc_after), "r"(copy_remaining_after));
+        }
+        uint8_t *copy_output = (uint8_t *)copy_destination->data + ivlen;
+        struct esf_dma_desc *copy_source = eb->desc;
+        {
+            register struct esf_dma_desc * bind_copy_source __asm__("a3") = copy_source;
+            __asm__ ("" : : "r"(bind_copy_source));
+        }
+        const uint8_t *copy_input = (const uint8_t *)copy_source->data + offset;
+        memcpy(copy_output, copy_input, n);
+        {
+            register uint32_t keep_offset __asm__("s7") = offset;
+            __asm__ volatile ("" : : "r"(keep_offset));
+        }
+        prev->next = last;
+        last->next = NULL;
+        offset += n;
+        prev = last;
+    }
+
+    if (pp_fragment_key_word(eb, fragment_key_mask) == 0x200) {
+        int mic_prefix = eb->prefix_len;
+        int mic_payload = eb->payload_len;
+        uint32_t mic_round_alignment = 4;
+        {
+            register int bind_mic_prefix __asm__("a4") = mic_prefix;
+            register int bind_mic_payload __asm__("a5") = mic_payload;
+            register uint32_t bind_mic_round_alignment __asm__("a1") = mic_round_alignment;
+            __asm__ ("" : : "r"(bind_mic_prefix), "r"(bind_mic_payload), "r"(bind_mic_round_alignment));
+        }
+        {
+            register int zero_prefix __asm__("a4") = mic_prefix;
+            register int zero_payload __asm__("a5") = mic_payload;
+            register uint32_t zero_alignment __asm__("a1") = mic_round_alignment;
+            __asm__ volatile ("" : : "r"(zero_prefix), "r"(zero_payload), "r"(zero_alignment) : "memory");
+        }
+        uint8_t ifidx = 0;
+        {
+            register int zero_prefix __asm__("a4") = mic_prefix;
+            register int zero_payload __asm__("a5") = mic_payload;
+            __asm__ volatile ("" : : "r"(zero_prefix), "r"(zero_payload));
+        }
+        int mic_length = mic_payload + mic_prefix - hdrlen;
+        {
+            register int bind_mic_length __asm__("a5") = mic_length;
+            __asm__ ("" : : "r"(bind_mic_length));
+        }
+        int msdu_len = mic_length - ivlen - trailer;
+        int alg = 0;
+        int keyidx = 0;
+        uint8_t addr[6] = { 0 };
+        uint32_t size = roundup2(msdu_len + 13, 4);
+        uint32_t allocation_scratch = size + 15u;
+        {
+            register uint32_t bind_allocation_scratch __asm__("a4") = allocation_scratch;
+            register uint32_t bind_size __asm__("a0") = size;
+            __asm__ ("" : : "r"(bind_allocation_scratch), "r"(bind_size));
+        }
+        __asm__ goto ("" : : "r"(allocation_scratch) : : mic_extent_ready);
+mic_extent_ready:
+        uint32_t end = msdu_len + 8;
+        uint32_t pad = size - end - 1;
+        {
+        uint8_t buf[size];
+        {
+            register uint32_t allocated_size __asm__("a0") = size;
+            register uint8_t *allocated_buffer __asm__("a1") = buf;
+            __asm__ ("" : "=r"(size) : "0"(allocated_size), "r"(allocated_buffer));
+        }
+        uint8_t key[32];
+        uint32_t l;
+        uint32_t r;
+
+        ppAssembleMicHdr(wh, buf);
+        {
+            register int bound_msdu_len __asm__("s8") = msdu_len;
+            register uint32_t bound_size __asm__("s7") = size;
+            __asm__ volatile ("" : "=r"(msdu_len), "=r"(size) : "0"(bound_msdu_len), "1"(bound_size));
+        }
+        memcpy(buf + 16, (uint8_t *)wh + hlen, msdu_len - 8);
+        uint32_t marker_value = 0x5a;
+        {
+            register uint32_t bind_pad __asm__("a3") = pad;
+            register uint32_t bind_marker_value __asm__("a4") = marker_value;
+            __asm__ volatile ("" : "=r"(pad), "=r"(marker_value) : "0"(bind_pad), "1"(bind_marker_value));
+        }
+        uint8_t *mic_tail = buf + end;
+        {
+            register uint8_t * bound_mic_tail __asm__("s9") = mic_tail;
+            __asm__ volatile ("" : : "r"(bound_mic_tail));
+        }
+        *mic_tail = marker_value;
+        uint8_t *pad_base = buf + msdu_len;
+        for (uint32_t pad_index = 0; pad_index < pad; pad_index = (uint8_t)(pad_index + 1)) {
+            {
+                register uint8_t * bind_pad_base __asm__("a5") = pad_base;
+                register uint32_t bind_pad __asm__("a3") = pad;
+                __asm__ volatile ("" : "+r"(bind_pad_base), "+r"(bind_pad));
+                pad_base = bind_pad_base;
+                pad = bind_pad;
+            }
+            {
+                register uint32_t bind_pad_index __asm__("a4") = pad_index;
+                __asm__ volatile ("" : : "r"(bind_pad_index));
+            }
+            pad_base[9 + pad_index] = 0;
+        }
+
+        if (ic_get_key(&ifidx, &alg, &keyidx, addr, eb->txinfo->keyslot & ~BIT(6), key, sizeof(key)))
+            goto fail;
+
+        l = getle32(key + 24);
+        r = getle32(key + 28);
+        for (uint32_t i = 0; i < size; i += 4) {
+            l ^= getle32(buf + i);
+            r ^= rotl(l, 17);
+            l += r;
+            r ^= xswap(l);
+            l += r;
+            r ^= rotl(l, 3);
+            l += r;
+            r ^= rotr(l, 2);
+            l += r;
+        }
+
+        trailer -= 8;
+        putle32(mic, l);
+        putle32(mic + 4, r);
+        }
+    }
+
+    pn_inc = 0;
+    fwh = NULL;
+    fragno = 0;
+    for (frag = eb->next; frag; frag = frag->next) {
+        struct esf_tx_info *ti;
+        struct esf_tx_info *eti;
+        union esf_buf_head *head;
+        uint16_t flen;
+        uint16_t *seq;
+
+        if (ivlen) {
+            memcpy((uint8_t *)frag->desc->data, (const uint8_t *)eb->desc->data + hdrlen + 8, ivlen);
+            if (eb->txinfo->key_type == 3 || eb->txinfo->key_type == 9) {
+                uint8_t *iv = (uint8_t *)frag->desc->data;
+                uint64_t pn;
+
+                pn_inc++;
+                pn = (((uint32_t)iv[0] | (uint32_t)iv[1] << 8 |
+                       (uint32_t)iv[4] << 16 | (uint32_t)iv[5] << 24) |
+                      (uint64_t)((uint32_t)iv[6] | (uint32_t)iv[7] << 8) << 32) + pn_inc;
+                iv[0] = pn;
+                iv[1] = pn >> 8;
+                iv[4] = pn >> 16;
+                iv[5] = pn >> 24;
+                iv[6] = pn >> 32;
+                iv[7] = pn >> 40;
+            } else if (eb->txinfo->key_type == 2) {
+                uint8_t *iv = (uint8_t *)frag->desc->data;
+                uint64_t pn;
+
+                pn_inc++;
+                pn = (((uint32_t)iv[2] | (uint32_t)iv[0] << 8 |
+                       (uint32_t)iv[4] << 16 | (uint32_t)iv[5] << 24) |
+                      (uint64_t)((uint32_t)iv[6] | (uint32_t)iv[7] << 8) << 32) + pn_inc;
+                iv[0] = pn >> 8;
+                iv[1] = (iv[0] | 0x20) & 0x7f;
+                iv[2] = pn;
+                iv[4] = pn >> 16;
+                iv[5] = pn >> 24;
+                iv[6] = pn >> 32;
+                iv[7] = pn >> 40;
+            } else if (eb->txinfo->key_type == 4) {
+                uint8_t *iv = (uint8_t *)frag->desc->data;
+                uint64_t pn;
+
+                pn_inc++;
+                pn = (((uint32_t)iv[2] | (uint32_t)iv[3] << 8 |
+                       (uint32_t)iv[4] << 16 | (uint32_t)iv[5] << 24) |
+                      (uint64_t)((uint32_t)iv[6] | (uint32_t)iv[7] << 8) << 32) + pn_inc;
+                iv[2] = pn;
+                iv[3] = pn >> 8;
+                iv[4] = pn >> 16;
+                iv[5] = pn >> 24;
+                iv[6] = pn >> 32;
+                iv[7] = pn >> 40;
+            }
+        }
+
+        data = (uint8_t *)frag->desc->data;
+        frag->desc->data -= roundup2(hdrlen, 4);
+        frag->payload_len += roundup2(hdrlen, 4);
+        frag->payload_len -= roundup2(hdrlen, 4);
+        fwh = PP_EB_FRAME(frag);
+        memcpy(fwh, wh, hdrlen);
+        frag->prefix_len = hdrlen;
+        seq = &fwh->i_seq;
+        uint16_t sequence_word = *seq;
+        uint32_t sequence_count = (uint32_t)fragno + 1;
+        {
+            register uint32_t dependency __asm__("a4") = sequence_count;
+            __asm__ ("" : "+m"(eb->txinfo) : "r"(dependency));
+        }
+        eti = eb->txinfo;
+        {
+            register uint32_t bind_sequence_count __asm__("a4") = sequence_count;
+            register struct esf_tx_info * bind_eti __asm__("a0") = eti;
+            register uint16_t bind_sequence_word __asm__("a2") = sequence_word;
+            __asm__ volatile ("" : "=r"(sequence_count), "=r"(eti), "=r"(sequence_word) : "0"(bind_sequence_count), "1"(bind_eti), "2"(bind_sequence_word));
+        }
+        fragno = sequence_count;
+        *seq = sequence_word | (sequence_count & IEEE80211_SEQ_FRAG_MASK);
+
+        ti = frag->txinfo;
+        ti->keyslot = eti->keyslot;
+        ti->flags |= PP_TXINFO_FLAG_BIT7;
+        ti->key_type = eti->key_type;
+        ti->flags |= eti->flags;
+        ti->rate = eti->rate;
+        ti->timestamp = eti->timestamp;
+        ti->ac = eti->ac;
+        ti->lmac_ac = eti->lmac_ac;
+        ti->tid = eti->tid;
+        ti->bits12 = eti->bits12;
+        ti->word16_bit16 = eti->word16_bit16;
+        frag->trc = eb->trc;
+        rcGetSched(frag->trc, ti);
+        frag->last_desc->eof = 1;
+
+        if (roundup2(hdrlen, 4) != hdrlen)
+            memmove(data + hdrlen - roundup2(hdrlen, 4), data, frag->payload_len);
+
+        struct esf_dma_desc *tail_desc = frag->last_desc;
+        {
+            register struct esf_dma_desc * bind_tail_desc __asm__("a0") = tail_desc;
+            __asm__ volatile ("" : : "r"(bind_tail_desc));
+        }
+        uint32_t length_high = 0x4000;
+        {
+            register uint32_t bind_length_high __asm__("a2") = length_high;
+            __asm__ ("" : : "r"(bind_length_high));
+        }
+        {
+            register struct esf_dma_desc *descriptor_target __asm__("a0") = tail_desc;
+            uint32_t descriptor_mask = 0x3fff;
+            __asm__ ("" : "=r"(tail_desc) : "0"(descriptor_target), "r"(descriptor_mask));
+        }
+        tail_desc->length += trailer;
+        frag->payload_len += trailer;
+        if (!frag->bit13) {
+            struct esf_dma_desc *payload_desc = frag->desc;
+            {
+                register struct esf_dma_desc * bind_payload_desc __asm__("a0") = payload_desc;
+                __asm__ volatile ("" : : "r"(bind_payload_desc));
+            }
+            payload_desc->data -= 8;
+            frag->prefix_len += 8;
+            frag->bit13 = 1;
+            struct esf_dma_desc *head_desc = eb->desc;
+            {
+                register struct esf_dma_desc * bind_head_desc __asm__("t1") = head_desc;
+                __asm__ volatile ("" : : "r"(bind_head_desc));
+            }
+            uint32_t head_length = head_desc->length;
+            {
+                register uint32_t bind_head_length __asm__("a4") = head_length;
+                __asm__ ("" : : "r"(bind_head_length));
+            }
+            head_length = (uint16_t)head_length;
+            {
+                register uint32_t bind_head_length __asm__("a4") = head_length;
+                __asm__ ("" : : "r"(bind_head_length));
+            }
+            head_length = (head_length + 8) & 0x3fff;
+            {
+                register uint32_t bind_head_length __asm__("a4") = head_length;
+                __asm__ ("" : "=r"(head_length) : "0"(bind_head_length));
+            }
+            uint32_t head_preserved = *(volatile uint32_t *)&head_desc->ctrl;
+            {
+                register uint32_t bind_head_preserved __asm__("a2") = head_preserved;
+                __asm__ ("" : : "r"(bind_head_preserved));
+            }
+            head_length = (uint16_t)head_length;
+            {
+                register uint32_t bind_head_length __asm__("a4") = head_length;
+                __asm__ ("" : : "r"(bind_head_length));
+            }
+            uint32_t head_encoded = head_length << 14;
+            {
+                register uint32_t bind_head_encoded __asm__("a4") = head_encoded;
+                __asm__ ("" : : "r"(bind_head_encoded));
+            }
+            head_preserved &= 0xf0003fff;
+            uint32_t head_updated = head_encoded | head_preserved;
+            {
+                register uint32_t bind_head_updated __asm__("a4") = head_updated;
+                __asm__ ("" : : "r"(bind_head_updated));
+            }
+            *(volatile uint32_t *)&head_desc->ctrl = head_updated;
+            uint32_t required_control_mask = 0xf0003fff;
+            {
+                register uint32_t bind_required_control_mask __asm__("a1") = required_control_mask;
+                __asm__ volatile ("" : : "r"(bind_required_control_mask));
+            }
+        }
+
+        head = frag->desc->buf;
+        memset(head, 0, 8);
+        flen = frag->payload_len + frag->prefix_len;
+        head->len = flen - 8;
+        pp_set_tx_desc(frag->desc, flen);
+        last = frag;
+    }
+
+    struct esf_dma_desc *initial_desc = eb->desc;
+    eb->payload_len = frag_len + ivlen + trailer;
+    pp_set_tx_desc(initial_desc, eb->payload_len + eb->prefix_len);
+    {
+        register struct esf_dma_desc *initial_consumer __asm__("a4") = initial_desc;
+        __asm__ ("" : : "r"(initial_consumer));
+    }
+    if (!last || !fwh)
+        goto fail;
+
+    fwh->i_fc[1] &= ~IEEE80211_FC1_MORE_FRAG;
+    last->txinfo->flags |= PP_TXINFO_FLAG_BITS6_M;
+    last->next = NULL;
+    if (eb->txinfo->key_type == 2)
+        memcpy((uint8_t *)last->desc->data + (last->payload_len + last->prefix_len - trailer - 8), mic, sizeof(mic));
+
+    fragno++;
+    eb->desc->buf->len = eb->payload_len + eb->prefix_len - 8;
+
+    return fragno;
+
+fail:
+    for (frag = eb->next; frag; frag = prev) {
+        prev = frag->next;
+        frag->next = NULL;
+        esf_buf_recycle(frag);
+    }
+
+    wh->i_fc[1] &= ~IEEE80211_FC1_MORE_FRAG;
+    eb->txinfo->flags &= ~PP_TXINFO_FLAG_BIT7;
+    eb->next = NULL;
+    eb->payload_len = len;
+    pp_set_tx_desc(eb->desc, len + eb->prefix_len);
+
+    return 0;
+}
