@@ -630,3 +630,80 @@ void phy_check_rx_sat(void)
         phy_param.byte420 = 1;
     pbus_workmode();
 }
+
+void pbus_rx_dco_cal_new(uint32_t samples, int16_t *dco, uint32_t delay, uint8_t mode, uint8_t print, uint8_t step)
+{
+    uint16_t gain = g_phyFuns->callback120(1, 2);
+    uint32_t bits = gain & 63;
+    uint8_t high = gain >> 6;
+    uint8_t ones = 0;
+    uint8_t threshold;
+
+    while (bits) {
+        ones += bits & 1;
+        bits >>= 1;
+    }
+    g_phyFuns->callback116(2, 1, dco[0]);
+    g_phyFuns->callback116(3, 1, dco[1]);
+    g_phyFuns->callback116(2, 2, 256);
+    g_phyFuns->callback116(3, 2, 256);
+    if (mode)
+        threshold = ones ? ones * 20 : 10;
+    else
+        threshold = ones > 2 ? (ones + 1) * 2 : ones * 2;
+
+    for (uint8_t stage = step; stage <= step; stage++) {
+        int index = stage;
+        int16_t dc_i;
+        int16_t dc_q;
+        uint8_t iterations;
+        int32_t est[3];
+        int32_t prev[2];
+        uint8_t n;
+
+        if (index == 0) {
+            dc_i = dco[0];
+            dc_q = dco[1];
+            iterations = 12;
+        } else {
+            dc_i = dco[2];
+            dc_q = dco[3];
+            iterations = 8;
+        }
+
+        for (n = 0; n != iterations; n++) {
+            dco[index * 2] = dc_i;
+            dco[index * 2 + 1] = dc_q;
+            g_phyFuns->callback116(2, index + 1, dco[index * 2]);
+            g_phyFuns->callback116(3, index + 1, dco[index * 2 + 1]);
+            ets_delay_us(delay);
+            dc_iq_est(1, samples, est);
+            if (print) {
+                phy_printf(" (%d,%d) ", dco[index * 2], dco[index * 2 + 1]);
+                phy_printf("%d,%d ", est[0], est[1]);
+            }
+            if (abs_temp(est[0]) <= threshold && abs_temp(est[1]) <= threshold)
+                break;
+            if (n == 0) {
+                prev[0] = est[0];
+                prev[1] = est[1];
+            }
+            if (abs_temp(est[0]) > threshold)
+                dc_i -= get_dco_comp(index == 0, mode, est[0], prev[0], ones, high);
+            if (abs_temp(est[1]) > threshold)
+                dc_q -= get_dco_comp(index == 0, mode, est[1], prev[1], ones, high);
+            dc_i = get_data_sat(dc_i, 500, 20);
+            dc_q = get_data_sat(dc_q, 500, 20);
+            prev[0] = est[0];
+            prev[1] = est[1];
+        }
+        dco[index * 2] = dc_i;
+        dco[index * 2 + 1] = dc_q;
+        if (print) {
+            phy_printf("stage %d: bb=0x%x (%d,%d) %d; ", index + 1, gain, est[0], est[1], n);
+            phy_printf("\n");
+        }
+    }
+    if (print)
+        phy_printf("\n");
+}
