@@ -1584,3 +1584,50 @@ int esp_wifi_set_igtk_internal(uint8_t if_index, const wifi_wpa_igtk_t *igtk)
     SUPP_LOGD(13, "Invalid interface");
     return -1;
 }
+
+static uint8_t ieee80211_scan_op_class_channels(uint8_t min_chan, uint8_t max_chan, uint8_t inc, uint8_t bw,
+                                               const struct regdomain *domain,
+                                               wifi_scan_channel_bitmap_t *non_pref_channels)
+{
+    uint8_t supported = 0;
+
+    for (uint8_t channel = min_chan; channel <= max_chan; channel += inc) {
+        if (ieee80211_regdomain_chan_in_range(channel)) {
+            if (bw == SUPP_OPER_BW20) {
+                supported = 1;
+            } else if ((unsigned)bw - SUPP_OPER_BW40PLUS <= SUPP_OPER_BW40 - SUPP_OPER_BW40PLUS &&
+                       get_channel_max_bandwidth(channel, domain) > WIFI_BW20) {
+                if (bw == SUPP_OPER_BW40PLUS && ((SUPP_BW40PLUS_CHANNELS >> CHANNEL_TO_BIT_NUMBER(channel)) & 1))
+                    supported = 1;
+                else if (bw == SUPP_OPER_BW40MINUS && ((SUPP_BW40MINUS_CHANNELS >> CHANNEL_TO_BIT_NUMBER(channel)) & 1))
+                    supported = 1;
+            }
+        } else if (chm_get_band_from_chan(min_chan) == WIFI_BAND_2G) {
+            non_pref_channels->ghz_2_channels |= CHANNEL_TO_BIT(channel);
+        }
+    }
+    return supported;
+}
+
+__attribute__((optimize("no-tree-dce")))
+uint8_t esp_wifi_op_class_supported_internal(uint8_t op_class, uint8_t min_chan, uint8_t max_chan,
+                                            uint8_t inc, uint8_t bw, wifi_scan_channel_bitmap_t *non_pref_channels)
+{
+    wifi_band_mode_t mode = 0;
+    char country[3] = {0};
+    const struct regdomain *domain;
+    int has_2g = false;
+
+    esp_wifi_get_country_code(country);
+    domain = ieee80211_get_regdomain(country);
+    esp_wifi_get_band_mode(&mode);
+    if (mode == WIFI_BAND_MODE_2G_ONLY || mode == WIFI_BAND_MODE_AUTO)
+        has_2g = true;
+
+    if (op_class >= 115 && op_class <= 130)
+        return 0;
+    if (op_class >= 81 && op_class <= 84 && !has_2g)
+        return 0;
+
+    return ieee80211_scan_op_class_channels(min_chan, max_chan, inc, bw, domain, non_pref_channels);
+}
