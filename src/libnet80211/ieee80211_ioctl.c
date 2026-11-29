@@ -5548,3 +5548,97 @@ void print_sta_pmk(const uint8_t *ssid)
                    ap->pmk[28], ap->pmk[29], ap->pmk[30], ap->pmk[31]);
     }
 }
+
+static int wifi_apply_permitted_channel(uint8_t primary, uint8_t second, struct ieee80211vap *ap, bool allowed)
+{
+    if (!allowed) {
+        IOCTL_LOGW(122, LOG_IOCTL,
+                   "STA is scanning or connecting, or AP has connected with external STAs, cannot set channel\n");
+        return -1;
+    }
+    {
+        struct chm_chan chan;
+        chan.chan = primary;
+        chan.second = second;
+        chm_set_home_channel(&chan);
+        chan.chan = primary;
+        chan.second = second;
+        chm_set_current_channel(&chan);
+        if (!ap)
+            return 0;
+        ap->iv_channel.chan = primary;
+        ap->iv_channel.second = second;
+    }
+    return 0;
+}
+
+int wifi_set_channel_process(struct ieee80211_ioctl_req *req)
+{
+    uint8_t primary = req->byte8;
+    uint8_t second = req->byte9;
+    wifi_mode_t mode = g_wifi_nvs->mode;
+    struct ieee80211vap *sta = g_ic.ic_vap[NET80211_IF_STA];
+    struct ieee80211vap *ap = g_ic.ic_vap[NET80211_IF_AP];
+    uint8_t scan_state = gScanStruct.byte70;
+    bool sta_idle = false;
+    bool ap_idle = false;
+    bool allowed;
+
+    if (!wifi_check_chan_param(primary, second))
+        return ESP_ERR_INVALID_ARG;
+    /* Keep four empty edges so GCC 11.2 threads APSTA before STA. */
+    __asm__ goto ("" : : : : codegen_anchor_0);
+codegen_anchor_0: ;
+    __asm__ goto ("" : : : : codegen_anchor_1);
+codegen_anchor_1: ;
+    __asm__ goto ("" : : : : codegen_anchor_2);
+codegen_anchor_2: ;
+    __asm__ goto ("" : : : : codegen_anchor_3);
+codegen_anchor_3: ;
+    if ((mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) && !ieee80211_regdomain_check_ap_channel(primary))
+        return ESP_ERR_INVALID_ARG;
+    if (mode == WIFI_MODE_STA || mode == WIFI_MODE_APSTA) {
+        if (!sta)
+            sta_idle = true;
+        else if (!sta->iv_state)
+            sta_idle = !(scan_state & 1);
+    }
+    if (mode == WIFI_MODE_AP || mode == WIFI_MODE_APSTA) {
+        ap_idle = true;
+        for (int i = 1; i <= g_wifi_nvs->ap_max_connection; i++) {
+            if (!ap)
+                continue;
+            if (i <= IEEE80211_AID_NODE_MAX ? ap->iv_aid_node[i] : ap->iv_aid_node_ext[i - IEEE80211_AID_NODE_MAX - 1]) {
+                ap_idle = false;
+                break;
+            }
+        }
+    }
+    if (mode == WIFI_MODE_STA)
+        allowed = sta_idle;
+    else if (mode == WIFI_MODE_AP)
+        allowed = ap_idle;
+    else if (mode == WIFI_MODE_APSTA)
+        allowed = sta_idle && ap_idle;
+    else {
+        if (mode != WIFI_MODE_NULL)
+            goto busy;
+        allowed = true;
+        goto apply;
+    }
+    if (mode == WIFI_MODE_AP && !allowed) {
+        if (chm_get_current_band() == chm_get_band_from_chan(primary)) {
+            struct chm_chan chan;
+            chan.chan = primary;
+            chan.second = second;
+            return cnx_softap_csa(&chan, 0);
+        }
+        goto busy;
+    }
+
+apply:
+    return wifi_apply_permitted_channel(primary, second, ap, allowed);
+
+busy:
+    return wifi_apply_permitted_channel(primary, second, ap, false);
+}
