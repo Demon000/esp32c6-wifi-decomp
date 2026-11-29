@@ -3581,6 +3581,9 @@ struct esf_buf *ieee80211_assoc_req_construct(struct ieee80211_node *ni, int typ
     if (g_ic.ic_appie[WIFI_APPIE_ASSOC_REQ])
         req_len = g_ic.ic_appie[WIFI_APPIE_ASSOC_REQ]->ie_len;
     appie_space = ieee80211_assoc_appie_space();
+    int promoted_wpa = appie_space.wpa_len;
+    register int bound_wpa __asm__("a1") = promoted_wpa;
+    __asm__ volatile ("" : : "r"(bound_wpa));
     if (g_ic.ic_mesh)
         mesh_len = 71;
     if (g_ic.ic_mesh && g_mesh_init_ps_type)
@@ -3591,7 +3594,7 @@ struct esf_buf *ieee80211_assoc_req_construct(struct ieee80211_node *ni, int typ
     if (g_ic.wapi_ops)
         wapi_len = 32;
     pktlen = vendor_len + lora_len + wapi_len + xrates_len + rates_len + req_len +
-             appie_space.wpa_len + appie_space.rsn_len + appie_space.app_len + appie_space.wps_len +
+             promoted_wpa + appie_space.rsn_len + appie_space.app_len + appie_space.wps_len +
              mesh_len + mesh_ps_len + user_len;
     if (g_ic.sta_authmode != 15) {
         pktlen += 134;
@@ -3599,6 +3602,8 @@ struct esf_buf *ieee80211_assoc_req_construct(struct ieee80211_node *ni, int typ
         len_dh_ie = 37;
         pktlen += 171;
     }
+    register uint16_t bound_cap __asm__("s5") = capinfo;
+    __asm__ ("" : "=r"(capinfo) : "0"(bound_cap));
     if (!(capinfo & IEEE80211_CAPINFO_SPECTRUM_MGMT))
         pktlen += 14;
     else
