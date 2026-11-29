@@ -195,8 +195,6 @@ WIFI_SLP_IRAM_SECTION(4) void pm_beacon_offset_get_params(uint32_t total)
     uint32_t slots = g_pm.beacon_interval >> 10;
     uint8_t num = slots;
     uint16_t count = 0;
-    struct pm_beacon_offset_params params;
-    struct pm_beacon_offset_params best;
     float ratio;
     bool found = false;
 
@@ -207,7 +205,9 @@ WIFI_SLP_IRAM_SECTION(4) void pm_beacon_offset_get_params(uint32_t total)
         return;
     }
 
-    memset(&params, 0, sizeof(params));
+    struct pm_beacon_offset_params params = {0};
+    struct pm_beacon_offset_params best;
+
     ratio = (float)s_pm_beacon_offset_config.sample_period / (float)total;
     params.float20 = slots * 1.024;
     params.float24 = (average - params.float20) + params.float20 / ratio;
@@ -320,19 +320,6 @@ WIFI_SLP_RX_IRAM_SECTION(10) void pm_beacon_offset_reset(void)
     g_pm.byte1128 = false;
 }
 
-void pm_beacon_offset_init(void)
-{
-    pm_beacon_offset_reset();
-    g_osi_funcs_p->_timer_setfn(&s_pm_beacon_offset.resample_timer, pm_beacon_offset_resample_timeout, NULL);
-}
-
-void pm_beacon_offset_deinit(void)
-{
-    g_osi_funcs_p->_timer_disarm(&s_pm_beacon_offset.resample_timer);
-    g_osi_funcs_p->_timer_done(&s_pm_beacon_offset.resample_timer);
-    pm_beacon_offset_reset();
-}
-
 WIFI_SLP_RX_IRAM_SECTION(6) void pm_beacon_offset_sample_start(void)
 {
     uint32_t count;
@@ -411,6 +398,19 @@ unstable:
     }
 
     s_pm_beacon_offset.flags = 0;
+}
+
+void pm_beacon_offset_init(void)
+{
+    pm_beacon_offset_reset();
+    g_osi_funcs_p->_timer_setfn(&s_pm_beacon_offset.resample_timer, pm_beacon_offset_resample_timeout, NULL);
+}
+
+void pm_beacon_offset_deinit(void)
+{
+    g_osi_funcs_p->_timer_disarm(&s_pm_beacon_offset.resample_timer);
+    g_osi_funcs_p->_timer_done(&s_pm_beacon_offset.resample_timer);
+    pm_beacon_offset_reset();
 }
 
 static void pm_beacon_offset_resample_timeout(void *arg)
